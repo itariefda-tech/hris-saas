@@ -54,7 +54,7 @@ def extract_workbook(path, *, tenant_id, site_id):
         sheet = workbook['Lookup']
         if [sheet.cell(5, col).value for col in (1, 2, 4, 6, 13)] != [
                 'Project', 'Month', 'Title', 'Base Salary', 'Schedule']:
-            raise ValueError('Struktur Lookup Excel tidak sesuai.')
+            raise ValueError('Struktur sumber tarif tidak sesuai.')
         rows, seen = [], set()
         for row in sheet.iter_rows(min_row=6, max_col=13):
             if normalized_project_name(row[0].value) not in {SOURCE_PROJECT, WORKBOOK_PROJECT_ALIAS}:
@@ -165,7 +165,7 @@ def validate_setup(payload, source):
     if not isinstance(payload, dict) or set(payload) != {'period', 'rate_key', 'components', 'source_fingerprint'}:
         raise ValueError('Konfigurasi setup tidak lengkap atau memiliki field tidak dikenal.')
     if payload['source_fingerprint'] != source['fingerprint']:
-        raise ValueError('Sumber Excel berubah. Muat ulang Setup Payroll.')
+        raise ValueError('Sumber tarif berubah. Muat ulang Setup Payroll.')
     period = payload['period']
     if not isinstance(period, str) or not re.fullmatch(r'\d{4}-\d{2}', period):
         raise ValueError('Pilih bulan periode setup.')
@@ -174,7 +174,7 @@ def validate_setup(payload, source):
         raise ValueError('Bulan periode setup tidak valid.')
     rate = next((row for row in source['rates'] if row['key'] == payload['rate_key']), None)
     if not rate or rate['month'] != month:
-        raise ValueError('Pilih jabatan dengan tarif Excel untuk bulan periode setup.')
+        raise ValueError('Pilih jabatan dengan tarif sumber untuk bulan periode setup.')
     components = payload['components']
     if not isinstance(components, list) or len(components) != len(COMPONENTS):
         raise ValueError('Komponen setup tidak lengkap.')

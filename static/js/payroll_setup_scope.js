@@ -266,14 +266,14 @@
       root.querySelector('#pdScopeObservedDays').textContent = attendance.available ? String(attendance.observed_present_days) : '—';
       root.querySelector('#pdScopeFinalDays').textContent = attendance.final_summary ? String(attendance.final_summary.present_days) : '—';
       attendanceStatus.textContent = `${data.period_start} → ${data.period_end}. ` +
-        (data.database_available ? 'Sumber database Attendance. ' : 'Sumber database belum lengkap; tidak menggunakan fallback Excel. ') +
+        (data.database_available ? 'Sumber database Attendance. ' : 'Sumber database Attendance belum lengkap. ') +
         (attendance.status === 'FINAL'
           ? 'Attendance final tersedia; approval/lock Timesheet dan Overtime tetap diperlukan.'
           : `Attendance belum final lengkap (${attendance.final_calculation_days || 0} hari final). Check-in adalah bukti operasional sementara.`) +
         (schedule.unresolved_days ? ` ${schedule.unresolved_days} hari roster perlu ditinjau.` : '');
     } catch (error) {
       if (generation !== attendanceGeneration) return;
-      attendanceStatus.textContent = `Rekap Attendance tidak dapat dimuat: ${error.name === 'AbortError' ? 'waktu tunggu habis.' : error.message} Coba muat ulang. Tidak ada fallback Excel.`;
+      attendanceStatus.textContent = `Rekap Attendance tidak dapat dimuat: ${error.name === 'AbortError' ? 'waktu tunggu habis.' : error.message} Coba muat ulang. Jumlah hadir belum tersedia.`;
       attendanceStatus.setAttribute('role', 'alert');
     } finally {
       clearTimeout(timeout);

@@ -46,7 +46,17 @@ Payroll owns payroll records, employee payroll profiles as calculation inputs, g
 
 `official_calculation_source` is `approved_timesheet_and_overtime`. Legacy attendance rows, raw events alone, or employee payroll-profile placeholders cannot authorize final calculation.
 
-Software status is `FUNCTIONAL — MANUAL OPERATOR/POLICY UAT PENDING`: representative normal, Leave, and Overtime cycles use only approved/locked canonical upstream authority. Production cutover, target-policy approval, and operational rollback evidence remain separate.
+Software status is `FUNCTIONAL — OPERATOR/POLICY ACCEPTANCE PENDING`: representative normal, Leave, and Overtime cycles use only approved/locked canonical upstream authority. Production cutover, target-policy approval, and operational rollback evidence remain separate.
+
+Payroll Management menampilkan satu tampilan Policy tanpa sakelar UAT/pratinjau.
+Kolom locator sumber dan label spreadsheet tidak ditampilkan; ekspor Records
+tetap CSV. Field `project_schedule_status` dipertahankan tersembunyi untuk
+kontrak draft policy yang tersimpan, termasuk revisi lama. Perubahan tampilan
+ini tidak mengaktifkan engine GMI atau mengubah status persetujuan kebijakan.
+Setup Employee lama masih memerlukan katalog tarif yang diekstrak dari sumber
+privat. Ketergantungan tersebut harus diselesaikan melalui lifecycle sumber
+Compensation sebelum cutover produksi, tanpa menganggap sumber itu sebagai
+otoritas kalkulasi resmi.
 
 ## Project operational source projection
 
@@ -437,7 +447,12 @@ Policy dan hanya tampil setelah scope Employee serta satu Employee dipilih.
 Panel ini memakai Employee dan periode dari pemilih Policy Payroll, tanpa pemilih
 Employee kedua. Endpoint profile dan Generate existing tetap memakai canonical
 Site, Employee, dan periode; penyimpanan profil tetap terpisah dari revisi
-policy DRAFT. Tab Pengaturan Existing hanya memuat Skema Gaji & Cutoff default
+policy DRAFT. Penjelasan panel dibuka lewat tombol `!` di header. `Saved Profile`
+menyimpan profil, `Load Saved` memuat ulang profil tersimpan, dan `Generate`
+memakai profil yang sudah disimpan; perubahan profil yang belum disimpan tidak
+dapat dipakai untuk Generate. Indikator `Log Saved` mengikuti record profil
+yang benar-benar tersimpan (`updated_at`); tabel profil Existing belum memiliki
+nomor versi. Tab Pengaturan Existing hanya memuat Skema Gaji & Cutoff default
 tenant.
 
 Untuk Employee tanpa revisi sendiri, API dan form memakai nilai revisi Project
@@ -485,32 +500,28 @@ Site scope. The tenant cutoff panel is explicitly labelled as a shared default.
 Policy in Setup is the editor for an immutable `DRAFT` configuration revision for
 the selected `MID_MONTH` Site and explicit 16–15 period. The selected Site and
 period are already shown in the shared filter/context, so the editor does not repeat
-the Site name or effective date range. Its policy fields use a five-column desktop
+the Site name or effective date range. Its policy fields use a four-column desktop
 grid, then two columns at tablet width and one on mobile.
 `GET/POST /api/payroll/setup/policy?site_id=...` use the existing Setup
 configuration revision owner, optimistic version, idempotency key and
 tenant/Project permission guard. The form is available even when the private
-employee-rate Excel source is absent. It records Project Schedule separately
+employee-rate source is absent. It records Project Schedule separately
 from Employee Schedule, Corp Rate/Daily/external-overtime treatment and evidence
 status, scheduled pay date, tax/BPJS period, rounding, absence, statutory
 references, BPJS program parameters and per-component treatment/source.
-Values start `UNRESOLVED`; `OBSERVED_PATTERN` and `USER_CONFIRMED`
-require explicit operator selection and a confirmed item requires a source
-reference. The policy form loads the latest saved revision when opened and
+Values start `UNRESOLVED`; status controls are not exposed in the current form.
+Existing `USER_CONFIRMED` revisions still require a stored source reference.
+The operator enters a distinct reason for each draft revision and may enter
+an evidence reference. The policy form loads the latest saved revision when opened and
 offers **Load saved** to reload it on demand; unsaved edits require
 confirmation before they are discarded. Saving does not write Compensation rates
 or approve a Payroll run.
-The temporary **UAT / Produksi** switch in the Policy Payroll header is a
-session-local UI preview tool. UAT shows Project Schedule verification and Excel
-locators; Produksi preview hides those fields. The Corp Rate, Daily, external
-overtime, rounding, absence and tax-method controls render as fallback notes in
-both modes. Their **Open ON/OFF** controls open or close the project-specific
+The Corp Rate, Daily, external overtime, rounding, absence and tax-method
+controls render as fallback notes. Their **Open ON/OFF** controls open or close the project-specific
 override editor; OFF restores the supported fallback value. The controls reuse
 the existing enumerated policy values and Save/Load payload. A free-form Corp
 Rate or absence formula is not accepted by the current policy API. This display
-does not activate production policy or approve a Payroll run. Remove the mode
-switch and its preview-only UI hooks when preparing the actual production
-interface.
+does not activate production policy or approve a Payroll run.
 Existing employee rate links and component/BPJS review state are carried to the
 next revision; employee-rate Setup edits in turn retain the Project policy.
 Formula/tariff confirmation and engine cutover remain separate decisions.
@@ -518,7 +529,14 @@ Formula/tariff confirmation and engine cutover remain separate decisions.
 `GET /api/payroll/project-employees?site_id=...&period=YYYY-MM` projects the canonical
 Employee cohort from tenant-matched ACTIVE/ENDED Assignment overlapping the existing
 earning period. Current Employee Site/status does not replace historical membership.
-Profile GET/POST validates that cohort; profiles retain Employee ownership. Scoped
+Profile GET/POST validates that cohort; profiles retain Employee ownership. The
+Existing profile is one mutable row per Employee rather than a Site/period version.
+The UI now states that scope explicitly and separates Generate-only THR/PPh21
+overrides from saved profile fields. Profile Save rejects zero salary, nonfinite
+amounts, invalid/negative component values, and unsupported PTKP codes; the
+UI offers the already supported TK2/TK3 codes. Policy Save exposes a required
+operator reason and optional evidence reference, both stored on draft revisions.
+Scoped
 fallback to the latest Payroll input only reads snapshots with that same canonical
 Site; current Employee placement and legacy Branch numbers cannot widen it. Scoped
 Generate rechecks dated Assignment against the canonical source period, rejects
@@ -547,12 +565,13 @@ input; Payroll consumes approved locked amounts and cannot override them here.
 Pengaturan Existing retains the current tenant calendar/cutoff. Setup Payroll's
 Employee-only existing profile remains an active input to the existing engine, separate from the
 proposed simultaneous GMI calendars and effective-dated Compensation foundation.
-**Simpan Profil & Generate** awaits successful profile persistence before invoking
-canonical Generate. Save failure never submits Generate; source failure after save
-keeps the saved profile and explicitly reports that generation failed. These are
-two transactions, not an atomic combined command. Permission/tenant/source guards
-remain server-side and do not change. Optional THR/tax period overrides stay with
-the Generate form; Records filters do not determine its Employee or period.
+`Saved Profile` menulis profil melalui endpoint profile. Tombol `Generate`
+mengirim request Generate tersendiri setelah profil tersimpan dan input profil
+tidak berubah. Kegagalan simpan tidak mengirim Generate; kegagalan Generate
+tidak menghapus profil tersimpan. Endpoint Generate tetap mempertahankan sinkronisasi
+profil compatibility miliknya untuk consumer API lama. Permission/tenant/source
+guards tetap server-side. Optional THR/tax period overrides tetap pada form
+Generate; filter Records tidak menentukan Employee atau periodenya.
 
 Changing Employee clears prior values/period overrides; stale profile responses
 cannot overwrite the latest selection. Missing profiles start empty; failed loads
@@ -570,7 +589,7 @@ not verified/completed slips. Guide, filters and KPI surfaces follow Project
 Workspace theme and responsive layout.
 
 Owner accepted the draft simulation shape/flow on 4 October 2026; operational
-operator/policy UAT remains separate. Server GMI template versions, run/review and
+operator/policy acceptance remains separate. Server GMI template versions, run/review and
 actual formula activation remain pending in the
 [single roadmap](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md).
 See [workspace audit evidence](../07-EVIDENCE/payroll-management-flow-audit-2026-10-04.md)

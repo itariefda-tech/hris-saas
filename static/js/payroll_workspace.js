@@ -16,32 +16,35 @@
   let currentPayrollId = null;
   let profileRequest = 0, profileController, profileReady = false, profileBusy = false;
   let selectedProfileEmployeeEmail = '';
+  let savedProfileSignature = null, savedProfileAt = '';
+
+  function currentProfileSignature() {
+    const {site_id, period, ...profile} = payrollGenerateProfilePayload();
+    return JSON.stringify(profile);
+  }
+
+  function updateProfileSaveStatus() {
+    const status = document.getElementById('payrollProfileSaveStatus');
+    if (!selectedProfileEmployeeEmail) status.textContent = 'Pilih Employee';
+    else if (!profileReady) status.textContent = 'Profil belum dimuat';
+    else if (!savedProfileSignature) status.textContent = 'Belum tersimpan';
+    else if (currentProfileSignature() !== savedProfileSignature) status.textContent = 'Perubahan profil belum disimpan';
+    else status.textContent = `Log Saved · ${savedProfileAt}`;
+  }
 
   function syncProfileControls() {
     const form = document.getElementById('payrollGenerateForm');
     form.querySelectorAll('input, select, button').forEach(control => {
-      if (control.id === 'btnCancelGenerate') return;
       control.disabled = !payrollCanManage || profileBusy || !selectedProfileEmployeeEmail ||
         (control.id !== 'period' && !profileReady);
     });
     form.setAttribute('aria-busy', String(profileBusy));
-    document.getElementById('btnRetryPayrollProfile').disabled =
+    document.getElementById('btnLoadSavedPayrollProfile').disabled =
       !payrollCanManage || !selectedProfileEmployeeEmail || profileBusy;
-  }
-
-  function setPayrollSetupOpen(open) {
-    const card = document.getElementById('payrollSetupCard');
-    const body = document.getElementById('generateForm');
-    const button = document.getElementById('btnTogglePayrollSetup');
-    if (!card || !body || !button) return;
-    card.classList.toggle('is-collapsed', !open);
-    body.hidden = !open;
-    button.setAttribute('aria-expanded', open ? 'true' : 'false');
-    if (open) {
-      window.requestAnimationFrame(() => {
-        document.getElementById('salaryBase')?.focus();
-      });
-    }
+    document.getElementById('btnGeneratePayroll').disabled =
+      !payrollCanManage || profileBusy || !profileReady || !savedProfileSignature ||
+      currentProfileSignature() !== savedProfileSignature;
+    updateProfileSaveStatus();
   }
 
   // Initialize period options
@@ -124,6 +127,8 @@
     profileController?.abort();
     const request = ++profileRequest;
     profileReady = false;
+    savedProfileSignature = null;
+    savedProfileAt = '';
     applyPayrollProfile({});
     ['payrollTenureMonths', 'payrollThrAmount', 'payrollMonthlyTaxOverride'].forEach(id => {
       document.getElementById(id).value = '';
@@ -139,11 +144,14 @@
         signal: profileController.signal, cache: 'no-store'
       });
       const body = await response.json();
-      if (!response.ok || !body.ok) throw new Error(body.message || 'Gagal memuat profil. Tekan Muat ulang profil.');
+      if (!response.ok || !body.ok) throw new Error(body.message || 'Gagal memuat profil. Tekan Load Saved.');
       if (request !== profileRequest) return;
       applyPayrollProfile(body.data);
       profileReady = true;
-      if (!body.data || !Object.keys(body.data).length) showAlert('Profil belum tersedia. Isi dan simpan profil untuk Employee ini.', 'info');
+      if (body.data?.updated_at) {
+        savedProfileSignature = currentProfileSignature();
+        savedProfileAt = body.data.updated_at;
+      } else showAlert('Profil belum tersimpan. Isi dan simpan profil untuk Employee ini.', 'info');
     } catch(error) {
       if (request === profileRequest && error.name !== 'AbortError') showAlert(error.message, 'error');
     } finally {
@@ -162,12 +170,18 @@
     });
     const body = await response.json();
     if (!response.ok || !body.ok) throw new Error(body.message || 'Gagal menyimpan profil payroll.');
+    if (!body.data?.updated_at) throw new Error('Simpanan profil belum terkonfirmasi. Tekan Load Saved.');
     applyPayrollProfile(body.data);
+    savedProfileSignature = currentProfileSignature();
+    savedProfileAt = body.data?.updated_at || '';
     return body;
   }
 
   async function savePayrollProfile() {
-    if (!profileReady || profileBusy || !payrollCanManage || !document.getElementById('payrollGenerateForm').reportValidity()) return;
+    if (!profileReady || profileBusy || !payrollCanManage) return;
+    const invalidProfileField = [...document.querySelectorAll('#payrollGenerateForm input, #payrollGenerateForm select')]
+      .find(field => !field.closest('.payroll-generate-only-section') && !field.checkValidity());
+    if (invalidProfileField) { invalidProfileField.reportValidity(); return; }
     const payload = payrollGenerateProfilePayload();
     profileBusy = true; syncProfileControls();
     try {
@@ -501,14 +515,12 @@
     }
   }
 
-  // Persist the selected profile before generating from canonical approved sources.
-  async function generatePayroll(formData, profilePayload) {
-    if (!profileReady || profileBusy || !payrollCanManage) return;
+  // Generate uses the profile saved by the separate Save action.
+  async function generatePayroll(formData) {
+    if (!profileReady || profileBusy || !payrollCanManage || !savedProfileSignature ||
+        currentProfileSignature() !== savedProfileSignature) return;
     profileBusy = true; syncProfileControls();
-    let profileSaved = false;
     try {
-      await persistPayrollProfile(profilePayload);
-      profileSaved = true;
       const response = await fetch(projectUrl('/api/payroll/generate'), {
         method: 'POST',
         headers: {'Content-Type': 'application/json', ...(payrollCsrfToken ? {'X-CSRF-Token': payrollCsrfToken} : {})},
@@ -516,7 +528,6 @@
       });
       const body = await response.json();
       if (!response.ok || !body.ok) throw new Error(body.message || 'Generate gagal. Periksa sumber Timesheet dan Overtime yang approved/locked.');
-      setPayrollSetupOpen(false);
       const periodSelect = document.getElementById('periodSelect');
       if (![...periodSelect.options].some(option => option.value === formData.period)) periodSelect.add(new Option(formData.period, formData.period));
       periodSelect.value = formData.period;
@@ -527,7 +538,7 @@
       modal.setAttribute('aria-hidden', 'false'); modal.classList.add('show');
       showAlert(body.message || 'Draft Payroll existing dibuat; periksa detail sebelum Approve.', 'success');
     } catch(error) {
-      showAlert(`${profileSaved ? 'Profil tersimpan; payroll belum berhasil dibuat. ' : ''}${error.message || 'Gagal menyimpan profil / generate payroll.'}`, 'error');
+      showAlert(error.message || 'Gagal membuat Payroll.', 'error');
     } finally {
       profileBusy = false; syncProfileControls();
     }
@@ -844,21 +855,63 @@
     if (payrollSiteId && document.getElementById('gmiTabRecords').getAttribute('aria-selected') === 'true') loadPayrollData();
     document.getElementById('gmiTabRecords').addEventListener('click', () => {if (payrollSiteId) loadPayrollData();});
 
-    // Setup payroll collapse button
-    document.getElementById('btnTogglePayrollSetup').addEventListener('click', () => {
-      const isOpen = !document.getElementById('generateForm')?.hidden;
-      setPayrollSetupOpen(!isOpen);
-    });
+    const profileInfoModal = document.getElementById('payrollProfileInfoModal');
+    const profileInfoButton = document.getElementById('btnPayrollProfileInfo');
+    const profileInfoClose = document.getElementById('btnClosePayrollProfileInfo');
+    const closeProfileInfo = () => {
+      profileInfoModal.classList.remove('show');
+      profileInfoModal.setAttribute('aria-hidden', 'true');
+      profileInfoButton.focus();
+    };
+    if (profileInfoButton && profileInfoModal) {
+      profileInfoButton.addEventListener('click', () => {
+        profileInfoModal.classList.add('show');
+        profileInfoModal.setAttribute('aria-hidden', 'false');
+        if (profileInfoClose) profileInfoClose.focus();
+      });
+      if (profileInfoClose) profileInfoClose.addEventListener('click', closeProfileInfo);
+      profileInfoModal.addEventListener('click', event => {
+        if (event.target === profileInfoModal) closeProfileInfo();
+      });
+      profileInfoModal.addEventListener('keydown', event => {
+        if (event.key === 'Escape') closeProfileInfo();
+        if (event.key === 'Tab') { event.preventDefault(); if (profileInfoClose) profileInfoClose.focus(); }
+      });
+    }
 
-    // Cancel generate button
-    document.getElementById('btnCancelGenerate').addEventListener('click', () => {
-      document.getElementById('payrollGenerateForm').reset();
-      document.getElementById('period').value = document.getElementById('pdContextPeriod')?.value || '';
-      loadPayrollProfile(selectedProfileEmployeeEmail);
-    });
+    const guideModal = document.getElementById('payrollWorkflowGuideModal');
+    const guideButton = document.getElementById('btnOpenPayrollGuide');
+    const guideClose = document.getElementById('btnClosePayrollGuide');
+    const guideCloseFooter = document.getElementById('btnClosePayrollGuideFooter');
+    const closeGuideModal = () => {
+      if (!guideModal) return;
+      guideModal.classList.remove('show');
+      guideModal.setAttribute('aria-hidden', 'true');
+      if (guideButton) guideButton.focus();
+    };
+    const openGuideModal = () => {
+      if (!guideModal) return;
+      guideModal.classList.add('show');
+      guideModal.setAttribute('aria-hidden', 'false');
+      if (guideClose) guideClose.focus();
+    };
+    if (guideButton && guideModal) {
+      guideButton.addEventListener('click', openGuideModal);
+      if (guideClose) guideClose.addEventListener('click', closeGuideModal);
+      if (guideCloseFooter) guideCloseFooter.addEventListener('click', closeGuideModal);
+      guideModal.addEventListener('click', event => {
+        if (event.target === guideModal) closeGuideModal();
+      });
+      guideModal.addEventListener('keydown', event => {
+        if (event.key === 'Escape') closeGuideModal();
+      });
+    }
 
     document.getElementById('btnSavePayrollProfile').addEventListener('click', savePayrollProfile);
-    document.getElementById('btnRetryPayrollProfile').addEventListener('click', () => loadPayrollProfile(selectedProfileEmployeeEmail));
+    document.getElementById('btnLoadSavedPayrollProfile').addEventListener('click', () => loadPayrollProfile(selectedProfileEmployeeEmail));
+    const profileForm = document.getElementById('payrollGenerateForm');
+    profileForm.addEventListener('input', syncProfileControls);
+    profileForm.addEventListener('change', syncProfileControls);
     syncProfileControls();
 
     // Generate form submit
@@ -884,11 +937,11 @@
         const value = optionalNumber(id);
         if (value !== null && !Number.isNaN(value)) formData[key] = value;
       });
-      generatePayroll(formData, payrollGenerateProfilePayload());
+      generatePayroll(formData);
     });
 
     // Export button
-    document.getElementById('btnExportExcel').addEventListener('click', exportRecords);
+    document.getElementById('btnExportCsv').addEventListener('click', exportRecords);
 
     // Modal close
     document.getElementById('btnCloseDetail').addEventListener('click', () => {

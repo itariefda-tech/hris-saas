@@ -25,6 +25,8 @@
         document.documentElement.setAttribute("data-theme", saved);
         localStorage.setItem("theme", saved);
         localStorage.setItem("gmi_theme", saved);
+        var savedSidebar = localStorage.getItem("gmi_sidebar_style") || "modern";
+        document.documentElement.setAttribute("data-sidebar-style", savedSidebar);
       } catch (e) {}
     })();
   </script>
@@ -42,6 +44,7 @@
         <div class="brand-mark">
           <div class="dot" aria-hidden="true"></div>
           <div class="brand-title">{{ hris_brand_title or "HRIS PRO" }}</div>
+          <span class="brand-badge-modern" aria-hidden="true">PLUS</span>
         </div>
         <button class="btn secondary collapse-btn" type="button" id="btnToggleSidebar" aria-label="Toggle sidebar" title="Toggle sidebar" aria-controls="dashboardNavigation" aria-expanded="{% if active == 'projects' or project_context %}false{% else %}true{% endif %}">
           <span class="sr-only">Toggle sidebar</span>
@@ -102,6 +105,7 @@
               <svg viewBox="0 0 24 24" fill="none"><path d="M4 6h16v4H4V6Zm0 6h10v6H4v-6Zm12 0h4v6h-4v-6Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
             </span>
             <span class="nav-label">HR Management</span>
+            <svg class="nav-disclosure-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </a>
           {% if hr_management_is_active %}
           {% include "dashboard/_hr_management_sidebar_children.html" %}
@@ -117,6 +121,7 @@
               <svg viewBox="0 0 24 24" fill="none"><path d="M16 19c0-2.2-2.7-4-4-4s-4 1.8-4 4m8-10a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
             </span>
             <span class="nav-label" data-i18n="nav.employee">Employee</span>
+            <svg class="nav-disclosure-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </a>
           {% if employee_is_active %}
           <div id="employeeSubmenu" class="nav-children employee-children" aria-label="Employee submenu">
@@ -171,6 +176,7 @@
               <svg viewBox="0 0 24 24" fill="none"><path d="M7 4v3M17 4v3M4 9h16M6 6h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
             </span>
             <span class="nav-label" data-i18n="nav.attendance">Attendance</span>
+            <svg class="nav-disclosure-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </a>
           {% if attendance_is_active %}
           {% set current_site_id = selected_site.id if (selected_site is defined and selected_site) else ((request.args.get('site_id') if (request is defined and request.args is defined and request.args) else None)) %}
@@ -276,6 +282,7 @@
           <a href="{{ features_href }}" class="nav-parent-button{% if features_is_active %} active{% endif %}" title="Features" data-nav-disclosure aria-controls="featuresSubmenu" aria-expanded="{{ 'true' if features_is_active else 'false' }}">
             <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M3 3h7v7H3V3Zm11 0h7v7h-7V3ZM3 14h7v7H3v-7Zm11 0h7v7h-7v-7Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></span>
             <span class="nav-label">Features</span>
+            <svg class="nav-disclosure-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </a>
           <div id="featuresSubmenu" class="nav-children features-children" aria-label="Features submenu"{% if not features_is_active %} hidden{% endif %}>
           {% if features_bulk_visible %}
@@ -314,6 +321,33 @@
         </a>
         {% endif %}
       </nav>
+      <div class="sidebar-footer" id="sidebarFooter">
+        <div class="sidebar-mode-card" id="sidebarModeCard" title="Ganti mode tampilan sidebar">
+          <div class="sidebar-mode-info">
+            <span class="sidebar-mode-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>
+              </svg>
+            </span>
+            <div class="sidebar-mode-text">
+              <span class="sidebar-mode-label">Mode Sidebar</span>
+              <span class="sidebar-mode-status" id="sidebarModeStatusText">Mode Baru</span>
+            </div>
+          </div>
+          <button type="button" class="sidebar-mode-switch" id="btnToggleSidebarMode" role="switch" aria-checked="true" aria-label="Toggle mode tampilan sidebar (Baru / Klasik)" title="Beralih mode sidebar (Mode Baru / Mode Lama)">
+            <span class="sidebar-mode-track">
+              <span class="sidebar-mode-thumb">
+                <svg class="sidebar-mode-thumb-icon icon-sparkle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>
+                </svg>
+                <svg class="sidebar-mode-thumb-icon icon-classic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M3 9h18"/>
+                </svg>
+              </span>
+            </span>
+          </button>
+        </div>
+      </div>
     </aside>
     <script src="{{ url_for('static', filename='js/sidebar.js') }}?v={{ boot_id|default('') }}"></script>
 

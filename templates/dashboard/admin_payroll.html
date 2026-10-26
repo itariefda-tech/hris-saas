@@ -4,7 +4,7 @@
 {% set subtitle = "Setup Payroll, sumber data, dan Payroll existing" %}
 
 {% block head_extra %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/payroll_workspace.css') }}?v={{ boot_id|default('20261024_v8') }}_20261026_scope_nav_row" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/payroll_workspace.css') }}?v={{ boot_id|default('20261024_v8') }}_20261026_profile_actions" />
 {% endblock %}
 
 {% block body %}
@@ -36,38 +36,38 @@
 ) }}
 <div class="payroll-tabs-header payroll-top-nav-wrap">
   <nav class="tabs hr-binder-tabs payroll-parent-tabs payroll-top-nav payroll-cockpit-nav" role="tablist" aria-label="Payroll workspace" id="gmiTabs">
-    <button class="tab-btn hr-binder-tab {% if payroll_active_tab == 'gmiStart' %}active primary{% endif %}" id="gmiTabStart" role="tab" aria-selected="{{ (payroll_active_tab == 'gmiStart')|tojson }}" aria-controls="gmiStart" data-gmi-tab="gmiStart" type="button">
-      <span class="hr-binder-tab__index">01</span>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
-      <span class="hr-binder-tab__label">Mulai di sini</span>
-    </button>
     <button class="tab-btn hr-binder-tab {% if payroll_active_tab == 'gmiDesign' %}active primary{% endif %}" id="gmiTabDesign" role="tab" aria-selected="{{ (payroll_active_tab == 'gmiDesign')|tojson }}" aria-controls="gmiDesign" data-gmi-tab="gmiDesign" type="button">
-      <span class="hr-binder-tab__index">02</span>
+      <span class="hr-binder-tab__index">01</span>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
       <span class="hr-binder-tab__label">Setup Payroll</span>
     </button>
     <button class="tab-btn hr-binder-tab {% if payroll_active_tab == 'gmiReadiness' %}active primary{% endif %}" id="gmiTabReadiness" role="tab" aria-selected="{{ (payroll_active_tab == 'gmiReadiness')|tojson }}" aria-controls="gmiReadiness" data-gmi-tab="gmiReadiness" type="button">
-      <span class="hr-binder-tab__index">03</span>
+      <span class="hr-binder-tab__index">02</span>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/><path d="m9 14 2 2 4-4"/></svg>
       <span class="hr-binder-tab__label">Sumber Data</span>
     </button>
     <button class="tab-btn hr-binder-tab {% if payroll_active_tab == 'gmiRecords' %}active primary{% endif %}" id="gmiTabRecords" role="tab" aria-selected="{{ (payroll_active_tab == 'gmiRecords')|tojson }}" aria-controls="gmiRecords" data-gmi-tab="gmiRecords" type="button">
-      <span class="hr-binder-tab__index">04</span>
+      <span class="hr-binder-tab__index">03</span>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 15h0M2 10h20"/></svg>
       <span class="hr-binder-tab__label">Records Existing</span>
     </button>
     <button class="tab-btn hr-binder-tab {% if payroll_active_tab == 'gmiSetup' %}active primary{% endif %}" id="gmiTabSetup" role="tab" aria-selected="{{ (payroll_active_tab == 'gmiSetup')|tojson }}" aria-controls="gmiSetup" data-gmi-tab="gmiSetup" type="button">
-      <span class="hr-binder-tab__index">05</span>
+      <span class="hr-binder-tab__index">04</span>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
       <span class="hr-binder-tab__label">Pengaturan Existing</span>
     </button>
   </nav>
+  <div class="payroll-top-nav-actions">
+    <button type="button" class="btn secondary payroll-guide-modal-btn" id="btnOpenPayrollGuide" title="Panduan Alur Kerja Payroll" aria-label="Buka Panduan Alur Kerja Payroll">
+      <span class="payroll-guide-modal-btn__icon" aria-hidden="true">!</span>
+      <span class="payroll-guide-modal-btn__label">Panduan</span>
+    </button>
+  </div>
 </div>
 {% include "dashboard/_payroll_start.html" %}
 {% include "dashboard/_payroll_matrix.html" %}
 {% include "dashboard/_payroll_design.html" %}
 <section id="gmiSetup" aria-labelledby="gmiTabSetup" {% if payroll_active_tab != 'gmiSetup' %}hidden{% endif %}>
-<p class="payroll-workspace-note">Skema Gaji &amp; Cutoff pada panel ini merupakan default tenant bersama. Profil &amp; Generate Payroll Existing tersedia pada Setup Payroll saat scope Employee dipilih.</p>
 
 <div class="gmi-panel exec-card payroll-cycle-cutoff-card" style="margin-bottom: 24px;">
   <header class="gmi-panel-header exec-card__header exec-card__header--purple">
@@ -82,7 +82,7 @@
       </div>
       <div>
         <h3 class="exec-card__title" style="margin:0;">Skema Gaji &amp; Cutoff</h3>
-        <p class="exec-card__subtitle" style="margin:4px 0 0;">Berlaku untuk seluruh Project pada tenant ini. Cutoff memindahkan periode ke review sebelum dikunci HR; konfigurasi per Project GMI mengikuti tahap konfigurasi versioned.</p>
+        <p class="exec-card__subtitle" style="margin:4px 0 0;">Cutoff memindahkan periode ke review sebelum dikunci HR; konfigurasi per Project GMI mengikuti tahap konfigurasi versioned.</p>
       </div>
     </div>
     <span class="exec-badge-pill exec-badge-pill--purple">Review Manual</span>
@@ -317,7 +317,7 @@
               </svg>
               <span>Load Payroll</span>
             </button>
-            <button class="btn secondary" id="btnExportExcel" type="button">
+            <button class="btn secondary" id="btnExportCsv" type="button">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:6px;">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
                 <polyline points="7 10 12 15 17 10"/>
@@ -607,57 +607,6 @@ html[data-theme="light"] .payroll-workspace .btn.secondary {background:#f1f5f9;b
   margin: 0;
 }
 
-.payroll-collapse-btn {
-  display: inline-grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: #fff;
-  color: #152238;
-  cursor: pointer;
-}
-
-.payroll-collapse-btn:hover {
-  background: #f5f7fb;
-}
-
-.payroll-collapse-btn .icon-burger {
-  display: grid;
-  gap: 4px;
-  width: 18px;
-}
-
-.payroll-collapse-btn .icon-burger span,
-.payroll-collapse-btn .icon-minus {
-  display: block;
-  height: 2px;
-  border-radius: 999px;
-  background: currentColor;
-}
-
-.payroll-collapse-btn .icon-minus {
-  display: none;
-  width: 18px;
-}
-
-.payroll-setup-card:not(.is-collapsed) .payroll-collapse-btn .icon-burger {
-  display: none;
-}
-
-.payroll-setup-card:not(.is-collapsed) .payroll-collapse-btn .icon-minus {
-  display: block;
-}
-
-.payroll-setup-card.is-collapsed .payroll-setup-header {
-  border-bottom: 0;
-}
-
-.payroll-setup-body[hidden] {
-  display: none;
-}
-
 .payroll-advanced-box {
   grid-column: 1 / -1;
   border: 1px solid var(--border);
@@ -925,5 +874,5 @@ html[data-theme="light"] .payroll-advanced-box {
 }
 </style>
 
-<script src="{{ url_for('static', filename='js/payroll_workspace.js', v='20261026-shared-employee-profile') }}"></script>
+<script src="{{ url_for('static', filename='js/payroll_workspace.js', v='20261026-profile-actions') }}"></script>
 {% endblock %}

@@ -521,7 +521,7 @@ class SetupConfigurationService:
 
     def review(self, data, cohort):
         pending = []
-        if not data['source_current']: pending.append('Sumber Excel berubah; tinjau dan simpan versi baru.')
+        if not data['source_current']: pending.append('Sumber tarif berubah; tinjau dan simpan versi baru.')
         settings = data['settings']
         project_policy = {**project_policy_defaults(), **settings.get('project_policy', {})}
         for value_key, status_key, label in (

@@ -76,8 +76,8 @@ Key rules:
 
 The core Employee → Assignment → Roster → Attendance/Leave → Timesheet/Overtime →
 Payroll software chain passed minimum-sufficient functional certification on
-2026-09-09. Roster, Attendance, and Payroll retain explicit manual operator/device/
-policy UAT qualifiers and are not thereby production-ready. Non-core modules remain
+2026-09-09. Roster and Attendance retain manual operator/device qualifiers;
+Payroll still requires operator and policy acceptance and is not thereby production-ready. Non-core modules remain
 `PARTIAL` where rollout, external proof, legacy convergence, or workflow gaps remain.
 Use [03-MODULE_STATUS.md](03-MODULE_STATUS.md) for the status index and one relevant
 document under [05-MODULES](05-MODULES/README.md) for module boundaries.

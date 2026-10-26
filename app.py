@@ -10456,20 +10456,30 @@ def create_app() -> Flask:
         payroll_scheme_raw = str(source.get("payroll_scheme") or "").strip().upper()
         if payroll_scheme_raw and payroll_scheme_raw not in PAYROLL_SCHEME_OPTIONS:
             return jsonify(ok=False, message="Metode perhitungan gaji tidak valid."), 400
-        allowances = _payroll_component_payload(
-            source.get("allowances"),
-            {"jabatan", "transport", "makan", "tetap", "custom"},
-        )
-        deductions = _payroll_component_payload(
-            source.get("deductions"),
-            {"loan", "penalty", "custom"},
-        )
+        tax_status_raw = str(source.get("tax_status") or "").strip()
+        if tax_status_raw and not _normalize_tax_status(tax_status_raw):
+            return jsonify(ok=False, message="Status PTKP profil payroll tidak didukung."), 400
+        try:
+            allowances = _payroll_component_payload(
+                source.get("allowances"),
+                {"jabatan", "transport", "makan", "tetap", "custom"},
+            )
+            deductions = _payroll_component_payload(
+                source.get("deductions"),
+                {"loan", "penalty", "custom"},
+            )
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc)), 400
         if allowances:
             tunjangan = _payroll_component_total(allowances)
         if deductions:
             potongan_lain = _payroll_component_total(deductions)
         if (
-            salary_base < 0
+            not all(math.isfinite(value) for value in (
+                salary_base, late_rate, absent_rate, potongan_lain, tunjangan,
+                overtime_rate, thr_base_multiplier,
+            ))
+            or salary_base <= 0
             or late_rate < 0
             or absent_rate < 0
             or potongan_lain < 0
@@ -10477,7 +10487,7 @@ def create_app() -> Flask:
             or overtime_rate < 0
             or thr_base_multiplier < 0
         ):
-            return jsonify(ok=False, message="Nominal profile payroll tidak boleh minus."), 400
+            return jsonify(ok=False, message="Nominal profile payroll wajib terbatas dan salary base harus > 0."), 400
         profile = _upsert_payroll_profile_for_employee(
             employee_email,
             salary_base=salary_base,
@@ -10486,7 +10496,7 @@ def create_app() -> Flask:
             potongan_absen_rate=absent_rate,
             potongan_lain=potongan_lain,
             tunjangan=tunjangan,
-            tax_status=source.get("tax_status"),
+            tax_status=tax_status_raw,
             bpjs_enabled=_payroll_bool(source.get("bpjs_enabled")),
             bpjs_kesehatan_enabled=_payroll_bool(source.get("bpjs_kesehatan_enabled"), True),
             bpjs_tk_enabled=_payroll_bool(source.get("bpjs_tk_enabled"), True),
@@ -76011,15 +76021,19 @@ def _payroll_bool(value: object, default: bool = False) -> bool:
 
 
 def _payroll_component_payload(raw: object, allowed_keys: set[str]) -> dict[str, float]:
-    if not isinstance(raw, dict):
+    if raw is None:
         return {}
+    if not isinstance(raw, dict) or set(raw) - allowed_keys:
+        raise ValueError("Komponen profil payroll tidak valid.")
     payload: dict[str, float] = {}
     for key in allowed_keys:
         try:
             value = float(raw.get(key, 0) or 0)
         except (TypeError, ValueError):
-            value = 0.0
-        payload[key] = max(0.0, value)
+            raise ValueError(f"Nilai komponen {key} tidak valid.") from None
+        if not math.isfinite(value) or value < 0:
+            raise ValueError(f"Nilai komponen {key} harus terbatas dan tidak negatif.")
+        payload[key] = value
     return payload
 
 
@@ -100125,8 +100139,8 @@ def admin_bp() -> Blueprint:
                 conn.close()
         review_period = review_period or _today_key()[:7]
         active_tab = request.args.get("payroll_tab")
-        if active_tab not in {"gmiStart", "gmiDesign", "gmiReadiness", "gmiRecords", "gmiSetup"}:
-            active_tab = "gmiStart"
+        if active_tab not in {"gmiDesign", "gmiReadiness", "gmiRecords", "gmiSetup"}:
+            active_tab = "gmiDesign"
         return render_template(
             "dashboard/admin_payroll.html",
             user=user,

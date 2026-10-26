@@ -46,4 +46,69 @@
       // Ignore storage failures.
     }
   });
+
+  // --- Sidebar Style Mode (Modern vs Classic) ---
+  const STYLE_STORAGE_KEY = "gmi_sidebar_style";
+  const modeSwitch = document.getElementById("btnToggleSidebarMode");
+  const modeStatusText = document.getElementById("sidebarModeStatusText");
+  const modeCard = document.getElementById("sidebarModeCard");
+
+  function setSidebarStyle(style, persist = true) {
+    const isModern = style !== "classic";
+    const canonicalStyle = isModern ? "modern" : "classic";
+    document.documentElement.setAttribute("data-sidebar-style", canonicalStyle);
+    if (modeSwitch) {
+      modeSwitch.setAttribute("aria-checked", String(isModern));
+      modeSwitch.setAttribute(
+        "title",
+        isModern ? "Beralih ke Mode Lama (Klasik)" : "Beralih ke Mode Baru (Modern)"
+      );
+    }
+    if (modeStatusText) {
+      modeStatusText.textContent = isModern ? "Mode Baru" : "Mode Lama";
+    }
+    if (modeCard) {
+      modeCard.setAttribute(
+        "title",
+        isModern ? "Gaya Sidebar: Mode Baru (Klik untuk beralih ke Mode Lama)" : "Gaya Sidebar: Mode Lama (Klik untuk beralih ke Mode Baru)"
+      );
+    }
+    if (persist) {
+      try {
+        localStorage.setItem(STYLE_STORAGE_KEY, canonicalStyle);
+      } catch (err) {
+        // Storage unavailable fallback
+      }
+    }
+  }
+
+  let currentStyle = "modern";
+  try {
+    const saved = localStorage.getItem(STYLE_STORAGE_KEY);
+    if (saved) {
+      currentStyle = saved;
+    } else {
+      const docAttr = document.documentElement.getAttribute("data-sidebar-style");
+      if (docAttr) currentStyle = docAttr;
+    }
+  } catch (err) {}
+  setSidebarStyle(currentStyle, false);
+
+  if (modeSwitch) {
+    modeSwitch.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const current = document.documentElement.getAttribute("data-sidebar-style") || "modern";
+      const next = current === "modern" ? "classic" : "modern";
+      setSidebarStyle(next, true);
+    });
+  }
+
+  if (modeCard) {
+    modeCard.addEventListener("click", (e) => {
+      if (modeSwitch && (e.target === modeSwitch || modeSwitch.contains(e.target))) return;
+      const current = document.documentElement.getAttribute("data-sidebar-style") || "modern";
+      const next = current === "modern" ? "classic" : "modern";
+      setSidebarStyle(next, true);
+    });
+  }
 })();

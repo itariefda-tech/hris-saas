@@ -131,7 +131,7 @@ files cover newer domains.
 | Leave | Policy, request, submit/cancel, approval/rejection | `leave_requests`, `employee_capability_leave_rules` | Employee, Attendance, Duty Coverage | Employee request; Admin/Supervisor approval | FUNCTIONAL |
 | Timesheet | Period generation, review, approval, lock/reopen | `timesheets`, `timesheet_entries`, histories | Attendance, Overtime, Payroll | Work Time → Timesheet | FUNCTIONAL |
 | Overtime | Policy, request, calculation, approval, period lock | `overtime_*`; Overtime owner | Timesheet, Duty Coverage, Payroll | Work Time → Overtime | FUNCTIONAL |
-| Payroll | Profile inputs, official calculation, approval, exports | `payroll`, `payroll_employee_profiles`, `payroll_engine.py` | Timesheet, Overtime | Payroll workspace and employee payslip | FUNCTIONAL — MANUAL OPERATOR/POLICY UAT PENDING |
+| Payroll | Profile inputs, official calculation, approval, exports | `payroll`, `payroll_employee_profiles`, `payroll_engine.py` | Timesheet, Overtime | Payroll workspace and employee payslip | FUNCTIONAL — OPERATOR/POLICY ACCEPTANCE PENDING |
 | Reporting & Analytics | Tenant-scoped read projections and exports | Source-domain tables; reporting never owns facts | All operational domains | Reports, AI Analysis, Calendar | ACTIVE-PARTIAL/add-on gated |
 | Communication | Chat, thread, announcement, notification, incident | communication tables and route helpers | User, Site, Patrol | Communication page and APIs | ACTIVE-PARTIAL/add-on gated |
 | Patrol & Guard Tour | Route/checkpoint/tour/scan/log/incident operations | `patrol_*`; Patrol owner | Employee, Assignment, Site | Admin, Client, Employee V2 | ACTIVE-PARTIAL/add-on gated |
@@ -819,7 +819,7 @@ it is not a new browser/UAT claim from this audit.
 | Attendance | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL — MANUAL DEVICE UAT PENDING |
 | Leave | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL |
 | Timesheet/Overtime | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL |
-| Payroll | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL — MANUAL OPERATOR/POLICY UAT PENDING |
+| Payroll | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL — OPERATOR/POLICY ACCEPTANCE PENDING |
 | Reporting/AI/Calendar | FUNCTIONAL-PARTIAL | FUNCTIONAL-PARTIAL | FUNCTIONAL | FUNCTIONAL-PARTIAL | FUNCTIONAL-PARTIAL | FUNCTIONAL-PARTIAL | FUNCTIONAL-PARTIAL |
 | Communication/Patrol | FUNCTIONAL-PARTIAL | FUNCTIONAL-PARTIAL | FUNCTIONAL | FUNCTIONAL-PARTIAL | FUNCTIONAL-PARTIAL | FUNCTIONAL-PARTIAL | FUNCTIONAL-PARTIAL |
 | Approval Routing | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL | FUNCTIONAL-PARTIAL | FUNCTIONAL | FUNCTIONAL-PARTIAL | FUNCTIONAL-PARTIAL/default-off |
@@ -1002,11 +1002,11 @@ HRIS-SAAS
 │   ├── Manual/Regularization/Forensic [FUNCTIONAL]
 │   └── Leave Request/Approval [FUNCTIONAL]
 │
-├── WORK TIME & PAYROLL [FUNCTIONAL; PAYROLL UAT PENDING]
+├── WORK TIME & PAYROLL [FUNCTIONAL; PAYROLL ACCEPTANCE PENDING]
 │   ├── Timesheet [FUNCTIONAL]
 │   ├── Overtime [FUNCTIONAL]
 │   ├── Exception/Reconciliation projections [ACTIVE-PARTIAL]
-│   └── Payroll [FUNCTIONAL; OPERATOR/POLICY UAT PENDING]
+│   └── Payroll [FUNCTIONAL; OPERATOR/POLICY ACCEPTANCE PENDING]
 │
 ├── REPORTING & OPERATIONS [ACTIVE-PARTIAL]
 │   ├── Basic/Advanced Reports [ACTIVE-PARTIAL]

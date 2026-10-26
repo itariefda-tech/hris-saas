@@ -1,4 +1,4 @@
-<!-- Generate Payroll Form -->
+<!-- Existing Payroll profile and generation -->
 <div class="gmi-panel exec-card payroll-setup-card" id="payrollSetupCard" hidden>
   <header class="gmi-panel-header exec-card__header exec-card__header--amber payroll-setup-header">
     <div class="exec-card__title-wrap">
@@ -12,26 +12,22 @@
       </div>
       <div>
         <h3 class="exec-card__title" style="margin:0;">Profil &amp; Generate Payroll Existing</h3>
-        <p class="exec-card__subtitle" style="margin:4px 0 0;">Setup gaji pokok, skema perhitungan (prorata/full), potongan telat/absen, BPJS, PPh21, dan tunjangan</p>
+        <p class="exec-card__subtitle" style="margin:4px 0 0;">Profil Existing milik Employee; draft Policy Employee tidak mengubah hasil Generate.</p>
       </div>
     </div>
-    <div style="display:flex;align-items:center;gap:12px;">
+    <div class="payroll-setup-header__actions">
       <span class="exec-badge-pill exec-badge-pill--amber">Profile Setup</span>
-      <button class="payroll-collapse-btn" id="btnTogglePayrollSetup" type="button" aria-expanded="true" aria-controls="generateForm" aria-label="Toggle setup payroll">
-        <span class="icon-burger" aria-hidden="true"><span></span><span></span><span></span></span>
-        <span class="icon-minus" aria-hidden="true"></span>
-      </button>
+      <button class="payroll-profile-info-btn" id="btnPayrollProfileInfo" type="button" aria-label="Penjelasan Profil Payroll Existing" aria-haspopup="dialog" aria-controls="payrollProfileInfoModal" title="Penjelasan Profil Payroll Existing">!</button>
     </div>
   </header>
   <div id="generateForm" class="exec-card__body payroll-setup-body">
     <form id="payrollGenerateForm" class="payroll-generate-form">
-      <p class="field-hint" style="margin:0 0 10px 0;grid-column:1/-1;">Profil mengikuti Employee dan periode yang dipilih di Policy Payroll. Simpan Profil &amp; Generate membuat draft dari Timesheet approved/locked dan Overtime approved pada periode terkunci; review hasilnya di Records Existing.</p>
       <div class="payroll-generate-grid">
         <div class="form-row">
           <label class="label" for="period">Pay Cycle Period</label>
           <input type="text" id="period" class="input" placeholder="YYYY-MM" readonly required>
+          <small class="field-hint">Periode ini untuk Generate. Saved Profile berlaku bagi Employee pada semua periode.</small>
         </div>
-        <div class="form-row" style="justify-content:end;"><button type="button" class="btn secondary" id="btnRetryPayrollProfile">Muat ulang profil</button></div>
         <div class="form-row">
           <label class="label" for="salaryBase">Base Salary</label>
           <input type="number" id="salaryBase" class="input" placeholder="5000000" min="1" required>
@@ -55,7 +51,7 @@
         </div>
 
         <div class="payroll-form-section">
-          <h4 class="payroll-form-section-title">Konfigurasi Payroll (BPJS, PPh21, THR, Overtime)</h4>
+          <h4 class="payroll-form-section-title">Konfigurasi profil Existing (BPJS, PPh21, THR, Overtime)</h4>
           <div class="payroll-advanced-grid">
             <div class="form-row">
               <label class="label" for="payrollTaxStatus">Tax Status</label>
@@ -63,6 +59,8 @@
                 <option value="">Belum diset</option>
                 <option value="TK0">TK0</option>
                 <option value="TK1">TK1</option>
+                <option value="TK2">TK2</option>
+                <option value="TK3">TK3</option>
                 <option value="K0">K0</option>
                 <option value="K1">K1</option>
                 <option value="K2">K2</option>
@@ -98,25 +96,6 @@
               <label class="label" for="payrollThrMultiplier">THR Multiplier</label>
               <input type="number" id="payrollThrMultiplier" class="input" min="0" step="0.1" value="1">
             </div>
-            <div class="form-row">
-              <label class="label" for="payrollIsThrPeriod">THR Period</label>
-              <label class="check-inline" style="height:40px;display:flex;align-items:center;cursor:pointer;">
-                <input type="checkbox" id="payrollIsThrPeriod">
-                <span style="font-size:13px;font-weight:600;margin-left:6px;">Masukkan THR periode ini</span>
-              </label>
-            </div>
-            <div class="form-row">
-              <label class="label" for="payrollTenureMonths">Tenure Months</label>
-              <input type="number" id="payrollTenureMonths" class="input" min="0" step="1" placeholder="12">
-            </div>
-            <div class="form-row">
-              <label class="label" for="payrollThrAmount">THR Override</label>
-              <input type="number" id="payrollThrAmount" class="input" min="0" step="1000" placeholder="Opsional">
-            </div>
-            <div class="form-row">
-              <label class="label" for="payrollMonthlyTaxOverride">PPh21 Override</label>
-              <input type="number" id="payrollMonthlyTaxOverride" class="input" min="0" step="1000" placeholder="Opsional">
-            </div>
           </div>
         </div>
 
@@ -125,42 +104,63 @@
           <div class="form-row payroll-component-group" style="margin-bottom:12px;">
             <label class="label">Allowance Detail</label>
             <div class="payroll-component-grid">
-              <input type="number" class="input" min="0" step="1000" placeholder="Jabatan" data-payroll-allowance="jabatan">
-              <input type="number" class="input" min="0" step="1000" placeholder="Transport" data-payroll-allowance="transport">
-              <input type="number" class="input" min="0" step="1000" placeholder="Makan" data-payroll-allowance="makan">
-              <input type="number" class="input" min="0" step="1000" placeholder="Tetap" data-payroll-allowance="tetap">
-              <input type="number" class="input" min="0" step="1000" placeholder="Custom" data-payroll-allowance="custom">
+              <input type="number" class="input" min="0" step="1000" placeholder="Jabatan" aria-label="Tunjangan jabatan" data-payroll-allowance="jabatan">
+              <input type="number" class="input" min="0" step="1000" placeholder="Transport" aria-label="Tunjangan transport" data-payroll-allowance="transport">
+              <input type="number" class="input" min="0" step="1000" placeholder="Makan" aria-label="Tunjangan makan" data-payroll-allowance="makan">
+              <input type="number" class="input" min="0" step="1000" placeholder="Tetap" aria-label="Tunjangan tetap" data-payroll-allowance="tetap">
+              <input type="number" class="input" min="0" step="1000" placeholder="Custom" aria-label="Tunjangan custom" data-payroll-allowance="custom">
             </div>
           </div>
           <div class="form-row payroll-component-group">
             <label class="label">Deduction Detail</label>
+            <small class="field-hint">Loan/cicilan dan penalty tersimpan sebagai potongan berulang pada profil Employee. Periksa dan hapus nilainya saat kewajiban selesai.</small>
             <div class="payroll-component-grid">
-              <input type="number" class="input" min="0" step="1000" placeholder="Loan / cicilan" data-payroll-deduction="loan">
-              <input type="number" class="input" min="0" step="1000" placeholder="Penalty" data-payroll-deduction="penalty">
-              <input type="number" class="input" min="0" step="1000" placeholder="Custom" data-payroll-deduction="custom">
+              <input type="number" class="input" min="0" step="1000" placeholder="Loan / cicilan" aria-label="Potongan loan atau cicilan" data-payroll-deduction="loan">
+              <input type="number" class="input" min="0" step="1000" placeholder="Penalty" aria-label="Potongan penalty" data-payroll-deduction="penalty">
+              <input type="number" class="input" min="0" step="1000" placeholder="Custom" aria-label="Potongan custom" data-payroll-deduction="custom">
             </div>
           </div>
         </div>
 
+        <div class="payroll-form-section payroll-generate-only-section">
+          <h4 class="payroll-form-section-title">Input khusus Generate periode ini</h4>
+          <p class="field-hint">Input di bawah tidak ikut Saved Profile dan akan kosong lagi saat Load Saved atau ganti Employee. Nilai THR serta PPh21 Existing perlu ditinjau sebelum hasil dipakai.</p>
+          <div class="payroll-advanced-grid">
+            <div class="form-row">
+              <label class="label" for="payrollIsThrPeriod">THR Period</label>
+              <label class="check-inline" style="height:40px;display:flex;align-items:center;cursor:pointer;"><input type="checkbox" id="payrollIsThrPeriod"><span style="font-size:13px;font-weight:600;margin-left:6px;">Masukkan THR periode ini</span></label>
+            </div>
+            <div class="form-row"><label class="label" for="payrollTenureMonths">Tenure Months</label><input type="number" id="payrollTenureMonths" class="input" min="0" step="1" placeholder="12"></div>
+            <div class="form-row"><label class="label" for="payrollThrAmount">THR Override</label><input type="number" id="payrollThrAmount" class="input" min="0" step="1000" placeholder="Opsional"></div>
+            <div class="form-row"><label class="label" for="payrollMonthlyTaxOverride">PPh21 Override</label><input type="number" id="payrollMonthlyTaxOverride" class="input" min="0" step="1000" placeholder="Opsional"></div>
+          </div>
+        </div>
+
         <div class="btn-row payroll-generate-actions" style="grid-column:1/-1;">
-          <button type="submit" class="btn primary">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:6px;">
-              <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/>
-              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
-            </svg>
-            <span>Simpan Profil &amp; Generate</span>
-          </button>
           <button type="button" class="btn secondary" id="btnSavePayrollProfile">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:6px;">
               <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
               <polyline points="17 21 17 13 7 13 7 21"/>
               <polyline points="7 3 7 8 15 8"/>
             </svg>
-            <span>Simpan Profil</span>
+            <span>Saved Profile</span>
           </button>
-          <button type="button" class="btn secondary" id="btnCancelGenerate">Cancel</button>
+          <button type="button" class="btn secondary" id="btnLoadSavedPayrollProfile">Load Saved</button>
+          <button type="submit" class="btn primary" id="btnGeneratePayroll">Generate</button>
+          <span id="payrollProfileSaveStatus" class="field-hint payroll-profile-save-status" role="status" aria-live="polite">Belum tersimpan</span>
         </div>
       </div>
     </form>
+  </div>
+</div>
+<div class="modal payroll-profile-info-modal" id="payrollProfileInfoModal" aria-hidden="true">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="payrollProfileInfoTitle" aria-describedby="payrollProfileInfoText">
+    <div class="modal-title">
+      <strong id="payrollProfileInfoTitle">Profil Payroll Existing</strong>
+      <button type="button" class="payroll-profile-info-close" id="btnClosePayrollProfileInfo" aria-label="Tutup penjelasan">×</button>
+    </div>
+    <div class="modal-body">
+      <p id="payrollProfileInfoText">Periode mengikuti Policy Payroll, tetapi Saved Profile menyimpan satu profil Employee untuk semua periode. Save Setup menyimpan draft Policy Employee secara terpisah dan belum mengubah perhitungan Existing. Generate membuat draft dari Timesheet approved/locked dan Overtime approved pada periode terkunci; review hasilnya di Records Existing. PPh21 Existing adalah estimasi, bukan perhitungan pajak final.</p>
+    </div>
   </div>
 </div>

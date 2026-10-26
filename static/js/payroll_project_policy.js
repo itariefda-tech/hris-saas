@@ -8,33 +8,6 @@
   const status = root.querySelector('#pdPolicyMessage');
   const version = root.querySelector('#pdPolicyVersion');
   const loadLatestButton = root.querySelector('#pdPolicyLoadLatest');
-  const modeToggle = root.querySelector('#pdPolicyModeToggle');
-  const modeBadge = root.querySelector('#pdPolicyModeBadge');
-  const modeStatus = root.querySelector('#pdPolicyModeStatus');
-  const headerSubtitle = root.querySelector('#pdPolicyHeaderSubtitle');
-  const setDisplayMode = mode => {
-    const productionPreview = mode === 'production-preview';
-    root.dataset.policyMode = productionPreview ? 'production-preview' : 'uat';
-    modeToggle.dataset.state = productionPreview ? 'off' : 'on';
-    modeToggle.setAttribute('aria-pressed', String(!productionPreview));
-    modeToggle.setAttribute('aria-label', productionPreview
-      ? 'Pratinjau produksi aktif. Beralih ke mode UAT.'
-      : 'Mode UAT aktif. Beralih ke pratinjau tampilan produksi.');
-    modeToggle.title = productionPreview
-      ? 'Pratinjau tampilan produksi aktif; klik untuk kembali ke alat UAT'
-      : 'Alat UAT aktif; klik untuk melihat pratinjau tampilan produksi';
-    modeBadge.textContent = productionPreview ? 'PROD' : 'UAT';
-    modeStatus.textContent = productionPreview ? 'OFF' : 'ON';
-    headerSubtitle.textContent = productionPreview
-      ? 'Parameter, referensi dan penyimpanan policy untuk periode aktif.'
-      : 'Tentukan parameter dan formula untuk periode aktif. Nilai observed/open memerlukan verifikasi sebelum persetujuan atau Payroll run.';
-  };
-  let displayMode = 'production-preview';
-  setDisplayMode(displayMode);
-  modeToggle.addEventListener('click', () => {
-    displayMode = displayMode === 'uat' ? 'production-preview' : 'uat';
-    setDisplayMode(displayMode);
-  });
   const siteId = String(root.dataset.siteId || document.getElementById('payrollWorkspace')?.dataset.siteId || '').trim();
   if (!siteId) { status.textContent = 'Pilih satu Project pada filter di atas.'; return; }
   form.elements.period.value = root.querySelector('#pdContextPeriod')?.value || form.elements.period.value;
@@ -196,7 +169,7 @@
       row.append(element('td',item.name),element('td',`${item.category} / ${item.source}`));
       const modeCell = element('td'); modeCell.append(mode); row.append(modeCell);
       const refCell = element('td'); refCell.append(reference); row.append(refCell);
-      row.append(element('td',item.source_locator, {'data-policy-uat-only':''})); body.append(row);
+      body.append(row);
     });
   }
   function readComponents() {
@@ -207,6 +180,7 @@
   function renderForm(data) {
     for (const key of policyFields) form.elements[key].value = data.project_policy[key] || '';
     for (const key of settingsFields) form.elements[key].value = data.settings[key] || '';
+    form.elements.reason.value = '';
     renderPolicyNoteStates();
     renderPrograms(data.settings.bpjs_programs);
     renderComponents(data.component_catalogue, data.components);
@@ -376,6 +350,7 @@
       if (form.elements.period.value !== period) return;
       current = body.data;
       isDirty = false;
+      form.elements.reason.value = '';
       renderPolicyNoteStates();
       version.textContent = versionLabel(current.saved, target.scope);
       const targetLabel = target.scope === 'employee'

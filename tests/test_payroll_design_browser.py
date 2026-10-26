@@ -115,14 +115,16 @@ def test_project_period_policy_form_saves_draft_and_reload(configured_setup,work
     page,_,_,_=workspace_browser
     page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period=2026-07',wait_until='networkidle')
     page.locator('#pdProjectPolicyForm').wait_for(state='visible')
-    assert page.locator('#pdProjectPolicyForm .pd-form-grid').evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length") == 5
+    assert page.locator('#pdProjectPolicyForm .pd-grid-4').evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length") == 4
     assert page.locator('#pdProjectPolicyForm').get_by_text('Project', exact=True).count() == 0
     assert page.locator('#pdSetupScope').evaluate("el=>!el.closest('#pdProjectPolicyCard header')")
-    assert page.locator('#pdPolicyModeBadge').inner_text() == 'PROD'
-    assert page.locator('#gmiDesign').get_attribute('data-policy-mode') == 'production-preview'
+    assert page.locator('#pdPolicyModeToggle, [data-policy-uat-only]').count() == 0
+    assert page.locator('#gmiDesign').get_attribute('data-policy-mode') is None
+    assert 'UAT' not in page.locator('#gmiDesign').inner_text()
+    assert 'Excel' not in page.locator('#gmiDesign').inner_text()
     assert page.locator('#pdPolicyScheduleStatus').is_hidden()
-    assert page.locator('#pdPolicySource').is_hidden()
-    assert page.locator('#pdPolicyReason').is_hidden()
+    assert page.locator('#pdPolicySource').is_visible()
+    assert page.locator('#pdPolicyReason').is_visible()
     assert page.locator('#pdPolicySchedule').get_attribute('placeholder')=='21'
     with page.expect_response(lambda response:'/api/payroll/project-employees?' in response.url and 'period=2026-07' in response.url) as cohort:
         page.locator('[data-pd-setup-scope="employee"]').check()
@@ -143,19 +145,21 @@ def test_project_period_policy_form_saves_draft_and_reload(configured_setup,work
     assert page.locator('#payrollSetupCard').is_hidden()
     assert page.locator('#pdPolicySchedule').input_value()==''
     page.locator('#pdPolicySchedule').fill('21')
-    page.locator('#pdPolicyModeToggle').click()
-    assert page.locator('#pdPolicyModeBadge').inner_text() == 'UAT'
-    assert page.locator('#pdPolicyScheduleStatus').is_visible()
-    page.locator('#pdPolicyScheduleStatus').select_option('OBSERVED_PATTERN')
+    assert page.locator('#pdPolicyScheduleStatus').input_value() == 'UNRESOLVED'
+    assert page.locator('#pdPolicyComponents tr').first.locator('td').count() == 4
     page.locator('[data-policy-custom-toggle="corp"]').click()
     assert page.locator('[data-policy-note-status="corp"] p').is_hidden()
     assert page.locator('[data-policy-custom-editor="corp"] input[type="text"]').input_value() == 'Belum ditetapkan'
     page.locator('[data-policy-custom-toggle="corp"]').click()
     assert page.locator('[data-policy-note-status="corp"] p').is_visible()
     assert page.locator('#pdPolicyCorp').input_value() == 'BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE'
+    page.locator('#pdPolicyReason').fill('Penyesuaian jadwal Project pada draft Juli')
     with page.expect_response(lambda response:'/api/payroll/setup/policy?' in response.url and response.request.method=='POST') as saved:
         page.locator('#pdPolicySave').click()
     assert saved.value.status==200,saved.value.text()
+    assert saved.value.json()['data']['project_policy']['project_schedule_status'] == 'UNRESOLVED'
+    assert saved.value.json()['data']['saved']['reason'] == 'Penyesuaian jadwal Project pada draft Juli'
+    assert page.locator('#pdPolicyReason').input_value() == ''
     assert 'v1 · Log Saved' in page.locator('#pdPolicyVersion').inner_text()
     page.locator('[data-pd-binder-tab="review"]').click()
     page.wait_for_function("document.querySelector('#pdReviewStatus').textContent.includes('1 draft policy ditemukan')")
@@ -164,7 +168,7 @@ def test_project_period_policy_form_saves_draft_and_reload(configured_setup,work
     assert page.locator('[data-pd-setup-scope="project"]').is_checked()
     assert page.locator('#pdPolicySchedule').input_value()=='21'
     assert page.locator('#pdPolicyCorpStatus').input_value()=='UNRESOLVED'
-    assert page.locator('#pdPolicyModeBadge').inner_text() == 'PROD'
+    assert page.locator('#pdPolicyModeToggle').count() == 0
     assert page.locator('#pdPolicyScheduleStatus').is_hidden()
     assert 'v1 · Log Saved' in page.locator('#pdPolicyVersion').inner_text()
     with page.expect_response(lambda r:'/api/payroll/project-employees?' in r.url):
@@ -190,6 +194,7 @@ def test_employee_policy_save_is_employee_scoped_and_reviewable(configured_setup
         page.locator('#pdScopeEmployeeSelect').select_option('50500')
     assert loaded.value.status==200,loaded.value.text()
     page.locator('#pdPolicyPayDate').fill('2026-07-28')
+    page.locator('#pdPolicyReason').fill('Tanggal bayar draft Employee Juli')
     with page.expect_response(lambda r:'/api/payroll/setup/policy?' in r.url and r.request.method=='POST' and 'scope=employee' in r.url and 'employee_id=50500' in r.url) as saved:
         page.locator('#pdPolicySave').click()
     assert saved.value.status==200,saved.value.text()
@@ -197,6 +202,7 @@ def test_employee_policy_save_is_employee_scoped_and_reviewable(configured_setup
     assert result['scope']=='employee' and result['employee']['id']==50500
     assert result['saved']['version_no']==1
     assert result['saved']['settings']['pay_date']=='2026-07-28'
+    assert result['saved']['reason']=='Tanggal bayar draft Employee Juli'
     assert 'Versi Employee v1 · Log Saved · terakhir disimpan' in page.locator('#pdPolicyVersion').inner_text()
     assert conn.execute('SELECT COUNT(*) FROM payroll_setup_employee_policy_revisions WHERE employee_id=50500').fetchone()[0]==1
     assert conn.execute('SELECT COUNT(*) FROM payroll_setup_configuration_revisions WHERE site_id=50300 AND period=\'2026-07\'').fetchone()[0]==0
@@ -282,7 +288,7 @@ def test_employee_attendance_api_counts_reload_failure_retry_and_no_excel_fallba
     page.locator('#pdScopeAttendanceRetry').click()
     page.wait_for_function("document.querySelector('#pdScopeAttendanceStatus').getAttribute('role')==='alert'")
     assert page.locator('#pdScopeObservedDays').inner_text()=='—'
-    assert 'Excel' in page.locator('#pdScopeAttendanceStatus').inner_text()
+    assert 'Jumlah hadir belum tersedia' in page.locator('#pdScopeAttendanceStatus').inner_text()
     page.unroute('**/api/attendance/employee-summary?*')
     page.locator('#pdScopeAttendanceRetry').click()
     page.wait_for_function("document.querySelector('#pdScopeObservedDays').textContent==='0'")

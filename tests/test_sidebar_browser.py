@@ -253,6 +253,7 @@ def test_storage_denied_still_allows_repeated_toggle(page):
 
 def test_submenu_hover_keeps_text_position_and_active_theme_style(page):
     page.evaluate("document.documentElement.dataset.theme = 'light'")
+    page.evaluate("document.documentElement.dataset.sidebarStyle = 'classic'")
     link = page.locator('.nav-child-link:not(.active)').first
     before = link.evaluate("el => el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft)")
     link.hover()
@@ -338,3 +339,33 @@ def test_expanded_sidebar_submenus_close_and_reopen_on_repeated_click(page, disc
     assert children.is_visible()
     assert parent.get_attribute('aria-expanded') == 'true'
     assert page.url == 'http://sidebar.test/'
+
+
+def test_sidebar_style_toggle_switches_modes_and_modern_style(page):
+    switch = page.locator("#btnToggleSidebarMode")
+    status = page.locator("#sidebarModeStatusText")
+    assert page.evaluate("document.documentElement.dataset.sidebarStyle") == "modern"
+    assert switch.get_attribute("aria-checked") == "true"
+    assert status.inner_text() == "Mode Baru"
+
+    # Toggle to Classic
+    switch.click()
+    assert page.evaluate("document.documentElement.dataset.sidebarStyle") == "classic"
+    assert switch.get_attribute("aria-checked") == "false"
+    assert status.inner_text() == "Mode Lama"
+    assert page.evaluate("localStorage.getItem('gmi_sidebar_style')") == "classic"
+
+    # Toggle back to Modern
+    switch.click()
+    assert page.evaluate("document.documentElement.dataset.sidebarStyle") == "modern"
+    assert switch.get_attribute("aria-checked") == "true"
+    assert status.inner_text() == "Mode Baru"
+    assert page.evaluate("localStorage.getItem('gmi_sidebar_style')") == "modern"
+
+
+def test_modern_sidebar_theme_styling(page):
+    page.evaluate("document.documentElement.dataset.theme = 'light'")
+    page.evaluate("document.documentElement.dataset.sidebarStyle = 'modern'")
+    sidebar = page.locator(".sidebar")
+    bg = sidebar.evaluate("el => getComputedStyle(el).backgroundImage")
+    assert "linear-gradient" in bg

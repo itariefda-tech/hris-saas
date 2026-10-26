@@ -63,13 +63,31 @@ def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace
     # A cached template can lack the newly added optional feedback node. It must
     # not turn successful profile/Payroll persistence into a fake Generate failure.
     page.locator("#payrollDetailAlert").evaluate("el => el.remove()")
-    assert page.locator("#gmiStart").is_visible()
+    page.locator("#btnOpenPayrollGuide").click()
+    page.locator("#payrollWorkflowGuideModal").wait_for(state="visible")
+    assert page.locator("#payrollWorkflowGuideModal").is_visible()
     assert page.locator("#payrollWorkPlanReview, #payrollDryRunSection, #btnApproveWorkPlanReview, #btnBulkApproveWorkPlanReview, #payrollOvertimeHours, #payrollOvertimeAmount, #payrollOvertimeMultiplier").count() == 0
     page.locator('[data-payroll-open-tab="gmiReadiness"]').click()
     assert page.locator("#gmiReadiness").is_visible()
-    page.locator("#gmiTabStart").click()
+    page.locator("#payrollWorkflowGuideModal").wait_for(state="hidden")
+    page.locator("#btnOpenPayrollGuide").click()
+    page.locator("#payrollWorkflowGuideModal").wait_for(state="visible")
     page.locator('[data-payroll-open-tab="gmiDesign"]').last.click()
+    page.locator("#payrollWorkflowGuideModal").wait_for(state="hidden")
     select_profile(page)
+    assert page.locator('#btnTogglePayrollSetup, #btnCancelGenerate, #btnRetryPayrollProfile').count() == 0
+    assert page.locator('#btnSavePayrollProfile').inner_text() == 'Saved Profile'
+    assert page.locator('#btnLoadSavedPayrollProfile').inner_text() == 'Load Saved'
+    assert page.locator('#btnGeneratePayroll').inner_text() == 'Generate'
+    assert page.locator('#payrollTaxStatus option[value="TK2"], #payrollTaxStatus option[value="TK3"]').count() == 2
+    assert page.locator('#payrollIsThrPeriod').locator('xpath=ancestor::*[contains(@class,"payroll-generate-only-section")]').count() == 1
+    assert 'tidak ikut Saved Profile' in page.locator('.payroll-generate-only-section').inner_text()
+    assert 'Log Saved' in page.locator('#payrollProfileSaveStatus').inner_text()
+    page.locator('#btnPayrollProfileInfo').click()
+    page.locator('#payrollProfileInfoModal.show').wait_for(state='visible')
+    assert 'Timesheet approved/locked' in page.locator('#payrollProfileInfoText').inner_text()
+    page.locator('#btnClosePayrollProfileInfo').click()
+    page.locator('#payrollProfileInfoModal').wait_for(state='hidden')
     page.locator("#salaryBase").fill("6000000")
     page.locator("#potonganTelat").fill("0")
     page.locator("#potonganAbsen").fill("0")
@@ -79,10 +97,24 @@ def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace
     page.locator("#payrollOvertimeRate").fill("90000")
     page.locator("#payrollTaxStatus").select_option("TK1")
     page.locator("#payrollBpjsEnabled").uncheck()
+    assert page.locator('#btnGeneratePayroll').is_disabled()
+    assert 'belum disimpan' in page.locator('#payrollProfileSaveStatus').inner_text()
     posted = []
     page.on("request", lambda request: posted.append(request) if request.method == "POST" and "/api/payroll/" in request.url else None)
+    with page.expect_response(lambda response: "/api/payroll/profile?" in response.url and response.request.method == 'POST') as saved:
+        page.locator('#btnSavePayrollProfile').click()
+    assert saved.value.status == 200, saved.value.text()
+    assert 'Log Saved' in page.locator('#payrollProfileSaveStatus').inner_text()
+    assert page.locator('#btnGeneratePayroll').is_enabled()
+    page.locator('#salaryBase').fill('6100000')
+    assert page.locator('#btnGeneratePayroll').is_disabled()
+    with page.expect_response(lambda response: "/api/payroll/profile?" in response.url and response.request.method == 'GET') as reloaded:
+        page.locator('#btnLoadSavedPayrollProfile').click()
+    assert reloaded.value.status == 200
+    assert page.locator('#salaryBase').input_value() == '6000000'
+    assert page.locator('#btnGeneratePayroll').is_enabled()
     with page.expect_response(lambda response: "/api/payroll/generate?" in response.url) as generated:
-        page.locator('#payrollGenerateForm [type="submit"]').click()
+        page.locator('#btnGeneratePayroll').click()
     assert generated.value.status == 200, generated.value.text()
     assert [urlsplit(request.url).path for request in posted] == ["/api/payroll/profile", "/api/payroll/generate"]
     assert not {"overtime_hours", "overtime_amount", "overtime_multiplier", "workforce_scope"} & posted[-1].post_data_json.keys()
@@ -104,6 +136,7 @@ def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace
     assert profile["bpjs_enabled"] is False
     page.reload(wait_until="networkidle")
     select_profile(page)
+    assert 'Log Saved' in page.locator('#payrollProfileSaveStatus').inner_text()
     assert page.locator("#salaryBase").input_value() == "6000000"
     assert page.locator("#potonganAbsen").input_value() == "0"
     assert page.locator('[data-payroll-allowance="tetap"]').input_value() == "700000"
@@ -129,6 +162,7 @@ def test_profile_switch_reset_error_retry_and_failed_save_do_not_generate(worksp
     assert page.locator("#potonganTelat").input_value() == "0"
     page.locator("#payrollThrAmount").fill("1000000")
     select_profile(page, "no-profile@test.local")
+    assert page.locator('#payrollProfileSaveStatus').inner_text() == 'Belum tersimpan'
     assert page.locator("#salaryBase").input_value() == ""
     assert page.locator('[data-payroll-allowance="tetap"]').input_value() == ""
     assert page.locator("#payrollThrAmount").input_value() == ""
@@ -137,17 +171,20 @@ def test_profile_switch_reset_error_retry_and_failed_save_do_not_generate(worksp
     page.wait_for_function("document.querySelector('#payrollAlert').textContent.includes('tidak dapat diakses')")
     assert page.locator("#salaryBase").input_value() == ""
     assert page.locator("#btnSavePayrollProfile").is_disabled()
-    assert page.locator('#payrollGenerateForm [type="submit"]').is_disabled()
+    assert page.locator('#btnGeneratePayroll').is_disabled()
     page.unroute("**/api/payroll/profile?*")
-    page.locator("#btnRetryPayrollProfile").click(); page.locator("#salaryBase:enabled").wait_for()
+    page.locator("#btnLoadSavedPayrollProfile").click(); page.locator("#salaryBase:enabled").wait_for()
     assert page.locator("#salaryBase").input_value() == "10000000"
     attempted = []
     page.on("request", lambda request: attempted.append(request.url) if request.method == "POST" else None)
     page.route("**/api/payroll/profile?*", lambda route: route.fulfill(status=503, json={"ok": False, "message": "Simpan gagal."}) if route.request.method == 'POST' else route.continue_())
     before = p._get_payroll_by_employee_period("stage5@test.local", "2026-07")
-    page.locator('#payrollGenerateForm [type="submit"]').click()
+    page.locator('#salaryBase').fill('6000000')
+    assert page.locator('#btnGeneratePayroll').is_disabled()
+    page.locator('#btnSavePayrollProfile').click()
     page.wait_for_function("document.querySelector('#payrollAlert').textContent.includes('Simpan gagal')")
     assert not any("/api/payroll/generate" in url for url in attempted)
+    assert page.locator('#btnGeneratePayroll').is_disabled()
     assert p._get_payroll_by_employee_period("stage5@test.local", "2026-07") == before
     assert page.locator('.floating-notification[data-notification-tone="error"]').filter(has_text="Simpan gagal").is_visible()
     assert page.locator("#payrollAlert").is_hidden()
@@ -197,9 +234,9 @@ def test_export_filter_history_readonly_escaped_text_and_mobile(workspace_browse
     assert hostile_name in page.locator("#payrollRows").inner_text()
     assert page.locator("#payrollRows img").count() == 0
     assert page.evaluate("window.payrollInjected === undefined")
-    assert page.locator("#btnExportExcel").inner_text() == "Export CSV"
+    assert page.locator("#btnExportCsv").inner_text() == "Export CSV"
     with page.expect_response(lambda response: "/api/payroll/list?" in response.url) as exported, page.expect_download() as downloaded:
-        page.locator("#btnExportExcel").click()
+        page.locator("#btnExportCsv").click()
     assert parse_qs(urlsplit(listed.value.url).query) == parse_qs(urlsplit(exported.value.url).query)
     downloaded.value.save_as(tmp_path / "export.csv")
     csv_rows = list(csv.reader(StringIO((tmp_path / "export.csv").read_text())))

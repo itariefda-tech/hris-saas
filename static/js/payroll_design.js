@@ -50,7 +50,7 @@
       input.value = saved?.find(row => row.code === component.code)?.value ?? component.value ?? '';
       input.dataset.value = 'true'; input.setAttribute('aria-label', 'Nilai ' + component.name);
       const td = document.createElement('td'); td.append(input);
-      tr.append(element('td', component.name), td, element('td', component.value === null ? 'Belum diisi pada Excel' : new Intl.NumberFormat('id-ID', {maximumFractionDigits: 4}).format(component.value)), element('td', component.locator)); rows.append(tr);
+      tr.append(element('td', component.name), td, element('td', component.value === null ? 'Belum diisi pada sumber tarif' : new Intl.NumberFormat('id-ID', {maximumFractionDigits: 4}).format(component.value)), element('td', component.locator)); rows.append(tr);
     }
     invalidate();
   }
@@ -101,7 +101,7 @@
       if (!response.ok || !payload.ok) throw new Error(payload.reason || 'Setup gagal diperiksa.');
       const data = payload.data;
       if (data.mode !== 'PROJECT_SETUP' || data.production_authorized !== false || data.project.site_id !== contract.project.site_id) throw new Error('Konteks setup berubah. Muat ulang halaman.');
-      results.append(element('h4', 'Konfigurasi setup lengkap'), element('p', data.position + ' · ' + data.period_start + ' → ' + data.period_end + ' · Schedule Excel ' + data.scheduled_days));
+      results.append(element('h4', 'Konfigurasi setup lengkap'), element('p', data.position + ' · ' + data.period_start + ' → ' + data.period_end + ' · Hari terjadwal ' + data.scheduled_days));
       results.append(element('p', 'Tahap yang masih perlu dilengkapi:'));
       const list = document.createElement('ul'); data.pending.forEach(value => list.append(element('li', value))); results.append(list);
       tab('pdResult'); message.textContent = 'Setup selesai diperiksa. Lengkapi sumber dan persetujuan sebelum payroll run.';
@@ -118,7 +118,7 @@
     }
     catch (_) {message.textContent = 'Browser tidak dapat menyimpan setup. Coba lagi setelah penyimpanan tersedia.';}
   });
-  root.querySelector('#pdReset').addEventListener('click', () => {if (contract && rate) {renderRate([]); tab('pdComponents'); message.textContent = 'Tarif dikembalikan ke sumber Excel. Simpan untuk memperbarui setup browser.';}});
+  root.querySelector('#pdReset').addEventListener('click', () => {if (contract && rate) {renderRate([]); tab('pdComponents'); message.textContent = 'Tarif dikembalikan ke sumber tarif. Simpan untuk memperbarui setup browser.';}});
   root.querySelector('#pdRetry').addEventListener('click', load);
   tab('pdConfig'); load();
 })();

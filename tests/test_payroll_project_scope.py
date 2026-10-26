@@ -179,6 +179,23 @@ def test_scoped_profile_cannot_write_another_project_or_conflicting_context(proj
     assert p._get_payroll_profile_for_employee('stage5@test.local') == before
 
 
+@pytest.mark.parametrize('changes', [
+    {'salary_base': 0},
+    {'salary_base': 'inf'},
+    {'allowances': {'tetap': -1}},
+    {'deductions': {'loan': 'invalid'}},
+    {'tax_status': 'unsupported'},
+])
+def test_profile_save_rejects_values_generate_cannot_use(projects, changes):
+    before = p._get_payroll_profile_for_employee('stage5@test.local')
+    payload = {'employee_email': 'stage5@test.local', 'site_id': 50300,
+               'period': '2026-07', 'salary_base': 6000000, **changes}
+    response = request_scope(projects, 'payroll_profile', '/api/payroll/profile?site_id=50300',
+                             method='POST', payload=payload)
+    assert response.status_code == 400
+    assert p._get_payroll_profile_for_employee('stage5@test.local') == before
+
+
 @pytest.mark.parametrize('endpoint,method', [('payroll_detail','GET'), ('payroll_update','POST'), ('payroll_approve','POST')])
 def test_record_actions_obey_selected_snapshot_project(projects, endpoint, method):
     pid = projects[2]
@@ -267,7 +284,7 @@ def test_global_project_browser_unprepared_setup_sources_records_and_reload(proj
     select_project(50300)
     assert page.locator('#pdForm').count() == 0
 
-    for tab in ('gmiStart', 'gmiDesign', 'gmiReadiness', 'gmiRecords', 'gmiSetup'):
+    for tab in ('gmiDesign', 'gmiReadiness', 'gmiRecords', 'gmiSetup'):
         page.locator(f'[data-gmi-tab={tab}]').click()
         assert page.locator('#'+tab).is_visible()
         assert page.locator('#payrollProjectSelect').input_value() == '50300'
@@ -287,8 +304,11 @@ def test_global_project_browser_unprepared_setup_sources_records_and_reload(proj
     assert page.locator('#payrollSetupCard').is_visible()
     page.locator('#salaryBase:enabled').wait_for()
     page.locator('#salaryBase').fill('6000000')
+    with page.expect_response(lambda r: '/api/payroll/profile?site_id=50300' in r.url and r.request.method == 'POST') as saved:
+        page.locator('#btnSavePayrollProfile').click()
+    assert saved.value.status == 200, saved.value.text()
     with page.expect_response(lambda r: '/api/payroll/generate?site_id=50300' in r.url) as generated:
-        page.locator('#payrollGenerateForm [type=submit]').click()
+        page.locator('#btnGeneratePayroll').click()
     assert generated.value.status == 200, generated.value.text()
     assert generated.value.json()['data']['site_id'] == 50300
     assert generated.value.json()['data']['official_calculation_source'] == 'approved_timesheet_and_overtime'

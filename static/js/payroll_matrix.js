@@ -32,12 +32,17 @@
       });
     }
     const requested = new URLSearchParams(location.search).get('payroll_tab');
-    const defaultTab = tabs.some(t=>t.dataset.gmiTab==='gmiStart') ? 'gmiStart' : tabs[0].dataset.gmiTab;
+    const defaultTab = tabs.some(t=>t.dataset.gmiTab==='gmiDesign') ? 'gmiDesign' : (tabs[0]?.dataset?.gmiTab || 'gmiDesign');
     selectTab(tabs.some(t=>t.dataset.gmiTab===requested) ? requested : defaultTab);
     for (const button of document.querySelectorAll('[data-payroll-open-tab]')) {
       button.addEventListener('click', () => {
         const tab = tabs.find(t => t.dataset.gmiTab === button.dataset.payrollOpenTab);
         if (tab) {selectTab(tab.dataset.gmiTab);tab.focus();}
+        const guideModal = document.getElementById('payrollWorkflowGuideModal');
+        if (guideModal && guideModal.classList.contains('show')) {
+          guideModal.classList.remove('show');
+          guideModal.setAttribute('aria-hidden', 'true');
+        }
       });
     }
   }
