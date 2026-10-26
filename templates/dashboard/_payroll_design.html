@@ -89,6 +89,7 @@
       </div>
       <div data-pd-scope-panel="policy-form">
       <p id="pdPolicyMessage" class="field-hint" role="status" aria-live="polite">Memuat policy periode aktif.</p>
+      <button type="button" class="btn secondary" id="pdPolicyRetry" hidden>Muat ulang policy</button>
       <form id="pdProjectPolicyForm" hidden>
         <div class="pd-form-grid pd-grid-5">
           <input id="pdPolicyPeriod" name="period" type="hidden" value="{{ payroll_review_period }}">
@@ -157,4 +158,4 @@
 
 </section>
 <script src="{{ url_for('static', filename='js/payroll_setup_scope.js', v='20261026-employee-policy-review-label') }}" defer></script>
-<script src="{{ url_for('static', filename='js/payroll_project_policy.js', v='20261026-employee-project-fallback') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_project_policy.js', v='20261026-employee-policy-retry') }}" defer></script>

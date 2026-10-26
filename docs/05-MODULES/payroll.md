@@ -440,6 +440,10 @@ Employee tersebut. Simpan pertama memeriksa versi Project yang sedang dilihat
 operator dan menolak versi default yang sudah berubah (HTTP 409). Respons API
 tetap membedakan `saved` (hanya revisi scope terpilih), `effective_scope`, dan
 `project_default_version`; nomor versi Employee tidak dicampur dengan Project.
+Jika pembacaan Employee sementara gagal karena storage Employee tidak tersedia,
+panel Attendance tetap tampil dan form bersama menampilkan nilai Project sebagai
+referensi. Save dinonaktifkan sampai pembacaan Employee berhasil; tombol
+**Muat ulang policy** mengulangi pembacaan tanpa perlu mengganti scope.
 
 Daftar Employee memakai read model `GET /api/payroll/project-employees`, yang
 memeriksa tenant, canonical `site_id`, Assignment ACTIVE/ENDED, dan rentang Payroll

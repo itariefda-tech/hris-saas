@@ -205,6 +205,9 @@ def test_employee_policy_save_is_employee_scoped_and_reviewable(configured_setup
     assert f'Employee · {employee_name}' in page.locator('#pdReviewDraftRows').inner_text()
 
 def test_employee_scope_load_failure_can_retry(configured_setup,workspace_browser):
+    _,_,conn,_,_,_=configured_setup
+    conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300 AND tenant_id=50100")
+    conn.commit()
     page,_,_,_=workspace_browser
     page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period=2026-07',wait_until='networkidle')
     page.route('**/api/payroll/project-employees?*',lambda route:route.fulfill(status=503,json={'ok':False,'reason':'temporary cohort failure'}))
@@ -218,6 +221,20 @@ def test_employee_scope_load_failure_can_retry(configured_setup,workspace_browse
     assert retried.value.status==200,retried.value.text()
     assert page.locator('#pdScopeEmployeeSelect').is_enabled()
     assert page.locator('#pdScopeEmployeeRetry').is_hidden()
+    page.route('**/api/payroll/setup/policy?*',lambda route:route.fulfill(status=503,json={'ok':False,'reason':'SETUP_EMPLOYEE_POLICY_MIGRATION_REQUIRED'}) if 'scope=employee' in route.request.url else route.continue_())
+    with page.expect_response(lambda r:'/api/payroll/setup/policy?' in r.url and 'scope=employee' in r.url) as failed:
+        page.locator('#pdScopeEmployeeSelect').select_option('50500')
+    assert failed.value.status==503
+    page.locator('#pdProjectPolicyForm').wait_for(state='visible')
+    assert page.locator('#pdPolicySave').is_disabled()
+    assert page.locator('#pdScopeAttendancePanel').is_visible()
+    assert page.locator('#pdPolicyRetry').is_visible()
+    page.unroute('**/api/payroll/setup/policy?*')
+    with page.expect_response(lambda r:'/api/payroll/setup/policy?' in r.url and 'scope=employee' in r.url) as policy_retried:
+        page.locator('#pdPolicyRetry').click()
+    assert policy_retried.value.status==200
+    assert page.locator('#pdProjectPolicyForm').is_visible()
+    assert page.locator('#pdPolicyRetry').is_hidden()
 
 def test_employee_attendance_api_counts_reload_failure_retry_and_no_excel_fallback(configured_setup,workspace_browser):
     _,source,c,_,_,_=configured_setup

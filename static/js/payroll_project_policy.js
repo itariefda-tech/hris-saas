@@ -6,6 +6,7 @@
   const form = root.querySelector('#pdProjectPolicyForm');
   const contextPeriod = root.querySelector('#pdContextPeriod');
   const status = root.querySelector('#pdPolicyMessage');
+  const retryButton = root.querySelector('#pdPolicyRetry');
   const version = root.querySelector('#pdPolicyVersion');
   const loadLatestButton = root.querySelector('#pdPolicyLoadLatest');
   const modeToggle = root.querySelector('#pdPolicyModeToggle');
@@ -197,12 +198,21 @@
       code:mode.dataset.policyComponent, mode:mode.value,
       reference:root.querySelector(`#pdPolicyComponents [data-policy-reference="${mode.dataset.policyComponent}"]`).value.trim()}));
   }
+  function renderForm(data) {
+    for (const key of policyFields) form.elements[key].value = data.project_policy[key] || '';
+    for (const key of settingsFields) form.elements[key].value = data.settings[key] || '';
+    renderPolicyNoteStates();
+    renderPrograms(data.settings.bpjs_programs);
+    renderComponents(data.component_catalogue, data.components);
+    form.hidden = false;
+  }
   async function load() {
     const seq = ++generation;
     const period = form.elements.period.value;
     const target = {...scopeTarget};
     if (target.scope === 'employee' && !target.employeeId) {
       current = null;
+      retryButton.hidden = true;
       form.hidden = true;
       loadLatestButton.disabled = true;
       show('Pilih Employee untuk memuat policy pada scope Employee.');
@@ -211,6 +221,7 @@
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) { form.hidden = true; show('Pilih bulan periode yang valid.', true); return; }
     loading = true;
     current = null;
+    retryButton.hidden = true;
     loadLatestButton.disabled = true;
     form.hidden = true;
     show(`Memuat policy ${target.scope === 'employee' ? 'Employee' : 'Project'} untuk periode aktif…`);
@@ -225,28 +236,38 @@
       current = body.data;
       lastLoadedPeriod = period;
       isDirty = false;
-      for (const key of policyFields) form.elements[key].value = current.project_policy[key] || '';
-      for (const key of settingsFields) form.elements[key].value = current.settings[key] || '';
-      renderPolicyNoteStates();
-      renderPrograms(current.settings.bpjs_programs);
-      renderComponents(current.component_catalogue, current.components);
+      renderForm(current);
       form.querySelector('#pdPolicySave').disabled = !current.can_save;
-      version.textContent = current.saved ? `Versi Employee v${current.saved.version_no} · DRAFT` :
+      version.textContent = current.saved ? `Versi ${target.scope === 'employee' ? 'Employee ' : ''}v${current.saved.version_no} · DRAFT` :
         target.scope === 'employee' && current.project_default_version
           ? `Default Project v${current.project_default_version} · belum ada override Employee`
           : 'Belum tersimpan';
-      form.hidden = false;
       status.textContent = '';
     } catch (error) {
       if (seq === generation) {
         current = null;
+        retryButton.hidden = false;
+        if (target.scope === 'employee' && error.message.includes('SETUP_EMPLOYEE_POLICY_MIGRATION_REQUIRED')) {
+          try {
+            const fallbackResponse = await fetch(url({scope:'project',employeeId:''}, period),
+              {headers:{Accept:'application/json'}, cache:'no-store'});
+            const fallback = await fallbackResponse.json();
+            if (seq === generation && fallbackResponse.ok && fallback.ok) {
+              renderForm(fallback.data);
+              form.querySelector('#pdPolicySave').disabled = true;
+              version.textContent = fallback.data.saved
+                ? `Default Project v${fallback.data.saved.version_no} · Employee belum dapat dimuat`
+                : 'Default Project belum tersimpan · Employee belum dapat dimuat';
+            }
+          } catch (_) { /* The original Employee load error remains visible. */ }
+        }
         let msg = error.message;
         if (msg.includes('SETUP_STORAGE_UNAVAILABLE') || msg.includes('no such table')) {
           msg = 'Penyimpanan setup policy belum terpasang di database server (migrasi schema diperlukan).';
         } else if (msg.includes('403') || msg.includes('forbidden')) {
           msg = 'Akses ditolak atau Employee tidak termasuk Assignment pada Project dan periode terpilih.';
         } else if (msg.includes('SETUP_EMPLOYEE_POLICY_MIGRATION_REQUIRED')) {
-          msg = 'Penyimpanan policy Employee belum terpasang di database server (migrasi schema diperlukan).';
+          msg = 'Policy Employee belum tersedia dari server. Nilai Project ditampilkan untuk referensi; klik Muat ulang policy untuk mencoba lagi.';
         }
         show(`Gagal memuat policy: ${msg}`, true);
       }
@@ -263,6 +284,9 @@
     if (isDirty && !window.confirm('Perubahan policy belum disimpan. Muat simpanan terakhir dan buang perubahan?')) return;
     load();
   });
+  retryButton.addEventListener('click', () => {
+    if (!loading && !saving) load();
+  });
 
   window.addEventListener('payroll-policy-scope-change', event => {
     if (saving) { event.preventDefault(); return; }
@@ -278,6 +302,7 @@
     if (scopeTarget.scope === 'employee' && !scopeTarget.employeeId) {
       ++generation;
       current = null;
+      retryButton.hidden = true;
       form.hidden = true;
       loadLatestButton.disabled = true;
       show('Pilih Employee untuk memuat policy pada scope Employee.');
@@ -305,7 +330,7 @@
     if(isDirty) isDirty=false;
     form.elements.period.value=period;
     if(scopeTarget.scope==='employee'){
-      ++generation;current=null;form.hidden=true;loadLatestButton.disabled=true;
+      ++generation;current=null;form.hidden=true;loadLatestButton.disabled=true;retryButton.hidden=true;
       show('Memeriksa Employee pada Project dan periode terpilih…');
       return;
     }
