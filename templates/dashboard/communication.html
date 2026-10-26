@@ -194,77 +194,62 @@
       </div>
     </article>
 
-    {# PANEL 2: LIVE CHAT #}
-    <article class="comm-card exec-card" id="communication-panel-chat" role="tabpanel" data-communication-panel="chat"{% if communication_parent_tab != 'chat' %} hidden{% endif %}>
-      <header class="exec-card__header exec-card__header--green">
-        <div class="exec-card__title-wrap">
-          <div class="exec-card__icon exec-card__icon--green">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 9h8m-8 4h6m4-9a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-5l-5 4v-4H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h14z"/></svg>
+    {# TAB 2: LIVE CHAT (STANDALONE, TANPA KARTU/PANEL PEMBUNGKUS) #}
+    <div class="comm-chat-standalone-wrap" id="communication-panel-chat" role="tabpanel" data-communication-panel="chat"{% if communication_parent_tab != 'chat' %} hidden{% endif %}>
+      <div class="comm-chat-app" id="commChatApp">
+        <div class="comm-chat-panel comm-chat-sidebar">
+          <div class="comm-chat-toolbar">
+            <div class="comm-chat-title">
+              <strong>Daftar Room</strong>
+              <span></span>
+            </div>
+            <div class="comm-chat-filters">
+              <button class="comm-chat-filter active" type="button" data-chat-filter="all" title="All" aria-label="All">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+              </button>
+              <button class="comm-chat-filter" type="button" data-chat-filter="group" title="Group" aria-label="Group">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm8 1a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM4.5 18.5c0-2.5 2.4-4.5 5.5-4.5s5.5 2 5.5 4.5M14 18.5c.2-1.6 1.6-2.9 3.5-2.9 1 0 1.9.3 2.5.9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <button class="comm-chat-filter" type="button" data-chat-filter="private" title="Private" aria-label="Private">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0v2h1a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2h1V8Zm2 2h8V8a4 4 0 1 0-8 0v2Z" fill="currentColor"/></svg>
+              </button>
+            </div>
           </div>
-          <div>
-            <h3 class="exec-card__title">Live Chat</h3>
-            <p class="exec-card__subtitle">Visual read-only untuk room aktif dan arus pesan terbaru agar komunikasi lapangan lebih terasa hidup dan mudah dipantau.</p>
-          </div>
-        </div>
-        <div class="exec-badge-pill exec-badge-pill--green"><span class="badge-dot-live"></span> Realtime Stream</div>
-      </header>
-      <div class="exec-card__body">
-        <div class="comm-two-col">
-          <div class="comm-list">
+          <div class="comm-chat-summary" id="commChatSummary"></div>
+          <div class="comm-chat-room-list" id="commChatRoomList">
             {% if not communication_live_rooms %}
             <div class="comm-empty">Belum ada room chat yang terlihat untuk akun ini.</div>
             {% else %}
-              {% for room in communication_live_rooms[:8] %}
-              <div class="comm-room-item">
-                <div class="comm-room-top">
-                  <div class="comm-room-title">{{ room.name }}</div>
-                  <span class="comm-badge">{{ room.type|replace('_',' ')|title }}</span>
+              {% for room in communication_live_rooms %}
+              <div class="comm-chat-room" data-room-id="{{ room.id }}">
+                <div class="comm-chat-room-head">
+                  <div class="comm-chat-room-name">{{ room.name }}</div>
+                  <div class="comm-chat-room-time">{{ room.last_message_at|display_datetime if room.last_message_at else "-" }}</div>
                 </div>
-                <div class="comm-room-sub">{{ room.last_message_preview or "Belum ada pesan." }}</div>
-                <div class="comm-room-sub">
-                  {{ room.last_message_at|display_datetime if room.last_message_at else "-" }}
-                  {% if room.unread_count %} • {{ room.unread_count }} unread{% endif %}
-                </div>
+                <div class="comm-chat-room-preview">{{ room.last_message_preview or "Belum ada pesan." }}</div>
               </div>
               {% endfor %}
             {% endif %}
           </div>
-          <div class="comm-chat-stream">
-            {% if not communication_live_messages %}
-            <div class="comm-empty">Belum ada arus pesan yang bisa ditampilkan.</div>
-            {% else %}
-              {% for item in communication_live_messages %}
-              <div class="comm-bubble {% if loop.index is odd %}self{% endif %}">
-                <div class="comm-bubble-meta">
-                  <span>{{ item.sender_email }}</span>
-                  <span>{{ item.created_at|display_datetime or "-" }}</span>
-                </div>
-                <div class="comm-bubble-room">{{ item.room_name }}</div>
-                <div>{{ item.message }}</div>
-              </div>
-              {% endfor %}
-            {% endif %}
+        </div>
+        <div class="comm-chat-panel comm-chat-stage">
+          <div class="comm-chat-stage-head" id="commChatRoomHeader">
+            <div class="comm-chat-title">
+              <strong>Pilih room chat</strong>
+              <span>Isi percakapan akan tampil di panel ini.</span>
+            </div>
           </div>
+          <div class="comm-chat-messages" id="commChatMessages">
+            <div class="comm-empty">{% if communication_live_rooms %}Pilih salah satu room untuk melihat isi chat.{% else %}Belum ada arus pesan yang bisa ditampilkan.{% endif %}</div>
+          </div>
+          <div class="comm-chat-readonly"></div>
         </div>
       </div>
-    </article>
+    </div>
 
-    {# PANEL 3: MONITOR & HISTORY #}
-    <article class="comm-card exec-card" id="communication-panel-monitor" role="tabpanel" data-communication-panel="monitor"{% if communication_parent_tab != 'monitor' %} hidden{% endif %}>
-      <header class="exec-card__header exec-card__header--purple">
-        <div class="exec-card__title-wrap">
-          <div class="exec-card__icon exec-card__icon--purple">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 14 14"/></svg>
-          </div>
-          <div>
-            <h3 class="exec-card__title">Feed, Monitor & History</h3>
-            <p class="exec-card__subtitle">Ringkasan pengumuman, incident, monitoring chat, dan audit trail dalam satu card agar lebih mudah discan dari atas ke bawah.</p>
-          </div>
-        </div>
-        <div class="exec-badge-pill exec-badge-pill--purple"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg> Audit Log</div>
-      </header>
-      <div class="exec-card__body">
-        <div class="comm-table-stack">
+    {# TAB 3: MONITOR & HISTORY (STANDALONE) #}
+    <div class="comm-monitor-standalone-wrap" id="communication-panel-monitor" role="tabpanel" aria-label="Feed, Monitor & History" data-communication-panel="monitor"{% if communication_parent_tab != 'monitor' %} hidden{% endif %}>
+      <div class="comm-table-stack comm-monitor-standalone-stack">
           <div class="comm-subpanel">
             <div class="comm-subhead comm-subhead--blue">
               <div class="comm-subhead__title-wrap">
@@ -358,23 +343,11 @@
           </div>
         </div>
       </div>
-    </article>
 
-    {# PANEL 4: CLIENT COMMUNICATION CONTROL #}
-    <article class="comm-card exec-card" id="communication-panel-control" role="tabpanel" data-communication-panel="control"{% if communication_parent_tab != 'control' %} hidden{% endif %}>
-      <header class="exec-card__header exec-card__header--amber">
-        <div class="exec-card__title-wrap">
-          <div class="exec-card__icon exec-card__icon--amber">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          </div>
-          <div>
-            <h3 class="exec-card__title">Client Communication Control</h3>
-            <p class="exec-card__subtitle">Setup communication per site. Filter scope dan pengaturan site dipisah agar lebih rapi dan mudah diatur.</p>
-          </div>
-        </div>
-        <div class="exec-badge-pill exec-badge-pill--amber"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> Governance</div>
-      </header>
-      <div class="exec-card__body">
+    {# TAB 4: CLIENT COMMUNICATION CONTROL (STANDALONE, TANPA KARTU/PANEL PEMBUNGKUS) #}
+    <div class="comm-control-standalone-wrap" id="communication-panel-control" role="tabpanel" aria-label="Client Communication Control" data-communication-panel="control"{% if communication_parent_tab != 'control' %} hidden{% endif %}>
+      <div class="comm-control-standalone-stack">
+        {# SUBPANEL 1: Policy Status & Scope Selector (MANDIRI) #}
         <div class="comm-subpanel comm-control-stack">
           <div class="comm-subhead comm-subhead--amber">
             <div class="comm-subhead__title-wrap">
@@ -416,6 +389,7 @@
           </form>
         </div>
 
+        {# SUBPANEL 2: Site Communication Setup (MANDIRI) #}
         {% if user.role == "hr_superadmin" %}
         {% if selected_communication_site %}
         <form class="comm-subpanel" method="post" action="{{ url_for('admin.settings_communication_update') }}">
@@ -459,13 +433,17 @@
           </div>
         </form>
         {% else %}
-        <div class="comm-empty">Pilih client lalu site untuk membuka setup communication pada site tersebut.</div>
+        <div class="comm-subpanel comm-empty-subpanel">
+          <div class="comm-empty">Pilih client lalu site atau gunakan filter project di atas untuk membuka setup communication pada site tersebut.</div>
+        </div>
         {% endif %}
         {% else %}
-        <div class="comm-empty">Client Communication Control hanya tersedia untuk HR superadmin.</div>
+        <div class="comm-subpanel comm-empty-subpanel">
+          <div class="comm-empty">Client Communication Control hanya tersedia untuk HR superadmin.</div>
+        </div>
         {% endif %}
       </div>
-    </article>
+    </div>
   </div>
 </div>
 
@@ -474,6 +452,20 @@
     const communicationBinder = document.querySelector("[data-communication-binder]");
     const communicationTabs = Array.from(document.querySelectorAll("[data-communication-tab]") || []);
     const communicationPanels = Array.from(document.querySelectorAll("[data-communication-panel]") || []);
+    function syncFilterFormTab(key) {
+      const projectFilterForm = document.getElementById("communicationProjectFilterForm");
+      if (projectFilterForm) {
+        let tabInput = projectFilterForm.querySelector('input[name="communication_tab"]');
+        if (!tabInput) {
+          tabInput = document.createElement("input");
+          tabInput.type = "hidden";
+          tabInput.name = "communication_tab";
+          projectFilterForm.appendChild(tabInput);
+        }
+        tabInput.value = key;
+      }
+    }
+
     function activateCommunicationTab(key, focusTab) {
       communicationTabs.forEach((tab) => {
         const isActive = tab.dataset.communicationTab === key;
@@ -488,7 +480,9 @@
       const url = new URL(window.location.href);
       url.searchParams.set("communication_tab", key);
       window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+      syncFilterFormTab(key);
     }
+    syncFilterFormTab(communicationBinder?.dataset?.activeTab || "announcement");
     communicationTabs.forEach((tab, index) => {
       tab.addEventListener("click", () => activateCommunicationTab(tab.dataset.communicationTab, false));
       tab.addEventListener("keydown", (event) => {
@@ -849,10 +843,11 @@
 
     function initChatView() {
       const liveChatCard = document.getElementById("communication-panel-chat");
-      const legacyShell = liveChatCard?.querySelector(".comm-two-col");
-      if (!liveChatCard || !legacyShell) return;
+      if (!liveChatCard) return;
 
-      legacyShell.outerHTML = `
+      const legacyShell = liveChatCard.querySelector(".comm-two-col");
+      if (legacyShell) {
+        legacyShell.outerHTML = `
         <div class="comm-chat-app" id="commChatApp">
           <div class="comm-chat-panel comm-chat-sidebar">
             <div class="comm-chat-toolbar">
@@ -891,6 +886,7 @@
           </div>
         </div>
       `;
+      }
 
       roomListEl = document.getElementById("commChatRoomList");
       roomHeaderEl = document.getElementById("commChatRoomHeader");

@@ -1,0 +1,726 @@
+<style>
+  .logistics-shell { display: grid; gap: 18px; }
+  .logistics-panel { display: grid; gap: 14px; }
+  .logistics-card { border: 1px solid var(--border); border-radius: 14px; padding: 18px; background: var(--panel); }
+  html[data-theme="light"] .logistics-card { background: #ffffff; }
+  .logistics-form-section { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 10px; }
+  .logistics-section-title { font-size: 13px; font-weight: 850; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+  .logistics-fields-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .logistics-fields-3col { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .logistics-field { display: grid; gap: 5px; }
+  .logistics-field label { font-size: 11.5px; color: var(--muted); font-weight: 700; text-transform: uppercase; }
+  .logistics-field .input[readonly] { background: color-mix(in srgb, var(--panel) 70%, var(--border)); cursor: not-allowed; }
+  .logistics-items-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 10px; }
+  .logistics-category-box { border: 1px solid var(--border); border-radius: 12px; padding: 12px; background: color-mix(in srgb, var(--panel) 94%, var(--accent) 3%); }
+  .logistics-category-box h4 { font-size: 12px; font-weight: 800; text-transform: uppercase; margin: 0 0 10px; color: var(--text); border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  .logistics-item-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px dashed var(--border); font-size: 12.5px; }
+  .logistics-item-inputs { display: flex; align-items: center; gap: 6px; }
+  .logistics-item-inputs input { width: 56px; padding: 4px 6px; font-size: 12px; text-align: center; height: 30px; }
+  .logistics-checkbox-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .logistics-checkbox-pill { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); font-size: 13px; font-weight: 600; cursor: pointer; }
+  .logistics-checkbox-pill input { width: 16px; height: 16px; accent-color: var(--accent); }
+  .logistics-badge { display: inline-flex; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; }
+  .logistics-badge.LENGKAP { background: rgba(16, 185, 129, 0.15); color: #10b981; }
+  .logistics-badge.KURANG { background: rgba(239, 68, 68, 0.15); color: #ef4444; }
+  .logistics-badge.ACTIVE { background: rgba(59, 130, 246, 0.15); color: #3b82f6; }
+  .logistics-badge.SYNCED_PAYROLL { background: rgba(139, 92, 246, 0.15); color: #8b5cf6; }
+  .logistics-table { width: 100%; min-width: 860px; border-collapse: collapse; }
+  .logistics-table th, .logistics-table td { padding: 11px 14px; border-bottom: 1px solid var(--border); text-align: left; font-size: 13px; white-space: nowrap; }
+  .logistics-table th { font-weight: 800; font-size: 11.5px; text-transform: uppercase; background: color-mix(in srgb, var(--panel) 85%, var(--border)); }
+  .logistics-detail-box { display: grid; gap: 14px; padding: 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+  @media (max-width: 1080px) {
+    .logistics-fields-grid, .logistics-fields-3col, .logistics-items-grid, .logistics-checkbox-grid { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 680px) {
+    .logistics-fields-grid, .logistics-fields-3col, .logistics-items-grid, .logistics-checkbox-grid { grid-template-columns: 1fr; }
+  }
+</style>
+
+<div class="logistics-shell" data-logistics-root data-project-site-id="{{ project_context.site_id if project_context else '' }}">
+
+  <!-- Notification Banner -->
+  <div class="pkwt-note" data-logistics-note aria-live="polite"></div>
+
+  <!-- Form Section: FORM CEKLIST PROSES KEPEGAWAIAN -->
+  <section class="logistics-panel" data-logistics-panel="create">
+    <article class="card exec-card logistics-card tso-card">
+      {% if project_context %}
+      <header class="project-panel-heading">
+        <div><span class="project-panel-eyebrow">Workforce Logistics</span><h3>FORM CEKLIST PROSES KEPEGAWAIAN</h3><p>Tanda Terima Registrasi, Administrasi Recruitment, Distribusi Logistik, & Induksi Operasional</p></div>
+        <span class="project-scope-chip">{{ project_context.site_name }}</span>
+      </header>
+      {% else %}
+      <header class="tso-card-head tso-card-head--blue exec-card__header exec-card__header--blue">
+        <div>
+          <h3 class="exec-card__title">FORM CEKLIST PROSES KEPEGAWAIAN</h3>
+          <div class="muted exec-card__subtitle">Tanda Terima Registrasi, Administrasi Recruitment, Distribusi Logistik, & Induksi Operasional</div>
+        </div>
+      </header>
+      {% endif %}
+      <div class="exec-card__body">
+        <form class="stack" data-logistics-form>
+          <!-- Header Penempatan & Pegawai (Project bertindak sebagai filter list employee) -->
+          <div class="logistics-fields-grid">
+            <div class="logistics-field">
+              <label>Site / Project Penempatan *</label>
+              <select class="input" name="site_id" required>
+                {% if project_context %}
+                <option value="{{ project_context.site_id }}" selected>{{ project_context.site_name }}</option>
+                {% else %}
+                <option value="">Pilih Site / Project...</option>
+                {% for site in sites|default([]) %}
+                <option value="{{ site.id }}">{{ site.name }}</option>
+                {% endfor %}
+                {% endif %}
+              </select>
+            </div>
+            <div class="logistics-field">
+              <label>Employee / Calon Karyawan *</label>
+              <select class="input" name="employee_id" required>
+                <option value="">Pilih Employee...</option>
+                {% set seen_emp_ids = [] %}
+                {% for a in pkwt_assignments|default([]) %}
+                  {% if a.employee_id and a.employee_id not in seen_emp_ids %}
+                    {% set _ = seen_emp_ids.append(a.employee_id) %}
+                    <option value="{{ a.employee_id }}"
+                            data-site-id="{{ a.site_id }}"
+                            data-site-name="{{ a.site_name or '' }}"
+                            data-job-title="{{ a.job_title or '' }}"
+                            data-nik="{{ a.employee_number or '' }}"
+                            data-name="{{ a.employee_name or '' }}"
+                            {% if project_context and a.site_id != project_context.site_id %}hidden{% endif %}>
+                      {{ a.employee_number or '-' }} · {{ a.employee_name }}{% if not project_context %} ({{ a.site_name or '-' }}){% endif %}
+                    </option>
+                  {% endif %}
+                {% endfor %}
+                {% for emp in employees|default([]) %}
+                  {% set eid = emp.id or emp.employee_id %}
+                  {% if eid and eid not in seen_emp_ids %}
+                    {% set _ = seen_emp_ids.append(eid) %}
+                    <option value="{{ eid }}"
+                            data-site-id="{{ emp.site_id or '' }}"
+                            data-site-name="{{ emp.site_name or emp.project_or_division_name or '' }}"
+                            data-job-title="{{ emp.job_title or emp.position_name or '' }}"
+                            data-nik="{{ emp.nik or emp.employee_number or '' }}"
+                            data-name="{{ emp.name or emp.full_name or '' }}">
+                      {{ emp.nik or emp.employee_number or '-' }} · {{ emp.name or emp.full_name }}
+                    </option>
+                  {% endif %}
+                {% endfor %}
+              </select>
+            </div>
+            <div class="logistics-field">
+              <label>Jabatan *</label>
+              <input class="input" type="text" name="position_name" placeholder="Contoh: Security / Danru" required>
+            </div>
+            <div class="logistics-field">
+              <label>Tanggal Formulir *</label>
+              <input class="input" type="date" name="form_date" required>
+            </div>
+          </div>
+
+          <!-- Bagian 1: TANDA TERIMA REGISTRASI -->
+          <div class="logistics-form-section">
+            <div class="logistics-section-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+              Bagian 1: Tanda Terima Registrasi (Diisi oleh HRD)
+            </div>
+            <div class="logistics-fields-grid">
+              <div class="logistics-field">
+                <label>Tanggal Bayar</label>
+                <input class="input" type="date" name="reg_payment_date">
+              </div>
+              <div class="logistics-field">
+                <label>Tanggal Mulai Tugas</label>
+                <input class="input" type="date" name="reg_duty_start_date">
+              </div>
+              <div class="logistics-field">
+                <label>Biaya Registrasi (Rp)</label>
+                <input class="input" type="number" step="1000" name="reg_total_fee" placeholder="Contoh: 1500000" value="1500000">
+              </div>
+              <div class="logistics-field">
+                <label>Di Bayar / DP Tunai (Rp)</label>
+                <input class="input" type="number" step="1000" name="reg_down_payment" placeholder="Contoh: 250000" value="250000">
+              </div>
+            </div>
+            <div class="logistics-fields-grid" style="margin-top: 10px;">
+              <div class="logistics-field">
+                <label>Sisa Biaya Registrasi (Hutang Rp)</label>
+                <input class="input" type="number" name="reg_remaining_balance" readonly value="1250000">
+              </div>
+              <div class="logistics-field">
+                <label>Tenor Cicilan (Bulan / Kali)</label>
+                <input class="input" type="number" min="1" max="12" name="reg_tenor_months" value="3">
+              </div>
+              <div class="logistics-field">
+                <label>Potongan Per Bulan (Rp)</label>
+                <input class="input" type="number" name="reg_monthly_installment" readonly value="417000">
+              </div>
+              <div class="logistics-field">
+                <label>Mulai Potongan Payroll</label>
+                <input class="input" type="date" name="reg_deduction_start_period">
+              </div>
+            </div>
+            <div class="logistics-fields-3col" style="margin-top: 10px;">
+              <div class="logistics-field">
+                <label>Nama Penerima</label>
+                <input class="input" type="text" name="reg_receiver_name" placeholder="Staff Penerima">
+              </div>
+              <div class="logistics-field">
+                <label>Nama HRD Department</label>
+                <input class="input" type="text" name="reg_hrd_officer_name" placeholder="Staff HRD">
+              </div>
+              <div class="logistics-field">
+                <label>Nama Kasir / Keuangan</label>
+                <input class="input" type="text" name="reg_cashier_name" placeholder="Kasir">
+              </div>
+            </div>
+          </div>
+
+          <!-- Bagian 2: CHECKLIST ADMINISTRASI RECRUITMENT -->
+          <div class="logistics-form-section">
+            <div class="logistics-section-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+              Bagian 2: Checklist Administrasi Recruitment (Diisi oleh HRD)
+            </div>
+            <div class="logistics-checkbox-grid">
+              <label class="logistics-checkbox-pill"><input type="checkbox" name="doc_reg_statement" checked> Surat Pernyataan Registrasi</label>
+              <label class="logistics-checkbox-pill"><input type="checkbox" name="doc_bank_account_form" checked> Form Rekening Bank</label>
+              <label class="logistics-checkbox-pill"><input type="checkbox" name="doc_pre_employment_induction" checked> Pre Employment Induction</label>
+              <label class="logistics-checkbox-pill"><input type="checkbox" name="doc_assignment_letter_spt" checked> Surat Tugas (SPT)</label>
+              <label class="logistics-checkbox-pill"><input type="checkbox" name="doc_training_statement"> Surat Pernyataan Training</label>
+              <label class="logistics-checkbox-pill"><input type="checkbox" name="doc_photo"> Pas Foto Fisik</label>
+            </div>
+          </div>
+
+          <!-- Bagian 3: TANDA TERIMA LOGISTIK -->
+          <div class="logistics-form-section">
+            <div class="logistics-section-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13"></rect><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon><circle cx="5.5" cy="18.5" r="2.5"></circle><circle cx="18.5" cy="18.5" r="2.5"></circle></svg>
+              Bagian 3: Tanda Terima Logistik (Diisi oleh Logistik)
+            </div>
+            <div class="logistics-items-grid">
+              <!-- Kolom 1: Pakaian & Sepatu -->
+              <div class="logistics-category-box">
+                <h4>1. Seragam & Sepatu</h4>
+                <div class="logistics-item-row"><span>Seragam PSH</span><div class="logistics-item-inputs"><input type="text" name="item_size_seragam_psh" placeholder="Size"><input type="number" min="0" name="item_qty_seragam_psh" value="0"></div></div>
+                <div class="logistics-item-row"><span>Seragam Safari</span><div class="logistics-item-inputs"><input type="text" name="item_size_seragam_safari" placeholder="Size"><input type="number" min="0" name="item_qty_seragam_safari" value="0"></div></div>
+                <div class="logistics-item-row"><span>Seragam PDH</span><div class="logistics-item-inputs"><input type="text" name="item_size_seragam_pdh" placeholder="Size" value="L"><input type="number" min="0" name="item_qty_seragam_pdh" value="1"></div></div>
+                <div class="logistics-item-row"><span>Seragam PDL</span><div class="logistics-item-inputs"><input type="text" name="item_size_seragam_pdl" placeholder="Size" value="L"><input type="number" min="0" name="item_qty_seragam_pdl" value="1"></div></div>
+                <div class="logistics-item-row"><span>Seragam PDL SUS</span><div class="logistics-item-inputs"><input type="text" name="item_size_seragam_pdl_sus" placeholder="Size"><input type="number" min="0" name="item_qty_seragam_pdl_sus" value="0"></div></div>
+                <div class="logistics-item-row"><span>Sepatu PDH</span><div class="logistics-item-inputs"><input type="text" name="item_size_sepatu_pdh" placeholder="Size" value="43"><input type="number" min="0" name="item_qty_sepatu_pdh" value="1"></div></div>
+                <div class="logistics-item-row"><span>Sepatu PDL</span><div class="logistics-item-inputs"><input type="text" name="item_size_sepatu_pdl" placeholder="Size" value="43"><input type="number" min="0" name="item_qty_sepatu_pdl" value="1"></div></div>
+                <div class="logistics-item-row"><span>Sepatu PDL Safety</span><div class="logistics-item-inputs"><input type="text" name="item_size_sepatu_pdl_safety" placeholder="Size"><input type="number" min="0" name="item_qty_sepatu_pdl_safety" value="0"></div></div>
+                <div class="logistics-item-row"><span>Sepatu PDL Secwan</span><div class="logistics-item-inputs"><input type="text" name="item_size_sepatu_pdl_secwan" placeholder="Size"><input type="number" min="0" name="item_qty_sepatu_pdl_secwan" value="0"></div></div>
+                <div class="logistics-item-row"><span>Kaos Dalam</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_kaos_dalam" value="1"></div></div>
+                <div class="logistics-item-row"><span>Kopel Hitam Lalin</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_kopel_hitam_lalin" value="0"></div></div>
+                <div class="logistics-item-row"><span>Kopel Putih Lalin</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_kopel_putih_lalin" value="0"></div></div>
+              </div>
+
+              <!-- Kolom 2: Aksesoris & Atribut -->
+              <div class="logistics-category-box">
+                <h4>2. Aksesoris & Atribut</h4>
+                <div class="logistics-item-row"><span>Kopel Hitam</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_kopel_hitam" value="1"></div></div>
+                <div class="logistics-item-row"><span>Kopel Putih</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_kopel_putih" value="0"></div></div>
+                <div class="logistics-item-row"><span>Talikur Pluit Hitam</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_talikur_pluit_hitam" value="1"></div></div>
+                <div class="logistics-item-row"><span>Talikur Pluit Putih</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_talikur_pluit_putih" value="0"></div></div>
+                <div class="logistics-item-row"><span>Topi Security Jaring</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_topi_sec_jaring" value="1"></div></div>
+                <div class="logistics-item-row"><span>Topi Security</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_topi_sec" value="0"></div></div>
+                <div class="logistics-item-row"><span>Topi PED PDH</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_topi_ped_pdh" value="0"></div></div>
+                <div class="logistics-item-row"><span>Sabuk Perekat</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_sabuk_perekat" value="0"></div></div>
+                <div class="logistics-item-row"><span>Karet Komando</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_karet_komando" value="0"></div></div>
+                <div class="logistics-item-row"><span>Kaos Kaki</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_kaos_kaki" value="1"></div></div>
+                <div class="logistics-item-row"><span>Logo GMI</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_logo_gmi" value="2"></div></div>
+                <div class="logistics-item-row"><span>Atribut Badge</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_atribut" value="2"></div></div>
+              </div>
+
+              <!-- Kolom 3: Peralatan Tugas & ID -->
+              <div class="logistics-category-box">
+                <h4>3. Peralatan Tugas & ID</h4>
+                <div class="logistics-item-row"><span>PR 24 (H) (P) (Tongkat)</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_pr24" value="0"></div></div>
+                <div class="logistics-item-row"><span>Ring PR 24 (H) (P)</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_ring_pr24" value="0"></div></div>
+                <div class="logistics-item-row"><span>Borgol</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_borgol" value="0"></div></div>
+                <div class="logistics-item-row"><span>Sarung Borgol (H) (P)</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_sarung_borgol" value="0"></div></div>
+                <div class="logistics-item-row"><span>Rompi Security</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_rompi_sec" value="0"></div></div>
+                <div class="logistics-item-row"><span>Pin Kewenangan</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_pin_kewenangan" value="1"></div></div>
+                <div class="logistics-item-row"><span>Badge Pangkat</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_badge_pangkat" value="0"></div></div>
+                <div class="logistics-item-row"><span>ID Card</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_id_card" value="1"></div></div>
+                <div class="logistics-item-row"><span>Name Tag</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_name_tag" value="0"></div></div>
+                <div class="logistics-item-row"><span>PIN GMI</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_pin_gmi" value="0"></div></div>
+              </div>
+            </div>
+
+            <!-- Keterangan Status Logistik -->
+            <div class="logistics-fields-grid" style="margin-top: 14px; align-items: flex-end;">
+              <div class="logistics-field">
+                <label>Status Kelengkapan Logistik</label>
+                <div style="display:flex;gap:12px;margin-top:4px;">
+                  <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
+                    <input type="radio" name="completeness_status" value="LENGKAP"> LENGKAP
+                  </label>
+                  <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
+                    <input type="radio" name="completeness_status" value="KURANG" checked> KURANG
+                  </label>
+                </div>
+              </div>
+              <div class="logistics-field" style="grid-column: span 2;">
+                <label>Daftar Kekurangan Item (Bila Status Kurang)</label>
+                <input class="input" type="text" name="shortage_items" placeholder="Contoh: 1. Kaos kaki, 2. Rompi Security">
+              </div>
+              <div class="logistics-field">
+                <label>Catatan Logistik</label>
+                <input class="input" type="text" name="logistics_notes" placeholder="Kondisi atau spesifikasi tambahan">
+              </div>
+            </div>
+          </div>
+
+          <!-- Bagian 4: INDUKSI OPERASIONAL -->
+          <div class="logistics-form-section">
+            <div class="logistics-section-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+              Bagian 4: Induksi Operasional
+            </div>
+            <div class="logistics-fields-grid" style="align-items: center;">
+              <div class="logistics-field" style="grid-column: span 2;">
+                <label>Konfirmasi Penerimaan Induksi</label>
+                <label class="logistics-checkbox-pill" style="margin-top: 4px;">
+                  <input type="checkbox" name="operational_induction_passed" value="1" checked>
+                  Telah menerima Induksi dan telah memahami Tugas dan Situasi Project (YES)
+                </label>
+              </div>
+              <div class="logistics-field">
+                <label>Tanggal Induksi</label>
+                <input class="input" type="date" name="induction_date">
+              </div>
+            </div>
+          </div>
+
+          <div style="margin-top: 20px; display: flex; gap: 10px;">
+            <button class="btn primary" type="submit">Simpan Form Ceklist Proses Kepegawaian</button>
+            <button class="btn secondary" type="reset">Reset Form</button>
+          </div>
+        </form>
+      </div>
+    </article>
+  </section>
+
+  <!-- List Section: DAFTAR FORM CEKLIST PROSES KEPEGAWAIAN -->
+  <section class="logistics-panel" data-logistics-panel="list">
+    <article class="card exec-card logistics-card tso-card">
+      {% if project_context %}
+      <header class="project-panel-heading project-panel-heading--list">
+        <div><span class="project-panel-eyebrow">Logistics Register</span><h3>Daftar Form Ceklist Proses Kepegawaian</h3><p>Histori tanda terima registrasi, serah terima seragam/logistik, dan status induksi</p></div>
+      </header>
+      {% else %}
+      <header class="tso-card-head tso-card-head--purple exec-card__header exec-card__header--purple">
+        <div>
+          <h3 class="exec-card__title">Daftar Form Ceklist Proses Kepegawaian</h3>
+          <div class="muted exec-card__subtitle">Histori tanda terima registrasi, serah terima seragam/logistik, dan status induksi</div>
+        </div>
+      </header>
+      {% endif %}
+      <div class="exec-card__body">
+        <div class="pkwt-filter-row">
+          <input class="input" data-logistics-search placeholder="Cari NIK, nama employee, project/site...">
+          <select class="input" data-logistics-filter style="max-width: 180px;">
+            <option value="">Semua Status</option>
+            <option value="LENGKAP">Logistik Lengkap</option>
+            <option value="KURANG">Logistik Kurang</option>
+          </select>
+          <button class="btn secondary" data-logistics-refresh type="button">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>
+            <span>Refresh</span>
+          </button>
+        </div>
+
+        <div class="pkwt-table-wrap project-table-wrap">
+          <table class="table logistics-table">
+            <thead>
+              <tr>
+                <th>NIK / Nama</th>
+                <th>Site / Jabatan</th>
+                <th>Tanggal Form</th>
+                <th>Total Biaya (DP)</th>
+                <th>Sisa Piutang (Cicilan)</th>
+                <th>Status Logistik</th>
+                <th>Induksi</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody data-logistics-rows>
+              <tr><td colspan="8">Memuat data form logistik...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </article>
+
+    <!-- Detail Box -->
+    <section class="card exec-card logistics-card logistics-detail-box" data-logistics-detail hidden></section>
+  </section>
+</div>
+
+<script>
+(()=>{
+  const root = document.querySelector('[data-logistics-root]');
+  if(!root) return;
+
+  const form = root.querySelector('[data-logistics-form]');
+  const rows = root.querySelector('[data-logistics-rows]');
+  const detail = root.querySelector('[data-logistics-detail]');
+  const note = root.querySelector('[data-logistics-note]');
+  const searchInput = root.querySelector('[data-logistics-search]');
+  const filterSelect = root.querySelector('[data-logistics-filter]');
+  const refreshBtn = root.querySelector('[data-logistics-refresh]');
+
+  const siteSelect = form ? form.querySelector('[name=site_id]') : null;
+  const empSelect = form ? form.querySelector('[name=employee_id]') : null;
+  const posInput = form ? form.querySelector('[name=position_name]') : null;
+
+  function filterEmployeesBySite() {
+    if (!siteSelect || !empSelect) return;
+    const selectedSiteId = siteSelect.value ? String(siteSelect.value) : '';
+    const currentEmpVal = empSelect.value;
+    let hasMatchingSelection = false;
+
+    Array.from(empSelect.options).forEach((opt, idx) => {
+      if (idx === 0) return;
+      const optSiteId = opt.dataset.siteId || '';
+      const match = !selectedSiteId || !optSiteId || optSiteId === selectedSiteId;
+      opt.hidden = !match;
+      if (match && opt.value === currentEmpVal) {
+        hasMatchingSelection = true;
+      }
+    });
+
+    if (!hasMatchingSelection && currentEmpVal) {
+      empSelect.value = '';
+      if (posInput && posInput.dataset.autofilled === '1') {
+        posInput.value = '';
+      }
+    }
+  }
+
+  if (siteSelect) {
+    siteSelect.addEventListener('change', () => {
+      filterEmployeesBySite();
+    });
+  }
+
+  if (empSelect) {
+    empSelect.addEventListener('change', () => {
+      const opt = empSelect.selectedOptions[0];
+      if (!opt) return;
+      const optJob = opt.dataset.jobTitle || '';
+      const optSite = opt.dataset.siteId || '';
+      if (posInput && optJob && (!posInput.value || posInput.dataset.autofilled === '1')) {
+        posInput.value = optJob;
+        posInput.dataset.autofilled = '1';
+      }
+      if (siteSelect && !siteSelect.value && optSite) {
+        siteSelect.value = optSite;
+        filterEmployeesBySite();
+      }
+    });
+  }
+
+  if (posInput) {
+    posInput.addEventListener('input', () => {
+      posInput.dataset.autofilled = '0';
+    });
+  }
+
+  filterEmployeesBySite();
+
+  let items = [];
+  const projectSiteId = root.dataset.projectSiteId;
+
+  // Set default today date
+  const todayStr = new Date().toISOString().split('T')[0];
+  if (form) {
+    form.querySelector('[name=form_date]').value = todayStr;
+    form.querySelector('[name=reg_payment_date]').value = todayStr;
+    form.querySelector('[name=reg_duty_start_date]').value = todayStr;
+    form.querySelector('[name=induction_date]').value = todayStr;
+  }
+
+  // Auto-calculation of registration fee
+  function recalculateFees() {
+    if (!form) return;
+    const total = parseFloat(form.querySelector('[name=reg_total_fee]').value) || 0;
+    const dp = parseFloat(form.querySelector('[name=reg_down_payment]').value) || 0;
+    const tenor = parseInt(form.querySelector('[name=reg_tenor_months]').value) || 1;
+    const remaining = Math.max(0, total - dp);
+    const monthly = tenor > 0 ? Math.round(remaining / tenor) : 0;
+
+    form.querySelector('[name=reg_remaining_balance]').value = remaining;
+    form.querySelector('[name=reg_monthly_installment]').value = monthly;
+  }
+
+  if (form) {
+    form.querySelector('[name=reg_total_fee]').addEventListener('input', recalculateFees);
+    form.querySelector('[name=reg_down_payment]').addEventListener('input', recalculateFees);
+    form.querySelector('[name=reg_tenor_months]').addEventListener('input', recalculateFees);
+  }
+
+  const esc = v => String(v ?? '-').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const fmtMoney = n => 'Rp ' + (Number(n) || 0).toLocaleString('id-ID');
+
+  async function api(url, opt = {}) {
+    const res = await fetch(url, {
+      headers: { 'Content-Type': 'application/json', ...(opt.headers || {}) },
+      ...opt
+    });
+    const payload = await res.json();
+    if (!res.ok || payload.ok === false) {
+      throw new Error(payload.message || payload.error || 'Terjadi kesalahan sistem.');
+    }
+    return payload.data;
+  }
+
+  function renderRows() {
+    let list = items;
+    const q = (searchInput?.value || '').toLowerCase().trim();
+    const st = filterSelect?.value;
+
+    if (q) {
+      list = list.filter(i =>
+        (i.employee_name || '').toLowerCase().includes(q) ||
+        (i.employee_nik || '').toLowerCase().includes(q) ||
+        (i.project_name || i.site_name || '').toLowerCase().includes(q)
+      );
+    }
+    if (st) {
+      list = list.filter(i => i.completeness_status === st);
+    }
+
+    if (!list.length) {
+      rows.innerHTML = '<tr><td colspan="8">Belum ada form ceklist proses kepegawaian.</td></tr>';
+      return;
+    }
+
+    rows.innerHTML = list.map(item => `
+      <tr>
+        <td>
+          <div style="font-weight:700;">${esc(item.employee_name || item.candidate_name)}</div>
+          <div style="font-size:12px;color:var(--muted);">${esc(item.employee_nik)}</div>
+        </td>
+        <td>
+          <div>${esc(item.site_name || item.project_name)}</div>
+          <div style="font-size:12px;color:var(--muted);">${esc(item.position_name)}</div>
+        </td>
+        <td>${esc(item.form_date)}</td>
+        <td>
+          <div>${fmtMoney(item.total_fee)}</div>
+          <div style="font-size:11px;color:#10b981;">DP: ${fmtMoney(item.down_payment)}</div>
+        </td>
+        <td>
+          <div style="font-weight:700;color:#f59e0b;">${fmtMoney(item.remaining_balance)}</div>
+          <div style="font-size:11px;color:var(--muted);">${item.installment_count ? item.installment_count + 'x @ ' + fmtMoney(item.monthly_installment) : '-'}</div>
+        </td>
+        <td>
+          <span class="logistics-badge ${item.completeness_status}">${esc(item.completeness_status)}</span>
+        </td>
+        <td>
+          <span class="logistics-badge ${item.operational_induction_passed ? 'LENGKAP' : 'KURANG'}">
+            ${item.operational_induction_passed ? 'YES' : 'NO'}
+          </span>
+        </td>
+        <td>
+          <div style="display:flex;gap:6px;">
+            <button class="btn secondary" data-action="detail" data-id="${item.id}" style="padding:4px 8px;font-size:12px;">Detail</button>
+            <button class="btn secondary" data-action="sync-payroll" data-id="${item.id}" style="padding:4px 8px;font-size:12px;" title="Sinkronkan potongan registrasi ke Payroll">Sync REG</button>
+          </div>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  async function loadData() {
+    try {
+      const query = new URLSearchParams();
+      if (projectSiteId) query.set('site_id', projectSiteId);
+      items = await api('/api/onboarding-logistics?' + query.toString());
+      renderRows();
+          } catch(err) {
+      if (note) note.textContent = err.message;
+    }
+  }
+
+  async function showDetail(id) {
+    try {
+      const data = await api(`/api/onboarding-logistics/${id}`);
+      detail.hidden = false;
+      const reg = data.registration_fee || {};
+      detail.innerHTML = `
+        <header class="exec-card__header exec-card__header--blue" style="border-radius:12px 12px 0 0;margin:-18px -18px 14px -18px;">
+          <div>
+            <h3 class="exec-card__title">Detail Form Ceklist: ${esc(data.employee_name || data.candidate_name)}</h3>
+            <p class="exec-card__subtitle">Site: ${esc(data.site_name || data.project_name)} · Jabatan: ${esc(data.position_name)} · Tanggal: ${esc(data.form_date)}</p>
+          </div>
+          <span class="logistics-badge ${data.completeness_status}">${data.completeness_status}</span>
+        </header>
+
+        <div class="logistics-fields-grid">
+          <div class="card" style="padding:10px;">
+            <small style="color:var(--muted);text-transform:uppercase;font-size:10.5px;">Biaya Registrasi Total</small>
+            <div style="font-size:16px;font-weight:800;">${fmtMoney(reg.total_fee)}</div>
+            <div style="font-size:11.5px;color:#10b981;">DP: ${fmtMoney(reg.down_payment)}</div>
+          </div>
+          <div class="card" style="padding:10px;">
+            <small style="color:var(--muted);text-transform:uppercase;font-size:10.5px;">Sisa Hutang Registrasi</small>
+            <div style="font-size:16px;font-weight:800;color:#f59e0b;">${fmtMoney(reg.remaining_balance)}</div>
+            <div style="font-size:11.5px;color:var(--muted);">Cicilan: ${fmtMoney(reg.monthly_installment)} x ${reg.installment_count || 0} bln</div>
+          </div>
+          <div class="card" style="padding:10px;">
+            <small style="color:var(--muted);text-transform:uppercase;font-size:10.5px;">Status Sinkronisasi Payroll</small>
+            <div style="font-size:15px;font-weight:700;">${esc(reg.status || 'ACTIVE')}</div>
+            <div style="font-size:11.5px;color:var(--muted);">${esc(reg.payroll_ledger_ref || 'Belum tersinkron')}</div>
+          </div>
+          <div class="card" style="padding:10px;">
+            <small style="color:var(--muted);text-transform:uppercase;font-size:10.5px;">Induksi Operasional</small>
+            <div style="font-size:15px;font-weight:700;color:${data.operational_induction_passed ? '#10b981' : '#ef4444'};">
+              ${data.operational_induction_passed ? 'SUDAH INDUKSI' : 'BELUM INDUKSI'}
+            </div>
+            <div style="font-size:11.5px;color:var(--muted);">Tgl: ${esc(data.induction_date || '-')}</div>
+          </div>
+        </div>
+
+        <div style="margin-top:14px;">
+          <h4 style="font-size:12px;font-weight:800;text-transform:uppercase;margin-bottom:8px;">Kelengkapan Berkas Administrasi</h4>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            ${(data.admin_docs || []).map(d => `
+              <span class="logistics-badge ${d.is_checked ? 'LENGKAP' : 'KURANG'}">
+                ${d.is_checked ? '✓' : '✗'} ${esc(d.doc_name)}
+              </span>
+            `).join('')}
+          </div>
+        </div>
+
+        <div style="margin-top:14px;">
+          <h4 style="font-size:12px;font-weight:800;text-transform:uppercase;margin-bottom:8px;">Kekurangan Item Logistik</h4>
+          <p style="font-size:13px;color:var(--muted);">${esc(data.shortage_items?.join(', ') || data.notes || 'Tidak ada catatan kekurangan.')}</p>
+        </div>
+
+        <div style="margin-top:16px;display:flex;gap:10px;">
+          <button class="btn secondary" data-action="sync-payroll" data-id="${data.id}">Sinkronkan ke Payroll (REG)</button>
+          <button class="btn secondary" onclick="window.print()">Cetak Tanda Terima</button>
+          <button class="btn secondary" onclick="document.querySelector('[data-logistics-detail]').hidden=true;">Tutup</button>
+        </div>
+      `;
+    } catch(err) {
+      if (note) note.textContent = err.message;
+    }
+  }
+
+  // Handle Create Checklist Form Submit
+  if (form) {
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      try {
+        const fd = new FormData(form);
+        const empSelect = form.querySelector('[name=employee_id]');
+        const selectedEmp = empSelect.selectedOptions[0];
+
+        const payload = {
+          employee_id: parseInt(fd.get('employee_id')),
+          site_id: parseInt(fd.get('site_id')),
+          candidate_name: selectedEmp ? selectedEmp.dataset.name : '',
+          position_name: fd.get('position_name') || '',
+          form_date: fd.get('form_date') || todayStr,
+          completeness_status: fd.get('completeness_status') || 'KURANG',
+          shortage_items: fd.get('shortage_items') ? [fd.get('shortage_items')] : [],
+          notes: fd.get('logistics_notes') || '',
+          operational_induction_passed: fd.get('operational_induction_passed') ? 1 : 0,
+          induction_date: fd.get('induction_date') || todayStr,
+          registration_fee: {
+            payment_date: fd.get('reg_payment_date') || todayStr,
+            duty_start_date: fd.get('reg_duty_start_date') || todayStr,
+            total_fee: parseFloat(fd.get('reg_total_fee')) || 0,
+            down_payment: parseFloat(fd.get('reg_down_payment')) || 0,
+            tenor_months: parseInt(fd.get('reg_tenor_months')) || 3,
+            deduction_start_period: fd.get('reg_deduction_start_period') || '',
+            receiver_name: fd.get('reg_receiver_name') || '',
+            hrd_officer_name: fd.get('reg_hrd_officer_name') || '',
+            cashier_name: fd.get('reg_cashier_name') || '',
+          },
+          admin_docs: [
+            { code: 'reg_statement', name: 'Surat Pernyataan Registrasi', is_checked: fd.get('doc_reg_statement') ? 1 : 0 },
+            { code: 'bank_account_form', name: 'Form Rekening Bank', is_checked: fd.get('doc_bank_account_form') ? 1 : 0 },
+            { code: 'pre_employment_induction', name: 'Pre Employment Induction', is_checked: fd.get('doc_pre_employment_induction') ? 1 : 0 },
+            { code: 'assignment_letter_spt', name: 'Surat Tugas (SPT)', is_checked: fd.get('doc_assignment_letter_spt') ? 1 : 0 },
+            { code: 'training_statement', name: 'Surat Pernyataan Training', is_checked: fd.get('doc_training_statement') ? 1 : 0 },
+            { code: 'photo', name: 'Foto', is_checked: fd.get('doc_photo') ? 1 : 0 },
+          ],
+          logistics_items: []
+        };
+
+        // Gather logistics items with quantities
+        form.querySelectorAll('.logistics-item-row').forEach(row => {
+          const qtyInput = row.querySelector('input[type=number]');
+          const sizeInput = row.querySelector('input[type=text]');
+          const itemName = row.querySelector('span')?.textContent || '';
+          if (qtyInput) {
+            const qty = parseInt(qtyInput.value) || 0;
+            const code = qtyInput.name.replace('item_qty_', '');
+            payload.logistics_items.push({
+              code: code,
+              name: itemName,
+              size: sizeInput ? sizeInput.value : '',
+              quantity: qty,
+              received_status: qty > 0 ? 'RECEIVED' : 'SHORTAGE'
+            });
+          }
+        });
+
+        await api('/api/onboarding-logistics', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+
+        if (note) note.textContent = 'Form Ceklist Proses Kepegawaian berhasil disimpan!';
+        form.reset();
+        form.querySelector('[name=form_date]').value = todayStr;
+        recalculateFees();
+        await loadData();
+      } catch(err) {
+        if (note) note.textContent = err.message;
+      }
+    });
+  }
+
+  // Row actions (Detail & Sync Payroll)
+  root.addEventListener('click', async event => {
+    const btn = event.target.closest('button[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+    const id = btn.dataset.id;
+
+    if (action === 'detail') {
+      showDetail(id);
+    } else if (action === 'sync-payroll') {
+      try {
+        await api(`/api/onboarding-logistics/${id}/sync-payroll`, { method: 'POST' });
+        if (note) note.textContent = 'Potongan registrasi berhasil disinkronkan ke Ledger Payroll (REG)!';
+        await loadData();
+        if (!detail.hidden) showDetail(id);
+      } catch(err) {
+        if (note) note.textContent = err.message;
+      }
+    }
+  });
+
+  if (refreshBtn) refreshBtn.onclick = loadData;
+  if (filterSelect) filterSelect.onchange = renderRows;
+  if (searchInput) {
+    let timer;
+    searchInput.oninput = () => {
+      clearTimeout(timer);
+      timer = setTimeout(renderRows, 300);
+    };
+  }
+
+  loadData();
+})();
+</script>
+

@@ -569,3 +569,61 @@ def test_owner_communication_dependencies_auto_enable_chat(communication_db):
         _employee_session(client)
         response = client.get("/api/chat/list")
         assert response.status_code == 200
+
+
+def test_admin_communication_live_chat_and_control_standalone_with_site_filter(communication_db):
+    _seed_communication_data(communication_db)
+    _enable_communication_stack()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        _admin_session(client)
+
+        # 1. Live Chat Standalone
+        resp_chat = client.get("/dashboard/admin/communication?communication_tab=chat")
+        assert resp_chat.status_code == 200
+        html_chat = resp_chat.get_data(as_text=True)
+        assert 'id="communication-panel-chat"' in html_chat
+        assert 'class="comm-chat-standalone-wrap"' in html_chat
+        assert 'exec-card__header--green' not in html_chat
+        assert 'comm-chat-app' in html_chat
+
+        # 2. Communication Control Standalone (without wrapping card)
+        resp_ctrl = client.get("/dashboard/admin/communication?communication_tab=control")
+        assert resp_ctrl.status_code == 200
+        html_ctrl = resp_ctrl.get_data(as_text=True)
+        assert 'id="communication-panel-control"' in html_ctrl
+        assert 'class="comm-control-standalone-wrap"' in html_ctrl
+        assert 'comm-control-standalone-stack' in html_ctrl
+        assert 'exec-card__header--amber' not in html_ctrl
+        assert "Policy Status &amp; Scope Selector" in html_ctrl
+        assert "Client Communication Control" in html_ctrl
+
+        # 3. Project Filter Controls both Live Chat and Communication Control
+        resp_filtered = client.get("/dashboard/admin/communication?communication_tab=control&site_id=2")
+        assert resp_filtered.status_code == 200
+        html_filtered = resp_filtered.get_data(as_text=True)
+        assert "Site Communication Setup" in html_filtered
+        assert "Site B" in html_filtered
+
+        # 4. Monitor & History Standalone (without wrapping card)
+        resp_monitor = client.get("/dashboard/admin/communication?communication_tab=monitor")
+        assert resp_monitor.status_code == 200
+        html_monitor = resp_monitor.get_data(as_text=True)
+        assert 'id="communication-panel-monitor"' in html_monitor
+        assert 'class="comm-monitor-standalone-wrap"' in html_monitor
+        assert 'comm-monitor-standalone-stack' in html_monitor
+        assert 'exec-card__header--purple' not in html_monitor
+        assert "Announcement Feed" in html_monitor
+        assert "Incident Feed" in html_monitor
+        assert "Monitor &amp; Audit Trail" in html_monitor
+        assert "Feed, Monitor & History" in html_monitor
+
+        # 5. Project Filter Controls Monitor & History
+        resp_monitor_filtered = client.get("/dashboard/admin/communication?communication_tab=monitor&site_id=2")
+        assert resp_monitor_filtered.status_code == 200
+        html_monitor_filtered = resp_monitor_filtered.get_data(as_text=True)
+        assert 'id="communication-panel-monitor"' in html_monitor_filtered
+        assert "Site B" in html_monitor_filtered or "Site 2" in html_monitor_filtered or "Broadcasts" in html_monitor_filtered
+

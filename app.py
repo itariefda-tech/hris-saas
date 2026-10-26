@@ -6987,6 +6987,78 @@ def create_app() -> Flask:
             try: os.remove(temp_path)
             except OSError: pass
 
+    @app.route("/api/onboarding-logistics", methods=["GET", "POST"])
+    def api_onboarding_logistics():
+        from services import logistics_onboarding
+        user = _current_user()
+        if not user:
+            return jsonify(ok=False, message="Unauthorized"), 401
+        conn = _db_connect()
+        try:
+            logistics_onboarding.ensure_schema(conn)
+            if request.method == "GET":
+                site_id_arg = request.args.get("site_id")
+                site_id = int(site_id_arg) if site_id_arg and site_id_arg.isdigit() else None
+                emp_id_arg = request.args.get("employee_id")
+                emp_id = int(emp_id_arg) if emp_id_arg and emp_id_arg.isdigit() else None
+                tenant_id = _resolve_tenant_id_for_user(user)
+                data = logistics_onboarding.list_checklists(conn, tenant_id=tenant_id, site_id=site_id, employee_id=emp_id)
+                return jsonify(ok=True, data=data), 200
+            else:
+                payload = request.get_json(silent=True) or {}
+                payload["tenant_id"] = _resolve_tenant_id_for_user(user)
+                result = logistics_onboarding.create_checklist(conn, payload, user_id=user.id)
+                conn.commit()
+                return jsonify(ok=True, data=result), 201
+        except Exception as exc:
+            conn.rollback()
+            return jsonify(ok=False, message=str(exc)), 400
+        finally:
+            conn.close()
+
+    @app.route("/api/onboarding-logistics/<int:checklist_id>", methods=["GET", "PUT", "PATCH"])
+    def api_onboarding_logistics_detail(checklist_id: int):
+        from services import logistics_onboarding
+        user = _current_user()
+        if not user:
+            return jsonify(ok=False, message="Unauthorized"), 401
+        conn = _db_connect()
+        try:
+            logistics_onboarding.ensure_schema(conn)
+            if request.method == "GET":
+                data = logistics_onboarding.get_checklist(conn, checklist_id)
+                if not data:
+                    return jsonify(ok=False, message="Data tidak ditemukan"), 404
+                return jsonify(ok=True, data=data), 200
+            else:
+                payload = request.get_json(silent=True) or {}
+                result = logistics_onboarding.update_checklist(conn, checklist_id, payload, user_id=user.id)
+                conn.commit()
+                return jsonify(ok=True, data=result), 200
+        except Exception as exc:
+            conn.rollback()
+            return jsonify(ok=False, message=str(exc)), 400
+        finally:
+            conn.close()
+
+    @app.route("/api/onboarding-logistics/<int:checklist_id>/sync-payroll", methods=["POST"])
+    def api_onboarding_logistics_sync_payroll(checklist_id: int):
+        from services import logistics_onboarding
+        user = _current_user()
+        if not user:
+            return jsonify(ok=False, message="Unauthorized"), 401
+        conn = _db_connect()
+        try:
+            logistics_onboarding.ensure_schema(conn)
+            result = logistics_onboarding.sync_registration_fee_to_payroll(conn, checklist_id, user_id=user.id)
+            conn.commit()
+            return jsonify(ok=True, data=result, message="Potongan registrasi berhasil disinkronkan ke Ledger Payroll."), 200
+        except Exception as exc:
+            conn.rollback()
+            return jsonify(ok=False, message=str(exc)), 400
+        finally:
+            conn.close()
+
     @app.route("/api/projects/<int:project_site_id>/holidays", methods=["GET"])
     @app.route("/api/holidays", methods=["GET"])
     def holiday_list_api(project_site_id: int | None = None):
@@ -13351,6 +13423,7 @@ CLIENT_ADMIN_ROTATION_ENDPOINTS = {
     "admin.project_workforce",
     "admin.project_workforce_view",
     "admin.project_pkwt",
+    "admin.project_logistics",
     "admin.project_employee_capabilities",
     "admin.project_scheduling",
     "admin.project_shift",
@@ -13689,6 +13762,9 @@ ROLE_PERMISSION_KEYS = [
     "manage_settings_codes",
     "manage_settings_password",
     "pkwt_view",
+    "logistics_view",
+    "logistics_create",
+    "logistics_edit",
     "pkwt_create",
     "pkwt_edit_draft",
     "pkwt_activate",
@@ -13755,6 +13831,9 @@ ROLE_PERMISSION_LABELS = {
     "manage_settings_codes": "Setting: Kode Reg",
     "manage_settings_password": "Setting: Password",
     "pkwt_view": "PKWT: Lihat",
+    "logistics_view": "Logistik & Registrasi: Lihat",
+    "logistics_create": "Logistik & Registrasi: Buat",
+    "logistics_edit": "Logistik & Registrasi: Edit",
     "pkwt_create": "PKWT: Buat",
     "pkwt_edit_draft": "PKWT: Edit Draft",
     "pkwt_activate": "PKWT: Aktivasi",
@@ -15341,6 +15420,8 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.assignments": "manage_assignments",
         "admin.project_assignments": "manage_assignments",
         "admin.project_pkwt": "pkwt_view",
+        "admin.project_logistics": "manage_assignments",
+        "admin.logistics": "manage_assignments",
         "admin.project_shift": "manage_policies",
         "admin.project_shift_setup": "manage_policies",
         "admin.project_break_time": "manage_policies",
@@ -89024,6 +89105,7 @@ def admin_bp() -> Blueprint:
             "employees": url_for("admin.project_workforce_view", site_id=context.site_id, view_name="employees"),
             "assignments": url_for("admin.project_assignments", site_id=context.site_id),
             "pkwt": url_for("admin.project_pkwt", site_id=context.site_id),
+            "logistics": url_for("admin.project_logistics", site_id=context.site_id),
             "positions": url_for("admin.project_workforce_view", site_id=context.site_id, view_name="positions"),
             "employee_capabilities": url_for("admin.project_employee_capabilities", site_id=context.site_id),
             "sites": url_for("admin.project_setup", site_id=context.site_id),
@@ -89135,6 +89217,7 @@ def admin_bp() -> Blueprint:
             "employees",
             "assignments",
             "pkwt",
+            "logistics",
             "positions",
             "capabilities",
             "employee-capabilities",
@@ -89144,6 +89227,8 @@ def admin_bp() -> Blueprint:
             return redirect(url_for("admin.project_assignments", site_id=site_id))
         if view_name == "pkwt":
             return project_pkwt(site_id)
+        if view_name == "logistics":
+            return project_logistics(site_id)
         if view_name in {"capabilities", "employee-capabilities"}:
             return redirect(url_for("admin.project_employee_capabilities", site_id=site_id))
         return _render_project_workspace(site_id, f"workforce-{view_name}")
@@ -89371,6 +89456,14 @@ def admin_bp() -> Blueprint:
     def project_pkwt(site_id=None):
         return assignments(site_id, force_tab="pkwt")
 
+    @bp.route("/projects/<int:site_id>/logistics", methods=["GET"], endpoint="project_logistics")
+    def project_logistics(site_id=None):
+        return assignments(site_id, force_tab="logistics")
+
+    @bp.route("/logistics", methods=["GET"], endpoint="logistics")
+    def logistics():
+        return assignments(site_id=None, force_tab="logistics")
+
     @bp.route("/projects/<int:site_id>/assignments", methods=["GET"], endpoint="project_assignments")
     @bp.route("/assignments", methods=["GET"])
     def assignments(site_id=None, force_tab=None):
@@ -89529,7 +89622,7 @@ def admin_bp() -> Blueprint:
             project_context=project_context,
             project_presence=_project_header_presence(project_context),
             project_payroll_available=bool(project_context and "payroll" in project_context.allowed_modules and _is_pro(user) and _payroll_enabled(user)),
-            project_view="workforce-pkwt" if force_tab == "pkwt" else "workforce-assignments",
+            project_view="workforce-logistics" if force_tab == "logistics" else ("workforce-pkwt" if force_tab == "pkwt" else "workforce-assignments"),
             assignment_tab_override=force_tab,
             employees=[
                 employee
@@ -101152,35 +101245,101 @@ def admin_bp() -> Blueprint:
         _require_admin(user)
         if user.role not in {"hr_superadmin", "manager_operational", "supervisor", "admin_asistent"}:
             return abort(403)
-        communication_announcements = _list_announcements_for_user(user, include_all=True)
-        communication_recent_messages = _chat_recent_messages(30)
-        communication_incidents = _list_incidents_for_user(user, include_all=user.role in ADMIN_ROLES)
-        communication_recent_audit = _communication_recent_audit(40)
-        communication_live_rooms = _chat_list_for_user(user, ensure_defaults=True)
-        visible_room_ids = {int(room.get("id") or 0) for room in communication_live_rooms if room.get("id")}
-        communication_live_messages = [
-            item for item in communication_recent_messages
-            if int(item.get("chat_room_id") or 0) in visible_room_ids
-        ][:16]
         clients = _clients()
         communication_client_filter_raw = (request.args.get("communication_client_id") or "").strip()
         communication_site_filter_raw = (request.args.get("communication_site_id") or request.args.get("site_id") or "").strip()
         communication_client_filter = int(communication_client_filter_raw) if communication_client_filter_raw.isdigit() else 0
         communication_site_filter = int(communication_site_filter_raw) if communication_site_filter_raw.isdigit() else 0
-        if communication_site_filter and not communication_client_filter:
-            st = _get_site_by_id(communication_site_filter)
-            if st:
-                communication_client_filter = int(_row_get(st, "client_id") or 0)
-        communication_filter_sites = _list_sites_by_client(communication_client_filter) if communication_client_filter else []
         selected_communication_site = None
         if communication_site_filter:
+            st = _get_site_by_id(communication_site_filter)
+            if st:
+                site_client_id = int(_row_get(st, "client_id") or 0)
+                if site_client_id:
+                    communication_client_filter = site_client_id
+                selected_communication_site = st
+            else:
+                communication_site_filter = 0
+        communication_filter_sites = _list_sites_by_client(communication_client_filter) if communication_client_filter else []
+        if not selected_communication_site and communication_site_filter:
             selected_communication_site = next((site for site in communication_filter_sites if int(site.get("id") or 0) == communication_site_filter), None)
             if not selected_communication_site:
-                st = _get_site_by_id(communication_site_filter)
-                if st:
-                    selected_communication_site = st
-            if not selected_communication_site:
                 communication_site_filter = 0
+
+        if communication_site_filter:
+            _ensure_chat_room(
+                "site",
+                name=_communication_site_room_name(communication_site_filter),
+                client_id=communication_client_filter or None,
+                site_id=communication_site_filter,
+            )
+
+        communication_announcements = _list_announcements_for_user(user, include_all=True)
+        communication_recent_messages = _chat_recent_messages(30)
+        communication_incidents = _list_incidents_for_user(user, include_all=user.role in ADMIN_ROLES)
+        communication_recent_audit = _communication_recent_audit(40)
+        communication_live_rooms = _chat_list_for_user(user, ensure_defaults=True)
+
+        if communication_site_filter:
+            communication_live_rooms = [
+                room for room in communication_live_rooms
+                if int(room.get("site_id") or 0) == communication_site_filter
+                or (not room.get("site_id") and room.get("type") in {"role", "private"})
+            ]
+            communication_live_rooms.sort(
+                key=lambda r: (
+                    0 if int(r.get("site_id") or 0) == communication_site_filter else 1,
+                    -(int(r.get("unread_count") or 0)),
+                )
+            )
+
+        visible_room_ids = {int(room.get("id") or 0) for room in communication_live_rooms if room.get("id")}
+        communication_live_messages = [
+            item for item in communication_recent_messages
+            if int(item.get("chat_room_id") or 0) in visible_room_ids
+        ][:16]
+
+        if communication_site_filter:
+            communication_recent_messages = [
+                item for item in communication_recent_messages
+                if int(item.get("chat_room_id") or 0) in visible_room_ids
+            ]
+            communication_announcements = [
+                item for item in communication_announcements
+                if item.get("target_type") == "global"
+                or (item.get("target_type") == "site" and str(item.get("target_id") or "") == str(communication_site_filter))
+                or item.get("target_type") == "role"
+            ]
+            communication_incidents = [
+                item for item in communication_incidents
+                if int(item.get("site_id") or 0) == communication_site_filter
+            ]
+            site_incident_ids = {str(item.get("id")) for item in communication_incidents if item.get("id")}
+            site_announcement_ids = {str(item.get("id")) for item in communication_announcements if item.get("id")}
+            site_room_ids = {str(rid) for rid in visible_room_ids}
+            site_name = str(_row_get(selected_communication_site, "name") or "").strip().lower()
+            site_id_str = str(communication_site_filter)
+
+            def _is_audit_for_site(audit_item: dict) -> bool:
+                etype = str(audit_item.get("entity_type") or "").strip().lower()
+                eid = str(audit_item.get("entity_id") or "").strip()
+                summary = str(audit_item.get("summary") or "").lower()
+                if etype in {"chat_room", "chat_message"} and eid in site_room_ids:
+                    return True
+                if etype == "announcement" and (eid in site_announcement_ids or "global" in summary):
+                    return True
+                if etype == "incident" and eid in site_incident_ids:
+                    return True
+                if site_name and site_name in summary:
+                    return True
+                if f"site #{site_id_str}" in summary or f"site {site_id_str}" in summary:
+                    return True
+                return False
+
+            communication_recent_audit = [
+                entry for entry in communication_recent_audit
+                if _is_audit_for_site(entry)
+            ]
         communication_site_config = (
             _communication_site_config(communication_site_filter, communication_client_filter or None)
             if user.role == "hr_superadmin" and communication_site_filter
@@ -101224,14 +101383,14 @@ def admin_bp() -> Blueprint:
         site = _get_site_by_id(site_id)
         if not client or not site or int(_row_get(site, "client_id") or 0) != client_id:
             flash("Client komunikasi tidak ditemukan.")
-            return redirect(url_for("admin.communication"))
+            return redirect(url_for("admin.communication", communication_tab="control"))
         enabled = request.form.get("communication_enabled") == "1"
         try:
             message_limit_per_day = int(request.form.get("communication_message_limit_per_day") or COMMUNICATION_DEFAULT_MESSAGE_LIMIT_PER_DAY)
             attachment_limit_mb = int(request.form.get("communication_attachment_limit_mb") or COMMUNICATION_DEFAULT_ATTACHMENT_LIMIT_MB)
         except ValueError:
             flash("Limit komunikasi wajib berupa angka.")
-            return redirect(url_for("admin.communication", communication_client_id=client_id, communication_site_id=site_id))
+            return redirect(url_for("admin.communication", communication_tab="control", site_id=site_id, communication_client_id=client_id, communication_site_id=site_id))
         before = _communication_site_config(site_id, client_id)
         after = _set_communication_site_config(
             site_id,
@@ -101248,7 +101407,7 @@ def admin_bp() -> Blueprint:
             {"client_id": client_id, "site_id": site_id, "before_json": before, "after_json": after},
         )
         flash("Konfigurasi komunikasi site diperbarui.")
-        return redirect(url_for("admin.communication", communication_client_id=client_id, communication_site_id=site_id))
+        return redirect(url_for("admin.communication", communication_tab="control", site_id=site_id, communication_client_id=client_id, communication_site_id=site_id))
 
     @bp.route("/settings/subscription/update", methods=["POST"])
     def settings_subscription_update():

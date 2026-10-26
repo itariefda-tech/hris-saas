@@ -781,6 +781,89 @@ html[data-theme="light"] .comm-main textarea.input {
   box-shadow: 0 6px 18px rgba(37, 99, 235, 0.4) !important;
 }
 
+/* ── Live Chat Standalone Panel (No Wrapping Card) ── */
+.comm-chat-standalone-wrap {
+  width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.comm-chat-standalone-wrap[hidden] {
+  display: none !important;
+}
+
+/* ── Communication Control Standalone Panel (No Wrapping Card) ── */
+.comm-control-standalone-wrap {
+  width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.comm-control-standalone-wrap[hidden] {
+  display: none !important;
+}
+
+.comm-control-standalone-stack {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 16px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.comm-control-standalone-stack > .comm-subpanel {
+  border-radius: 16px !important;
+  border: 1px solid var(--border) !important;
+  background: color-mix(in srgb, var(--panel) 94%, var(--accent) 3%) !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+}
+
+html[data-theme="light"] .comm-control-standalone-stack > .comm-subpanel {
+  background: #ffffff !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 3px 12px rgba(148, 163, 184, 0.08) !important;
+}
+
+/* ── Monitor & History Standalone Panel (No Wrapping Card) ── */
+.comm-monitor-standalone-wrap {
+  width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.comm-monitor-standalone-wrap[hidden] {
+  display: none !important;
+}
+
+.comm-monitor-standalone-stack {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 16px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.comm-monitor-standalone-stack > .comm-subpanel,
+.comm-monitor-standalone-stack .comm-grid-2 > .comm-subpanel {
+  border-radius: 16px !important;
+  border: 1px solid var(--border) !important;
+  background: color-mix(in srgb, var(--panel) 94%, var(--accent) 3%) !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+}
+
+html[data-theme="light"] .comm-monitor-standalone-stack > .comm-subpanel,
+html[data-theme="light"] .comm-monitor-standalone-stack .comm-grid-2 > .comm-subpanel {
+  background: #ffffff !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 3px 12px rgba(148, 163, 184, 0.08) !important;
+}
+
+.comm-monitor-standalone-stack .comm-grid-2 {
+  align-items: stretch !important;
+}
+
 /* ── Live Chat App (Panel 02) Overhaul ── */
 .comm-chat-app {
   display: grid !important;

@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% set active = "projects" if project_context else "assignments" %}
 {% set heading = ("Workspace project : " ~ (project_context.client_name or "Internal")) if project_context else "HR Management" %}
-{% set subtitle = "" if project_context else ("PKWT untuk Assignment pada Project terpilih" if assignment_tab_override == "pkwt" else "Employee deployment ke client/site dengan readiness yang terukur") %}
+{% set subtitle = "" if project_context else ("Logistik & Registrasi Proses Kepegawaian" if assignment_tab_override == "logistics" else ("PKWT untuk Assignment pada Project terpilih" if assignment_tab_override == "pkwt" else "Employee deployment ke client/site dengan readiness yang terukur")) %}
 
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/assignment_workspace.css') }}?v={{ boot_id|default('') }}" />
@@ -79,7 +79,7 @@
 {% block body %}
 {% if project_context %}<section class="project-workspace project-workforce-workspace">{% include "dashboard/projects/_operational_header.html" %}{% endif %}
 {% set requested_assignment_tab = assignment_tab_override or request.args.get('tab') or 'assignment' %}
-{% set assignment_tab = 'pkwt' if requested_assignment_tab == 'pkwt' else 'assignment' %}
+{% set assignment_tab = 'pkwt' if requested_assignment_tab == 'pkwt' else ('logistics' if requested_assignment_tab == 'logistics' else 'assignment') %}
 {% if not project_context %}<div class="hr-settings-shell">{% endif %}
 <div class="{% if project_context %}project-binder-frame{% else %}card hr-binder{% endif %}">
 {% if not project_context %}
@@ -95,7 +95,12 @@
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
       <span class="hr-binder-tab__index">{{ "%02d"|format(assignment_parent_index.value) }}</span><span class="hr-binder-tab__label">PKWT</span>
     </a>
+    {% set assignment_parent_index.value = assignment_parent_index.value + 1 %}
     {% endif %}
+    <a class="tab-btn hr-binder-tab {% if assignment_tab == 'logistics' %}active{% endif %}" href="{{ url_for('admin.project_logistics', site_id=project_context.site_id) if project_context else url_for('admin.assignments', tab='logistics') }}" {% if assignment_tab == 'logistics' %}aria-current="page"{% endif %}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="1" y="3" width="15" height="13"></rect><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon><circle cx="5.5" cy="18.5" r="2.5"></circle><circle cx="18.5" cy="18.5" r="2.5"></circle></svg>
+      <span class="hr-binder-tab__index">{{ "%02d"|format(assignment_parent_index.value) }}</span><span class="hr-binder-tab__label">Logistik & Registrasi</span>
+    </a>
   </nav>
 {% endif %}
   <div class="hr-binder-panel">
@@ -407,8 +412,10 @@
   </div>
 </div>
 </div>
-{% else %}
+{% elif assignment_tab == "pkwt" %}
 {% include "dashboard/_pkwt_assignment_workspace.html" %}
+{% elif assignment_tab == "logistics" %}
+{% include "dashboard/_logistics_assignment_workspace.html" %}
 {% endif %}
 </div>
 </div>
