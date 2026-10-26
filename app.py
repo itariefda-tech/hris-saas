@@ -86571,6 +86571,40 @@ def mobile_api_bp() -> Blueprint:
         data.update({"email": user.email, "active": True})
         return _mobile_success(data)
 
+    @bp.get("/me/logistics")
+    @bp.get("/employee/logistics")
+    def mobile_me_logistics():
+        from services import logistics_onboarding
+
+        identity, _context, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, employee, tenant_id = identity
+        emp_id = int(_row_get(employee, "id") or 0)
+        conn = _db_connect()
+        try:
+            logistics_onboarding.ensure_schema(conn)
+            checklists = logistics_onboarding.list_checklists(
+                conn,
+                tenant_id=tenant_id,
+                employee_id=emp_id if emp_id else None,
+                limit=1,
+            )
+            if not checklists:
+                return _mobile_success({
+                    "found": False,
+                    "checklist": None,
+                    "message": "Belum ada catatan logistik / onboarding untuk akun ini."
+                })
+            latest = checklists[0]
+            checklist_detail = logistics_onboarding.get_checklist(conn, latest["id"])
+            return _mobile_success({
+                "found": True,
+                "checklist": checklist_detail
+            })
+        finally:
+            conn.close()
+
     @bp.get("/me/profile-photo")
     def mobile_profile_photo():
         from services.mobile_profile import profile_photo_thumbnail
@@ -86718,9 +86752,14 @@ def mobile_api_bp() -> Blueprint:
         elif checkin and checkout:
             duty_status = "SHIFT_CLOSED"
 
+        work_mode_policy_snapshot = work_plan.get("work_mode_policy_snapshot") or {}
+        requires_site_geofence = bool(work_mode_policy_snapshot.get("requires_site_geofence", True))
         return _mobile_success({
             "date": today,
             "duty_status": duty_status,
+            "work_mode": work_plan.get("work_mode") or "ONSITE",
+            "work_mode_label": _work_mode_display_label(work_plan.get("work_mode")),
+            "requires_site_geofence": requires_site_geofence,
             "checkin_time": (checkin or {}).get("time"),
             "checkout_time": (checkout or {}).get("time"),
             "site": {
@@ -86892,7 +86931,9 @@ def mobile_api_bp() -> Blueprint:
                 resp_data = {"error": "LOCATION_INVALID", "message": "Lokasi GPS tidak valid."}
                 _complete_record("rejected", 400, resp_data)
                 return _mobile_error("LOCATION_INVALID", "Lokasi GPS tidak valid.", 400)
-            if not _within_site_radius(lat_f, lng_f, site):
+            work_mode_policy_snapshot = work_plan.get("work_mode_policy_snapshot") or {}
+            requires_site_geofence = bool(work_mode_policy_snapshot.get("requires_site_geofence", True))
+            if requires_site_geofence and not _within_site_radius(lat_f, lng_f, site):
                 resp_data = {"error": "OUTSIDE_GEOFENCE", "message": "Lokasi di luar radius site penempatan."}
                 _complete_record("rejected", 400, resp_data)
                 return _mobile_error("OUTSIDE_GEOFENCE", "Lokasi di luar radius site penempatan.", 400)
@@ -86944,6 +86985,7 @@ def mobile_api_bp() -> Blueprint:
                 selfie_sha256=selfie_sha256,
                 employee_user_id=user.id,
                 work_plan=work_plan,
+                client_visit_context=str(payload.get("client_visit_context") or payload.get("notes") or "").strip() or None,
                 source_request_id=f"mobile:{tenant_id}:{user.id}:checkin:{client_event_id}",
                 created_by_user_id=user.id,
             )
@@ -87105,7 +87147,9 @@ def mobile_api_bp() -> Blueprint:
                 resp_data = {"error": "LOCATION_INVALID", "message": "Lokasi GPS tidak valid."}
                 _complete_record("rejected", 400, resp_data)
                 return _mobile_error("LOCATION_INVALID", "Lokasi GPS tidak valid.", 400)
-            if not _within_site_radius(lat_f, lng_f, site):
+            work_mode_policy_snapshot = work_plan.get("work_mode_policy_snapshot") or {}
+            requires_site_geofence = bool(work_mode_policy_snapshot.get("requires_site_geofence", True))
+            if requires_site_geofence and not _within_site_radius(lat_f, lng_f, site):
                 resp_data = {"error": "OUTSIDE_GEOFENCE", "message": "Lokasi di luar radius site penempatan."}
                 _complete_record("rejected", 400, resp_data)
                 return _mobile_error("OUTSIDE_GEOFENCE", "Lokasi di luar radius site penempatan.", 400)
@@ -87152,6 +87196,7 @@ def mobile_api_bp() -> Blueprint:
                 selfie_sha256=selfie_sha256,
                 employee_user_id=user.id,
                 work_plan=work_plan,
+                client_visit_context=str(payload.get("client_visit_context") or payload.get("notes") or "").strip() or None,
                 source_request_id=f"mobile:{tenant_id}:{user.id}:checkout:{client_event_id}",
                 created_by_user_id=user.id,
             )
