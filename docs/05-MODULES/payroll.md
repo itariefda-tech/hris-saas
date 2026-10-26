@@ -440,6 +440,9 @@ Employee tersebut. Simpan pertama memeriksa versi Project yang sedang dilihat
 operator dan menolak versi default yang sudah berubah (HTTP 409). Respons API
 tetap membedakan `saved` (hanya revisi scope terpilih), `effective_scope`, dan
 `project_default_version`; nomor versi Employee tidak dicampur dengan Project.
+Baris status Save pada scope Employee hanya menampilkan draft Employee terakhir
+(versi dan waktu simpan), atau **Belum ada draft Employee** bila belum pernah
+disimpan. Versi draft Project tidak ditampilkan sebagai riwayat simpan Employee.
 Jika pembacaan Employee sementara gagal karena storage Employee tidak tersedia,
 panel Attendance tetap tampil dan form bersama menampilkan nilai Project sebagai
 referensi. Save dinonaktifkan sampai pembacaan Employee berhasil; tombol

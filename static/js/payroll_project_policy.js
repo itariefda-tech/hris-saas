@@ -130,6 +130,13 @@
     return value;
   };
   const show = (message, error = false) => { status.hidden = false; status.textContent = message; status.setAttribute('role', error ? 'alert' : 'status'); };
+  const versionLabel = (saved, scope) => {
+    if (!saved) return scope === 'employee' ? 'Belum ada draft Employee' : 'Belum tersimpan';
+    const savedAt = new Date(saved.created_at);
+    const time = Number.isNaN(savedAt.getTime()) ? '' :
+      ` · terakhir disimpan ${new Intl.DateTimeFormat('id-ID', {dateStyle:'medium', timeStyle:'short', timeZone:'Asia/Jakarta'}).format(savedAt)}`;
+    return `Versi ${scope === 'employee' ? 'Employee ' : ''}v${saved.version_no} · DRAFT${scope === 'employee' ? time : ''}`;
+  };
   const element = (tag, label, attrs = {}) => {
     const node = document.createElement(tag);
     if (label != null) node.textContent = label;
@@ -235,10 +242,7 @@
       isDirty = false;
       renderForm(current);
       form.querySelector('#pdPolicySave').disabled = !current.can_save;
-      version.textContent = current.saved ? `Versi ${target.scope === 'employee' ? 'Employee ' : ''}v${current.saved.version_no} · DRAFT` :
-        target.scope === 'employee' && current.project_default_version
-          ? `Default Project v${current.project_default_version} · belum ada override Employee`
-          : 'Belum tersimpan';
+      version.textContent = versionLabel(current.saved, target.scope);
       status.textContent = '';
       status.hidden = true;
     } catch (error) {
@@ -254,9 +258,7 @@
               renderForm(fallback.data);
               form.querySelector('#pdPolicySave').disabled = true;
               fallbackDisplayed = true;
-              version.textContent = fallback.data.saved
-                ? `Default Project v${fallback.data.saved.version_no} · Employee belum dimuat · Save nonaktif`
-                : 'Default Project belum tersimpan · Employee belum dimuat · Save nonaktif';
+              version.textContent = 'Draft Employee belum dimuat · Save nonaktif';
             }
           } catch (_) { /* The original Employee load error remains visible. */ }
         }
@@ -375,7 +377,7 @@
       current = body.data;
       isDirty = false;
       renderPolicyNoteStates();
-      version.textContent = `Versi ${target.scope === 'employee' ? 'Employee ' : ''}v${current.saved.version_no} · DRAFT`;
+      version.textContent = versionLabel(current.saved, target.scope);
       const targetLabel = target.scope === 'employee'
         ? `Employee ${current.employee?.name || `ID ${target.employeeId}`}`
         : 'Project terpilih';

@@ -164,7 +164,7 @@ def test_project_period_policy_form_saves_draft_and_reload(configured_setup,work
     assert inherited.value.status==200
     assert inherited.value.json()['data']['saved'] is None
     assert page.locator('#pdPolicySchedule').input_value()=='21'
-    assert 'Default Project v1' in page.locator('#pdPolicyVersion').inner_text()
+    assert page.locator('#pdPolicyVersion').inner_text() == 'Belum ada draft Employee'
 
 def test_employee_policy_save_is_employee_scoped_and_reviewable(configured_setup,workspace_browser):
     fixture,_,conn,_,_,_=configured_setup
@@ -187,6 +187,7 @@ def test_employee_policy_save_is_employee_scoped_and_reviewable(configured_setup
     assert result['scope']=='employee' and result['employee']['id']==50500
     assert result['saved']['version_no']==1
     assert result['saved']['settings']['pay_date']=='2026-07-28'
+    assert 'Versi Employee v1 · DRAFT · terakhir disimpan' in page.locator('#pdPolicyVersion').inner_text()
     assert conn.execute('SELECT COUNT(*) FROM payroll_setup_employee_policy_revisions WHERE employee_id=50500').fetchone()[0]==1
     assert conn.execute('SELECT COUNT(*) FROM payroll_setup_configuration_revisions WHERE site_id=50300 AND period=\'2026-07\'').fetchone()[0]==0
 
