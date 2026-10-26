@@ -203,14 +203,21 @@ def is_danru_user(
         if has_crew_table:
             crew_query = """
                 SELECT 1 FROM shift_crew_memberships
-                WHERE employee_id = ? AND role = 'leader' AND is_active = 1
+                WHERE employee_id = ? AND role = 'leader' AND status = 'active'
             """
             crew_params: list[object] = [emp_id]
             if site_id:
-                crew_query += " AND site_id = ?"
-                crew_params.append(site_id)
-            if conn.execute(crew_query, tuple(crew_params)).fetchone():
-                return True
+                crew_query = """
+                    SELECT 1 FROM shift_crew_memberships scm
+                    JOIN shift_crews sc ON sc.id = scm.crew_id
+                    WHERE scm.employee_id = ? AND scm.role = 'leader' AND scm.status = 'active' AND sc.site_id = ?
+                """
+                crew_params = [emp_id, site_id]
+            try:
+                if conn.execute(crew_query, tuple(crew_params)).fetchone():
+                    return True
+            except Exception:
+                pass
 
         # Check duty_coverage_coordinator_assignments if table exists
         has_coord_table = conn.execute(
@@ -289,18 +296,23 @@ def get_danru_sites(conn: sqlite3.Connection, tenant_id: int, user_id: int) -> l
 
     # From shift_crew_memberships if leader
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='shift_crew_memberships'").fetchone():
-        for r in conn.execute(
-            """
-            SELECT scm.site_id
-            FROM shift_crew_memberships scm
-            JOIN employees e ON e.id = scm.employee_id
-            WHERE e.user_id = ? AND scm.role = 'leader' AND scm.is_active = 1
-            """,
-            (user_id,),
-        ).fetchall():
-            s_id = r[0] if isinstance(r, (tuple, list)) else r["site_id"]
-            if s_id:
-                sites.add(int(s_id))
+        try:
+            for r in conn.execute(
+                """
+                SELECT sc.site_id
+                FROM shift_crew_memberships scm
+                JOIN shift_crews sc ON sc.id = scm.crew_id
+                LEFT JOIN employees e ON e.id = scm.employee_id
+                LEFT JOIN users u ON (lower(u.email) = lower(e.email))
+                WHERE (u.id = ? OR scm.employee_id = ?) AND scm.role = 'leader' AND scm.status = 'active'
+                """,
+                (user_id, user_id),
+            ).fetchall():
+                s_id = r[0] if isinstance(r, (tuple, list)) else r["site_id"]
+                if s_id:
+                    sites.add(int(s_id))
+        except Exception:
+            pass
 
     return sorted(sites)
 
