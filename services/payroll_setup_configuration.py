@@ -228,14 +228,18 @@ class SetupConfigurationService:
 
     def policy_contract(self, period, employee_id=None):
         self._scope()
+        project_default = self.latest(period) if employee_id is not None else None
         if employee_id is None:
             saved = self.latest(period)
         else:
             saved = self.latest_employee_policy(period, employee_id)
-        settings = saved['settings'] if saved else empty_policy_settings(period)
+        effective = saved or project_default
+        settings = effective['settings'] if effective else empty_policy_settings(period)
         return dict(period=period, saved=saved, settings=settings,
                     project_policy={**project_policy_defaults(), **settings.get('project_policy', {})},
-                    components=saved['components'] if saved else empty_policy_components(),
+                    components=effective['components'] if effective else empty_policy_components(),
+                    effective_scope='employee' if saved and employee_id is not None else 'project',
+                    project_default_version=project_default['version_no'] if project_default else 0,
                     component_catalogue=[asdict(CATALOGUE[c]) for c in sorted(OTHER_CODES)],
                     storage_available=self.available(), state='DRAFT',
                     can_calculate_payroll=False)
@@ -250,13 +254,16 @@ class SetupConfigurationService:
         if self.conn.in_transaction: raise SetupConfigurationError('SETUP_TRANSACTION_OPEN', 409)
         if not self.conn.execute('SELECT 1 FROM users WHERE id=? AND tenant_id=?', (actor_id, self.tenant_id)).fetchone():
             raise SetupConfigurationError('SETUP_ACTOR_SCOPE_DENIED', 403)
-        if not isinstance(payload, dict) or set(payload) != {'period', 'expected_version', 'settings', 'project_policy', 'components', 'reason'}:
+        required = {'period', 'expected_version', 'settings', 'project_policy', 'components', 'reason'}
+        if not isinstance(payload, dict) or set(payload) != required | ({'expected_project_version'} if employee_id is not None else set()):
             raise SetupConfigurationError('SETUP_INVALID_PAYLOAD')
         period = payload['period']
         start, end = period_dates(period)
         if employee_id is not None:
             self._employee_scope(employee_id, period)
         if type(payload['expected_version']) is not int or payload['expected_version'] < 0:
+            raise SetupConfigurationError('SETUP_INVALID_VERSION')
+        if employee_id is not None and (type(payload['expected_project_version']) is not int or payload['expected_project_version'] < 0):
             raise SetupConfigurationError('SETUP_INVALID_VERSION')
         if not re.fullmatch(r'[A-Za-z0-9._:-]{8,200}', str(request_key)):
             raise SetupConfigurationError('SETUP_REQUEST_KEY_REQUIRED')
@@ -320,6 +327,8 @@ class SetupConfigurationService:
             if row['mode'] not in modes: raise SetupConfigurationError('SETUP_INVALID_COMPONENT_TREATMENT')
         normalized = {'period':period,'expected_version':payload['expected_version'], 'settings':incoming,
                       'project_policy':policy, 'components':sorted(components,key=lambda row:row['code']), 'reason':reason.strip()}
+        if employee_id is not None:
+            normalized['expected_project_version'] = payload['expected_project_version']
         key_hash = hashlib.sha256(request_key.encode()).hexdigest()
         if employee_id is None:
             payload_hash = digest({'actor_id':actor_id,'site_id':self.site_id,'payload':normalized})
@@ -336,6 +345,10 @@ class SetupConfigurationService:
             latest = self.latest(period) if employee_id is None else self.latest_employee_policy(period, employee_id)
             if (latest['version_no'] if latest else 0) != payload['expected_version']:
                 raise SetupConfigurationError('SETUP_STALE_VERSION',409)
+            if employee_id is not None and latest is None:
+                project_default = self.latest(period)
+                if (project_default['version_no'] if project_default else 0) != payload['expected_project_version']:
+                    raise SetupConfigurationError('SETUP_STALE_PROJECT_DEFAULT',409)
             settings = {**(latest['settings'] if latest else empty_policy_settings(period)), **incoming,
                         'effective_from':start, 'effective_to':end, 'project_policy':policy}
             rate_setups = ([{k:v for k,v in slot.items() if k not in ('compensation_status','compensation_state_revision','values','source_current')}

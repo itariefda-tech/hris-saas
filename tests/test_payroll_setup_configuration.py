@@ -85,6 +85,8 @@ def policy_payload(expected=0):
 
 def policy_api(fixture,method='GET',body=None,key='',site=50300,employee_id=None):
     application,actor,_,_=fixture
+    if employee_id is not None and body is not None and 'expected_project_version' not in body:
+        body = {**body, 'expected_project_version': 0}
     scope = '&scope=employee&employee_id='+str(employee_id) if employee_id is not None else '&scope=project'
     with application.test_request_context(f'/api/payroll/setup/policy?site_id={site}&period=2026-07{scope}',method=method,json=body,headers={'Idempotency-Key':key}):
         p.session['user']={'tenant_id':actor.tenant_id}
@@ -194,6 +196,41 @@ def test_employee_policy_scope_saves_immutable_independent_revisions_and_review(
     conn.rollback()
     denied=policy_api(fixture,employee_id=50500,site=other_site)
     assert denied.status_code==403
+
+
+def test_employee_policy_uses_project_default_until_employee_override(configured_setup):
+    fixture,_,conn,_,_,_=configured_setup
+    conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300")
+    conn.commit()
+    project_v1=policy_payload()
+    project_v1['settings']['tax_method']='GROSS'
+    project_v1['components'][0]['reference']='Default Project evidence'
+    assert policy_api(fixture,'POST',project_v1,'project-default-v1').status_code==200
+
+    inherited=policy_api(fixture,employee_id=50500).get_json()['data']
+    assert inherited['saved'] is None
+    assert inherited['effective_scope']=='project'
+    assert inherited['project_default_version']==1
+    assert inherited['settings']['tax_method']=='GROSS'
+    assert inherited['components'][0]['reference']=='Default Project evidence'
+
+    stale=policy_payload()
+    assert policy_api(fixture,'POST',stale,'employee-stale-default',employee_id=50500).status_code==409
+    override=policy_payload()
+    override['expected_project_version']=1
+    override['settings']['tax_method']='NET'
+    saved=policy_api(fixture,'POST',override,'employee-override-v1',employee_id=50500)
+    assert saved.status_code==200,saved.get_json()
+    assert saved.get_json()['data']['effective_scope']=='employee'
+    assert policy_api(fixture).get_json()['data']['settings']['tax_method']=='GROSS'
+
+    project_v2=policy_payload(expected=1)
+    project_v2['settings']['tax_method']='GROSS_UP'
+    assert policy_api(fixture,'POST',project_v2,'project-default-v2').status_code==200
+    assert policy_api(fixture,employee_id=50500).get_json()['data']['settings']['tax_method']=='NET'
+    other=policy_api(fixture,employee_id=50501).get_json()['data']
+    assert other['saved'] is None and other['settings']['tax_method']=='GROSS_UP'
+    assert other['project_default_version']==2
 
 
 def test_employee_policy_storage_migration_is_explicit_and_actionable(configured_setup):

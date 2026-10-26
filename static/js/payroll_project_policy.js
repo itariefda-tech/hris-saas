@@ -231,7 +231,10 @@
       renderPrograms(current.settings.bpjs_programs);
       renderComponents(current.component_catalogue, current.components);
       form.querySelector('#pdPolicySave').disabled = !current.can_save;
-      version.textContent = current.saved ? `Versi v${current.saved.version_no} · DRAFT` : 'Belum tersimpan';
+      version.textContent = current.saved ? `Versi Employee v${current.saved.version_no} · DRAFT` :
+        target.scope === 'employee' && current.project_default_version
+          ? `Default Project v${current.project_default_version} · belum ada override Employee`
+          : 'Belum tersimpan';
       form.hidden = false;
       status.textContent = '';
     } catch (error) {
@@ -333,6 +336,7 @@
       components:readComponents(),
       reason: form.elements.reason.value.trim(),
     };
+    if (target.scope === 'employee') payload.expected_project_version = current.project_default_version || 0;
     if (!payload.reason) { show('Alasan revisi wajib diisi.', true); form.elements.reason.focus(); return; }
     const key = crypto.randomUUID();
     saving = true;
@@ -350,7 +354,7 @@
       current = body.data;
       isDirty = false;
       renderPolicyNoteStates();
-      version.textContent = `Versi v${current.saved.version_no} · DRAFT`;
+      version.textContent = `Versi ${target.scope === 'employee' ? 'Employee ' : ''}v${current.saved.version_no} · DRAFT`;
       const targetLabel = target.scope === 'employee'
         ? `Employee ${current.employee?.name || `ID ${target.employeeId}`}`
         : 'Project terpilih';
@@ -359,7 +363,7 @@
       window.dispatchEvent(new CustomEvent('payroll-policy-saved', { detail: { period, version: current.saved.version_no } }));
     } catch (error) {
       let msg = error.message;
-      if (msg.includes('SETUP_STALE_VERSION')) {
+      if (msg.includes('SETUP_STALE_VERSION') || msg.includes('SETUP_STALE_PROJECT_DEFAULT')) {
         msg = 'Konflik versi: konfigurasi telah diperbarui oleh operator lain. Muat ulang setup sebelum menyimpan.';
       }
       show(`Gagal menyimpan policy: ${msg}`, true);

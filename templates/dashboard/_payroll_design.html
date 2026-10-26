@@ -85,7 +85,7 @@
             <p id="pdScopeAttendanceStatus" class="field-hint" role="status" aria-live="polite">Memuat rekap Attendance…</p>
           </div>
         </section>
-        <p class="field-hint">Rekap Attendance hanya untuk referensi. Save menyimpan revisi policy sebagai draft sesuai scope Project atau Employee yang dipilih; draft belum menjadi otorisasi perhitungan Payroll.</p>
+        <p class="field-hint">Rekap Attendance hanya untuk referensi. Employee memakai policy Project sebagai default sampai override Employee disimpan. Save menyimpan revisi draft sesuai scope terpilih; draft belum menjadi otorisasi perhitungan Payroll.</p>
       </div>
       <div data-pd-scope-panel="policy-form">
       <p id="pdPolicyMessage" class="field-hint" role="status" aria-live="polite">Memuat policy periode aktif.</p>
@@ -116,8 +116,8 @@
             <li class="pd-policy-notes__item"><div><strong>Referensi aturan BPJS</strong><p>JKN Perpres 82/2018 jo 64/2020 jo 59/2024: 4% employer/1% worker, PPU base minimum applicable UMP/UMK and cap Rp12m. TK: PP 44/2015 jo PP 49/2023; JKP PP 37/2021 jo PP 6/2025 (0.36%=0.22% government+0.14% JKK recomposition; eligibility/enrollment required). JHT PP 46/2015 jo 60/2015; JP PP45/2015 and BPJSTK B/1226/022026 cap Rp11,086,300 from Mar 2026. Confirm member status, reported wage, risk class, Site minimum wage.</p></div></li>
           </ul>
         </section>
-        <details class="pd-sub-card pd-policy-bpjs-card" style="margin-top:16px;"><summary class="pd-sub-card__header pd-sub-card__header--amber">Parameter program BPJS per periode</summary><div class="pd-sub-card__body"><div class="pd-table-wrap pd-policy-matrix-wrap" tabindex="0" aria-label="Parameter BPJS setup Project"><table class="pd-policy-matrix"><thead><tr><th>Program</th><th>Rate Project %</th><th>Rate employee %</th><th>Basis upah</th><th>Batas bawah IDR</th><th>Cap</th><th>Batas atas IDR</th><th>Kelas risiko</th><th>Referensi aturan</th></tr></thead><tbody id="pdPolicyBpjsPrograms"></tbody></table></div></div></details>
-        <details class="pd-sub-card pd-policy-component-card" style="margin-top:16px;"><summary class="pd-sub-card__header pd-sub-card__header--purple">Treatment komponen dan sumber operasional</summary><div class="pd-sub-card__body"><div class="pd-table-wrap pd-policy-component-matrix-wrap" tabindex="0" aria-label="Komponen setup Project"><table class="pd-policy-component-matrix"><thead><tr><th>Komponen</th><th>Kategori / owner</th><th>Penggunaan</th><th>Referensi periode</th><th data-policy-uat-only>Locator Excel</th></tr></thead><tbody id="pdPolicyComponents"></tbody></table></div></div></details>
+        <details class="pd-sub-card pd-policy-bpjs-card" style="margin-top:16px;"><summary class="pd-sub-card__header pd-sub-card__header--amber">Parameter program BPJS per periode</summary><div class="pd-sub-card__body"><div class="pd-table-wrap pd-policy-matrix-wrap" tabindex="0" aria-label="Parameter BPJS policy Payroll"><table class="pd-policy-matrix"><thead><tr><th>Program</th><th>Rate Perusahaan %</th><th>Rate employee %</th><th>Basis upah</th><th>Batas bawah IDR</th><th>Cap</th><th>Batas atas IDR</th><th>Kelas risiko</th><th>Referensi aturan</th></tr></thead><tbody id="pdPolicyBpjsPrograms"></tbody></table></div></div></details>
+        <details class="pd-sub-card pd-policy-component-card" style="margin-top:16px;"><summary class="pd-sub-card__header pd-sub-card__header--purple">Treatment komponen dan sumber operasional</summary><div class="pd-sub-card__body"><div class="pd-table-wrap pd-policy-component-matrix-wrap" tabindex="0" aria-label="Komponen policy Payroll"><table class="pd-policy-component-matrix"><thead><tr><th>Komponen</th><th>Kategori / owner</th><th>Penggunaan</th><th>Referensi periode</th><th data-policy-uat-only>Locator Excel</th></tr></thead><tbody id="pdPolicyComponents"></tbody></table></div></div></details>
         <input id="pdPolicySource" name="source_reference" type="hidden" value="">
         <input id="pdPolicyReason" name="reason" type="hidden" value="Penyimpanan melalui panel Setup Payroll">
         <div class="pd-toolbar"><button class="btn primary" type="submit" id="pdPolicySave">Save Setup</button><button class="btn secondary" type="button" id="pdPolicyLoadLatest">Load saved</button><span id="pdPolicyVersion" class="field-hint">Belum tersimpan</span></div>
@@ -137,7 +137,7 @@
           </svg>
         </div>
         <div>
-          <h3 class="exec-card__title" style="margin:0;">Riwayat Draft Setup per Project &amp; Periode</h3>
+          <h3 class="exec-card__title" style="margin:0;">Riwayat Draft Policy Payroll</h3>
           <p class="exec-card__subtitle" style="margin:4px 0 0;">Tinjau versi efektif yang sudah tersimpan. Nilai berstatus open tetap menunggu verifikasi dan tidak digunakan untuk menghitung Payroll.</p>
         </div>
       </div>
@@ -148,8 +148,8 @@
         <button type="button" class="btn secondary" id="pdReviewReload">Muat ulang draft review</button>
       </div>
       <p id="pdReviewStatus" class="field-hint" role="status" aria-live="polite">Memuat draft setup...</p>
-      <div class="pd-table-wrap" tabindex="0" aria-label="Draft setup Payroll per Project dan periode">
-        <table><thead><tr><th>Project</th><th>Periode efektif</th><th>Versi</th><th>Setup terbuka</th><th>Rate / Employee</th><th>Rincian review</th></tr></thead><tbody id="pdReviewDraftRows"><tr><td colspan="6">Memuat…</td></tr></tbody></table>
+      <div class="pd-table-wrap" tabindex="0" aria-label="Draft policy Payroll per scope dan periode">
+        <table><thead><tr><th>Scope</th><th>Periode efektif</th><th>Versi</th><th>Setup terbuka</th><th>Rate / Employee</th><th>Rincian review</th></tr></thead><tbody id="pdReviewDraftRows"><tr><td colspan="6">Memuat…</td></tr></tbody></table>
       </div>
     </div>
   </section>
@@ -157,4 +157,4 @@
 
 </section>
 <script src="{{ url_for('static', filename='js/payroll_setup_scope.js', v='20261026-employee-policy-review-label') }}" defer></script>
-<script src="{{ url_for('static', filename='js/payroll_project_policy.js', v='20261026-employee-policy-revisions') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_project_policy.js', v='20261026-employee-project-fallback') }}" defer></script>

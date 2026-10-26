@@ -157,6 +157,14 @@ def test_project_period_policy_form_saves_draft_and_reload(configured_setup,work
     assert page.locator('#pdPolicyModeBadge').inner_text() == 'PROD'
     assert page.locator('#pdPolicyScheduleStatus').is_hidden()
     assert 'v1 · DRAFT' in page.locator('#pdPolicyVersion').inner_text()
+    with page.expect_response(lambda r:'/api/payroll/project-employees?' in r.url):
+        page.locator('[data-pd-setup-scope="employee"]').check()
+    with page.expect_response(lambda r:'/api/payroll/setup/policy?' in r.url and 'scope=employee' in r.url and 'employee_id=50500' in r.url) as inherited:
+        page.locator('#pdScopeEmployeeSelect').select_option('50500')
+    assert inherited.value.status==200
+    assert inherited.value.json()['data']['saved'] is None
+    assert page.locator('#pdPolicySchedule').input_value()=='21'
+    assert 'Default Project v1' in page.locator('#pdPolicyVersion').inner_text()
 
 def test_employee_policy_save_is_employee_scoped_and_reviewable(configured_setup,workspace_browser):
     fixture,_,conn,_,_,_=configured_setup

@@ -432,6 +432,15 @@ membuat atau mengubah rate Compensation. Jika Project belum dipilih, opsi Employ
 dinonaktifkan. Rekap Attendance tetap baca saja dan draft policy belum mengotorisasi
 perhitungan Payroll.
 
+Untuk Employee tanpa revisi sendiri, API dan form memakai nilai revisi Project
+terakhir pada Site + periode sebagai default, termasuk parameter BPJS dan treatment
+komponen. Simpan pertama membuat snapshot override Employee; nilai Project tetap
+utuh. Setelah override ada, revisi Project berikutnya tidak menimpa snapshot
+Employee tersebut. Simpan pertama memeriksa versi Project yang sedang dilihat
+operator dan menolak versi default yang sudah berubah (HTTP 409). Respons API
+tetap membedakan `saved` (hanya revisi scope terpilih), `effective_scope`, dan
+`project_default_version`; nomor versi Employee tidak dicampur dengan Project.
+
 Daftar Employee memakai read model `GET /api/payroll/project-employees`, yang
 memeriksa tenant, canonical `site_id`, Assignment ACTIVE/ENDED, dan rentang Payroll
 hasil cutoff Site. Attendance memakai `GET /api/attendance/employee-summary` dengan
