@@ -28,7 +28,7 @@
   </div>
 
   <!-- 2. PANEL 1: PAYROLL POLICY (Readiness-style panel shell, original blue accent) -->
-  <section class="gmi-panel exec-card" id="pdProjectPolicyCard">
+  <section class="gmi-panel exec-card" id="pdProjectPolicyCard" data-scope="project">
     <header class="gmi-panel-header exec-card__header exec-card__header--blue">
       <div class="exec-card__title-wrap">
         <div class="exec-card__icon exec-card__icon--blue">
@@ -41,36 +41,80 @@
           <p class="exec-card__subtitle" id="pdPolicyHeaderSubtitle" style="margin:4px 0 0;">Draft policy per Project atau Employee dan periode. Save Setup belum mengubah perhitungan Generate Existing.</p>
         </div>
       </div>
-      <span class="exec-badge-pill exec-badge-pill--blue">Policy</span>
+      <div class="pd-header-badges" style="display:flex;align-items:center;gap:8px;margin-left:auto;">
+        <span id="pdPolicyScopeBadge" class="exec-badge-pill exec-badge-pill--blue">Scope: Project</span>
+        <span class="exec-badge-pill exec-badge-pill--blue">Policy</span>
+      </div>
     </header>
     <div class="exec-card__body">
       <div id="pdEmployeeScopePanel" data-pd-scope-panel="employee" hidden>
-        <div class="pd-form-grid pd-grid-3">
-          <div class="form-row">
-            <label class="label" for="pdScopeEmployeeSelect">Employee</label>
-            <select class="input" id="pdScopeEmployeeSelect" {% if not payroll_selected_project %}disabled{% endif %}>
-              <option value="">Pilih Employee</option>
-            </select>
-            <button type="button" class="btn secondary" id="pdScopeEmployeeRetry" hidden>Muat ulang daftar Employee</button>
+        <div class="pd-employee-scope-card">
+          <div class="pd-employee-scope-header">
+            <div class="pd-employee-scope-title-wrap">
+              <span class="pd-employee-scope-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                  <circle cx="12" cy="7" r="4"/>
+                </svg>
+              </span>
+              <div>
+                <strong class="pd-employee-scope-title">Pilih Karyawan Penempatan</strong>
+                <p class="pd-employee-scope-subtitle">Pilih Employee untuk melihat rekap Attendance &amp; mengonfigurasi policy individual.</p>
+              </div>
+            </div>
+            <span class="exec-badge-pill exec-badge-pill--purple">Employee Scope</span>
           </div>
+          <div class="pd-employee-scope-controls">
+            <div class="form-row pd-employee-select-row">
+              <label class="label" for="pdScopeEmployeeSelect">Employee</label>
+              <div class="pd-employee-select-wrapper">
+                <select class="input" id="pdScopeEmployeeSelect" {% if not payroll_selected_project %}disabled{% endif %}>
+                  <option value="">Pilih Employee</option>
+                </select>
+                <button type="button" class="btn secondary" id="pdScopeEmployeeRetry" hidden>Muat ulang daftar Employee</button>
+              </div>
+            </div>
+          </div>
+          <p id="pdScopeEmployeeStatus" class="field-hint" role="status" aria-live="polite">{% if payroll_selected_project %}Pilih Employee untuk melihat rekap Attendance.{% else %}Pilih Project pada filter di atas terlebih dahulu.{% endif %}</p>
         </div>
-        <p id="pdScopeEmployeeStatus" class="field-hint" role="status" aria-live="polite">{% if payroll_selected_project %}Pilih Employee untuk melihat rekap Attendance.{% else %}Pilih Project pada filter di atas terlebih dahulu.{% endif %}</p>
-        <section class="gmi-panel exec-card" id="pdScopeAttendancePanel" aria-labelledby="pdScopeAttendanceTitle" hidden>
+        <section class="gmi-panel exec-card pd-attendance-panel" id="pdScopeAttendancePanel" aria-labelledby="pdScopeAttendanceTitle" hidden>
           <header class="gmi-panel-header exec-card__header exec-card__header--purple">
             <div class="exec-card__title-wrap">
-              <div class="exec-card__icon exec-card__icon--purple" aria-hidden="true">▦</div>
+              <div class="exec-card__icon exec-card__icon--purple" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+                  <line x1="16" y1="2" x2="16" y2="6"/>
+                  <line x1="8" y1="2" x2="8" y2="6"/>
+                  <line x1="3" y1="10" x2="21" y2="10"/>
+                </svg>
+              </div>
               <div>
                 <h4 class="exec-card__title" id="pdScopeAttendanceTitle">Rekap Attendance Employee</h4>
                 <p class="exec-card__subtitle" id="pdScopeAttendanceEmployee"></p>
               </div>
             </div>
-            <button type="button" class="btn secondary" id="pdScopeAttendanceRetry" disabled>Muat ulang</button>
+            <div style="display:flex;align-items:center;gap:10px;margin-left:auto;">
+              <span class="exec-badge-pill exec-badge-pill--purple">Audit Attendance</span>
+              <button type="button" class="btn secondary" id="pdScopeAttendanceRetry" disabled>Muat ulang</button>
+            </div>
           </header>
           <div class="exec-card__body">
-            <div class="pd-form-grid pd-grid-3">
-              <div class="form-row"><span class="label">Hari kerja terjadwal</span><strong id="pdScopeScheduledDays">—</strong><small class="field-hint">Dari roster pada periode efektif.</small></div>
-              <div class="form-row"><span class="label">Hari dengan check-in</span><strong id="pdScopeObservedDays">—</strong><small class="field-hint">Observasi Attendance, bukan approval Payroll.</small></div>
-              <div class="form-row"><span class="label">Hadir pada Attendance final</span><strong id="pdScopeFinalDays">—</strong><small class="field-hint">Hasil final/locked bila tersedia.</small></div>
+            <div class="pd-scope-kpis">
+              <div class="pd-scope-kpi pd-scope-kpi--blue">
+                <span class="label">Hari kerja terjadwal</span>
+                <strong id="pdScopeScheduledDays">—</strong>
+                <small class="field-hint">Dari roster pada periode efektif.</small>
+              </div>
+              <div class="pd-scope-kpi pd-scope-kpi--amber">
+                <span class="label">Hari dengan check-in</span>
+                <strong id="pdScopeObservedDays">—</strong>
+                <small class="field-hint">Observasi Attendance, bukan approval Payroll.</small>
+              </div>
+              <div class="pd-scope-kpi pd-scope-kpi--green">
+                <span class="label">Hadir pada Attendance final</span>
+                <strong id="pdScopeFinalDays">—</strong>
+                <small class="field-hint">Hasil final/locked bila tersedia.</small>
+              </div>
             </div>
             <p id="pdScopeAttendanceStatus" class="field-hint" role="status" aria-live="polite">Memuat rekap Attendance…</p>
           </div>
@@ -79,7 +123,7 @@
       <div data-pd-scope-panel="policy-form">
       <p id="pdPolicyMessage" class="field-hint" role="status" aria-live="polite">Memuat policy periode aktif.</p>
       <form id="pdProjectPolicyForm" hidden>
-        <div class="pd-form-grid pd-grid-4">
+        <div class="pd-form-grid pd-grid-4 pd-policy-fields-shelf">
           <input id="pdPolicyPeriod" name="period" type="hidden" value="{{ payroll_review_period }}">
           <div class="form-row"><label class="label" for="pdPolicySchedule">Project Schedule (hari)</label><input class="input" id="pdPolicySchedule" name="project_schedule_days" type="number" min="1" max="366" step="1" placeholder="21"></div>
           <input id="pdPolicyScheduleStatus" name="project_schedule_status" type="hidden" value="UNRESOLVED">
@@ -105,13 +149,73 @@
             <li class="pd-policy-notes__item"><div><strong>Referensi aturan BPJS</strong><p>JKN Perpres 82/2018 jo 64/2020 jo 59/2024: 4% employer/1% worker, PPU base minimum applicable UMP/UMK and cap Rp12m. TK: PP 44/2015 jo PP 49/2023; JKP PP 37/2021 jo PP 6/2025 (0.36%=0.22% government+0.14% JKK recomposition; eligibility/enrollment required). JHT PP 46/2015 jo 60/2015; JP PP45/2015 and BPJSTK B/1226/022026 cap Rp11,086,300 from Mar 2026. Confirm member status, reported wage, risk class, Site minimum wage.</p></div></li>
           </ul>
         </section>
-        <details class="pd-sub-card pd-policy-bpjs-card" style="margin-top:16px;"><summary class="pd-sub-card__header pd-sub-card__header--amber">Parameter program BPJS per periode</summary><div class="pd-sub-card__body"><div class="pd-table-wrap pd-policy-matrix-wrap" tabindex="0" aria-label="Parameter BPJS policy Payroll"><table class="pd-policy-matrix"><thead><tr><th>Program</th><th>Rate Project %</th><th>Rate employee %</th><th>Basis upah</th><th>Batas bawah IDR</th><th>Cap</th><th>Batas atas IDR</th><th>Kelas risiko</th><th>Referensi aturan</th></tr></thead><tbody id="pdPolicyBpjsPrograms"></tbody></table></div></div></details>
-        <details class="pd-sub-card pd-policy-component-card" style="margin-top:16px;"><summary class="pd-sub-card__header pd-sub-card__header--purple">Treatment komponen dan sumber operasional</summary><div class="pd-sub-card__body"><div class="pd-table-wrap pd-policy-component-matrix-wrap" tabindex="0" aria-label="Komponen policy Payroll"><table class="pd-policy-component-matrix"><thead><tr><th>Komponen</th><th>Kategori / owner</th><th>Penggunaan</th><th>Referensi periode</th></tr></thead><tbody id="pdPolicyComponents"></tbody></table></div></div></details>
+        <details class="pd-sub-card pd-policy-bpjs-card" style="margin-top:16px;">
+          <summary class="pd-sub-card__header pd-sub-card__header--amber">
+            <span class="pd-sub-card__title-row">
+              <span class="pd-sub-card__icon-wrap pd-sub-card__icon-wrap--amber">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                </svg>
+              </span>
+              <span>Parameter program BPJS per periode</span>
+            </span>
+            <span class="exec-badge-pill exec-badge-pill--amber">BPJS Program</span>
+          </summary>
+          <div class="pd-sub-card__body">
+            <div class="pd-table-wrap pd-policy-matrix-wrap" tabindex="0" aria-label="Parameter BPJS policy Payroll">
+              <table class="pd-policy-matrix">
+                <thead>
+                  <tr>
+                    <th>Program</th>
+                    <th>Rate Project %</th>
+                    <th>Rate employee %</th>
+                    <th>Basis upah</th>
+                    <th>Batas bawah IDR</th>
+                    <th>Cap</th>
+                    <th>Batas atas IDR</th>
+                    <th>Kelas risiko</th>
+                    <th>Referensi aturan</th>
+                  </tr>
+                </thead>
+                <tbody id="pdPolicyBpjsPrograms"></tbody>
+              </table>
+            </div>
+          </div>
+        </details>
+        <details class="pd-sub-card pd-policy-component-card" style="margin-top:16px;">
+          <summary class="pd-sub-card__header pd-sub-card__header--purple">
+            <span class="pd-sub-card__title-row">
+              <span class="pd-sub-card__icon-wrap pd-sub-card__icon-wrap--purple">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <rect x="2" y="7" width="20" height="14" rx="2" ry="2"/>
+                  <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+                </svg>
+              </span>
+              <span>Treatment komponen dan sumber operasional</span>
+            </span>
+            <span class="exec-badge-pill exec-badge-pill--purple">Treatment Komponen</span>
+          </summary>
+          <div class="pd-sub-card__body">
+            <div class="pd-table-wrap pd-policy-component-matrix-wrap" tabindex="0" aria-label="Komponen policy Payroll">
+              <table class="pd-policy-component-matrix">
+                <thead>
+                  <tr>
+                    <th>Komponen</th>
+                    <th>Kategori / owner</th>
+                    <th>Penggunaan</th>
+                    <th>Referensi periode</th>
+                  </tr>
+                </thead>
+                <tbody id="pdPolicyComponents"></tbody>
+              </table>
+            </div>
+          </div>
+        </details>
         <div class="pd-form-grid pd-grid-2 pd-policy-evidence">
           <div class="form-row"><label class="label" for="pdPolicyReason">Alasan revisi draft</label><input class="input" id="pdPolicyReason" name="reason" type="text" maxlength="1000" required placeholder="Jelaskan perubahan untuk riwayat policy"></div>
           <div class="form-row"><label class="label" for="pdPolicySource">Referensi bukti policy</label><input class="input" id="pdPolicySource" name="source_reference" type="text" maxlength="500" placeholder="Opsional; wajib untuk status confirmed"><small class="field-hint">Referensi tersimpan bersama revisi draft dan bukan approval.</small></div>
         </div>
-        <div class="pd-toolbar"><button class="btn primary" type="submit" id="pdPolicySave">Save Setup</button><button class="btn secondary" type="button" id="pdPolicyLoadLatest">Load saved</button><span id="pdPolicyVersion" class="field-hint">Belum tersimpan</span></div>
+        <div class="pd-toolbar"><button class="btn primary" type="submit" id="pdPolicySave">Save Setup</button><button class="btn secondary" type="button" id="pdPolicyLoadLatest">Load saved</button><span id="pdPolicyVersion" class="field-hint pd-version-badge" data-state="idle">Belum tersimpan</span></div>
       </form>
       </div>
 

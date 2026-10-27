@@ -155,7 +155,7 @@
         <button class="btn secondary" type="button" id="payrollCutoffLoadSaved">
           <span>Load saved</span>
         </button>
-        <span id="payrollCutoffVersion" class="field-hint" style="font-size:13px;color:var(--text);font-weight:600;display:inline-flex;align-items:center;margin-left:4px;">
+        <span id="payrollCutoffVersion" class="field-hint pd-version-badge" data-state="{% if payroll_cycle_cutoff.is_configured %}saved{% else %}idle{% endif %}">
           {% if payroll_cycle_cutoff.is_configured %}
             Versi v{{ payroll_cycle_cutoff.version_no }} · Log Saved
           {% else %}

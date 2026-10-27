@@ -68,6 +68,24 @@
     policyFormPanel.hidden = activeBinder !== 'policy' || (activeScope === 'employee' && !selectedEmployeeId);
     employeePanel.hidden = activeBinder !== 'policy' || activeScope !== 'employee';
     reviewPanel.hidden = activeBinder !== 'review';
+
+    policyCard.dataset.scope = activeScope;
+    const scopeBadge = document.getElementById('pdPolicyScopeBadge');
+    if (scopeBadge) {
+      if (activeScope === 'employee') {
+        const emp = employees.find(item => String(item.id) === selectedEmployeeId);
+        if (emp) {
+          scopeBadge.textContent = `Scope: Employee (${emp.name || `ID ${emp.id}`})`;
+          scopeBadge.className = 'exec-badge-pill exec-badge-pill--purple';
+        } else {
+          scopeBadge.textContent = 'Scope: Employee (Pilih Karyawan)';
+          scopeBadge.className = 'exec-badge-pill exec-badge-pill--amber';
+        }
+      } else {
+        scopeBadge.textContent = 'Scope: Project';
+        scopeBadge.className = 'exec-badge-pill exec-badge-pill--blue';
+      }
+    }
   }
 
   async function getJson(url, signal) {

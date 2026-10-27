@@ -7,9 +7,21 @@
   const contextPeriod = root.querySelector('#pdContextPeriod');
   const status = root.querySelector('#pdPolicyMessage');
   const version = root.querySelector('#pdPolicyVersion');
+  function setVersionBadge(label) {
+    if (!version) return;
+    version.textContent = label;
+    if (label.includes('Log Saved')) {
+      version.dataset.state = 'saved';
+    } else if (label.includes('Save nonaktif') || label.includes('gagal') || label.includes('Belum ada')) {
+      version.dataset.state = 'warning';
+    } else {
+      version.dataset.state = 'idle';
+    }
+  }
   const loadLatestButton = root.querySelector('#pdPolicyLoadLatest');
   const siteId = String(root.dataset.siteId || document.getElementById('payrollWorkspace')?.dataset.siteId || '').trim();
   if (!siteId) { status.textContent = 'Pilih satu Project pada filter di atas.'; return; }
+  if (version) setVersionBadge(version.textContent.trim() || 'Belum tersimpan');
   form.elements.period.value = root.querySelector('#pdContextPeriod')?.value || form.elements.period.value;
   const policyFields = ['project_schedule_days','project_schedule_status','corp_rate_formula','corp_rate_status',
     'daily_treatment','daily_status','external_overtime_treatment','external_overtime_status','source_reference'];
@@ -216,7 +228,7 @@
       isDirty = false;
       renderForm(current);
       form.querySelector('#pdPolicySave').disabled = !current.can_save;
-      version.textContent = versionLabel(current.saved, target.scope);
+      setVersionBadge(versionLabel(current.saved, target.scope));
       status.textContent = '';
       status.hidden = true;
     } catch (error) {
@@ -232,7 +244,7 @@
               renderForm(fallback.data);
               form.querySelector('#pdPolicySave').disabled = true;
               fallbackDisplayed = true;
-              version.textContent = 'Draft Employee belum dimuat · Save nonaktif';
+              setVersionBadge('Draft Employee belum dimuat · Save nonaktif');
             }
           } catch (_) { /* The original Employee load error remains visible. */ }
         }
@@ -352,7 +364,7 @@
       isDirty = false;
       form.elements.reason.value = '';
       renderPolicyNoteStates();
-      version.textContent = versionLabel(current.saved, target.scope);
+      setVersionBadge(versionLabel(current.saved, target.scope));
       const targetLabel = target.scope === 'employee'
         ? `Employee ${current.employee?.name || `ID ${target.employeeId}`}`
         : 'Project terpilih';

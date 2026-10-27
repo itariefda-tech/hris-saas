@@ -25,11 +25,23 @@
 
   function updateProfileSaveStatus() {
     const status = document.getElementById('payrollProfileSaveStatus');
-    if (!selectedProfileEmployeeEmail) status.textContent = 'Pilih Employee';
-    else if (!profileReady) status.textContent = 'Profil belum dimuat';
-    else if (!savedProfileSignature) status.textContent = 'Belum tersimpan';
-    else if (currentProfileSignature() !== savedProfileSignature) status.textContent = 'Perubahan profil belum disimpan';
-    else status.textContent = `Log Saved · ${savedProfileAt}`;
+    if (!status) return;
+    if (!selectedProfileEmployeeEmail) {
+      status.textContent = 'Pilih Employee';
+      status.dataset.state = 'idle';
+    } else if (!profileReady) {
+      status.textContent = 'Profil belum dimuat';
+      status.dataset.state = 'idle';
+    } else if (!savedProfileSignature) {
+      status.textContent = 'Belum tersimpan';
+      status.dataset.state = 'idle';
+    } else if (currentProfileSignature() !== savedProfileSignature) {
+      status.textContent = 'Perubahan profil belum disimpan';
+      status.dataset.state = 'warning';
+    } else {
+      status.textContent = `Log Saved · ${savedProfileAt}`;
+      status.dataset.state = 'saved';
+    }
   }
 
   function syncProfileControls() {
