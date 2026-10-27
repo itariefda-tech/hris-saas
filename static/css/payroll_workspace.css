@@ -1347,6 +1347,16 @@ html[data-theme="light"] .payroll-workspace .payroll-roadmap-item {
   border-color: #e2e8f0;
 }
 
+.payroll-workspace .payroll-roadmap-item.is-complete {
+  border-color: color-mix(in srgb, #10b981 40%, var(--border));
+  background: rgba(16, 185, 129, 0.06);
+}
+
+html[data-theme="light"] .payroll-workspace .payroll-roadmap-item.is-complete {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
 .payroll-workspace .payroll-roadmap-item.is-active {
   border-color: #3b82f6;
   background: rgba(37, 99, 235, 0.08);

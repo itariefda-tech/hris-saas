@@ -251,10 +251,10 @@ def test_export_filter_history_readonly_escaped_text_and_mobile(workspace_browse
     page.locator("#periodSelect").select_option("")
     page.locator("#gmiTabSetup").click()
     assert page.locator("#payrollSetupCard").is_hidden()
-    page.locator("#gmiTabStart").click()
+    page.locator("#btnOpenPayrollGuide").click()
+    page.locator("#payrollWorkflowGuideModal").wait_for(state="visible")
     page.locator('[data-payroll-open-tab="gmiDesign"]').first.click()
     assert page.locator("#gmiDesign").is_visible()
-    page.locator("#gmiTabStart").click()
     for theme in ("light", "dark"):
         page.evaluate("theme => document.documentElement.dataset.theme=theme", theme)
         page.set_viewport_size({"width": 390, "height": 844})
@@ -262,9 +262,13 @@ def test_export_filter_history_readonly_escaped_text_and_mobile(workspace_browse
         page.locator("#gmiTabRecords").click()
         assert page.locator("#payrollKpis").evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length") == 1
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-        page.locator("#gmiTabStart").click()
+        page.locator("#gmiTabDesign").click()
         page.locator("#gmiTabSetup").click()
         assert page.locator("#generateForm").is_hidden()
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-        page.locator("#gmiTabStart").click()
+        page.locator("#btnOpenPayrollGuide").click()
+        page.locator("#payrollWorkflowGuideModal").wait_for(state="visible")
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        page.locator("#btnClosePayrollGuide").click()
+        page.locator("#payrollWorkflowGuideModal").wait_for(state="hidden")
     assert p._get_payroll_by_id(pid) == before
