@@ -1,107 +1,104 @@
-<div class="modal payroll-guide-modal" id="payrollWorkflowGuideModal" aria-hidden="true" role="dialog" aria-labelledby="payrollGuideModalTitle">
-  <div class="modal-card modal-large payroll-guide-modal-card">
-    <div class="modal-title exec-card__header exec-card__header--blue payroll-guide-modal__header">
-      <div class="exec-card__title-wrap">
-        <div class="exec-card__icon exec-card__icon--blue">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <circle cx="12" cy="12" r="10"/>
-            <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>
-          </svg>
-        </div>
-        <div>
-          <h3 id="payrollGuideModalTitle" class="exec-card__title" style="margin:0;font-size:16px;">Panduan Alur Kerja Payroll</h3>
-          <p class="exec-card__subtitle" style="margin:2px 0 0;font-size:12px;">Ikuti alur operasional penggajian terpadu: konfigurasi cut-off, verifikasi sumber upstream, kelola profil employee, dan review records</p>
-        </div>
-      </div>
-      <div class="payroll-guide-modal__header-actions" style="display:flex;align-items:center;gap:12px;">
-        <span class="exec-badge-pill exec-badge-pill--blue">Workflow Guide</span>
-        <button type="button" class="payroll-profile-info-close" id="btnClosePayrollGuide" aria-label="Tutup panduan">×</button>
-      </div>
-    </div>
-
-    <div class="modal-body payroll-guide-modal__body">
-      <p class="muted" style="margin-top:0;font-size:13px;">Pilih Project pada filter di atas. Setiap langkah membawa Project terpilih sebagai konteks; sumber data dan perhitungan operasional terikat pada Project tersebut.</p>
-      
-      <ol class="payroll-guide-steps">
-        <li class="payroll-guide-step-card">
-          <div>
-            <strong>1. Tetapkan Skema Gaji &amp; Cutoff Tenant</strong>
-            <p>Tentukan skema perhitungan default (Prorata Kehadiran vs Pengurangan Penuh), siklus penggajian (Month-End vs Mid-Month), serta hari dan jam cut-off di tab <em>Pengaturan Existing</em>. Pengaturan ini menjadi acuan batas periode review dan perhitungan slip.</p>
-          </div>
-          <button class="btn secondary" type="button" data-payroll-open-tab="gmiSetup">Buka Pengaturan Existing</button>
-        </li>
-        <li class="payroll-guide-step-card">
-          <div>
-            <strong>2. Periksa Kesiapan Sumber Upstream HRIS</strong>
-            <p>Atur rentang tanggal pada <em>Sumber Data</em> untuk Project terpilih, lalu lakukan pemeriksaan. Pastikan Roster &amp; Kehadiran lengkap, serta Timesheet dan Overtime telah berstatus <strong>APPROVED</strong> dan periode <strong>TERKUNCI (Lock Period)</strong> pada modul Kehadiran sebelum kalkulasi.</p>
-          </div>
-          <button class="btn secondary" type="button" data-payroll-open-tab="gmiReadiness">Buka Sumber Data</button>
-        </li>
-        <li class="payroll-guide-step-card">
-          <div>
-            <strong>3. Setup Kebijakan &amp; Generate Profil Employee</strong>
-            <p>Buka <em>Setup Payroll</em> untuk meninjau kebijakan Project atau beralih ke <strong>Lingkup Employee</strong>. Panel <strong>Profil &amp; Generate Payroll Existing</strong> kini berada di Lingkup Employee: pilih personil terpilih, tinjau ringkasan kehadiran, isi gaji pokok &amp; tunjangan/potongan, lalu klik <strong>Simpan Profil &amp; Generate</strong>.</p>
-          </div>
-          <div class="btn-row">
-            <button class="btn primary" type="button" data-payroll-open-tab="gmiDesign">Buka Setup Payroll</button>
-            <button class="btn secondary" type="button" data-payroll-open-tab="gmiDesign" data-payroll-employee-scope>Profil &amp; Generate Existing</button>
-          </div>
-        </li>
-        <li class="payroll-guide-step-card">
-          <div>
-            <strong>4. Tinjau Records, Penyesuaian &amp; Approval</strong>
-            <p>Pada <em>Records Existing</em>, muat slip gaji periode terpilih. Periksa rincian breakdown gross-to-net (hari kerja, potongan absen/telat, BPJS, PPh21, dan lembur terkunci). Lakukan penyesuaian akhir draft jika diperlukan, kemudian lakukan <strong>Approve</strong> sesuai hak akses operasional.</p>
-          </div>
-          <button class="btn secondary" type="button" data-payroll-open-tab="gmiRecords">Buka Records Existing</button>
-        </li>
-      </ol>
-
-      <div class="payroll-guide-divider" style="margin:20px 0 16px;border-top:1px solid var(--border);"></div>
-
-      <div class="payroll-roadmap-section">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;flex-wrap:wrap;">
-          <div>
-            <h4 style="margin:0;font-size:14px;font-weight:750;color:var(--text);">Arsitektur &amp; Arah Lanjutan Modul GMI</h4>
-            <p class="muted" style="margin:4px 0 0;font-size:12px;">Tahapan Setup Payroll hingga validasi statutory dan aktivasi operasional</p>
-          </div>
-          <span class="exec-badge-pill exec-badge-pill--purple">Roadmap Blueprint</span>
-        </div>
-        <p style="margin-top:0;font-size:13px;color:var(--muted);line-height:1.5;">Tahapan pembangunan modul Payroll terintegrasi secara bertahap untuk memastikan keakuratan dan kepatuhan regulasi:</p>
-        <div class="payroll-roadmap-grid">
-          <div class="payroll-roadmap-item is-active">
-            <span class="payroll-roadmap-step">Tahap 1</span>
-            <strong class="payroll-roadmap-title">Setup per Project</strong>
-            <span class="payroll-roadmap-badge" style="background:rgba(16,185,129,0.15);color:#10b981;">Sumber terikat Project</span>
-          </div>
-          <div class="payroll-roadmap-item">
-            <span class="payroll-roadmap-step">Tahap 2</span>
-            <strong class="payroll-roadmap-title">Master Versioned</strong>
-            <span class="payroll-roadmap-badge" style="background:rgba(37,99,235,0.15);color:#3b82f6;">Next Step</span>
-          </div>
-          <div class="payroll-roadmap-item">
-            <span class="payroll-roadmap-step">Tahap 3</span>
-            <strong class="payroll-roadmap-title">Run &amp; Review</strong>
-            <span class="payroll-roadmap-badge" style="background:rgba(245,158,11,0.15);color:#f59e0b;">Snapshot Kelompok</span>
-          </div>
-          <div class="payroll-roadmap-item">
-            <span class="payroll-roadmap-step">Tahap 4</span>
-            <strong class="payroll-roadmap-title">Validasi Rumus</strong>
-            <span class="payroll-roadmap-badge" style="background:rgba(139,92,246,0.15);color:#8b5cf6;">Statutory Tax/BPJS</span>
-          </div>
-          <div class="payroll-roadmap-item">
-            <span class="payroll-roadmap-step">Tahap 5</span>
-            <strong class="payroll-roadmap-title">Slip &amp; Bayar</strong>
-            <span class="payroll-roadmap-badge" style="background:rgba(100,116,139,0.15);color:#64748b;">Aktivasi Final</span>
-          </div>
-        </div>
-        <p class="muted" style="margin-bottom:0;line-height:1.6;font-size:12px;">
-          <strong>Alur Sumber Data Kanonikal:</strong> Employee &amp; Assignment &rarr; Roster &amp; Attendance &rarr; Timesheet approved/locked + Overtime approved &rarr; Payroll. Profil gaji employee dikelola pada Setup Payroll Lingkup Employee; Pengaturan Existing menangani cutoff tenant.
-        </p>
-      </div>
-    </div>
-
-    <div class="modal-footer payroll-guide-modal__footer" style="display:flex;justify-content:flex-end;gap:10px;padding:12px 20px;border-top:1px solid var(--border);border-radius:0 0 16px 16px;">
-      <button type="button" class="btn secondary" id="btnClosePayrollGuideFooter">Tutup</button>
-    </div>
-  </div>
-</div>
+<div class="modal payroll-guide-modal" id="payrollWorkflowGuideModal" aria-hidden="true" role="dialog" aria-labelledby="payrollGuideModalTitle">
+  <div class="modal-card modal-large payroll-guide-modal-card">
+    <div class="modal-title exec-card__header exec-card__header--blue payroll-guide-modal__header">
+      <div class="exec-card__title-wrap">
+        <div class="exec-card__icon exec-card__icon--blue">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/>
+            <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>
+          </svg>
+        </div>
+        <div>
+          <h3 id="payrollGuideModalTitle" class="exec-card__title" style="margin:0;font-size:16px;">Panduan Alur Kerja Payroll</h3>
+          <p class="exec-card__subtitle" style="margin:2px 0 0;font-size:12px;">Ikuti alur operasional penggajian terpadu: konfigurasi cut-off, verifikasi sumber upstream, kelola profil employee, dan review records</p>
+        </div>
+      </div>
+      <div class="payroll-guide-modal__header-actions" style="display:flex;align-items:center;gap:12px;">
+        <span class="exec-badge-pill exec-badge-pill--blue">Workflow Guide</span>
+        <button type="button" class="payroll-profile-info-close" id="btnClosePayrollGuide" aria-label="Tutup panduan">×</button>
+      </div>
+    </div>
+
+    <div class="modal-body payroll-guide-modal__body">
+      <p class="muted" style="margin-top:0;font-size:13px;">Pilih Project pada filter di atas. Setiap langkah membawa Project terpilih sebagai konteks; sumber data dan perhitungan operasional terikat pada Project tersebut.</p>
+      
+      <ol class="payroll-guide-steps">
+        <li class="payroll-guide-step-card">
+          <div>
+            <strong>1. Tetapkan Skema Gaji &amp; Cutoff Perusahaan/Project</strong>
+            <p>Tentukan skema perhitungan default (Prorata Kehadiran vs Pengurangan Penuh), siklus penggajian (Month-End vs Mid-Month), serta hari dan jam cut-off di tab <em>Pengaturan Existing</em>. Pengaturan ini menjadi acuan batas periode review dan perhitungan slip.</p>
+          </div>
+          <button class="btn secondary" type="button" data-payroll-open-tab="gmiSetup">Buka Pengaturan Existing</button>
+        </li>
+        <li class="payroll-guide-step-card">
+          <div>
+            <strong>2. Periksa Kesiapan Sumber Upstream HRIS</strong>
+            <p>Atur rentang tanggal pada <em>Sumber Data</em> untuk Project terpilih, lalu lakukan pemeriksaan. Pastikan Roster &amp; Kehadiran lengkap, serta Timesheet dan Overtime telah berstatus <strong>APPROVED</strong> dan periode <strong>TERKUNCI (Lock Period)</strong> pada modul Kehadiran sebelum kalkulasi.</p>
+          </div>
+          <button class="btn secondary" type="button" data-payroll-open-tab="gmiReadiness">Buka Sumber Data</button>
+        </li>
+        <li class="payroll-guide-step-card">
+          <div>
+            <strong>3. Setup Kebijakan &amp; Generate Profil Employee</strong>
+            <p>Buka <em>Setup Payroll</em>, masuk ke scope Employee lalu isi dan sesuaikan komponen gaji, kemudian simpan profil lalu lakukan <strong>Generate</strong> untuk memproses draft payroll personil terkait.</p>
+          </div>
+          <button class="btn primary" type="button" data-payroll-open-tab="gmiDesign">Buka Setup Payroll</button>
+        </li>
+        <li class="payroll-guide-step-card">
+          <div>
+            <strong>4. Preview Records, Penyesuaian &amp; Approval</strong>
+            <p>Pada <em>Records Existing</em>, preview slip gaji periode terpilih. Periksa rincian breakdown gross-to-net (hari kerja, potongan absen/telat, BPJS, PPh21, dan lembur terkunci). Lakukan penyesuaian akhir draft jika diperlukan, kemudian lakukan <strong>Approve</strong> sesuai hak akses operasional.</p>
+          </div>
+          <button class="btn secondary" type="button" data-payroll-open-tab="gmiRecords">Preview Records Existing</button>
+        </li>
+      </ol>
+
+      <div class="payroll-guide-divider" style="margin:20px 0 16px;border-top:1px solid var(--border);"></div>
+
+      <div class="payroll-roadmap-section">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;flex-wrap:wrap;">
+          <div>
+            <h4 style="margin:0;font-size:14px;font-weight:750;color:var(--text);">Arsitektur &amp; Arah Lanjutan Modul GMI</h4>
+            <p class="muted" style="margin:4px 0 0;font-size:12px;">Tahapan Setup Payroll hingga validasi statutory dan aktivasi operasional</p>
+          </div>
+          <span class="exec-badge-pill exec-badge-pill--purple">Roadmap Blueprint</span>
+        </div>
+        <p style="margin-top:0;font-size:13px;color:var(--muted);line-height:1.5;">Tahapan pembangunan modul Payroll terintegrasi secara bertahap untuk memastikan keakuratan dan kepatuhan regulasi:</p>
+        <div class="payroll-roadmap-grid">
+          <div class="payroll-roadmap-item is-active">
+            <span class="payroll-roadmap-step">Tahap 1</span>
+            <strong class="payroll-roadmap-title">Setup per Project</strong>
+            <span class="payroll-roadmap-badge" style="background:rgba(16,185,129,0.15);color:#10b981;">Sumber terikat Project</span>
+          </div>
+          <div class="payroll-roadmap-item">
+            <span class="payroll-roadmap-step">Tahap 2</span>
+            <strong class="payroll-roadmap-title">Master Versioned</strong>
+            <span class="payroll-roadmap-badge" style="background:rgba(37,99,235,0.15);color:#3b82f6;">Next Step</span>
+          </div>
+          <div class="payroll-roadmap-item">
+            <span class="payroll-roadmap-step">Tahap 3</span>
+            <strong class="payroll-roadmap-title">Run &amp; Review</strong>
+            <span class="payroll-roadmap-badge" style="background:rgba(245,158,11,0.15);color:#f59e0b;">Snapshot Kelompok</span>
+          </div>
+          <div class="payroll-roadmap-item">
+            <span class="payroll-roadmap-step">Tahap 4</span>
+            <strong class="payroll-roadmap-title">Validasi Rumus</strong>
+            <span class="payroll-roadmap-badge" style="background:rgba(139,92,246,0.15);color:#8b5cf6;">Statutory Tax/BPJS</span>
+          </div>
+          <div class="payroll-roadmap-item">
+            <span class="payroll-roadmap-step">Tahap 5</span>
+            <strong class="payroll-roadmap-title">Slip &amp; Bayar</strong>
+            <span class="payroll-roadmap-badge" style="background:rgba(100,116,139,0.15);color:#64748b;">Aktivasi Final</span>
+          </div>
+        </div>
+        <p class="muted" style="margin-bottom:0;line-height:1.6;font-size:12px;">
+          <strong>Alur Sumber Data Kanonikal:</strong> Employee &amp; Assignment &rarr; Roster &amp; Attendance &rarr; Timesheet approved/locked + Overtime approved &rarr; Payroll. Profil gaji employee dikelola pada Setup Payroll Lingkup Employee; Pengaturan Existing menangani cutoff Perusahaan/Project.
+        </p>
+      </div>
+    </div>
+
+    <div class="modal-footer payroll-guide-modal__footer" style="display:flex;justify-content:flex-end;gap:10px;padding:12px 20px;border-top:1px solid var(--border);border-radius:0 0 16px 16px;">
+      <button type="button" class="btn secondary" id="btnClosePayrollGuideFooter">Tutup</button>
+    </div>
+  </div>
+</div>
