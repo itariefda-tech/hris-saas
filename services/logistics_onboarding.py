@@ -273,11 +273,34 @@ def create_checklist(
     operational_induction = 1 if payload.get("operational_induction_passed") in (1, True, "1", "true", "yes", "YES") else 0
     induction_date = payload.get("induction_date") or (form_date if operational_induction else None)
 
-    completeness_status = str(payload.get("completeness_status") or "KURANG").upper()
-    if completeness_status not in ("LENGKAP", "KURANG"):
-        completeness_status = "KURANG"
+    completeness_status = str(payload.get("completeness_status") or "").upper()
+    shortage_items = payload.get("shortage_items")
 
-    shortage_items = payload.get("shortage_items") or []
+    # Auto-calculate completeness_status and shortage_items if logistics_items are provided
+    logistics_input = payload.get("logistics_items")
+    if logistics_input and isinstance(logistics_input, list):
+        detected_shortages = []
+        for item in logistics_input:
+            qty = int(item.get("quantity") or 0)
+            rec_status = str(item.get("received_status") or ("RECEIVED" if qty > 0 else "NOT_ELIGIBLE")).upper()
+            if qty > 0 and rec_status != "RECEIVED":
+                name = item.get("name") or item.get("item_name") or item.get("code") or "Item"
+                size = item.get("size")
+                desc = f"{name} ({size})" if size else name
+                detected_shortages.append(f"{desc} [{qty}x]")
+        
+        if not shortage_items and detected_shortages:
+            shortage_items = detected_shortages
+            completeness_status = "KURANG"
+        elif not detected_shortages and not shortage_items:
+            completeness_status = "LENGKAP"
+            shortage_items = []
+        elif detected_shortages:
+            completeness_status = "KURANG"
+
+    if completeness_status not in ("LENGKAP", "KURANG"):
+        completeness_status = "KURANG" if shortage_items else "LENGKAP"
+
     if isinstance(shortage_items, list):
         shortage_items_json = json.dumps(shortage_items)
     else:
@@ -402,7 +425,7 @@ def create_checklist(
             name = item.get("name") or item.get("item_name")
             size = item.get("size") or ""
             qty = int(item.get("quantity") or 0)
-            rec_status = item.get("received_status") or ("RECEIVED" if qty > 0 else "SHORTAGE")
+            rec_status = item.get("received_status") or ("RECEIVED" if qty > 0 else "NOT_ELIGIBLE")
             item_notes = item.get("notes") or ""
             conn.execute(
                 """
@@ -559,7 +582,7 @@ def update_checklist(
             name = item.get("name") or item.get("item_name")
             size = item.get("size") or ""
             qty = int(item.get("quantity") or 0)
-            rec_status = item.get("received_status") or ("RECEIVED" if qty > 0 else "SHORTAGE")
+            rec_status = item.get("received_status") or ("RECEIVED" if qty > 0 else "NOT_ELIGIBLE")
             item_notes = item.get("notes") or ""
             conn.execute(
                 """

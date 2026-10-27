@@ -14,8 +14,14 @@
   .logistics-category-box { border: 1px solid var(--border); border-radius: 12px; padding: 12px; background: color-mix(in srgb, var(--panel) 94%, var(--accent) 3%); }
   .logistics-category-box h4 { font-size: 12px; font-weight: 800; text-transform: uppercase; margin: 0 0 10px; color: var(--text); border-bottom: 1px solid var(--border); padding-bottom: 6px; }
   .logistics-item-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px dashed var(--border); font-size: 12.5px; }
-  .logistics-item-inputs { display: flex; align-items: center; gap: 6px; }
-  .logistics-item-inputs input { width: 56px; padding: 4px 6px; font-size: 12px; text-align: center; height: 30px; }
+  .logistics-item-inputs { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+  .logistics-item-inputs input[type="text"] { width: 50px; padding: 3px 5px; font-size: 11.5px; text-align: center; height: 28px; border-radius: 6px; border: 1.5px solid var(--border); }
+  .logistics-item-inputs input[type="number"] { width: 44px; padding: 3px 4px; font-size: 12px; text-align: center; height: 28px; border-radius: 6px; border: 1.5px solid var(--border); }
+  .logistics-item-chk-wrap { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 750; cursor: pointer; user-select: none; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); transition: all 0.15s ease; height: 28px; box-sizing: border-box; }
+  .logistics-item-chk-wrap input[type="checkbox"] { width: 14px; height: 14px; accent-color: #10b981; cursor: pointer; margin: 0; }
+  .logistics-item-chk-wrap.is-disabled { opacity: 0.35; cursor: not-allowed; background: color-mix(in srgb, var(--panel) 60%, var(--border)); border-color: transparent; color: var(--muted); }
+  .logistics-item-chk-wrap.is-disabled input { cursor: not-allowed; pointer-events: none; }
+  .logistics-item-chk-wrap.is-received { border-color: rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.1); color: #10b981; }
   .logistics-checkbox-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .logistics-checkbox-pill { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); font-size: 13px; font-weight: 600; cursor: pointer; }
   .logistics-checkbox-pill input { width: 16px; height: 16px; accent-color: var(--accent); }
@@ -208,50 +214,50 @@
               <!-- Kolom 1: Pakaian & Sepatu -->
               <div class="logistics-category-box">
                 <h4>1. Seragam & Sepatu</h4>
-                <div class="logistics-item-row"><span>Seragam PSH</span><div class="logistics-item-inputs"><input type="text" name="item_size_seragam_psh" placeholder="Size"><input type="number" min="0" name="item_qty_seragam_psh" value="0"></div></div>
-                <div class="logistics-item-row"><span>Seragam Safari</span><div class="logistics-item-inputs"><input type="text" name="item_size_seragam_safari" placeholder="Size"><input type="number" min="0" name="item_qty_seragam_safari" value="0"></div></div>
-                <div class="logistics-item-row"><span>Seragam PDH</span><div class="logistics-item-inputs"><input type="text" name="item_size_seragam_pdh" placeholder="Size" value="L"><input type="number" min="0" name="item_qty_seragam_pdh" value="1"></div></div>
-                <div class="logistics-item-row"><span>Seragam PDL</span><div class="logistics-item-inputs"><input type="text" name="item_size_seragam_pdl" placeholder="Size" value="L"><input type="number" min="0" name="item_qty_seragam_pdl" value="1"></div></div>
-                <div class="logistics-item-row"><span>Seragam PDL SUS</span><div class="logistics-item-inputs"><input type="text" name="item_size_seragam_pdl_sus" placeholder="Size"><input type="number" min="0" name="item_qty_seragam_pdl_sus" value="0"></div></div>
-                <div class="logistics-item-row"><span>Sepatu PDH</span><div class="logistics-item-inputs"><input type="text" name="item_size_sepatu_pdh" placeholder="Size" value="43"><input type="number" min="0" name="item_qty_sepatu_pdh" value="1"></div></div>
-                <div class="logistics-item-row"><span>Sepatu PDL</span><div class="logistics-item-inputs"><input type="text" name="item_size_sepatu_pdl" placeholder="Size" value="43"><input type="number" min="0" name="item_qty_sepatu_pdl" value="1"></div></div>
-                <div class="logistics-item-row"><span>Sepatu PDL Safety</span><div class="logistics-item-inputs"><input type="text" name="item_size_sepatu_pdl_safety" placeholder="Size"><input type="number" min="0" name="item_qty_sepatu_pdl_safety" value="0"></div></div>
-                <div class="logistics-item-row"><span>Sepatu PDL Secwan</span><div class="logistics-item-inputs"><input type="text" name="item_size_sepatu_pdl_secwan" placeholder="Size"><input type="number" min="0" name="item_qty_sepatu_pdl_secwan" value="0"></div></div>
-                <div class="logistics-item-row"><span>Kaos Dalam</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_kaos_dalam" value="1"></div></div>
-                <div class="logistics-item-row"><span>Kopel Hitam Lalin</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_kopel_hitam_lalin" value="0"></div></div>
-                <div class="logistics-item-row"><span>Kopel Putih Lalin</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_kopel_putih_lalin" value="0"></div></div>
+                <div class="logistics-item-row"><span>Seragam PSH</span><div class="logistics-item-inputs"><input type="text" name="item_size_seragam_psh" placeholder="Size"><input type="number" min="0" name="item_qty_seragam_psh" value="0" title="Jatah"><label class="logistics-item-chk-wrap is-disabled"><input type="checkbox" class="logistics-item-chk" name="item_chk_seragam_psh" disabled><span>N/A</span></label></div></div>
+                <div class="logistics-item-row"><span>Seragam Safari</span><div class="logistics-item-inputs"><input type="text" name="item_size_seragam_safari" placeholder="Size"><input type="number" min="0" name="item_qty_seragam_safari" value="0" title="Jatah"><label class="logistics-item-chk-wrap is-disabled"><input type="checkbox" class="logistics-item-chk" name="item_chk_seragam_safari" disabled><span>N/A</span></label></div></div>
+                <div class="logistics-item-row"><span>Seragam PDH</span><div class="logistics-item-inputs"><input type="text" name="item_size_seragam_pdh" placeholder="Size" value="L"><input type="number" min="0" name="item_qty_seragam_pdh" value="1" title="Jatah"><label class="logistics-item-chk-wrap is-received"><input type="checkbox" class="logistics-item-chk" name="item_chk_seragam_pdh" checked><span>Terima</span></label></div></div>
+                <div class="logistics-item-row"><span>Seragam PDL</span><div class="logistics-item-inputs"><input type="text" name="item_size_seragam_pdl" placeholder="Size" value="L"><input type="number" min="0" name="item_qty_seragam_pdl" value="1" title="Jatah"><label class="logistics-item-chk-wrap is-received"><input type="checkbox" class="logistics-item-chk" name="item_chk_seragam_pdl" checked><span>Terima</span></label></div></div>
+                <div class="logistics-item-row"><span>Seragam PDL SUS</span><div class="logistics-item-inputs"><input type="text" name="item_size_seragam_pdl_sus" placeholder="Size"><input type="number" min="0" name="item_qty_seragam_pdl_sus" value="0" title="Jatah"><label class="logistics-item-chk-wrap is-disabled"><input type="checkbox" class="logistics-item-chk" name="item_chk_seragam_pdl_sus" disabled><span>N/A</span></label></div></div>
+                <div class="logistics-item-row"><span>Sepatu PDH</span><div class="logistics-item-inputs"><input type="text" name="item_size_sepatu_pdh" placeholder="Size" value="43"><input type="number" min="0" name="item_qty_sepatu_pdh" value="1" title="Jatah"><label class="logistics-item-chk-wrap is-received"><input type="checkbox" class="logistics-item-chk" name="item_chk_sepatu_pdh" checked><span>Terima</span></label></div></div>
+                <div class="logistics-item-row"><span>Sepatu PDL</span><div class="logistics-item-inputs"><input type="text" name="item_size_sepatu_pdl" placeholder="Size" value="43"><input type="number" min="0" name="item_qty_sepatu_pdl" value="1" title="Jatah"><label class="logistics-item-chk-wrap is-received"><input type="checkbox" class="logistics-item-chk" name="item_chk_sepatu_pdl" checked><span>Terima</span></label></div></div>
+                <div class="logistics-item-row"><span>Sepatu PDL Safety</span><div class="logistics-item-inputs"><input type="text" name="item_size_sepatu_pdl_safety" placeholder="Size"><input type="number" min="0" name="item_qty_sepatu_pdl_safety" value="0" title="Jatah"><label class="logistics-item-chk-wrap is-disabled"><input type="checkbox" class="logistics-item-chk" name="item_chk_sepatu_pdl_safety" disabled><span>N/A</span></label></div></div>
+                <div class="logistics-item-row"><span>Sepatu PDL Secwan</span><div class="logistics-item-inputs"><input type="text" name="item_size_sepatu_pdl_secwan" placeholder="Size"><input type="number" min="0" name="item_qty_sepatu_pdl_secwan" value="0" title="Jatah"><label class="logistics-item-chk-wrap is-disabled"><input type="checkbox" class="logistics-item-chk" name="item_chk_sepatu_pdl_secwan" disabled><span>N/A</span></label></div></div>
+                <div class="logistics-item-row"><span>Kaos Dalam</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_kaos_dalam" value="1" title="Jatah"><label class="logistics-item-chk-wrap is-received"><input type="checkbox" class="logistics-item-chk" name="item_chk_kaos_dalam" checked><span>Terima</span></label></div></div>
+                <div class="logistics-item-row"><span>Kopel Hitam Lalin</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_kopel_hitam_lalin" value="0" title="Jatah"><label class="logistics-item-chk-wrap is-disabled"><input type="checkbox" class="logistics-item-chk" name="item_chk_kopel_hitam_lalin" disabled><span>N/A</span></label></div></div>
+                <div class="logistics-item-row"><span>Kopel Putih Lalin</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_kopel_putih_lalin" value="0" title="Jatah"><label class="logistics-item-chk-wrap is-disabled"><input type="checkbox" class="logistics-item-chk" name="item_chk_kopel_putih_lalin" disabled><span>N/A</span></label></div></div>
               </div>
 
               <!-- Kolom 2: Aksesoris & Atribut -->
               <div class="logistics-category-box">
                 <h4>2. Aksesoris & Atribut</h4>
-                <div class="logistics-item-row"><span>Kopel Hitam</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_kopel_hitam" value="1"></div></div>
-                <div class="logistics-item-row"><span>Kopel Putih</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_kopel_putih" value="0"></div></div>
-                <div class="logistics-item-row"><span>Talikur Pluit Hitam</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_talikur_pluit_hitam" value="1"></div></div>
-                <div class="logistics-item-row"><span>Talikur Pluit Putih</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_talikur_pluit_putih" value="0"></div></div>
-                <div class="logistics-item-row"><span>Topi Security Jaring</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_topi_sec_jaring" value="1"></div></div>
-                <div class="logistics-item-row"><span>Topi Security</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_topi_sec" value="0"></div></div>
-                <div class="logistics-item-row"><span>Topi PED PDH</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_topi_ped_pdh" value="0"></div></div>
-                <div class="logistics-item-row"><span>Sabuk Perekat</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_sabuk_perekat" value="0"></div></div>
-                <div class="logistics-item-row"><span>Karet Komando</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_karet_komando" value="0"></div></div>
-                <div class="logistics-item-row"><span>Kaos Kaki</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_kaos_kaki" value="1"></div></div>
-                <div class="logistics-item-row"><span>Logo GMI</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_logo_gmi" value="2"></div></div>
-                <div class="logistics-item-row"><span>Atribut Badge</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_atribut" value="2"></div></div>
+                <div class="logistics-item-row"><span>Kopel Hitam</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_kopel_hitam" value="1" title="Jatah"><label class="logistics-item-chk-wrap is-received"><input type="checkbox" class="logistics-item-chk" name="item_chk_kopel_hitam" checked><span>Terima</span></label></div></div>
+                <div class="logistics-item-row"><span>Kopel Putih</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_kopel_putih" value="0" title="Jatah"><label class="logistics-item-chk-wrap is-disabled"><input type="checkbox" class="logistics-item-chk" name="item_chk_kopel_putih" disabled><span>N/A</span></label></div></div>
+                <div class="logistics-item-row"><span>Talikur Pluit Hitam</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_talikur_pluit_hitam" value="1" title="Jatah"><label class="logistics-item-chk-wrap is-received"><input type="checkbox" class="logistics-item-chk" name="item_chk_talikur_pluit_hitam" checked><span>Terima</span></label></div></div>
+                <div class="logistics-item-row"><span>Talikur Pluit Putih</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_talikur_pluit_putih" value="0" title="Jatah"><label class="logistics-item-chk-wrap is-disabled"><input type="checkbox" class="logistics-item-chk" name="item_chk_talikur_pluit_putih" disabled><span>N/A</span></label></div></div>
+                <div class="logistics-item-row"><span>Topi Security Jaring</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_topi_sec_jaring" value="1" title="Jatah"><label class="logistics-item-chk-wrap is-received"><input type="checkbox" class="logistics-item-chk" name="item_chk_topi_sec_jaring" checked><span>Terima</span></label></div></div>
+                <div class="logistics-item-row"><span>Topi Security</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_topi_sec" value="0" title="Jatah"><label class="logistics-item-chk-wrap is-disabled"><input type="checkbox" class="logistics-item-chk" name="item_chk_topi_sec" disabled><span>N/A</span></label></div></div>
+                <div class="logistics-item-row"><span>Topi PED PDH</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_topi_ped_pdh" value="0" title="Jatah"><label class="logistics-item-chk-wrap is-disabled"><input type="checkbox" class="logistics-item-chk" name="item_chk_topi_ped_pdh" disabled><span>N/A</span></label></div></div>
+                <div class="logistics-item-row"><span>Sabuk Perekat</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_sabuk_perekat" value="0" title="Jatah"><label class="logistics-item-chk-wrap is-disabled"><input type="checkbox" class="logistics-item-chk" name="item_chk_sabuk_perekat" disabled><span>N/A</span></label></div></div>
+                <div class="logistics-item-row"><span>Karet Komando</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_karet_komando" value="0" title="Jatah"><label class="logistics-item-chk-wrap is-disabled"><input type="checkbox" class="logistics-item-chk" name="item_chk_karet_komando" disabled><span>N/A</span></label></div></div>
+                <div class="logistics-item-row"><span>Kaos Kaki</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_kaos_kaki" value="1" title="Jatah"><label class="logistics-item-chk-wrap is-received"><input type="checkbox" class="logistics-item-chk" name="item_chk_kaos_kaki" checked><span>Terima</span></label></div></div>
+                <div class="logistics-item-row"><span>Logo GMI</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_logo_gmi" value="2" title="Jatah"><label class="logistics-item-chk-wrap is-received"><input type="checkbox" class="logistics-item-chk" name="item_chk_logo_gmi" checked><span>Terima</span></label></div></div>
+                <div class="logistics-item-row"><span>Atribut Badge</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_atribut" value="2" title="Jatah"><label class="logistics-item-chk-wrap is-received"><input type="checkbox" class="logistics-item-chk" name="item_chk_atribut" checked><span>Terima</span></label></div></div>
               </div>
 
               <!-- Kolom 3: Peralatan Tugas & ID -->
               <div class="logistics-category-box">
                 <h4>3. Peralatan Tugas & ID</h4>
-                <div class="logistics-item-row"><span>PR 24 (H) (P) (Tongkat)</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_pr24" value="0"></div></div>
-                <div class="logistics-item-row"><span>Ring PR 24 (H) (P)</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_ring_pr24" value="0"></div></div>
-                <div class="logistics-item-row"><span>Borgol</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_borgol" value="0"></div></div>
-                <div class="logistics-item-row"><span>Sarung Borgol (H) (P)</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_sarung_borgol" value="0"></div></div>
-                <div class="logistics-item-row"><span>Rompi Security</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_rompi_sec" value="0"></div></div>
-                <div class="logistics-item-row"><span>Pin Kewenangan</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_pin_kewenangan" value="1"></div></div>
-                <div class="logistics-item-row"><span>Badge Pangkat</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_badge_pangkat" value="0"></div></div>
-                <div class="logistics-item-row"><span>ID Card</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_id_card" value="1"></div></div>
-                <div class="logistics-item-row"><span>Name Tag</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_name_tag" value="0"></div></div>
-                <div class="logistics-item-row"><span>PIN GMI</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_pin_gmi" value="0"></div></div>
+                <div class="logistics-item-row"><span>PR 24 (H) (P) (Tongkat)</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_pr24" value="0" title="Jatah"><label class="logistics-item-chk-wrap is-disabled"><input type="checkbox" class="logistics-item-chk" name="item_chk_pr24" disabled><span>N/A</span></label></div></div>
+                <div class="logistics-item-row"><span>Ring PR 24 (H) (P)</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_ring_pr24" value="0" title="Jatah"><label class="logistics-item-chk-wrap is-disabled"><input type="checkbox" class="logistics-item-chk" name="item_chk_ring_pr24" disabled><span>N/A</span></label></div></div>
+                <div class="logistics-item-row"><span>Borgol</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_borgol" value="0" title="Jatah"><label class="logistics-item-chk-wrap is-disabled"><input type="checkbox" class="logistics-item-chk" name="item_chk_borgol" disabled><span>N/A</span></label></div></div>
+                <div class="logistics-item-row"><span>Sarung Borgol (H) (P)</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_sarung_borgol" value="0" title="Jatah"><label class="logistics-item-chk-wrap is-disabled"><input type="checkbox" class="logistics-item-chk" name="item_chk_sarung_borgol" disabled><span>N/A</span></label></div></div>
+                <div class="logistics-item-row"><span>Rompi Security</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_rompi_sec" value="0" title="Jatah"><label class="logistics-item-chk-wrap is-disabled"><input type="checkbox" class="logistics-item-chk" name="item_chk_rompi_sec" disabled><span>N/A</span></label></div></div>
+                <div class="logistics-item-row"><span>Pin Kewenangan</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_pin_kewenangan" value="1" title="Jatah"><label class="logistics-item-chk-wrap is-received"><input type="checkbox" class="logistics-item-chk" name="item_chk_pin_kewenangan" checked><span>Terima</span></label></div></div>
+                <div class="logistics-item-row"><span>Badge Pangkat</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_badge_pangkat" value="0" title="Jatah"><label class="logistics-item-chk-wrap is-disabled"><input type="checkbox" class="logistics-item-chk" name="item_chk_badge_pangkat" disabled><span>N/A</span></label></div></div>
+                <div class="logistics-item-row"><span>ID Card</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_id_card" value="1" title="Jatah"><label class="logistics-item-chk-wrap is-received"><input type="checkbox" class="logistics-item-chk" name="item_chk_id_card" checked><span>Terima</span></label></div></div>
+                <div class="logistics-item-row"><span>Name Tag</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_name_tag" value="0" title="Jatah"><label class="logistics-item-chk-wrap is-disabled"><input type="checkbox" class="logistics-item-chk" name="item_chk_name_tag" disabled><span>N/A</span></label></div></div>
+                <div class="logistics-item-row"><span>PIN GMI</span><div class="logistics-item-inputs"><input type="number" min="0" name="item_qty_pin_gmi" value="0" title="Jatah"><label class="logistics-item-chk-wrap is-disabled"><input type="checkbox" class="logistics-item-chk" name="item_chk_pin_gmi" disabled><span>N/A</span></label></div></div>
               </div>
             </div>
 
@@ -261,16 +267,16 @@
                 <label>Status Kelengkapan Logistik</label>
                 <div style="display:flex;gap:12px;margin-top:4px;">
                   <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
-                    <input type="radio" name="completeness_status" value="LENGKAP"> LENGKAP
+                    <input type="radio" name="completeness_status" value="LENGKAP"> <span style="font-weight:750;color:#10b981;">LENGKAP</span>
                   </label>
                   <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
-                    <input type="radio" name="completeness_status" value="KURANG" checked> KURANG
+                    <input type="radio" name="completeness_status" value="KURANG" checked> <span style="font-weight:750;color:#ef4444;">KURANG</span>
                   </label>
                 </div>
               </div>
               <div class="logistics-field" style="grid-column: span 2;">
-                <label>Daftar Kekurangan Item (Bila Status Kurang)</label>
-                <input class="input" type="text" name="shortage_items" placeholder="Contoh: 1. Kaos kaki, 2. Rompi Security">
+                <label>Daftar Kekurangan Item (Dihasilkan Otomatis Oleh Sistem)</label>
+                <input class="input" type="text" name="shortage_items" placeholder="Semua barang jatah telah diterima (Lengkap)" readonly>
               </div>
               <div class="logistics-field">
                 <label>Catatan Logistik</label>
@@ -466,6 +472,84 @@
     form.querySelector('[name=reg_total_fee]').addEventListener('input', recalculateFees);
     form.querySelector('[name=reg_down_payment]').addEventListener('input', recalculateFees);
     form.querySelector('[name=reg_tenor_months]').addEventListener('input', recalculateFees);
+  }
+
+  // Auto-calculation of logistics quota, received status, and shortages
+  function syncLogisticsItemStates() {
+    if (!form) return;
+    const shortages = [];
+    const rows = form.querySelectorAll('.logistics-item-row');
+
+    rows.forEach(row => {
+      const qtyInput = row.querySelector('input[type="number"]');
+      const chkInput = row.querySelector('.logistics-item-chk');
+      const chkWrap = row.querySelector('.logistics-item-chk-wrap');
+      const chkText = chkWrap ? chkWrap.querySelector('span') : null;
+      const itemName = row.querySelector('span')?.textContent?.trim() || '';
+      const sizeInput = row.querySelector('input[type="text"]');
+      const sizeVal = sizeInput && sizeInput.value ? sizeInput.value.trim() : '';
+
+      if (!qtyInput || !chkInput) return;
+
+      const qty = parseInt(qtyInput.value, 10) || 0;
+
+      if (qty <= 0) {
+        chkInput.checked = false;
+        chkInput.disabled = true;
+        if (chkWrap) {
+          chkWrap.classList.add('is-disabled');
+          chkWrap.classList.remove('is-received');
+          chkWrap.title = 'Bukan jatah kuota (Qty = 0)';
+          if (chkText) chkText.textContent = 'N/A';
+        }
+      } else {
+        chkInput.disabled = false;
+        if (chkWrap) {
+          chkWrap.classList.remove('is-disabled');
+          if (chkInput.checked) {
+            chkWrap.classList.add('is-received');
+            chkWrap.title = 'Sudah diterima';
+            if (chkText) chkText.textContent = 'Terima';
+          } else {
+            chkWrap.classList.remove('is-received');
+            chkWrap.title = 'Belum diterima (Kekurangan)';
+            if (chkText) chkText.textContent = 'Kurang';
+          }
+        }
+
+        if (!chkInput.checked) {
+          let desc = itemName;
+          if (sizeVal) desc += ` (${sizeVal})`;
+          desc += ` [${qty}x]`;
+          shortages.push(desc);
+        }
+      }
+    });
+
+    const shortageInput = form.querySelector('[name="shortage_items"]');
+    const radioLengkap = form.querySelector('input[name="completeness_status"][value="LENGKAP"]');
+    const radioKurang = form.querySelector('input[name="completeness_status"][value="KURANG"]');
+
+    if (shortages.length > 0) {
+      if (radioKurang) radioKurang.checked = true;
+      if (shortageInput) shortageInput.value = shortages.join(', ');
+    } else {
+      if (radioLengkap) radioLengkap.checked = true;
+      if (shortageInput) shortageInput.value = '';
+    }
+  }
+
+  if (form) {
+    form.addEventListener('input', event => {
+      if (event.target.matches('.logistics-item-inputs input')) {
+        syncLogisticsItemStates();
+      }
+    });
+    form.addEventListener('change', event => {
+      if (event.target.matches('.logistics-item-chk') || event.target.matches('.logistics-item-inputs input')) {
+        syncLogisticsItemStates();
+      }
+    });
   }
 
   const esc = v => String(v ?? '-').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -712,23 +796,34 @@
           logistics_items: []
         };
 
-        // Gather logistics items with quantities
+        const shortageList = [];
+        // Gather logistics items with quantities & received status
         form.querySelectorAll('.logistics-item-row').forEach(row => {
           const qtyInput = row.querySelector('input[type=number]');
           const sizeInput = row.querySelector('input[type=text]');
-          const itemName = row.querySelector('span')?.textContent || '';
+          const chkInput = row.querySelector('.logistics-item-chk');
+          const itemName = row.querySelector('span')?.textContent?.trim() || '';
           if (qtyInput) {
-            const qty = parseInt(qtyInput.value) || 0;
+            const qty = parseInt(qtyInput.value, 10) || 0;
             const code = qtyInput.name.replace('item_qty_', '');
+            const isReceived = chkInput && !chkInput.disabled && chkInput.checked;
+            const recStatus = qty > 0 ? (isReceived ? 'RECEIVED' : 'SHORTAGE') : 'NOT_ELIGIBLE';
             payload.logistics_items.push({
               code: code,
               name: itemName,
-              size: sizeInput ? sizeInput.value : '',
+              size: sizeInput ? sizeInput.value.trim() : '',
               quantity: qty,
-              received_status: qty > 0 ? 'RECEIVED' : 'SHORTAGE'
+              received_status: recStatus
             });
+            if (qty > 0 && !isReceived) {
+              const sz = sizeInput && sizeInput.value ? ` (${sizeInput.value.trim()})` : '';
+              shortageList.push(`${itemName}${sz} [${qty}x]`);
+            }
           }
         });
+
+        payload.completeness_status = shortageList.length > 0 ? 'KURANG' : 'LENGKAP';
+        payload.shortage_items = shortageList;
 
         await api('/api/onboarding-logistics', {
           method: 'POST',
@@ -739,6 +834,7 @@
         form.reset();
         form.querySelector('[name=form_date]').value = todayStr;
         recalculateFees();
+        syncLogisticsItemStates();
         await loadData();
       } catch(err) {
         setNote(err.message, 'error');
@@ -782,6 +878,7 @@
     };
   }
 
+  syncLogisticsItemStates();
   loadData();
 })();
 </script>
