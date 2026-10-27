@@ -28,6 +28,10 @@
   .logistics-table th, .logistics-table td { padding: 11px 14px; border-bottom: 1px solid var(--border); text-align: left; font-size: 13px; white-space: nowrap; }
   .logistics-table th { font-weight: 800; font-size: 11.5px; text-transform: uppercase; background: color-mix(in srgb, var(--panel) 85%, var(--border)); }
   .logistics-detail-box { display: grid; gap: 14px; padding: 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+  .pkwt-note { display: none; padding: 12px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; margin-bottom: 14px; }
+  .pkwt-note--error { display: flex; align-items: center; gap: 8px; background: rgba(239, 68, 68, 0.12); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.25); }
+  .pkwt-note--success { display: flex; align-items: center; gap: 8px; background: rgba(16, 185, 129, 0.12); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.25); }
+  .pkwt-note--info { display: flex; align-items: center; gap: 8px; background: rgba(59, 130, 246, 0.12); color: #3b82f6; border: 1px solid rgba(59, 130, 246, 0.25); }
   @media (max-width: 1080px) {
     .logistics-fields-grid, .logistics-fields-3col, .logistics-items-grid, .logistics-checkbox-grid { grid-template-columns: 1fr 1fr; }
   }
@@ -59,6 +63,7 @@
       {% endif %}
       <div class="exec-card__body">
         <form class="stack" data-logistics-form>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token|default('') }}">
           <!-- Header Penempatan & Pegawai (Project bertindak sebagai filter list employee) -->
           <div class="logistics-fields-grid">
             <div class="logistics-field">
@@ -466,14 +471,58 @@
   const esc = v => String(v ?? '-').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const fmtMoney = n => 'Rp ' + (Number(n) || 0).toLocaleString('id-ID');
 
+  function setNote(msg, type = 'info') {
+    if (!note) return;
+    if (!msg) {
+      note.style.display = 'none';
+      note.textContent = '';
+      return;
+    }
+    note.className = `pkwt-note pkwt-note--${type}`;
+    note.textContent = msg;
+    note.style.display = 'flex';
+  }
+
+  function getCsrfToken() {
+    return (
+      (form && form.querySelector('input[name="csrf_token"]')?.value) ||
+      window.__GMI_CSRF_TOKEN ||
+      document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ||
+      document.querySelector('input[name="csrf_token"]')?.value ||
+      window.csrfToken ||
+      ''
+    );
+  }
+
   async function api(url, opt = {}) {
+    const method = (opt.method || 'GET').toUpperCase();
+    const token = getCsrfToken();
+    const headers = {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      ...(opt.headers || {})
+    };
+    if (token && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+      headers['X-CSRF-Token'] = token;
+      headers['X-CSRFToken'] = token;
+    }
     const res = await fetch(url, {
-      headers: { 'Content-Type': 'application/json', ...(opt.headers || {}) },
-      ...opt
+      ...opt,
+      method,
+      headers
     });
-    const payload = await res.json();
+    const rawText = await res.text();
+    let payload;
+    try {
+      payload = rawText ? JSON.parse(rawText) : {};
+    } catch (err) {
+      if (!res.ok) {
+        throw new Error(`Server mengembalikan respon error (${res.status} ${res.statusText}).`);
+      }
+      throw new Error('Respon server bukan format JSON yang valid.');
+    }
     if (!res.ok || payload.ok === false) {
-      throw new Error(payload.message || payload.error || 'Terjadi kesalahan sistem.');
+      throw new Error(payload.message || payload.error || `Terjadi kesalahan sistem (${res.status}).`);
     }
     return payload.data;
   }
@@ -543,7 +592,7 @@
       items = await api('/api/onboarding-logistics?' + query.toString());
       renderRows();
           } catch(err) {
-      if (note) note.textContent = err.message;
+      setNote(err.message, 'error');
     }
   }
 
@@ -609,7 +658,7 @@
         </div>
       `;
     } catch(err) {
-      if (note) note.textContent = err.message;
+      setNote(err.message, 'error');
     }
   }
 
@@ -617,15 +666,23 @@
   if (form) {
     form.addEventListener('submit', async event => {
       event.preventDefault();
+      setNote('');
+      const submitBtn = form.querySelector('button[type="submit"]');
+      const origBtnText = submitBtn ? submitBtn.textContent : '';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Menyimpan Form...';
+      }
       try {
         const fd = new FormData(form);
         const empSelect = form.querySelector('[name=employee_id]');
         const selectedEmp = empSelect.selectedOptions[0];
 
         const payload = {
+          csrf_token: getCsrfToken(),
           employee_id: parseInt(fd.get('employee_id')),
           site_id: parseInt(fd.get('site_id')),
-          candidate_name: selectedEmp ? selectedEmp.dataset.name : '',
+          candidate_name: selectedEmp ? (selectedEmp.dataset.name || '') : '',
           position_name: fd.get('position_name') || '',
           form_date: fd.get('form_date') || todayStr,
           completeness_status: fd.get('completeness_status') || 'KURANG',
@@ -678,13 +735,18 @@
           body: JSON.stringify(payload)
         });
 
-        if (note) note.textContent = 'Form Ceklist Proses Kepegawaian berhasil disimpan!';
+        setNote('Form Ceklist Proses Kepegawaian berhasil disimpan ke database!', 'success');
         form.reset();
         form.querySelector('[name=form_date]').value = todayStr;
         recalculateFees();
         await loadData();
       } catch(err) {
-        if (note) note.textContent = err.message;
+        setNote(err.message, 'error');
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = origBtnText;
+        }
       }
     });
   }
@@ -701,11 +763,11 @@
     } else if (action === 'sync-payroll') {
       try {
         await api(`/api/onboarding-logistics/${id}/sync-payroll`, { method: 'POST' });
-        if (note) note.textContent = 'Potongan registrasi berhasil disinkronkan ke Ledger Payroll (REG)!';
+        setNote('Potongan registrasi berhasil disinkronkan ke Ledger Payroll (REG)!', 'success');
         await loadData();
         if (!detail.hidden) showDetail(id);
       } catch(err) {
-        if (note) note.textContent = err.message;
+        setNote(err.message, 'error');
       }
     }
   });

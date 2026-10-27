@@ -238,6 +238,38 @@ def create_checklist(
     project_name = payload.get("project_name") or ""
     position_name = payload.get("position_name") or ""
 
+    if not candidate_name and employee_id:
+        try:
+            emp = conn.execute("SELECT name, full_name FROM employees WHERE id = ?", (employee_id,)).fetchone()
+            if emp:
+                candidate_name = emp["name"] or emp["full_name"] or ""
+        except Exception:
+            pass
+
+    if not project_name and site_id:
+        try:
+            st = conn.execute("SELECT name FROM sites WHERE id = ?", (site_id,)).fetchone()
+            if st:
+                project_name = st["name"] or ""
+        except Exception:
+            pass
+
+    if not position_name and employee_id:
+        try:
+            asg = conn.execute("SELECT job_title FROM assignments WHERE employee_id = ? AND status = 'ACTIVE' ORDER BY id DESC LIMIT 1", (employee_id,)).fetchone()
+            if asg and asg["job_title"]:
+                position_name = asg["job_title"]
+        except Exception:
+            pass
+
+    if not assignment_id and employee_id:
+        try:
+            asg = conn.execute("SELECT id FROM assignments WHERE employee_id = ? AND status = 'ACTIVE' ORDER BY id DESC LIMIT 1", (employee_id,)).fetchone()
+            if asg and asg["id"]:
+                assignment_id = asg["id"]
+        except Exception:
+            pass
+
     operational_induction = 1 if payload.get("operational_induction_passed") in (1, True, "1", "true", "yes", "YES") else 0
     induction_date = payload.get("induction_date") or (form_date if operational_induction else None)
 

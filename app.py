@@ -1889,6 +1889,12 @@ def create_app() -> Flask:
         if not token or req_token != token:
             if request.path == "/api/attendance/checkin":
                 print(f"[CSRF_ERROR] Token mismatch - aborting 403")
+            if request.path.startswith("/api/"):
+                return jsonify(
+                    ok=False,
+                    message="CSRF token tidak valid atau sesi berakhir. Silakan muat ulang halaman.",
+                    code="csrf_invalid",
+                ), 403
             return abort(403)
         return None
 
@@ -6991,6 +6997,12 @@ def create_app() -> Flask:
     def api_onboarding_logistics():
         from services import logistics_onboarding
         user = _current_user()
+        mobile_identity = None
+        if not user:
+            identity, _context, denied = _mobile_bearer_identity()
+            if not denied and identity:
+                user = identity[0]
+                mobile_identity = identity
         if not user:
             return jsonify(ok=False, message="Unauthorized"), 401
         conn = _db_connect()
@@ -7002,12 +7014,21 @@ def create_app() -> Flask:
                 emp_id_arg = request.args.get("employee_id")
                 emp_id = int(emp_id_arg) if emp_id_arg and emp_id_arg.isdigit() else None
                 tenant_id = _resolve_tenant_id_for_user(user)
+                if mobile_identity and mobile_identity[1]:
+                    emp_row_id = int(_row_get(mobile_identity[1], "id") or 0)
+                    if emp_row_id:
+                        emp_id = emp_row_id
+                elif getattr(user, "role", None) == "employee" and not emp_id:
+                    emp_row = conn.execute("SELECT id FROM employees WHERE email = ? AND tenant_id = ? LIMIT 1", (getattr(user, "email", ""), tenant_id)).fetchone()
+                    if emp_row:
+                        emp_id = int(emp_row["id"])
                 data = logistics_onboarding.list_checklists(conn, tenant_id=tenant_id, site_id=site_id, employee_id=emp_id)
                 return jsonify(ok=True, data=data), 200
             else:
                 payload = request.get_json(silent=True) or {}
                 payload["tenant_id"] = _resolve_tenant_id_for_user(user)
-                result = logistics_onboarding.create_checklist(conn, payload, user_id=user.id)
+                user_id = user.id if hasattr(user, "id") else (user.get("id") if isinstance(user, dict) else None)
+                result = logistics_onboarding.create_checklist(conn, payload, user_id=user_id)
                 conn.commit()
                 return jsonify(ok=True, data=result), 201
         except Exception as exc:
@@ -7016,10 +7037,52 @@ def create_app() -> Flask:
         finally:
             conn.close()
 
+    @app.route("/api/onboarding-logistics/me", methods=["GET"])
+    def api_onboarding_logistics_me():
+        from services import logistics_onboarding
+        user = _current_user()
+        emp_id = None
+        tenant_id = None
+        if user:
+            tenant_id = _resolve_tenant_id_for_user(user)
+            conn = _db_connect()
+            try:
+                emp = conn.execute("SELECT id FROM employees WHERE email = ? AND tenant_id = ? LIMIT 1", (getattr(user, "email", ""), tenant_id)).fetchone()
+                if emp:
+                    emp_id = int(emp["id"])
+            finally:
+                conn.close()
+        else:
+            identity, _context, denied = _mobile_bearer_identity()
+            if not denied and identity:
+                user, employee, tenant_id = identity
+                emp_id = int(_row_get(employee, "id") or 0)
+        if not user:
+            return jsonify(ok=False, message="Unauthorized"), 401
+        conn = _db_connect()
+        try:
+            logistics_onboarding.ensure_schema(conn)
+            checklists = logistics_onboarding.list_checklists(
+                conn,
+                tenant_id=tenant_id,
+                employee_id=emp_id if emp_id else None,
+                limit=1,
+            )
+            if not checklists:
+                return jsonify(ok=True, data={"found": False, "checklist": None, "message": "Belum ada catatan logistik / onboarding untuk akun ini."}), 200
+            detail = logistics_onboarding.get_checklist(conn, checklists[0]["id"])
+            return jsonify(ok=True, data={"found": True, "checklist": detail}), 200
+        finally:
+            conn.close()
+
     @app.route("/api/onboarding-logistics/<int:checklist_id>", methods=["GET", "PUT", "PATCH"])
     def api_onboarding_logistics_detail(checklist_id: int):
         from services import logistics_onboarding
         user = _current_user()
+        if not user:
+            identity, _context, denied = _mobile_bearer_identity()
+            if not denied and identity:
+                user = identity[0]
         if not user:
             return jsonify(ok=False, message="Unauthorized"), 401
         conn = _db_connect()
@@ -7032,7 +7095,8 @@ def create_app() -> Flask:
                 return jsonify(ok=True, data=data), 200
             else:
                 payload = request.get_json(silent=True) or {}
-                result = logistics_onboarding.update_checklist(conn, checklist_id, payload, user_id=user.id)
+                user_id = user.id if hasattr(user, "id") else (user.get("id") if isinstance(user, dict) else None)
+                result = logistics_onboarding.update_checklist(conn, checklist_id, payload, user_id=user_id)
                 conn.commit()
                 return jsonify(ok=True, data=result), 200
         except Exception as exc:
@@ -7046,11 +7110,16 @@ def create_app() -> Flask:
         from services import logistics_onboarding
         user = _current_user()
         if not user:
+            identity, _context, denied = _mobile_bearer_identity()
+            if not denied and identity:
+                user = identity[0]
+        if not user:
             return jsonify(ok=False, message="Unauthorized"), 401
         conn = _db_connect()
         try:
             logistics_onboarding.ensure_schema(conn)
-            result = logistics_onboarding.sync_registration_fee_to_payroll(conn, checklist_id, user_id=user.id)
+            user_id = user.id if hasattr(user, "id") else (user.get("id") if isinstance(user, dict) else None)
+            result = logistics_onboarding.sync_registration_fee_to_payroll(conn, checklist_id, user_id=user_id)
             conn.commit()
             return jsonify(ok=True, data=result, message="Potongan registrasi berhasil disinkronkan ke Ledger Payroll."), 200
         except Exception as exc:
@@ -86587,6 +86656,8 @@ def mobile_api_bp() -> Blueprint:
 
     @bp.get("/me/logistics")
     @bp.get("/employee/logistics")
+    @bp.get("/logistics")
+    @bp.get("/logistics/me")
     def mobile_me_logistics():
         from services import logistics_onboarding
 
@@ -86615,6 +86686,68 @@ def mobile_api_bp() -> Blueprint:
             return _mobile_success({
                 "found": True,
                 "checklist": checklist_detail
+            })
+        finally:
+            conn.close()
+
+    @bp.get("/logistics/<int:checklist_id>")
+    def mobile_logistics_detail(checklist_id: int):
+        from services import logistics_onboarding
+
+        identity, _context, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, employee, tenant_id = identity
+        conn = _db_connect()
+        try:
+            logistics_onboarding.ensure_schema(conn)
+            detail = logistics_onboarding.get_checklist(conn, checklist_id)
+            if not detail or (tenant_id and detail.get("tenant_id") != tenant_id):
+                return _mobile_error("NOT_FOUND", "Data ceklist logistik tidak ditemukan.", 404)
+            return _mobile_success({"found": True, "checklist": detail})
+        finally:
+            conn.close()
+
+    @bp.post("/me/logistics/confirm")
+    @bp.post("/logistics/<int:checklist_id>/confirm")
+    def mobile_confirm_logistics(checklist_id: int | None = None):
+        from services import logistics_onboarding
+
+        identity, _context, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, employee, tenant_id = identity
+        emp_id = int(_row_get(employee, "id") or 0)
+        conn = _db_connect()
+        try:
+            logistics_onboarding.ensure_schema(conn)
+            if not checklist_id:
+                checklists = logistics_onboarding.list_checklists(
+                    conn,
+                    tenant_id=tenant_id,
+                    employee_id=emp_id if emp_id else None,
+                    limit=1,
+                )
+                if not checklists:
+                    return _mobile_error("NOT_FOUND", "Belum ada catatan logistik untuk dikonfirmasi.", 404)
+                checklist_id = checklists[0]["id"]
+
+            payload = request.get_json(silent=True) or {}
+            notes = payload.get("notes") or "Dikonfirmasi via Android Mobile App"
+            conn.execute(
+                """
+                UPDATE employee_onboarding_checklists
+                SET status = 'CONFIRMED', notes = COALESCE(notes || ' | ', '') || ?, updated_at = datetime('now')
+                WHERE id = ? AND tenant_id = ?
+                """,
+                (notes, checklist_id, tenant_id),
+            )
+            conn.commit()
+            updated = logistics_onboarding.get_checklist(conn, checklist_id)
+            return _mobile_success({
+                "confirmed": True,
+                "checklist": updated,
+                "message": "Penerimaan logistik & registrasi berhasil dikonfirmasi."
             })
         finally:
             conn.close()

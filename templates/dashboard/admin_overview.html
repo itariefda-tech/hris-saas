@@ -4,6 +4,673 @@
 {% set subtitle = "Ringkasan cepat admin" %}
 
 {% block body %}
+<style>
+  /* ── Executive Dashboard Modern Styling Standard (AGENTS.md & Project Workspace Reference) ── */
+  .exec-panel {
+    border-radius: 18px;
+    border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
+    background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.04);
+    padding: 22px 24px;
+    position: relative;
+    overflow: hidden;
+    margin-top: 18px;
+    transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+  html[data-theme="light"] .exec-panel {
+    background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+    border: 1px solid rgba(226, 232, 240, 0.95);
+    box-shadow: 0 3px 12px rgba(148,163,184,0.1), 0 1px 2px rgba(148,163,184,0.05);
+  }
+
+  /* ── Panel Header Standard ── */
+  .exec-panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  }
+  .exec-panel-header__left {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .exec-panel-header h3 {
+    margin: 0 !important;
+    font-size: 16.5px !important;
+    font-weight: 800;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .exec-panel-header p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .exec-eyebrow {
+    display: block;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 750;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  .exec-chip-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 750;
+    background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+    border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border));
+    color: var(--text);
+  }
+
+  /* ── Modern Executive Action Launchers ── */
+  .exec-launcher-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 4px;
+  }
+  .exec-launcher-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 16px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--panel) 75%, var(--border));
+    border: 1px solid color-mix(in srgb, var(--accent) 12%, var(--border));
+    text-decoration: none;
+    color: var(--text);
+    min-height: 120px;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    position: relative;
+    overflow: hidden;
+  }
+  html[data-theme="light"] .exec-launcher-card {
+    background: #ffffff;
+    border: 1px solid rgba(226, 232, 240, 0.95);
+    box-shadow: 0 1px 3px rgba(148,163,184,0.08);
+  }
+  .exec-launcher-card:hover {
+    transform: translateY(-2.5px);
+    border-color: var(--accent);
+    box-shadow: 0 8px 24px rgba(37,99,235,0.15);
+  }
+  .exec-launcher-card__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .exec-launcher-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .exec-launcher-icon svg {
+    width: 18px;
+    height: 18px;
+    stroke: currentColor;
+  }
+  .exec-launcher-icon--blue { background: rgba(59,130,246,0.15); color: #3b82f6; }
+  .exec-launcher-icon--amber { background: rgba(245,158,11,0.15); color: #f59e0b; }
+  .exec-launcher-icon--teal { background: rgba(20,184,166,0.15); color: #14b8a6; }
+  .exec-launcher-icon--indigo { background: rgba(99,102,241,0.15); color: #6366f1; }
+  .exec-launcher-icon--emerald { background: rgba(16,185,129,0.15); color: #10b981; }
+  .exec-launcher-icon--purple { background: rgba(139,92,246,0.15); color: #8b5cf6; }
+  .exec-launcher-arrow {
+    color: var(--muted);
+    font-size: 14px;
+    transition: transform 0.2s ease, color 0.2s ease;
+  }
+  .exec-launcher-card:hover .exec-launcher-arrow {
+    transform: translateX(3px);
+    color: var(--accent);
+  }
+  .exec-launcher-title {
+    font-size: 13.5px;
+    font-weight: 750;
+    color: var(--text);
+    line-height: 1.25;
+    margin-bottom: 2px;
+  }
+  .exec-launcher-subtitle {
+    font-size: 11.5px;
+    color: var(--muted);
+    line-height: 1.35;
+  }
+  .exec-launcher-pill {
+    margin-top: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+
+  /* ── Enterprise Billing & Contract Modern Hub ── */
+  .exec-billing-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 8px;
+  }
+  .exec-billing-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 18px 20px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--panel) 80%, var(--border));
+    border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
+    position: relative;
+    overflow: hidden;
+  }
+  html[data-theme="light"] .exec-billing-card {
+    background: #ffffff;
+    border: 1px solid rgba(226, 232, 240, 0.95);
+  }
+  .exec-billing-card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, #8b5cf6, #a78bfa);
+  }
+  .exec-billing-card--blue::before {
+    background: linear-gradient(90deg, #3b82f6, #60a5fa);
+  }
+  .exec-billing-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .exec-billing-head__icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .exec-billing-head__text h4 {
+    margin: 0 0 3px;
+    font-size: 14.5px;
+    font-weight: 800;
+    color: var(--text);
+  }
+  .exec-billing-head__text p {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--muted);
+    line-height: 1.4;
+  }
+
+  /* ── Calendar Center Modern Cards ── */
+  .exec-calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .exec-calendar-card {
+    border-radius: 16px;
+    padding: 18px 20px;
+    background: color-mix(in srgb, var(--panel) 85%, var(--border));
+    border: 1px solid color-mix(in srgb, var(--accent) 12%, var(--border));
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 180px;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+  html[data-theme="light"] .exec-calendar-card {
+    background: #ffffff;
+    border: 1px solid rgba(226, 232, 240, 0.95);
+    box-shadow: 0 2px 8px rgba(148,163,184,0.06);
+  }
+  .exec-calendar-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(0,0,0,0.08);
+  }
+  .exec-calendar-card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+  }
+  .exec-calendar-card--blue::before { background: linear-gradient(90deg, #3b82f6, #60a5fa); }
+  .exec-calendar-card--amber::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+  .exec-calendar-card--purple::before { background: linear-gradient(90deg, #8b5cf6, #a78bfa); }
+  .exec-calendar-card--rose::before { background: linear-gradient(90deg, #ef4444, #f87171); }
+
+  .exec-calendar-card__title {
+    font-size: 11px;
+    font-weight: 750;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .exec-calendar-card__title svg {
+    width: 14px;
+    height: 14px;
+    stroke: currentColor;
+  }
+  .exec-stat-headline {
+    font-size: 28px;
+    font-weight: 850;
+    color: var(--text);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    margin-bottom: 12px;
+  }
+  .exec-stat-subpills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .exec-mini-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 8px;
+    font-size: 11.5px;
+    font-weight: 700;
+    background: color-mix(in srgb, var(--panel) 60%, var(--border));
+    color: var(--text);
+    border: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  }
+  .exec-mini-pill--green { background: rgba(16,185,129,0.14); color: #10b981; border-color: rgba(16,185,129,0.25); }
+  .exec-mini-pill--amber { background: rgba(245,158,11,0.14); color: #f59e0b; border-color: rgba(245,158,11,0.25); }
+  .exec-mini-pill--red   { background: rgba(239,68,68,0.14); color: #ef4444; border-color: rgba(239,68,68,0.25); }
+  .exec-mini-pill--blue  { background: rgba(59,130,246,0.14); color: #3b82f6; border-color: rgba(59,130,246,0.25); }
+
+  .exec-feed-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .exec-feed-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--panel) 60%, var(--border));
+    font-size: 12px;
+    border: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
+  }
+  html[data-theme="light"] .exec-feed-item {
+    background: #f8fafc;
+    border-color: #e2e8f0;
+  }
+  .exec-feed-item strong {
+    color: var(--text);
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 140px;
+  }
+  .exec-feed-item span {
+    color: var(--muted);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  /* ── Project Summary Modern Cards & Tables ── */
+  .exec-project-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 4px;
+  }
+  .exec-subcard {
+    border-radius: 14px;
+    border: 1px solid color-mix(in srgb, var(--accent) 12%, var(--border));
+    background: color-mix(in srgb, var(--panel) 85%, var(--border));
+    padding: 16px 18px;
+    overflow: hidden;
+  }
+  html[data-theme="light"] .exec-subcard {
+    background: #ffffff;
+    border: 1px solid rgba(226, 232, 240, 0.95);
+  }
+  .exec-subcard-title {
+    font-size: 13.5px;
+    font-weight: 750;
+    color: var(--text);
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* ── Modern Table Standard ── */
+  .project-table-wrap {
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    background: var(--panel);
+  }
+  html[data-theme="light"] .project-table-wrap {
+    background: #ffffff;
+    border-color: #e2e8f0;
+  }
+  .exec-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    text-align: left;
+  }
+  .exec-table th {
+    padding: 10px 14px;
+    font-size: 11px;
+    font-weight: 750;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    background: color-mix(in srgb, var(--panel) 60%, var(--border));
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  html[data-theme="light"] .exec-table th {
+    background: #f1f5f9;
+    border-bottom: 1px solid #cbd5e1;
+    color: #475569;
+  }
+  .exec-table td {
+    padding: 12px 14px;
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+    color: var(--text);
+    vertical-align: middle;
+  }
+  .exec-table tr:last-child td {
+    border-bottom: none;
+  }
+  .exec-table tr:hover td {
+    background: color-mix(in srgb, var(--accent) 4%, transparent);
+  }
+
+  /* ── Modern Anomaly & Operational Alerts Cards ── */
+  .exec-alerts-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 4px;
+  }
+  .exec-alert-card {
+    border-radius: 16px;
+    padding: 18px 20px;
+    background: color-mix(in srgb, var(--panel) 85%, var(--border));
+    border: 1px solid color-mix(in srgb, var(--accent) 12%, var(--border));
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 190px;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+  html[data-theme="light"] .exec-alert-card {
+    background: #ffffff;
+    border: 1px solid rgba(226, 232, 240, 0.95);
+    box-shadow: 0 2px 8px rgba(148,163,184,0.06);
+  }
+  .exec-alert-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(0,0,0,0.08);
+  }
+  .exec-alert-card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+  }
+  .exec-alert-card--amber::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+  .exec-alert-card--red::before   { background: linear-gradient(90deg, #ef4444, #f87171); }
+  .exec-alert-card--purple::before{ background: linear-gradient(90deg, #8b5cf6, #a78bfa); }
+
+  .exec-alert-card__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .exec-alert-card__title {
+    font-size: 13.5px;
+    font-weight: 750;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .exec-alert-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 26px;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 800;
+  }
+  .exec-chip-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+  .exec-chip-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--panel) 60%, var(--border));
+    font-size: 12px;
+    color: var(--text);
+    border: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  html[data-theme="light"] .exec-chip-item {
+    background: #f8fafc;
+    border-color: #e2e8f0;
+  }
+  .exec-chip-item svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    color: var(--muted);
+  }
+  .exec-alert-cta {
+    margin-top: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 750;
+    color: var(--accent);
+    text-decoration: none;
+    transition: opacity 0.15s ease;
+  }
+  .exec-alert-cta:hover {
+    opacity: 0.8;
+  }
+
+  /* ── Audit Log Details & Viewer ── */
+  .exec-audit-details {
+    margin-top: 4px;
+  }
+  .exec-audit-details summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--accent);
+    cursor: pointer;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    width: max-content;
+    user-select: none;
+  }
+  .exec-audit-details summary:hover {
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+  }
+  .exec-audit-json-box {
+    margin-top: 8px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: rgba(15, 23, 42, 0.7);
+    color: #94a3b8;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11.5px;
+    line-height: 1.45;
+    border: 1px solid var(--border);
+    max-height: 180px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  html[data-theme="light"] .exec-audit-json-box {
+    background: #f1f5f9;
+    color: #334155;
+    border-color: #cbd5e1;
+  }
+
+  /* ── System Operations & Status Banner ── */
+  .exec-status-grid {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 20px;
+    align-items: center;
+  }
+  .exec-status-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .exec-status-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 750;
+  }
+  .exec-status-chip--green {
+    background: rgba(16,185,129,0.15);
+    color: #10b981;
+    border: 1px solid rgba(16,185,129,0.3);
+  }
+  .exec-status-chip--blue {
+    background: rgba(59,130,246,0.15);
+    color: #3b82f6;
+    border: 1px solid rgba(59,130,246,0.3);
+  }
+  .exec-status-chip--purple {
+    background: rgba(139,92,246,0.15);
+    color: #8b5cf6;
+    border: 1px solid rgba(139,92,246,0.3);
+  }
+  .exec-status-chip-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: currentColor;
+  }
+  .exec-quick-links-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .exec-quick-link-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--panel) 75%, var(--border));
+    border: 1px solid color-mix(in srgb, var(--accent) 14%, var(--border));
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: all 0.15s ease;
+  }
+  html[data-theme="light"] .exec-quick-link-btn {
+    background: #ffffff;
+    border-color: #cbd5e1;
+  }
+  .exec-quick-link-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    transform: translateX(2px);
+  }
+
+  /* ── Responsive Behavior ── */
+  @media (max-width: 1180px) {
+    .exec-launcher-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .exec-calendar-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .exec-status-grid { grid-template-columns: 1fr; gap: 16px; }
+  }
+  @media (max-width: 900px) {
+    .exec-project-summary-grid { grid-template-columns: 1fr; }
+    .exec-alerts-grid { grid-template-columns: 1fr; }
+    .exec-billing-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    .exec-panel { padding: 16px; margin-top: 14px; }
+    .exec-launcher-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .exec-calendar-grid { grid-template-columns: 1fr; }
+    .exec-panel-header { flex-direction: column; align-items: flex-start; gap: 10px; }
+  }
+  @media (max-width: 420px) {
+    .exec-launcher-grid { grid-template-columns: 1fr; }
+  }
+</style>
+
 <section class="kpi-section">
   <div class="kpi-grid">
     {% for card in kpi_cards %}
@@ -88,68 +755,272 @@
   </div>
 </section>
 
+<!-- ── New Executive Quick Actions Card ── -->
+<section class="exec-panel">
+  <header class="exec-panel-header">
+    <div class="exec-panel-header__left">
+      <span class="exec-eyebrow">Executive Command</span>
+      <h3>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+        Pusat Kendali Cepat
+      </h3>
+      <p>Akses instan modul inti pengelolaan sumber daya manusia dan operasional harian.</p>
+    </div>
+    <div class="exec-chip-count">
+      <span>6 Modul Terhubung</span>
+    </div>
+  </header>
+  <div class="exec-launcher-grid">
+    <a class="exec-launcher-card" href="{{ url_for('admin.employees') }}">
+      <div class="exec-launcher-card__top">
+        <div class="exec-launcher-icon exec-launcher-icon--blue">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" stroke-width="1.8" stroke-linecap="round"/><circle cx="9" cy="7" r="4" stroke-width="1.8"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </div>
+        <span class="exec-launcher-arrow">&rarr;</span>
+      </div>
+      <div>
+        <div class="exec-launcher-title">Data Pegawai</div>
+        <div class="exec-launcher-subtitle">Master direktori & status aktif</div>
+      </div>
+      <div class="exec-launcher-pill">{{ stats.employees }} Terdaftar</div>
+    </a>
+
+    <a class="exec-launcher-card" href="{{ default_project_url or url_for('admin.projects') }}">
+      <div class="exec-launcher-card__top">
+        <div class="exec-launcher-icon exec-launcher-icon--amber">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M3 21h18M3 7v14M21 7v14M6 21V11M10 21V11M14 21V11M18 21V11M3 7l9-4 9 4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <span class="exec-launcher-arrow">&rarr;</span>
+      </div>
+      <div>
+        <div class="exec-launcher-title">Project Matrix</div>
+        <div class="exec-launcher-subtitle">Workspace penempatan & client</div>
+      </div>
+      <div class="exec-launcher-pill">{{ stats.clients }} Client Aktif</div>
+    </a>
+
+    <a class="exec-launcher-card" href="{{ url_for('admin.rosters') }}">
+      <div class="exec-launcher-card__top">
+        <div class="exec-launcher-icon exec-launcher-icon--teal">
+          <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="18" rx="2" stroke-width="1.8"/><path d="M16 2v4M8 2v4M3 10h18" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </div>
+        <span class="exec-launcher-arrow">&rarr;</span>
+      </div>
+      <div>
+        <div class="exec-launcher-title">Roster Kerja</div>
+        <div class="exec-launcher-subtitle">Plotting shift & rotasi regu</div>
+      </div>
+      <div class="exec-launcher-pill">Buka Jadwal &rarr;</div>
+    </a>
+
+    <a class="exec-launcher-card" href="{{ url_for('admin.attendance') }}">
+      <div class="exec-launcher-card__top">
+        <div class="exec-launcher-icon exec-launcher-icon--indigo">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M9 11l3 3L22 4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </div>
+        <span class="exec-launcher-arrow">&rarr;</span>
+      </div>
+      <div>
+        <div class="exec-launcher-title">Log Presensi</div>
+        <div class="exec-launcher-subtitle">GPS check-in & kehadiran hari ini</div>
+      </div>
+      <div class="exec-launcher-pill">{{ stats.attendance_today }} Hadir</div>
+    </a>
+
+    <a class="exec-launcher-card" href="{{ url_for('admin.approvals') }}">
+      <div class="exec-launcher-card__top">
+        <div class="exec-launcher-icon exec-launcher-icon--emerald">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z" stroke-width="1.8"/><path d="m9 12 2 2 4-4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <span class="exec-launcher-arrow">&rarr;</span>
+      </div>
+      <div>
+        <div class="exec-launcher-title">Persetujuan</div>
+        <div class="exec-launcher-subtitle">Approval cuti, izin, & tukar shift</div>
+      </div>
+      <div class="exec-launcher-pill">Review &rarr;</div>
+    </a>
+
+    <a class="exec-launcher-card" href="{{ url_for('admin.payroll') }}">
+      <div class="exec-launcher-card__top">
+        <div class="exec-launcher-icon exec-launcher-icon--purple">
+          <svg viewBox="0 0 24 24" fill="none"><rect x="2" y="6" width="20" height="12" rx="2" stroke-width="1.8"/><circle cx="12" cy="12" r="2" stroke-width="1.8"/><path d="M6 12h.01M18 12h.01" stroke-width="2" stroke-linecap="round"/></svg>
+        </div>
+        <span class="exec-launcher-arrow">&rarr;</span>
+      </div>
+      <div>
+        <div class="exec-launcher-title">Payroll & Gaji</div>
+        <div class="exec-launcher-subtitle">Rekapitulasi payroll & slip gaji</div>
+      </div>
+      <div class="exec-launcher-pill">Kelola Gaji &rarr;</div>
+    </a>
+  </div>
+</section>
+
+<!-- ── Enterprise Billing & Contract Modern Hub ── -->
 {% if permissions.get("view_billing") or permissions.get("view_contract") %}
-<div class="card" style="margin-top:16px;">
-  <div style="font-weight:700; margin-bottom:8px;">Enterprise Billing & Contract</div>
-  <div class="muted" style="margin-bottom:12px;">Akses cepat Phase 15 untuk owner/finance.</div>
-  <div class="inline">
+<section class="exec-panel">
+  <header class="exec-panel-header">
+    <div class="exec-panel-header__left">
+      <span class="exec-eyebrow">Enterprise & Commercial Scope</span>
+      <h3>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg>
+        Enterprise Billing & Contract Hub
+      </h3>
+      <p>Akses manajemen invoice komersial, paket langganan enterprise, dan kontrak kerjasama B2B klien.</p>
+    </div>
+    <div class="exec-chip-count">
+      <span>Fasilitas Komersial Aktif</span>
+    </div>
+  </header>
+  <div class="exec-billing-grid">
     {% if permissions.get("view_billing") %}
-    <a class="btn primary" href="{{ url_for('admin.billing') }}">Billing</a>
+    <div class="exec-billing-card exec-billing-card--blue">
+      <div>
+        <div class="exec-billing-head">
+          <div class="exec-billing-head__icon exec-launcher-icon--blue">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 15h0M2 9.5h20"/></svg>
+          </div>
+          <div class="exec-billing-head__text">
+            <h4>Billing & Invoice Manajemen</h4>
+            <p>Kelola riwayat tagihan, metode pembayaran, invoice berjalan, dan status add-on modul tenant.</p>
+          </div>
+        </div>
+      </div>
+      <div style="margin-top:14px;">
+        <a class="btn primary" href="{{ url_for('admin.billing') }}">Buka Billing &rarr;</a>
+      </div>
+    </div>
     {% endif %}
+
     {% if permissions.get("view_contract") %}
-    <a class="btn secondary" href="{{ url_for('admin.contract') }}">Contract</a>
+    <div class="exec-billing-card">
+      <div>
+        <div class="exec-billing-head">
+          <div class="exec-billing-head__icon exec-launcher-icon--purple">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          </div>
+          <div class="exec-billing-head__text">
+            <h4>Kontrak Kerjasama B2B</h4>
+            <p>Pantau dokumen perjanjian kerja sama B2B, masa berlaku kontrak project klien, dan addendum.</p>
+          </div>
+        </div>
+      </div>
+      <div style="margin-top:14px;">
+        <a class="btn secondary" href="{{ url_for('admin.contract') }}">Buka Dokumen Kontrak &rarr;</a>
+      </div>
+    </div>
     {% endif %}
   </div>
-</div>
+</section>
 {% endif %}
 
+<!-- ── Calendar & Daily Workforce Agenda ── -->
 {% if calendar_enabled %}
-<section class="calendar-widget-section">
-  <div class="section-head">
-    <div>
-      <h3>Calendar</h3>
-      <p>Schedule, task, event, dan alert hari ini.</p>
+<section class="exec-panel">
+  <header class="exec-panel-header">
+    <div class="exec-panel-header__left">
+      <span class="exec-eyebrow">Daily Workforce Agenda</span>
+      <h3>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+        Jadwal & Task Operasional Hari Ini
+      </h3>
+      <p>Monitoring jadwal shift, status tugas lapangan, event mendatang, dan alert operasional.</p>
     </div>
-    <a class="btn primary" href="{{ url_for('admin.calendar_page') }}">Open Calendar</a>
-  </div>
-  <div class="calendar-widget-grid">
-    <article class="calendar-widget-card">
-      <div class="calendar-widget-title">Today Schedule</div>
-      <div class="calendar-stat-grid">
-        <div><strong>{{ calendar_schedule_summary.total_scheduled }}</strong><span>Scheduled</span></div>
-        <div><strong>{{ calendar_schedule_summary.present }}</strong><span>Present</span></div>
-        <div><strong>{{ calendar_schedule_summary.late }}</strong><span>Late</span></div>
-        <div><strong>{{ calendar_schedule_summary.absent }}</strong><span>Absent</span></div>
+    <div>
+      <a class="btn primary" href="{{ url_for('admin.calendar_page') }}">Buka Kalender Lengkap &rarr;</a>
+    </div>
+  </header>
+  <div class="exec-calendar-grid">
+    <!-- Card 1: Today Schedule -->
+    <article class="exec-calendar-card exec-calendar-card--blue">
+      <div>
+        <div class="exec-calendar-card__title">
+          <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke-width="1.8"/><polyline points="12 6 12 12 16 14" stroke-width="1.8"/></svg>
+          Jadwal Hari Ini
+        </div>
+        <div class="exec-stat-headline">{{ calendar_schedule_summary.total_scheduled }}</div>
+        <div style="font-size:12px; color:var(--muted); margin-bottom:12px;">Total Karyawan Terjadwal</div>
+      </div>
+      <div class="exec-stat-subpills">
+        <span class="exec-mini-pill exec-mini-pill--green" title="Hadir">
+          <span style="font-weight:800;">{{ calendar_schedule_summary.present }}</span> Hadir
+        </span>
+        <span class="exec-mini-pill exec-mini-pill--amber" title="Telat">
+          <span style="font-weight:800;">{{ calendar_schedule_summary.late }}</span> Telat
+        </span>
+        <span class="exec-mini-pill exec-mini-pill--red" title="Absen">
+          <span style="font-weight:800;">{{ calendar_schedule_summary.absent }}</span> Absen
+        </span>
       </div>
     </article>
-    <article class="calendar-widget-card">
-      <div class="calendar-widget-title">Today Tasks</div>
-      <div class="calendar-stat-grid">
-        <div><strong>{{ calendar_tasks_summary.pending }}</strong><span>Pending</span></div>
-        <div><strong>{{ calendar_tasks_summary.in_progress }}</strong><span>Progress</span></div>
-        <div><strong>{{ calendar_tasks_summary.done }}</strong><span>Done</span></div>
-        <div><strong>{{ calendar_tasks_summary.urgent }}</strong><span>Urgent</span></div>
+
+    <!-- Card 2: Today Tasks -->
+    <article class="exec-calendar-card exec-calendar-card--amber">
+      <div>
+        <div class="exec-calendar-card__title">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M9 11l3 3L22 4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" stroke-width="1.8"/></svg>
+          Tugas Hari Ini
+        </div>
+        <div class="exec-stat-headline">{{ (calendar_tasks_summary.pending|default(0)|int) + (calendar_tasks_summary.in_progress|default(0)|int) }}</div>
+        <div style="font-size:12px; color:var(--muted); margin-bottom:12px;">Tugas Aktif & Berjalan</div>
+      </div>
+      <div class="exec-stat-subpills">
+        <span class="exec-mini-pill" title="Pending">
+          <span style="font-weight:800;">{{ calendar_tasks_summary.pending }}</span> Menunggu
+        </span>
+        <span class="exec-mini-pill exec-mini-pill--blue" title="Progress">
+          <span style="font-weight:800;">{{ calendar_tasks_summary.in_progress }}</span> Proses
+        </span>
+        <span class="exec-mini-pill exec-mini-pill--green" title="Done">
+          <span style="font-weight:800;">{{ calendar_tasks_summary.done }}</span> Selesai
+        </span>
+        {% if calendar_tasks_summary.urgent|default(0)|int > 0 %}
+        <span class="exec-mini-pill exec-mini-pill--red" title="Urgent">
+          <span style="font-weight:800;">{{ calendar_tasks_summary.urgent }}</span> Urgent
+        </span>
+        {% endif %}
       </div>
     </article>
-    <article class="calendar-widget-card">
-      <div class="calendar-widget-title">Upcoming Events</div>
-      <div class="calendar-widget-list">
-        {% for event in calendar_upcoming_events %}
-        <div><strong>{{ event.title }}</strong><span>{{ event.start_datetime|display_datetime }}</span></div>
+
+    <!-- Card 3: Upcoming Events -->
+    <article class="exec-calendar-card exec-calendar-card--purple">
+      <div>
+        <div class="exec-calendar-card__title">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" stroke-width="1.8"/><line x1="4" y1="22" x2="4" y2="15" stroke-width="1.8"/></svg>
+          Agenda & Event
+        </div>
+      </div>
+      <div class="exec-feed-list" style="margin-top:auto;">
+        {% for event in calendar_upcoming_events[:3] %}
+        <div class="exec-feed-item">
+          <strong>{{ event.title }}</strong>
+          <span>{{ event.start_datetime|display_datetime }}</span>
+        </div>
         {% endfor %}
         {% if not calendar_upcoming_events %}
-        <div class="muted">Belum ada event terdekat.</div>
+        <div style="font-size:12px; color:var(--muted); text-align:center; padding:10px 0;">Belum ada agenda rapat atau event terdekat.</div>
         {% endif %}
       </div>
     </article>
-    <article class="calendar-widget-card">
-      <div class="calendar-widget-title">Alerts</div>
-      <div class="calendar-widget-list">
-        {% for alert in calendar_alerts[:5] %}
-        <div><strong>{{ alert.severity|title }}</strong><span>{{ alert.message }}</span></div>
+
+    <!-- Card 4: Alerts -->
+    <article class="exec-calendar-card exec-calendar-card--rose">
+      <div>
+        <div class="exec-calendar-card__title">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" stroke-width="1.8"/><path d="M13.73 21a2 2 0 0 1-3.46 0" stroke-width="1.8"/></svg>
+          Alerts Jadwal
+        </div>
+      </div>
+      <div class="exec-feed-list" style="margin-top:auto;">
+        {% for alert in calendar_alerts[:3] %}
+        <div class="exec-feed-item">
+          <strong style="color:var(--text);">{{ alert.severity|title }}</strong>
+          <span style="max-width:130px; overflow:hidden; text-overflow:ellipsis;">{{ alert.message }}</span>
+        </div>
         {% endfor %}
         {% if not calendar_alerts %}
-        <div class="muted">Tidak ada alert calendar.</div>
+        <div style="font-size:12px; color:var(--muted); text-align:center; padding:10px 0;">Tidak ada peringatan jadwal aktif.</div>
         {% endif %}
       </div>
     </article>
@@ -157,165 +1028,318 @@
 </section>
 {% endif %}
 
+<!-- ── Summary per Project (Workforce Distribution) ── -->
 {% set project_summary_split = (project_summaries|length + 1) // 2 %}
-<section class="overview-project-summary-grid">
-  {% for project_group in [project_summaries[:project_summary_split], project_summaries[project_summary_split:]] %}
-  <div class="card overview-project-summary-card">
-    <div class="overview-project-summary-title">Summary per Project{% if loop.index > 1 %} (lanjutan){% endif %}</div>
-    <div class="table-wrap">
-      <table class="table overview-summary-table" aria-label="Ringkasan client">
-      <thead>
-        <tr>
-          <th>Project<br><span class="attendance-head-sub">Telat</span></th>
-          <th>Absen<br><span class="attendance-head-sub">Leave Pending</span></th>
-        </tr>
-      </thead>
-      <tbody>
-        {% if not project_group %}
-        <tr><td colspan="2" class="muted">Belum ada data.</td></tr>
-        {% endif %}
-        {% for item in project_group %}
-        <tr>
-          <td>
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>{{ item.project_name }}</strong>
-              </div>
-              <div class="attendance-cell-sub">
-                <strong>{{ item.late_count }}</strong>
-              </div>
-            </div>
-          </td>
-          <td>
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>{{ item.absent_count }}</strong>
-              </div>
-              <div class="attendance-cell-sub">
-                <strong>{{ item.leave_pending_count }}</strong>
-              </div>
-            </div>
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-      </table>
+<section class="exec-panel">
+  <header class="exec-panel-header">
+    <div class="exec-panel-header__left">
+      <span class="exec-eyebrow">Workforce Distribution</span>
+      <h3>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+        Ringkasan Operasional per Project
+      </h3>
+      <p>Distribusi data kehadiran, keterlambatan, dan cuti tertunda pada setiap lokasi penempatan.</p>
     </div>
+    <div class="exec-chip-count">
+      <span>{{ project_summaries|length }} Project Terdata</span>
+    </div>
+  </header>
+  <div class="exec-project-summary-grid">
+    {% for project_group in [project_summaries[:project_summary_split], project_summaries[project_summary_split:]] %}
+    <div class="exec-subcard">
+      <div class="exec-subcard-title">
+        <span>Grup Penempatan {% if loop.index == 1 %}Utama{% else %}Lanjutan{% endif %}</span>
+        <span style="font-size:11.5px; font-weight:600; color:var(--muted);">{{ project_group|length }} Lokasi</span>
+      </div>
+      <div class="project-table-wrap">
+        <table class="exec-table" aria-label="Ringkasan operasional project">
+          <thead>
+            <tr>
+              <th>Project / Lokasi</th>
+              <th style="text-align:center;">Telat</th>
+              <th style="text-align:center;">Absen</th>
+              <th style="text-align:center;">Leave Pending</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if not project_group %}
+            <tr>
+              <td colspan="4" style="text-align:center; padding:20px; color:var(--muted);">Belum ada data project terdaftar.</td>
+            </tr>
+            {% endif %}
+            {% for item in project_group %}
+            <tr>
+              <td>
+                <div style="font-weight:750; color:var(--text); line-height:1.3;">{{ item.project_name }}</div>
+                {% if item.client_name %}
+                <div style="font-size:11px; color:var(--muted); margin-top:2px;">Client: {{ item.client_name }}</div>
+                {% endif %}
+              </td>
+              <td style="text-align:center;">
+                {% if item.late_count|int > 0 %}
+                <span class="exec-mini-pill exec-mini-pill--amber">{{ item.late_count }}</span>
+                {% else %}
+                <span style="font-size:12px; color:var(--muted);">0</span>
+                {% endif %}
+              </td>
+              <td style="text-align:center;">
+                {% if item.absent_count|int > 0 %}
+                <span class="exec-mini-pill exec-mini-pill--red">{{ item.absent_count }}</span>
+                {% else %}
+                <span style="font-size:12px; color:var(--muted);">0</span>
+                {% endif %}
+              </td>
+              <td style="text-align:center;">
+                {% if item.leave_pending_count|int > 0 %}
+                <span class="exec-mini-pill exec-mini-pill--blue">{{ item.leave_pending_count }}</span>
+                {% else %}
+                <span style="font-size:12px; color:var(--muted);">0</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endfor %}
   </div>
-  {% endfor %}
 </section>
 
-<div class="card" style="margin-top:12px;">
-  <div style="font-weight:700; margin-bottom:8px;">Alerts Operasional</div>
-  <div class="form-grid" style="grid-template-columns: repeat(3, minmax(220px, 1fr));">
-    <div>
-      <div class="label">Site tanpa policy</div>
-      <div style="margin:6px 0;">
-        <span class="badge {{ alerts.sites_without_policy.badge_class }}">{{ alerts.sites_without_policy.count }}</span>
-      </div>
-      <div class="muted">
-        {% for item in alerts.sites_without_policy["items"] %}
-        <div>{{ item }}</div>
-        {% endfor %}
-        {% if alerts.sites_without_policy["extra"] %}
-        <div>+{{ alerts.sites_without_policy["extra"] }} lainnya</div>
-        {% endif %}
-      </div>
+<!-- ── Operational Alerts & Compliance Radar ── -->
+<section class="exec-panel">
+  <header class="exec-panel-header">
+    <div class="exec-panel-header__left">
+      <span class="exec-eyebrow">Risk & Compliance Radar</span>
+      <h3>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+        Alerts Operasional
+      </h3>
+      <p>Deteksi otomatis ketidaksesuaian penempatan, ketiadaan kebijakan kerja, dan status kedaluwarsa assignment.</p>
     </div>
-    <div>
-      <div class="label">Pegawai tanpa assignment aktif</div>
-      <div style="margin:6px 0;">
-        <span class="badge {{ alerts.employees_without_assignment.badge_class }}">{{ alerts.employees_without_assignment.count }}</span>
-      </div>
-      <div class="muted">
-        {% for item in alerts.employees_without_assignment["items"] %}
-        <div>{{ item }}</div>
-        {% endfor %}
-        {% if alerts.employees_without_assignment["extra"] %}
-        <div>+{{ alerts.employees_without_assignment["extra"] }} lainnya</div>
-        {% endif %}
-      </div>
+    {% set total_alerts = (alerts.sites_without_policy.count|default(0)|int) + (alerts.employees_without_assignment.count|default(0)|int) + (alerts.assignments_expired.count|default(0)|int) %}
+    <div class="exec-chip-count">
+      {% if total_alerts > 0 %}
+      <span style="color:#f59e0b; font-weight:800;">{{ total_alerts }} Anomali Terdeteksi</span>
+      {% else %}
+      <span style="color:#10b981; font-weight:800;">Kepatuhan 100% (Normal)</span>
+      {% endif %}
     </div>
-    <div>
-      <div class="label">Assignment expired</div>
-      <div style="margin:6px 0;">
-        <span class="badge {{ alerts.assignments_expired.badge_class }}">{{ alerts.assignments_expired.count }}</span>
+  </header>
+  <div class="exec-alerts-grid">
+    <!-- Anomaly 1: Site tanpa policy -->
+    <article class="exec-alert-card exec-alert-card--amber">
+      <div>
+        <div class="exec-alert-card__top">
+          <div class="exec-alert-card__title">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            Site tanpa policy
+          </div>
+          <span class="exec-alert-badge badge {{ alerts.sites_without_policy.badge_class }}">{{ alerts.sites_without_policy.count }}</span>
+        </div>
+        <div class="exec-chip-list">
+          {% for item in alerts.sites_without_policy["items"] %}
+          <div class="exec-chip-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+            <span>{{ item }}</span>
+          </div>
+          {% endfor %}
+          {% if alerts.sites_without_policy["extra"] %}
+          <div style="font-size:11.5px; color:var(--muted); padding-left:4px;">+{{ alerts.sites_without_policy["extra"] }} lainnya</div>
+          {% endif %}
+          {% if not alerts.sites_without_policy["items"] %}
+          <div style="font-size:12px; color:var(--muted); padding:8px 0;">Seluruh site telah memiliki kebijakan kerja aktif.</div>
+          {% endif %}
+        </div>
       </div>
-      <div class="muted">
-        {% for item in alerts.assignments_expired["items"] %}
-        <div>{{ item }}</div>
-        {% endfor %}
-        {% if alerts.assignments_expired["extra"] %}
-        <div>+{{ alerts.assignments_expired["extra"] }} lainnya</div>
-        {% endif %}
+      <div>
+        <a class="exec-alert-cta" href="{{ url_for('admin.policies') }}">Konfigurasi Policy &rarr;</a>
       </div>
-    </div>
-  </div>
-</div>
+    </article>
 
-<div class="card" style="margin-top:12px;">
-  <div style="font-weight:700; margin-bottom:8px;">Audit Log (Policy/Assignment)</div>
-  <div class="table-wrap">
-    <table class="table overview-audit-table" aria-label="Audit log">
+    <!-- Anomaly 2: Pegawai tanpa assignment aktif -->
+    <article class="exec-alert-card exec-alert-card--red">
+      <div>
+        <div class="exec-alert-card__top">
+          <div class="exec-alert-card__title">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="18" y1="8" x2="23" y2="13"/><line x1="23" y1="8" x2="18" y2="13"/></svg>
+            Pegawai tanpa assignment aktif
+          </div>
+          <span class="exec-alert-badge badge {{ alerts.employees_without_assignment.badge_class }}">{{ alerts.employees_without_assignment.count }}</span>
+        </div>
+        <div class="exec-chip-list">
+          {% for item in alerts.employees_without_assignment["items"] %}
+          <div class="exec-chip-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="7" r="4"/><path d="M5.5 21v-2a6.5 6.5 0 0 1 13 0v2"/></svg>
+            <span>{{ item }}</span>
+          </div>
+          {% endfor %}
+          {% if alerts.employees_without_assignment["extra"] %}
+          <div style="font-size:11.5px; color:var(--muted); padding-left:4px;">+{{ alerts.employees_without_assignment["extra"] }} lainnya</div>
+          {% endif %}
+          {% if not alerts.employees_without_assignment["items"] %}
+          <div style="font-size:12px; color:var(--muted); padding:8px 0;">Seluruh pegawai aktif telah memiliki penempatan.</div>
+          {% endif %}
+        </div>
+      </div>
+      <div>
+        <a class="exec-alert-cta" href="{{ url_for('admin.assignments') }}">Tugaskan Pegawai &rarr;</a>
+      </div>
+    </article>
+
+    <!-- Anomaly 3: Assignment expired -->
+    <article class="exec-alert-card exec-alert-card--purple">
+      <div>
+        <div class="exec-alert-card__top">
+          <div class="exec-alert-card__title">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#8b5cf6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 14 14"/></svg>
+            Assignment expired
+          </div>
+          <span class="exec-alert-badge badge {{ alerts.assignments_expired.badge_class }}">{{ alerts.assignments_expired.count }}</span>
+        </div>
+        <div class="exec-chip-list">
+          {% for item in alerts.assignments_expired["items"] %}
+          <div class="exec-chip-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/></svg>
+            <span>{{ item }}</span>
+          </div>
+          {% endfor %}
+          {% if alerts.assignments_expired["extra"] %}
+          <div style="font-size:11.5px; color:var(--muted); padding-left:4px;">+{{ alerts.assignments_expired["extra"] }} lainnya</div>
+          {% endif %}
+          {% if not alerts.assignments_expired["items"] %}
+          <div style="font-size:12px; color:var(--muted); padding:8px 0;">Tidak ada masa penempatan yang telah kedaluwarsa.</div>
+          {% endif %}
+        </div>
+      </div>
+      <div>
+        <a class="exec-alert-cta" href="{{ url_for('admin.assignments') }}">Review Penempatan &rarr;</a>
+      </div>
+    </article>
+  </div>
+</section>
+
+<!-- ── System Audit Activity Log ── -->
+<section class="exec-panel">
+  <header class="exec-panel-header">
+    <div class="exec-panel-header__left">
+      <span class="exec-eyebrow">Security & Governance Trail</span>
+      <h3>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+        Audit Log (Policy/Assignment)
+      </h3>
+      <p>Pencatatan riwayat perubahan otorisasi, update policy, dan mutasi assignment pegawai.</p>
+    </div>
+    <div class="exec-chip-count">
+      <span>{{ audit_logs|length }} Aktivitas Terbaru</span>
+    </div>
+  </header>
+  <div class="project-table-wrap">
+    <table class="exec-table overview-audit-table" aria-label="Audit log">
       <thead>
         <tr>
-          <th>Waktu<br><span class="attendance-head-sub">Entitas</span></th>
-          <th>Aksi<br><span class="attendance-head-sub">Pelaku</span></th>
-          <th>Ringkas<br><span class="attendance-head-sub">Detail</span></th>
+          <th style="width:25%;">Waktu & Entitas</th>
+          <th style="width:25%;">Aksi & Pelaku</th>
+          <th style="width:50%;">Ringkasan & Detail</th>
         </tr>
       </thead>
       <tbody>
         {% if not audit_logs %}
-        <tr><td colspan="3" class="muted">Belum ada audit log.</td></tr>
+        <tr>
+          <td colspan="3" style="text-align:center; padding:24px; color:var(--muted);">Belum ada audit log yang tercatat.</td>
+        </tr>
         {% endif %}
         {% for log in audit_logs %}
         <tr>
           <td>
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>{{ log.created_at|display_datetime }}</strong>
-              </div>
-              <div class="attendance-cell-sub">
-                <strong>{{ log.entity_type }} #{{ log.entity_id or '-' }}</strong>
-              </div>
+            <div style="font-weight:750; color:var(--text); font-size:12.5px;">{{ log.created_at|display_datetime }}</div>
+            <div style="margin-top:3px;">
+              <span class="exec-mini-pill {% if log.entity_type == 'policy' %}exec-mini-pill--blue{% else %}exec-mini-pill--green{% endif %}">
+                {{ log.entity_type }} #{{ log.entity_id or '-' }}
+              </span>
             </div>
           </td>
           <td>
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>{{ log.action }}</strong>
-              </div>
-              <div class="attendance-cell-sub">
-                <strong>{{ log.actor_email }}</strong>
-              </div>
+            <div style="display:inline-block; margin-bottom:3px;">
+              <span class="badge {% if log.action in ['DELETE', 'REVOKE'] %}danger{% elif log.action in ['CREATE', 'ASSIGN'] %}success{% else %}primary{% endif %}" style="font-size:10.5px; padding:2px 7px;">
+                {{ log.action }}
+              </span>
+            </div>
+            <div style="font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; max-width:220px;">
+              {{ log.actor_email }}
             </div>
           </td>
           <td>
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>{{ log.summary }}</strong>
-              </div>
-              <div class="attendance-cell-sub">
-                <details>
-                  <summary class="btn secondary">Detail</summary>
-                  <pre style="white-space:pre-wrap; margin-top:8px;">{{ log.details_json }}</pre>
-                </details>
-              </div>
+            <div style="font-weight:650; color:var(--text); font-size:13px; line-height:1.4;">{{ log.summary }}</div>
+            {% if log.details_json %}
+            <div class="exec-audit-details">
+              <details>
+                <summary>
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                  Lihat Payload Detail
+                </summary>
+                <div class="exec-audit-json-box">{{ log.details_json }}</div>
+              </details>
             </div>
+            {% endif %}
           </td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
-</div>
+</section>
 
-<div class="card" style="margin-top:12px;">
-  <h4 style="margin-top:0;">Catatan</h4>
-  <p style="margin:8px 0; color:var(--muted); font-size:14px;">
-    Kelola akun admin dan master data lewat menu Settings.
-    Attendance, approvals, serta ringkasan client tersedia untuk monitoring harian.
-  </p>
-</div>
+<!-- ── Platform Status & Executive Quick Guides ── -->
+<section class="exec-panel">
+  <div class="exec-status-grid">
+    <div>
+      <span class="exec-eyebrow">Platform Governance & Operational Standards</span>
+      <h4 style="margin:4px 0 10px; font-size:16px; font-weight:800; color:var(--text);">Pusat Pengaturan & Monitoring Sistem</h4>
+      <div class="exec-status-badges">
+        <span class="exec-status-chip exec-status-chip--green">
+          <span class="exec-status-chip-dot"></span>
+          Multi-Tenant Isolation: Terproteksi
+        </span>
+        <span class="exec-status-chip exec-status-chip--blue">
+          <span class="exec-status-chip-dot"></span>
+          Role-Based Access: Aktif
+        </span>
+        <span class="exec-status-chip exec-status-chip--purple">
+          <span class="exec-status-chip-dot"></span>
+          Sinkronisasi Realtime: Terhubung
+        </span>
+      </div>
+      <p style="margin:0; color:var(--muted); font-size:13px; line-height:1.55;">
+        Kelola akun administrator, kebijakan absensi, dan master data penempatan lewat menu Settings.
+        Seluruh log presensi, proses approvals, serta performa project klien diperbarui secara realtime untuk mendukung pengambilan keputusan operasional harian.
+      </p>
+    </div>
+    <div class="exec-quick-links-group">
+      <a class="exec-quick-link-btn" href="{{ url_for('admin.settings') }}">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Konfigurasi & Master Settings</span>
+        </div>
+        <span>&rarr;</span>
+      </a>
+      <a class="exec-quick-link-btn" href="{{ url_for('admin.ai_analysis') }}">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+          <span>AI Workforce Predictive Insights</span>
+        </div>
+        <span>&rarr;</span>
+      </a>
+      <a class="exec-quick-link-btn" href="{{ url_for('admin.reports') }}">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <span>Laporan Eksekutif & Export</span>
+        </div>
+        <span>&rarr;</span>
+      </a>
+    </div>
+  </div>
+</section>
+
 <script src="{{ url_for('static', filename='js/admin_overview.js') }}"></script>
 {% endblock %}
