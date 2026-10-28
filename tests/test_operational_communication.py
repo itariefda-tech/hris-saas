@@ -305,7 +305,7 @@ def test_admin_communication_page_renders(communication_db):
     assert "Live Chat" in html
     assert "Feed, Monitor & History" in html
     assert "Client Communication Control" in html
-    assert "Pilih client" in html
+    assert "Lokasi Operasional / Project Scope" in html
     assert "Pilih site" in html
     assert ">Basic<" not in html
 
@@ -597,7 +597,7 @@ def test_admin_communication_live_chat_and_control_standalone_with_site_filter(c
         assert 'class="comm-control-standalone-wrap"' in html_ctrl
         assert 'comm-control-standalone-stack' in html_ctrl
         assert 'exec-card__header--amber' not in html_ctrl
-        assert "Policy Status &amp; Scope Selector" in html_ctrl
+        assert "Pilih Project Operasional" in html_ctrl
         assert "Client Communication Control" in html_ctrl
 
         # 3. Project Filter Controls both Live Chat and Communication Control
