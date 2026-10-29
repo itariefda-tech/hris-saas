@@ -30119,6 +30119,8 @@ def _update_user_password(user_id: int, password: str, must_change_password: int
     conn = _db_connect()
     try:
         now_ts = _now_ts()
+        now_dt = datetime.now(timezone.utc)
+        expires_at = (now_dt + timedelta(hours=72)).isoformat(timespec="seconds")
         conn.execute(
             """
             UPDATE users
@@ -30128,11 +30130,68 @@ def _update_user_password(user_id: int, password: str, must_change_password: int
             (_generate_password_hash(password), must_change_password, now_ts, user_id),
         )
         if must_change_password and _table_exists(conn, "employee_account_provisionings"):
+            prov = conn.execute(
+                "SELECT id FROM employee_account_provisionings WHERE user_id = ?",
+                (user_id,),
+            ).fetchone()
+            if prov:
+                conn.execute(
+                    """
+                    UPDATE employee_account_provisionings
+                    SET status = 'SETUP_PENDING',
+                        credential_issued_at = ?,
+                        credential_expires_at = ?,
+                        credential_version = COALESCE(credential_version, 0) + 1,
+                        updated_at = ?
+                    WHERE id = ?
+                    """,
+                    (now_ts, expires_at, now_ts, prov["id"]),
+                )
+                if _table_exists(conn, "employee_account_credential_issues"):
+                    conn.execute(
+                        """
+                        UPDATE employee_account_credential_issues
+                        SET status = 'REVOKED', revoked_at = ?, revocation_reason = 'ADMIN_PASSWORD_RESET'
+                        WHERE provisioning_id = ? AND status = 'ACTIVE'
+                        """,
+                        (now_ts, prov["id"]),
+                    )
+            else:
+                user_row = conn.execute(
+                    "SELECT id, tenant_id, email FROM users WHERE id = ?",
+                    (user_id,),
+                ).fetchone()
+                if user_row and user_row["tenant_id"]:
+                    emp = conn.execute(
+                        """
+                        SELECT id FROM employees
+                        WHERE tenant_id = ? AND deleted_at IS NULL
+                          AND (id = ? OR lower(trim(email)) = lower(trim(?)))
+                        ORDER BY (CASE WHEN id = ? THEN 0 ELSE 1 END)
+                        LIMIT 1
+                        """,
+                        (user_row["tenant_id"], user_id, user_row["email"], user_id),
+                    ).fetchone()
+                    if emp:
+                        conn.execute(
+                            """
+                            INSERT INTO employee_account_provisionings (
+                                tenant_id, employee_id, user_id, status, credential_version,
+                                credential_issued_at, credential_expires_at,
+                                created_by_user_id, updated_by_user_id, created_at, updated_at
+                            ) VALUES (?, ?, ?, 'SETUP_PENDING', 1, ?, ?, ?, ?, ?, ?)
+                            """,
+                            (
+                                user_row["tenant_id"], emp["id"], user_id,
+                                now_ts, expires_at, user_id, user_id, now_ts, now_ts,
+                            ),
+                        )
+        elif not must_change_password and _table_exists(conn, "employee_account_provisionings"):
             conn.execute(
                 """
                 UPDATE employee_account_provisionings
-                SET status = 'SETUP_PENDING', updated_at = ?
-                WHERE user_id = ? AND status = 'READY'
+                SET status = 'READY', updated_at = ?
+                WHERE user_id = ?
                 """,
                 (now_ts, user_id),
             )
@@ -86045,6 +86104,9 @@ def _mobile_bootstrap_payload(user: User, employee: dict, tenant_id: int) -> dic
                     """,
                     (int(tenant_id), int(user.id), int(_row_get(employee, "id") or 0), _today_key(), _today_key()),
                 ).fetchone() is not None
+        except Exception as exc:
+            current_app.logger.warning("Danru capability resolution warning: %s", exc)
+            team_approvals_enabled = False
         finally:
             conn.close()
     methods = [method for method in readiness.get("allowed_methods") or [] if method in {"gps", "gps_selfie"}]
@@ -86182,6 +86244,14 @@ def mobile_api_bp() -> Blueprint:
         response.headers["Cross-Origin-Resource-Policy"] = "same-site"
         response.headers.setdefault("Vary", "Authorization, X-Mobile-App-Version")
         return response
+
+    @bp.errorhandler(Exception)
+    def _mobile_unhandled_exception(exc):
+        from werkzeug.exceptions import HTTPException
+        if isinstance(exc, HTTPException):
+            return _mobile_error("REQUEST_ERROR", exc.description or "Permintaan tidak dapat diproses.", exc.code or 400)
+        current_app.logger.exception("Unhandled mobile API error on %s: %s", getattr(request, "path", "/"), exc)
+        return _mobile_error("INTERNAL_ERROR", "Terjadi kesalahan internal pada server HRIS.", 500)
 
     @bp.post("/auth/login")
     def mobile_login():
@@ -86367,7 +86437,7 @@ def mobile_api_bp() -> Blueprint:
         row = _get_user_by_email(email) if _looks_like_email(email) else None
         if not row or not check_password_hash(str(row["password_hash"]), password):
             return _mobile_error("INVALID_CREDENTIALS", "Email atau password sementara tidak valid.", 401)
-        if int(row["is_active"] or 0) != 1 or str(row["role"] or "").lower() != "employee":
+        if int(row["is_active"] or 0) != 1 or str(row["role"] or "").lower() not in ("employee", "supervisor"):
             return _mobile_error("ACCOUNT_DISABLED", "Akun Employee tidak aktif.", 403)
 
         user = _user_row_to_user(row, "light")
@@ -86444,7 +86514,7 @@ def mobile_api_bp() -> Blueprint:
         row = _get_user_by_email(email) if _looks_like_email(email) else None
         if not row:
             return _mobile_error("INVALID_CREDENTIALS", "Pengguna tidak ditemukan.", 401)
-        if int(row["is_active"] or 0) != 1 or str(row["role"] or "").lower() != "employee":
+        if int(row["is_active"] or 0) != 1 or str(row["role"] or "").lower() not in ("employee", "supervisor"):
             return _mobile_error("ACCOUNT_DISABLED", "Akun Employee tidak aktif.", 403)
 
         user = _user_row_to_user(row, "light")
@@ -86897,7 +86967,11 @@ def mobile_api_bp() -> Blueprint:
         if denied:
             return denied
         user, employee, tenant_id = identity
-        return _mobile_success(_mobile_bootstrap_payload(user, employee, tenant_id))
+        try:
+            return _mobile_success(_mobile_bootstrap_payload(user, employee, tenant_id))
+        except Exception as exc:
+            current_app.logger.exception("mobile_bootstrap payload failed: %s", exc)
+            return _mobile_error("INTERNAL_ERROR", "Gagal memuat bootstrap.", 500)
 
     @bp.get("/operations/<client_event_id>")
     def mobile_operation_status(client_event_id: str):

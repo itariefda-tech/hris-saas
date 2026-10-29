@@ -224,38 +224,44 @@ def is_danru_user(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'duty_coverage_coordinator_assignments'"
         ).fetchone()
         if has_coord_table:
-            coord_query = """
-                SELECT 1 FROM duty_coverage_coordinator_assignments
-                WHERE coordinator_employee_id = ? AND tenant_id = ?
-                  AND responsibility_status = 'ACTIVE'
-            """
-            coord_params: list[object] = [emp_id, tenant_id]
-            if site_id:
-                coord_query += " AND site_id = ?"
-                coord_params.append(site_id)
-            if conn.execute(coord_query, tuple(coord_params)).fetchone():
-                return True
+            try:
+                coord_query = """
+                    SELECT 1 FROM duty_coverage_coordinator_assignments
+                    WHERE (employee_id = ? OR user_id = ?) AND tenant_id = ?
+                      AND status = 'ACTIVE'
+                """
+                coord_params: list[object] = [emp_id, user_id, tenant_id]
+                if site_id:
+                    coord_query += " AND scope_type = 'SITE' AND scope_id = ?"
+                    coord_params.append(site_id)
+                if conn.execute(coord_query, tuple(coord_params)).fetchone():
+                    return True
+            except Exception:
+                pass
 
         # Check positions table if linked
         has_pos_table = conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'positions'"
         ).fetchone()
         if has_pos_table:
-            pos_row = conn.execute(
-                """
-                SELECT p.name, p.position_code
-                FROM employee_employments ee
-                JOIN positions p ON p.id = ee.position_id
-                WHERE ee.employee_id = ?
-                """,
-                (emp_id,),
-            ).fetchone()
-            if pos_row:
-                p_name = pos_row[0] if isinstance(pos_row, (tuple, list)) else pos_row["name"]
-                p_code = pos_row[1] if isinstance(pos_row, (tuple, list)) else pos_row["position_code"]
-                p_text = f"{p_name or ''} {p_code or ''}".upper()
-                if any(kw in p_text for kw in keywords):
-                    return True
+            try:
+                pos_row = conn.execute(
+                    """
+                    SELECT p.name, p.position_code
+                    FROM employee_employments ee
+                    JOIN positions p ON p.id = ee.position_id
+                    WHERE ee.employee_id = ?
+                    """,
+                    (emp_id,),
+                ).fetchone()
+                if pos_row:
+                    p_name = pos_row[0] if isinstance(pos_row, (tuple, list)) else pos_row["name"]
+                    p_code = pos_row[1] if isinstance(pos_row, (tuple, list)) else pos_row["position_code"]
+                    p_text = f"{p_name or ''} {p_code or ''}".upper()
+                    if any(kw in p_text for kw in keywords):
+                        return True
+            except Exception:
+                pass
 
     return False
 

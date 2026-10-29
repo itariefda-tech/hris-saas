@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
 from services.account_provisioning import ensure_employee_account_phase_k_schema
@@ -108,7 +108,7 @@ class AccountOnboardingService:
             SELECT u.id AS user_id, u.email, u.name, u.role, u.is_active AS user_is_active,
                    u.must_change_password, u.selfie_path, u.tenant_id AS user_tenant_id
             FROM users u
-            WHERE u.id=? AND u.role='employee' AND u.is_active=1
+            WHERE u.id=? AND u.role IN ('employee', 'supervisor') AND u.is_active=1
             """,
             (user_id,),
         ).fetchone()
@@ -132,18 +132,19 @@ class AccountOnboardingService:
 
         emp = emp_rows[0]
         now = self._now_text()
+        expires_at = (self._now() + timedelta(hours=72)).isoformat(timespec="seconds")
         initial_status = "SETUP_PENDING" if user_row["must_change_password"] else "READY"
         self.conn.execute(
             """
             INSERT INTO employee_account_provisionings (
                 tenant_id, employee_id, user_id, status, credential_version,
-                credential_issued_at, created_by_user_id, updated_by_user_id,
+                credential_issued_at, credential_expires_at, created_by_user_id, updated_by_user_id,
                 created_at, updated_at
-            ) VALUES (?,?,?,?,1,?,?,?,?,?)
+            ) VALUES (?,?,?,?,1,?,?,?,?,?,?)
             """,
             (
                 user_row["user_tenant_id"], emp["employee_id"], user_id, initial_status,
-                now, user_id, user_id, now, now,
+                now, expires_at, user_id, user_id, now, now,
             ),
         )
         new_row = self.conn.execute(
@@ -176,10 +177,19 @@ class AccountOnboardingService:
         row = self._row(int(user_id))
         if not row:
             return None
-        expiry = self._parse_expiry(row.get("credential_expires_at"))
+        raw_expires = row.get("credential_expires_at")
+        if not raw_expires and row.get("must_change_password"):
+            healed_expires = (self._now() + timedelta(hours=72)).isoformat(timespec="seconds")
+            self.conn.execute(
+                "UPDATE employee_account_provisionings SET credential_expires_at=?, updated_at=? WHERE id=?",
+                (healed_expires, self._now_text(), row["id"]),
+            )
+            row["credential_expires_at"] = healed_expires
+            raw_expires = healed_expires
+        expiry = self._parse_expiry(raw_expires)
         expired = expiry is None or self._now() >= expiry
         identity_valid = (
-            str(row.get("role") or "").strip().lower() == "employee"
+            str(row.get("role") or "").strip().lower() in ("employee", "supervisor")
             and int(row.get("tenant_id") or 0) > 0
             and int(row.get("tenant_id") or 0) == int(row.get("user_tenant_id") or 0)
             and int(row.get("tenant_id") or 0) == int(row.get("employee_tenant_id") or 0)
@@ -235,7 +245,7 @@ class AccountOnboardingService:
     @staticmethod
     def _actor(actor: Any) -> EmployeeActor:
         normalized = EmployeeActor.from_obj(actor)
-        if normalized.user_id is None or normalized.role != "employee" or normalized.tenant_id is None:
+        if normalized.user_id is None or normalized.role not in ("employee", "supervisor") or normalized.tenant_id is None:
             raise EmployeeServiceForbidden("Akun onboarding Employee tidak valid.")
         return normalized
 
@@ -293,7 +303,7 @@ class AccountOnboardingService:
         updated = self.conn.execute(
             """
             UPDATE users SET selfie_path=?,updated_at=?
-            WHERE id=? AND tenant_id=? AND role='employee' AND is_active=1
+            WHERE id=? AND tenant_id=? AND role IN ('employee', 'supervisor') AND is_active=1
             """,
             (path, now, normalized.user_id, normalized.tenant_id),
         )
@@ -324,7 +334,7 @@ class AccountOnboardingService:
         if new_password != new_password2:
             raise EmployeeValidationError("Password baru tidak sama.")
         row = self.conn.execute(
-            "SELECT password_hash FROM users WHERE id=? AND tenant_id=? AND role='employee' AND is_active=1",
+            "SELECT password_hash FROM users WHERE id=? AND tenant_id=? AND role IN ('employee', 'supervisor') AND is_active=1",
             (normalized.user_id, normalized.tenant_id),
         ).fetchone()
         if not row:
