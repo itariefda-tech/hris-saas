@@ -86034,6 +86034,9 @@ def _mobile_bootstrap_payload(user: User, employee: dict, tenant_id: int) -> dic
                     """,
                     (int(tenant_id), int(user.id), int(_row_get(employee, "id") or 0), _today_key(), _today_key()),
                 ).fetchone() is not None
+        except Exception as exc:
+            current_app.logger.warning("Danru capability resolution warning: %s", exc)
+            team_approvals_enabled = False
         finally:
             conn.close()
     methods = [method for method in readiness.get("allowed_methods") or [] if method in {"gps", "gps_selfie"}]
@@ -86171,6 +86174,14 @@ def mobile_api_bp() -> Blueprint:
         response.headers["Cross-Origin-Resource-Policy"] = "same-site"
         response.headers.setdefault("Vary", "Authorization, X-Mobile-App-Version")
         return response
+
+    @bp.errorhandler(Exception)
+    def _mobile_unhandled_exception(exc):
+        from werkzeug.exceptions import HTTPException
+        if isinstance(exc, HTTPException):
+            return _mobile_error("REQUEST_ERROR", exc.description or "Permintaan tidak dapat diproses.", exc.code or 400)
+        current_app.logger.exception("Unhandled mobile API error on %s: %s", getattr(request, "path", "/"), exc)
+        return _mobile_error("INTERNAL_ERROR", "Terjadi kesalahan internal pada server HRIS.", 500)
 
     @bp.post("/auth/login")
     def mobile_login():
@@ -86886,7 +86897,11 @@ def mobile_api_bp() -> Blueprint:
         if denied:
             return denied
         user, employee, tenant_id = identity
-        return _mobile_success(_mobile_bootstrap_payload(user, employee, tenant_id))
+        try:
+            return _mobile_success(_mobile_bootstrap_payload(user, employee, tenant_id))
+        except Exception as exc:
+            current_app.logger.exception("mobile_bootstrap payload failed: %s", exc)
+            return _mobile_error("INTERNAL_ERROR", "Gagal memuat bootstrap.", 500)
 
     @bp.get("/operations/<client_event_id>")
     def mobile_operation_status(client_event_id: str):
