@@ -39,8 +39,8 @@
         </li>
         <li class="payroll-guide-step-card">
           <div>
-            <strong>3. Setup Kebijakan &amp; Generate Profil Employee</strong>
-            <p>Buka <em>Setup Payroll</em>, masuk ke scope Employee lalu isi dan sesuaikan komponen gaji, kemudian simpan profil lalu lakukan <strong>Generate</strong> untuk memproses draft payroll personil terkait.</p>
+            <strong>3. Setup Policy &amp; Komponen Gaji</strong>
+            <p>Pada scope Project, isi Policy dan tambahkan gaji pokok default per Jabatan di panel Komponen Gaji. Pada scope Employee, tinjau policy serta tarif individual. Referensi kelompok pendapatan, benefit, dan potongan ada di bawah. Semua tarif baru tetap draft Compensation sampai melalui approval; menyimpan policy tidak menjalankan Payroll.</p>
           </div>
           <button class="btn primary" type="button" data-payroll-open-tab="gmiDesign">Buka Setup Payroll</button>
         </li>
@@ -52,6 +52,38 @@
           <button class="btn secondary" type="button" data-payroll-open-tab="gmiRecords">Preview Records Existing</button>
         </li>
       </ol>
+
+      <section class="payroll-guide-components" aria-labelledby="payrollGuideComponentsTitle">
+        <div class="payroll-guide-components__heading">
+          <div>
+            <h4 id="payrollGuideComponentsTitle">Referensi Komponen Gaji GMI</h4>
+            <p>27 komponen usulan dikelompokkan untuk memudahkan peninjauan.</p>
+          </div>
+          <span class="exec-badge-pill exec-badge-pill--amber">Usulan · belum disahkan</span>
+        </div>
+        <p class="payroll-guide-components__note">Pengelompokan ini hanya referensi. Tidak mengubah tarif, policy, formula, approval, atau hasil payroll. Kategori sumber tetap ditampilkan pada setiap item.</p>
+        <div class="gmi-component-groups">
+          {% for group in payroll_gmi_component_groups %}
+          <section class="gmi-component-group gmi-component-group--{{ group.key }}" aria-labelledby="payrollGuideComponentGroup-{{ group.key }}">
+            <header><h5 id="payrollGuideComponentGroup-{{ group.key }}">{{ group.label }}</h5><span>{{ group.components|length }} komponen</span></header>
+            <ul>
+              {% for component in group.components %}
+              <li class="gmi-component-item">
+                <div class="gmi-component-item__title"><strong>{{ component.name }}</strong><span>{{ component.category }}</span></div>
+                <small>{{ component.code }} · {{ component.source }} · {{ component.source_locator }}</small>
+                {% if component.code == 'MEDICAL' %}<small class="gmi-component-item__review">Usulan benefit dari label; perlu konfirmasi owner</small>{% elif component.code in ['FIX_OT', 'OTHER', 'BACKPAY_CANDIDATE', 'REG'] %}<small class="gmi-component-item__review">Perlu klarifikasi sebelum policy ditetapkan</small>{% endif %}
+              </li>
+              {% endfor %}
+            </ul>
+          </section>
+          {% endfor %}
+        </div>
+        <details class="gmi-component-reference">
+          <summary>Referensi workbook di luar tiga kelompok ({{ payroll_gmi_component_reference_only|length }})</summary>
+          <ul>{% for component in payroll_gmi_component_reference_only %}<li><strong>{{ component.name }}</strong> <span>{{ component.code }} · {{ component.source_locator }}</span></li>{% endfor %}</ul>
+          <p>Baris informasi ini bukan earning, benefit, maupun potongan payroll.</p>
+        </details>
+      </section>
 
       <div class="payroll-guide-divider" style="margin:20px 0 16px;border-top:1px solid var(--border);"></div>
 

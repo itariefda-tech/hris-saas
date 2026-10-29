@@ -5,18 +5,15 @@
  data-review-endpoint="{{ url_for('payroll_setup_review_drafts') }}"
  data-attendance-endpoint="{{ url_for('attendance_employee_summary') }}">
 
-  <div class="pd-context-navigation">
-    <div class="pd-period-context">
-      <div class="form-row"><label class="label" for="pdContextPeriod">Periode Payroll aktif</label><input class="input" id="pdContextPeriod" type="month" min="1900-01" max="9998-12" value="{{ request.args.get('setup_period') or payroll_review_period }}" required></div>
-      <div class="pd-period-meta">
-        <span id="pdContextRange" class="field-hint pd-period-badge" aria-live="polite">Cutoff mengikuti Project terpilih</span>
-      </div>
+  <div class="pd-context-navigation pd-filter-toolbar">
+    <div class="pd-filter-toolbar__period">
+      <label class="label" for="pdContextPeriod">Periode Payroll Aktif</label>
+      <input class="input" id="pdContextPeriod" type="month" min="1900-01" max="9998-12" value="{{ request.args.get('setup_period') or payroll_review_period }}" required>
     </div>
-    <div class="pd-binder-row">
-      <nav class="pd-binder-nav" role="tablist" aria-label="Bagian Setup Payroll">
-        <button type="button" class="btn primary" role="tab" aria-selected="true" tabindex="0" data-pd-binder-tab="policy">1. Policy</button>
-        <button type="button" class="btn secondary" role="tab" aria-selected="false" tabindex="-1" data-pd-binder-tab="review">2. Review &amp; Riwayat</button>
-      </nav>
+
+    <span id="pdContextRange" hidden aria-live="polite"></span>
+
+    <div class="pd-filter-toolbar__scope">
       <fieldset class="pd-setup-scope" id="pdSetupScope" aria-label="Scope pengisian">
         <legend>SCOPE</legend>
         <div class="pd-setup-scope__options">
@@ -125,14 +122,49 @@
       <form id="pdProjectPolicyForm" hidden>
         <div class="pd-form-grid pd-grid-4 pd-policy-fields-shelf">
           <input id="pdPolicyPeriod" name="period" type="hidden" value="{{ payroll_review_period }}">
+
+          <div class="form-row">
+            <label class="label" for="payrollProfileScheme">Metode Perhitungan Gaji</label>
+            <select id="payrollProfileScheme" class="input">
+              <option value="PRORATED_ATTENDANCE">Prorated berdasarkan kehadiran</option>
+              <option value="FULL_MONTHLY_DEDUCTION">Gaji bulanan penuh dikurangi potongan</option>
+            </select>
+          </div>
+
           <div class="form-row"><label class="label" for="pdPolicySchedule">Project Schedule (hari)</label><input class="input" id="pdPolicySchedule" name="project_schedule_days" type="number" min="1" max="366" step="1" placeholder="21"></div>
           <input id="pdPolicyScheduleStatus" name="project_schedule_status" type="hidden" value="UNRESOLVED">
           <input id="pdPolicyCorpStatus" name="corp_rate_status" type="hidden" value="UNRESOLVED">
           <input id="pdPolicyDailyStatus" name="daily_status" type="hidden" value="UNRESOLVED">
+          <input id="pdPolicyDaily" name="daily_treatment" type="hidden" value="UNRESOLVED">
           <input id="pdPolicyExternalOtStatus" name="external_overtime_status" type="hidden" value="UNRESOLVED">
           <div class="form-row"><label class="label" for="pdPolicyPayDate">Tanggal bayar terjadwal</label><input class="input" id="pdPolicyPayDate" name="pay_date" type="date"></div>
           <div class="form-row"><label class="label" for="pdPolicyTaxPeriod">Masa pajak</label><input class="input" id="pdPolicyTaxPeriod" name="tax_period" type="month" required></div>
           <div class="form-row"><label class="label" for="pdPolicyBpjsPeriod">Bulan iuran BPJS</label><input class="input" id="pdPolicyBpjsPeriod" name="bpjs_period" type="month" required></div>
+
+          <div class="form-row">
+            <label class="label" for="payrollBpjsEnabled">BPJS Profile</label>
+            <div style="height:40px;display:flex;align-items:center;">
+              <label class="check-inline" style="cursor:pointer;display:inline-flex;align-items:center;margin:0;">
+                <input type="checkbox" id="payrollBpjsEnabled">
+                <span style="font-size:13px;font-weight:600;margin-left:6px;" id="payrollBpjsEnabledLabel">Aktif untuk profile payroll</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="form-row pd-policy-bpjs-comp-col">
+            <label class="label">BPJS Component</label>
+            <div style="height:40px;display:flex;align-items:center;gap:18px;">
+              <label class="check-inline" style="cursor:pointer;display:inline-flex;align-items:center;margin:0;">
+                <input type="checkbox" id="payrollBpjsKesehatanEnabled" checked>
+                <span style="font-size:13px;font-weight:600;margin-left:6px;">Kesehatan</span>
+              </label>
+              <label class="check-inline" style="cursor:pointer;display:inline-flex;align-items:center;margin:0;">
+                <input type="checkbox" id="payrollBpjsTkEnabled" checked>
+                <span style="font-size:13px;font-weight:600;margin-left:6px;">Ketenagakerjaan</span>
+              </label>
+            </div>
+          </div>
+
           <input id="pdPolicyTaxRule" name="tax_rule_reference" type="hidden" value="">
           <input id="pdPolicyBpjsRule" name="bpjs_rule_reference" type="hidden" value="">
         </div>
@@ -140,7 +172,6 @@
           <h4 class="pd-policy-notes__title" id="pdPolicyNotesTitle">Catatan</h4>
           <ul class="pd-policy-notes__list">
             <li class="pd-policy-notes__item" data-policy-note-status="corp"><div><strong>Formula Corp Rate</strong><p><code>((Gaji Pokok + FIX OT) ÷ Project Schedule)</code></p><button type="button" class="pd-policy-note-state" data-policy-custom-toggle="corp" data-state="off" aria-pressed="false" aria-label="Buka penyesuaian khusus Formula Corp Rate"><span class="pd-policy-note-state__badge">OPEN</span><span class="pd-policy-note-state__status">OFF</span></button><div class="pd-policy-note-editor" data-policy-custom-editor="corp" hidden><input id="pdPolicyCorp" name="corp_rate_formula" type="hidden" value="BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE"><input class="input" type="text" value="Belum ditetapkan" aria-label="Penyesuaian Formula Corp Rate belum ditetapkan" readonly></div></div></li>
-            <li class="pd-policy-notes__item" data-policy-note-status="daily"><div><strong>Treatment Daily</strong><p>Berdasarkan kehadiran tervalidasi</p><button type="button" class="pd-policy-note-state" data-policy-custom-toggle="daily" data-state="off" aria-pressed="false" aria-label="Buka penyesuaian khusus Treatment Daily"><span class="pd-policy-note-state__badge">OPEN</span><span class="pd-policy-note-state__status">OFF</span></button><div class="pd-policy-note-editor" data-policy-custom-editor="daily" hidden><input class="input" id="pdPolicyDaily" name="daily_treatment" type="hidden" value="UNRESOLVED"><input class="input" type="text" value="Belum ditetapkan" aria-label="Penyesuaian Treatment Daily belum ditetapkan" readonly></div></div></li>
             <li class="pd-policy-notes__item" data-policy-note-status="external-ot"><div><strong>Lembur eksternal</strong><p>Komponen earning terpisah</p><button type="button" class="pd-policy-note-state" data-policy-custom-toggle="external-ot" data-state="off" aria-pressed="false" aria-label="Buka penyesuaian khusus Lembur eksternal"><span class="pd-policy-note-state__badge">OPEN</span><span class="pd-policy-note-state__status">OFF</span></button><div class="pd-policy-note-editor" data-policy-custom-editor="external-ot" hidden><input class="input" id="pdPolicyExternalOt" name="external_overtime_treatment" type="hidden" value="SEPARATE_EARNING"><input class="input" type="text" value="Belum ditetapkan" aria-label="Penyesuaian lembur eksternal belum ditetapkan" readonly></div></div></li>
             <li class="pd-policy-notes__item" data-policy-note-status="rounding"><div><strong>Pembulatan non-statutory</strong><p>Half-up ke rupiah penuh</p><button type="button" class="pd-policy-note-state" data-policy-custom-toggle="rounding" data-state="off" aria-pressed="false" aria-label="Buka penyesuaian khusus Pembulatan non-statutory"><span class="pd-policy-note-state__badge">OPEN</span><span class="pd-policy-note-state__status">OFF</span></button><div class="pd-policy-note-editor" data-policy-custom-editor="rounding" hidden><input class="input" id="pdPolicyRounding" name="rounding" type="hidden" value="HALF_UP_IDR"><input class="input" type="text" value="Belum ditetapkan" aria-label="Penyesuaian pembulatan non-statutory belum ditetapkan" readonly></div></div></li>
             <li class="pd-policy-notes__item" data-policy-note-status="absence"><div><strong>Perlakuan absen</strong><p>Hari absen eligible × Corp Rate.</p><button type="button" class="pd-policy-note-state" data-policy-custom-toggle="absence" data-state="off" aria-pressed="false" aria-label="Buka penyesuaian khusus Perlakuan absen"><span class="pd-policy-note-state__badge">OPEN</span><span class="pd-policy-note-state__status">OFF</span></button><div class="pd-policy-note-editor" data-policy-custom-editor="absence" hidden><input class="input" id="pdPolicyAbsence" name="absence_method" type="hidden" value="BASE_FIX_OT_DIVISOR"><input class="input" type="text" value="Belum ditetapkan" aria-label="Perlakuan absen khusus belum ditetapkan" readonly></div></div></li>
@@ -211,10 +242,8 @@
             </div>
           </div>
         </details>
-        <div class="pd-form-grid pd-grid-2 pd-policy-evidence">
-          <div class="form-row"><label class="label" for="pdPolicyReason">Alasan revisi draft</label><input class="input" id="pdPolicyReason" name="reason" type="text" maxlength="1000" required placeholder="Jelaskan perubahan untuk riwayat policy"></div>
-          <div class="form-row"><label class="label" for="pdPolicySource">Referensi bukti policy</label><input class="input" id="pdPolicySource" name="source_reference" type="text" maxlength="500" placeholder="Opsional; wajib untuk status confirmed"><small class="field-hint">Referensi tersimpan bersama revisi draft dan bukan approval.</small></div>
-        </div>
+        <input id="pdPolicyReason" name="reason" type="hidden" value="Pembaruan policy payroll">
+        <input id="pdPolicySource" name="source_reference" type="hidden" value="">
         <div class="pd-toolbar"><button class="btn primary" type="submit" id="pdPolicySave">Save Setup</button><button class="btn secondary" type="button" id="pdPolicyLoadLatest">Load saved</button><span id="pdPolicyVersion" class="field-hint pd-version-badge" data-state="idle">Belum tersimpan</span></div>
       </form>
       </div>
@@ -222,10 +251,48 @@
     </div>
   </section>
 
+  <template id="pdProjectRateRowTemplate">
+    <div class="pd-project-rate-row" data-project-rate-row style="display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box;">
+      <select class="input" data-project-rate-position required style="flex: 1.4; min-width: 0; width: 100%; height: 40px;" aria-label="Pilih Jabatan">
+        <option value="">Pilih Jabatan</option>
+        {% for position in payroll_matrix_positions %}<option value="{{ position.id }}">{{ position.name }}</option>{% endfor %}
+      </select>
+      <input class="input" data-project-rate-base data-project-rate-value type="number" min="1" max="1000000000000" step="1000" required placeholder="Base Salary" style="flex: 1; min-width: 0; width: 100%; height: 40px;" aria-label="Nominal Base Salary">
+      <button class="btn primary sm pd-btn-add-rate" type="button" data-project-rate-add id="pdProjectRateAdd" title="Tambah Gaji Pokok Jabatan" style="flex: 0 0 38px; width: 38px; height: 40px; min-width: 38px; padding: 0; font-size: 18px; font-weight: 700; line-height: 1; display: inline-flex; align-items: center; justify-content: center;">+</button>
+      <button class="btn secondary sm" type="button" data-project-rate-remove aria-label="Hapus baris" title="Hapus baris" style="flex: 0 0 36px; width: 36px; height: 40px; min-width: 36px; padding: 0; font-size: 18px; line-height: 1; display: inline-flex; align-items: center; justify-content: center;">×</button>
+      <p class="field-hint" data-project-rate-status role="status" aria-live="polite" style="display:none;">Baris baru</p>
+    </div>
+  </template>
+
+  <template id="pdProjectFixOtRowTemplate">
+    <div class="pd-project-rate-row" data-project-fix-ot-row style="display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box;">
+      <select class="input" data-project-rate-position required style="flex: 1.4; min-width: 0; width: 100%; height: 40px;" aria-label="Pilih Jabatan">
+        <option value="">Pilih Jabatan</option>
+        {% for position in payroll_matrix_positions %}<option value="{{ position.id }}">{{ position.name }}</option>{% endfor %}
+      </select>
+      <input class="input" data-project-rate-value type="number" min="0" max="1000000000000" step="1000" required placeholder="FIX OT" style="flex: 1; min-width: 0; width: 100%; height: 40px;" aria-label="Nominal FIX OT">
+      <button class="btn primary sm pd-btn-add-rate" type="button" data-project-fix-ot-add data-project-rate-add id="pdProjectFixOtAdd" title="Tambah FIX OT Jabatan" style="flex: 0 0 38px; width: 38px; height: 40px; min-width: 38px; padding: 0; font-size: 18px; font-weight: 700; line-height: 1; display: inline-flex; align-items: center; justify-content: center;">+</button>
+      <button class="btn secondary sm" type="button" data-project-fix-ot-remove data-project-rate-remove aria-label="Hapus baris" title="Hapus baris" style="flex: 0 0 36px; width: 36px; height: 40px; min-width: 36px; padding: 0; font-size: 18px; line-height: 1; display: inline-flex; align-items: center; justify-content: center;">×</button>
+      <p class="field-hint" data-project-fix-ot-status role="status" aria-live="polite" style="display:none;">Baris baru</p>
+    </div>
+  </template>
+
+  <template id="pdProjectGenericRowTemplate">
+    <div class="pd-project-rate-row" data-project-generic-row style="display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box;">
+      <select class="input" data-project-rate-position required style="flex: 1.4; min-width: 0; width: 100%; height: 40px;" aria-label="Pilih Jabatan">
+        <option value="">Pilih Jabatan</option>
+        {% for position in payroll_matrix_positions %}<option value="{{ position.id }}">{{ position.name }}</option>{% endfor %}
+      </select>
+      <input class="input" data-project-rate-value type="number" min="0" max="1000000000000" step="1000" required placeholder="Nominal" style="flex: 1; min-width: 0; width: 100%; height: 40px;" aria-label="Nominal">
+      <button class="btn primary sm pd-btn-add-rate" type="button" data-project-rate-add title="Tambah Baris Jabatan" style="flex: 0 0 38px; width: 38px; height: 40px; min-width: 38px; padding: 0; font-size: 18px; font-weight: 700; line-height: 1; display: inline-flex; align-items: center; justify-content: center;">+</button>
+      <button class="btn secondary sm" type="button" data-project-rate-remove aria-label="Hapus baris" title="Hapus baris" style="flex: 0 0 36px; width: 36px; height: 40px; min-width: 36px; padding: 0; font-size: 18px; line-height: 1; display: inline-flex; align-items: center; justify-content: center;">×</button>
+    </div>
+  </template>
+
   {% include "dashboard/_payroll_existing_profile.html" %}
 
   <!-- 3. PANEL 2: RIWAYAT DRAFT SETUP PER PROJECT & PERIODE (Readiness-style panel shell) -->
-  <section class="gmi-panel exec-card" id="pdPolicyReview" data-pd-binder-panel="review" hidden>
+  <section class="gmi-panel exec-card" id="pdPolicyReview" data-pd-binder-panel="review">
     <header class="gmi-panel-header exec-card__header exec-card__header--purple">
       <div class="exec-card__title-wrap">
         <div class="exec-card__icon exec-card__icon--purple">
@@ -238,7 +305,7 @@
           <p class="exec-card__subtitle" style="margin:4px 0 0;">Tinjau versi efektif yang sudah tersimpan. Nilai berstatus open tetap menunggu verifikasi dan tidak digunakan untuk menghitung Payroll.</p>
         </div>
       </div>
-      <span class="exec-badge-pill exec-badge-pill--purple">Riwayat Draft</span>
+      <span class="exec-badge-pill exec-badge-pill--blue" id="pdReviewScopeBadge">Riwayat Draft: Project</span>
     </header>
     <div class="exec-card__body">
       <div class="pd-toolbar" style="align-items:flex-end;">
@@ -253,5 +320,6 @@
 
 
 </section>
-<script src="{{ url_for('static', filename='js/payroll_setup_scope.js', v='20261026-source-copy') }}" defer></script>
-<script src="{{ url_for('static', filename='js/payroll_project_policy.js', v='20261026-production-policy') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_setup_scope.js', v='20261030-project-rates-panel') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_project_policy.js', v='20261029-component-navigation-copy') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_project_rates.js', v='20261030-project-position-rates') }}" defer></script>

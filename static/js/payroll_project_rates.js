@@ -1,0 +1,318 @@
+(() => {
+  'use strict';
+  const root = document.getElementById('gmiDesign');
+  const card = root?.querySelector('#pdProjectRatesCard');
+  if (!card || card.dataset.initialized) return;
+  card.dataset.initialized = '1';
+
+  const siteId = String(root.dataset.siteId || '');
+  const periodInput = root.querySelector('#pdContextPeriod');
+  const periodLabel = card.querySelector('#pdProjectRatesPeriod');
+  const genericTemplate = root.querySelector('#pdProjectGenericRowTemplate');
+
+  const COMPONENTS = [
+    { code: 'BASE', cardId: 'pdProjectRatesCard', rowsId: 'pdProjectRateRows', templateId: 'pdProjectRateRowTemplate', label: 'Base Salary' },
+    { code: 'FIX_OT', cardId: 'pdProjectFixOtCard', rowsId: 'pdProjectFixOtRows', templateId: 'pdProjectFixOtRowTemplate', label: 'FIX OT' },
+    { code: 'POSITION_ALLOWANCE', cardId: 'pdProjectPosAllowanceCard', rowsId: 'pdProjectPosAllowanceRows', label: 'Tunjangan Jabatan' },
+    { code: 'DAILY_ALLOWANCE', cardId: 'pdProjectDailyAllowanceCard', rowsId: 'pdProjectDailyAllowanceRows', label: 'Tunjangan Harian (Daily)' },
+    { code: 'SHIFT_ALLOWANCE', cardId: 'pdProjectShiftAllowanceCard', rowsId: 'pdProjectShiftAllowanceRows', label: 'Tunjangan Shift' },
+    { code: 'TRANSPORT', cardId: 'pdProjectTransportCard', rowsId: 'pdProjectTransportRows', label: 'Transport' },
+    { code: 'OTHER', cardId: 'pdProjectOtherCard', rowsId: 'pdProjectOtherRows', label: 'Lain-lain' },
+    { code: 'THR', cardId: 'pdProjectThrCard', rowsId: 'pdProjectThrRows', label: 'THR' },
+    { code: 'BACKPAY_CANDIDATE', cardId: 'pdProjectLessSalaryCard', rowsId: 'pdProjectLessSalaryRows', label: 'Less Salary' },
+  ];
+
+  let contract = null;
+  let loadedPeriod = '';
+  let generation = 0;
+  let controller;
+  let saving = false;
+
+  const markDirty = () => {
+    const statusEl = document.getElementById('payrollProfileSaveStatus');
+    if (statusEl) {
+      statusEl.textContent = 'Belum tersimpan';
+      statusEl.dataset.state = 'dirty';
+    }
+  };
+
+  function makeComponentRow(cfg, saved = null) {
+    const cardEl = root.querySelector('#' + cfg.cardId);
+    const rowsEl = cardEl?.querySelector('#' + cfg.rowsId);
+    if (!rowsEl) return null;
+    const tpl = (cfg.templateId && root.querySelector('#' + cfg.templateId)) || genericTemplate;
+    if (!tpl) return null;
+
+    const row = tpl.content.firstElementChild.cloneNode(true);
+    row.dataset.dirty = 'false';
+    row.dataset.componentCode = cfg.code;
+    row.dataset.revisionId = saved?.revision_id || '';
+    row.dataset.stateRevision = saved?.state_revision || '';
+
+    const position = row.querySelector('[data-project-rate-position], [data-project-fix-ot-position]');
+    const valInput = row.querySelector('[data-project-rate-base], [data-project-fix-ot-value], [data-project-rate-value]');
+    if (valInput) valInput.placeholder = cfg.label;
+
+    const remove = row.querySelector('[data-project-rate-remove], [data-project-fix-ot-remove]');
+    const addBtn = row.querySelector('[data-project-rate-add], [data-project-fix-ot-add]');
+
+    if (saved) {
+      if (position) {
+        position.value = String(saved.position_id);
+        position.disabled = true;
+      }
+      const line = saved.lines?.find(l => l.code === cfg.code);
+      if (line && valInput) valInput.value = line.value;
+    }
+
+    row.addEventListener('input', () => { row.dataset.dirty = 'true'; markDirty(); });
+    row.addEventListener('change', () => { row.dataset.dirty = 'true'; markDirty(); });
+
+    if (remove) {
+      remove.addEventListener('click', () => {
+        if (rowsEl.children.length > 1) {
+          row.remove();
+        } else {
+          if (position) { position.value = ''; position.disabled = false; }
+          if (valInput) valInput.value = '';
+          row.dataset.dirty = 'false';
+          row.dataset.revisionId = '';
+        }
+        markDirty();
+      });
+    }
+    if (addBtn) {
+      addBtn.addEventListener('click', () => {
+        makeComponentRow(cfg);
+      });
+    }
+
+    rowsEl.append(row);
+    return row;
+  }
+
+  async function load() {
+    const period = periodInput ? periodInput.value : '';
+    const current = ++generation;
+    controller?.abort();
+    contract = null;
+
+    COMPONENTS.forEach(cfg => {
+      const cardEl = root.querySelector('#' + cfg.cardId);
+      const rowsEl = cardEl?.querySelector('#' + cfg.rowsId);
+      rowsEl?.replaceChildren();
+    });
+
+    if (!siteId || !/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) {
+      COMPONENTS.forEach(cfg => makeComponentRow(cfg));
+      return;
+    }
+
+    controller = new AbortController();
+    try {
+      const url = new URL(card.dataset.projectRatesEndpoint, location.origin);
+      url.searchParams.set('site_id', siteId);
+      url.searchParams.set('period', period);
+      const response = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
+        cache: 'no-store',
+        signal: controller.signal
+      });
+      const body = await response.json().catch(() => ({}));
+      if (current !== generation) return;
+
+      if (response.ok && body.ok) {
+        contract = body.data || {};
+        loadedPeriod = period;
+        if (periodLabel) periodLabel.textContent = `Berlaku ${contract.effective_from || ''} — ${contract.effective_to || ''}`;
+
+        const rates = contract.rates || [];
+        COMPONENTS.forEach(cfg => {
+          const matchedRates = new Map();
+          rates.forEach(rate => {
+            const key = String(rate.position_id);
+            const hasLine = (rate.lines || []).some(l => l.code === cfg.code && Number(l.value) > 0);
+            if (hasLine && !matchedRates.has(key)) matchedRates.set(key, rate);
+          });
+
+          if (matchedRates.size > 0) {
+            matchedRates.forEach(rate => makeComponentRow(cfg, rate));
+          } else {
+            makeComponentRow(cfg);
+          }
+        });
+      }
+    } catch (e) {
+      // ignore
+    } finally {
+      if (current === generation) {
+        COMPONENTS.forEach(cfg => {
+          const cardEl = root.querySelector('#' + cfg.cardId);
+          const rowsEl = cardEl?.querySelector('#' + cfg.rowsId);
+          if (!rowsEl || rowsEl.children.length === 0) makeComponentRow(cfg);
+        });
+      }
+    }
+  }
+
+  async function saveAllRates() {
+    if (saving) return { savedCount: 0 };
+
+    // Validate each component's rows
+    const filledByComponent = [];
+    for (const cfg of COMPONENTS) {
+      const cardEl = root.querySelector('#' + cfg.cardId);
+      const rowsEl = cardEl?.querySelector('#' + cfg.rowsId);
+      const rowList = rowsEl ? [...rowsEl.children] : [];
+
+      const filled = rowList.filter(r => {
+        const pos = r.querySelector('[data-project-rate-position], [data-project-fix-ot-position]')?.value;
+        const val = r.querySelector('[data-project-rate-base], [data-project-fix-ot-value], [data-project-rate-value]')?.value;
+        return Boolean(pos || val);
+      });
+
+      const seen = new Set();
+      for (const r of filled) {
+        const posSelect = r.querySelector('[data-project-rate-position], [data-project-fix-ot-position]');
+        const posVal = posSelect?.value;
+        const valInput = r.querySelector('[data-project-rate-base], [data-project-fix-ot-value], [data-project-rate-value]');
+        const val = valInput?.value;
+
+        if (!posVal) {
+          posSelect?.focus();
+          throw new Error(`Pilih Jabatan pada baris ${cfg.label}.`);
+        }
+        if (seen.has(posVal)) {
+          posSelect?.focus();
+          throw new Error(`Jabatan "${posSelect.selectedOptions[0]?.text || posVal}" dipilih lebih dari satu kali pada ${cfg.label}.`);
+        }
+        seen.add(posVal);
+
+        if (!val || Number(val) <= 0) {
+          valInput?.focus();
+          throw new Error(`Isi nominal ${cfg.label} untuk jabatan "${posSelect.selectedOptions[0]?.text || posVal}".`);
+        }
+      }
+
+      filledByComponent.push({ cfg, filled });
+    }
+
+    const totalFilled = filledByComponent.reduce((acc, c) => acc + c.filled.length, 0);
+    if (totalFilled === 0) {
+      return { savedCount: 0 };
+    }
+
+    // Group lines by position_id
+    const positionMap = new Map();
+
+    filledByComponent.forEach(({ cfg, filled }) => {
+      filled.forEach(r => {
+        const posSelect = r.querySelector('[data-project-rate-position], [data-project-fix-ot-position]');
+        const posId = posSelect.value;
+        const posName = posSelect.selectedOptions[0]?.text || 'Jabatan';
+        const valInput = r.querySelector('[data-project-rate-base], [data-project-fix-ot-value], [data-project-rate-value]');
+        const val = valInput.value;
+
+        if (!positionMap.has(posId)) {
+          positionMap.set(posId, {
+            position_id: Number(posId),
+            position_name: posName,
+            lines: [],
+            rows: [],
+            revision_id: r.dataset.revisionId,
+            state_revision: r.dataset.stateRevision
+          });
+        }
+        const item = positionMap.get(posId);
+        item.lines.push({
+          component_code: cfg.code,
+          value_decimal: val,
+          currency: 'IDR',
+          unit: 'MONTHLY'
+        });
+        item.rows.push(r);
+        if (r.dataset.revisionId) {
+          item.revision_id = r.dataset.revisionId;
+          item.state_revision = r.dataset.stateRevision;
+        }
+      });
+    });
+
+    const effFrom = contract?.effective_from || (periodInput?.value ? `${periodInput.value}-01` : '2026-01-01');
+    const effTo = contract?.effective_to || (periodInput?.value ? `${periodInput.value}-28` : '2026-12-31');
+
+    saving = true;
+    let savedCount = 0;
+
+    try {
+      for (const [posId, data] of positionMap.entries()) {
+        if (!data.lines.length) continue;
+
+        const replacement = {
+          record_type: 'SITE_POSITION_RATE',
+          site_id: Number(siteId),
+          position_id: data.position_id,
+          employee_id: null,
+          effective_from: effFrom,
+          effective_to: effTo,
+          policy_version: 'PROJECT_SETUP_DRAFT_V1',
+          reason: `Default komponen gaji ${data.position_name}`,
+          source_references: [{ kind: 'MANUAL_PROJECT_SETUP', site_id: Number(siteId), period: contract?.period || periodInput?.value || '' }],
+          lines: data.lines
+        };
+
+        const oldId = data.revision_id;
+        const endpoint = oldId ? `/api/payroll/compensation/${encodeURIComponent(oldId)}/revise` : '/api/payroll/compensation';
+        const payload = oldId ? { expected_domain_revision: Number(data.state_revision), replacement } : replacement;
+        const key = `project-rate:${crypto.randomUUID()}`;
+
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.content || '',
+            'Idempotency-Key': key
+          },
+          body: JSON.stringify(payload)
+        });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok || !body.ok) throw new Error(body.reason || `Gagal menyimpan komponen gaji untuk ${data.position_name}.`);
+
+        data.rows.forEach(r => {
+          r.dataset.revisionId = String(body.data.revision_id);
+          r.dataset.stateRevision = String(body.data.state_revision);
+          r.dataset.dirty = 'false';
+          const posSelect = r.querySelector('[data-project-rate-position], [data-project-fix-ot-position]');
+          if (posSelect) posSelect.disabled = true;
+        });
+
+        savedCount++;
+      }
+    } finally {
+      saving = false;
+    }
+
+    return { savedCount };
+  }
+
+  window.saveAllProjectRates = saveAllRates;
+
+  // Scope & Binder event listeners
+  window.addEventListener('payroll-policy-scope-change', event => {
+    if (event.detail?.scope === 'project') setTimeout(load, 0);
+  }, true);
+
+  window.addEventListener('payroll-policy-binder-change', event => {
+    if (event.detail?.binder === 'policy') setTimeout(load, 0);
+  }, true);
+
+  window.addEventListener('payroll-context-period-change', event => {
+    if (event.detail?.period === loadedPeriod) return;
+    setTimeout(load, 0);
+  }, true);
+
+  load();
+})();

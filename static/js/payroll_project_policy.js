@@ -192,7 +192,7 @@
   function renderForm(data) {
     for (const key of policyFields) form.elements[key].value = data.project_policy[key] || '';
     for (const key of settingsFields) form.elements[key].value = data.settings[key] || '';
-    form.elements.reason.value = '';
+    if (form.elements.reason) form.elements.reason.value = (form.elements.reason.type === 'hidden') ? (form.elements.reason.value || 'Pembaruan policy payroll') : '';
     renderPolicyNoteStates();
     renderPrograms(data.settings.bpjs_programs);
     renderComponents(data.component_catalogue, data.components);
@@ -297,7 +297,7 @@
 
   window.addEventListener('payroll-policy-binder-change', event => {
     if (saving) { event.preventDefault(); return; }
-    if (event.detail?.binder !== 'policy' && isDirty && !window.confirm('Perubahan policy belum disimpan. Buka Review & Riwayat dan buang perubahan?')) {
+    if (event.detail?.binder !== 'policy' && isDirty && !window.confirm('Perubahan policy belum disimpan. Buka panel lain dan buang perubahan?')) {
       event.preventDefault();
       return;
     }
@@ -343,10 +343,10 @@
       settings: {...Object.fromEntries(settingsFields.map(key => [key, form.elements[key].value.trim()])),
         bpjs_programs:readPrograms()},
       components:readComponents(),
-      reason: form.elements.reason.value.trim(),
+      reason: (form.elements.reason?.value || '').trim() || 'Pembaruan policy payroll',
     };
     if (target.scope === 'employee') payload.expected_project_version = current.project_default_version || 0;
-    if (!payload.reason) { show('Alasan revisi wajib diisi.', true); form.elements.reason.focus(); return; }
+    if (!payload.reason) { payload.reason = 'Pembaruan policy payroll'; }
     const key = crypto.randomUUID();
     saving = true;
     contextPeriod.disabled = true;
@@ -362,7 +362,7 @@
       if (form.elements.period.value !== period) return;
       current = body.data;
       isDirty = false;
-      form.elements.reason.value = '';
+      if (form.elements.reason) form.elements.reason.value = (form.elements.reason.type === 'hidden') ? (form.elements.reason.value || 'Pembaruan policy payroll') : '';
       renderPolicyNoteStates();
       setVersionBadge(versionLabel(current.saved, target.scope));
       const targetLabel = target.scope === 'employee'

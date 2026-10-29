@@ -104,6 +104,39 @@ def proposed_gmi_components() -> tuple[PayrollComponent, ...]:
                  for code, name, category, source, locator, policies in _GMI_MAPPING)
 
 
+def gmi_component_display_groups() -> list[dict]:
+    """Presentation-only grouping; it does not change the component contract."""
+    components = proposed_gmi_components()
+    groups = (
+        ("earning", "Pendapatan (Earning)"),
+        ("benefit", "Benefit"),
+        ("deduction", "Potongan"),
+    )
+    def belongs_to(key, component):
+        if component.code == "MEDICAL":
+            return key == "benefit"  # Candidate benefit by label; owner confirmation is still required.
+        if key == "earning":
+            return component.category == "EARNING"
+        if key == "benefit":
+            return component.category == "EMPLOYER_CONTRIBUTION"
+        return component.category in {"DEDUCTION", "TAX"}
+
+    result = []
+    for key, label in groups:
+        result.append({
+            "key": key,
+            "label": label,
+            "components": [component for component in components if belongs_to(key, component)],
+        })
+    return result
+
+
+def gmi_component_reference_only() -> tuple[PayrollComponent, ...]:
+    """Workbook reference rows are intentionally outside the three pay groups."""
+    return tuple(component for component in proposed_gmi_components()
+                 if component.category == "INFORMATION_ONLY")
+
+
 def component_contract_summary() -> dict:
     components = proposed_gmi_components()
     return {"version": COMPONENT_CONTRACT_VERSION, "state": "PROPOSED",

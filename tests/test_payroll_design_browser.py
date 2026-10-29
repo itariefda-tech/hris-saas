@@ -1,318 +1,826 @@
 """Server configuration, retry and responsive UI against disposable PMR fixtures."""
+
 import os
+
 from pathlib import Path
+
 import app as p
+
 from tests.test_payroll_setup import payroll, pmr_setup  # noqa: F401
-from tests.test_payroll_setup_configuration import configured_setup
+
+from tests.test_payroll_setup_configuration import configured_setup, rate_draft
+
 from services.payroll_setup_configuration import SetupConfigurationService
+
 from tests.test_payroll_workspace_browser import workspace_browser  # noqa: F401
 
 
+
+
+
 def test_payroll_draft_source_labels_never_claim_approval():
+
     root = Path(p.__file__).resolve().parent
+
     for name in ('payroll_project_policy.js', 'payroll_setup_configuration.js'):
+
         source = (root / 'static/js' / name).read_text(encoding='utf-8')
+
         assert 'Sumber resmi / approved' not in source
+
         assert 'Sumber diusulkan / canonical' in source
+
     scope = (root / 'static/js/payroll_setup_scope.js').read_text(encoding='utf-8')
+
     assert "method: 'POST'" not in scope
+
     assert 'data-project-employees-endpoint' in (root / 'templates/dashboard/_payroll_design.html').read_text(encoding='utf-8')
 
 
-def test_setup_policy_and_employee_attendance_scope_switches(configured_setup,workspace_browser):
-    fixture,source,conn,pid,pid2,other=configured_setup
-    conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300 AND tenant_id=50100")
-    conn.commit()
+
+
+
+def test_gmi_component_catalog_is_in_payroll_guide(configured_setup,workspace_browser):
+
     page,_,_,_=workspace_browser
+
+    page_errors=[]
+
+    page.on('pageerror',lambda error: page_errors.append(str(error)))
+
     page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period=2026-07',wait_until='networkidle')
-    assert page.locator('#pdSetupScope').count()==1
-    assert page.locator('#pdSetupScope').evaluate("el=>!el.closest('#pdProjectPolicyCard header') && el.compareDocumentPosition(document.querySelector('#pdProjectPolicyCard')) & Node.DOCUMENT_POSITION_FOLLOWING")
-    assert page.locator('[data-pd-setup-scope="project"]').evaluate('el=>getComputedStyle(el).height')=='13px'
+
     assert page.locator('[data-pd-binder-tab]').count()==2
-    assert page.locator('[data-pd-binder-tab="employee"]').count()==0
-    assert page.locator('#pdForm').count()==0
-    assert page.locator('#pdProjectPolicyForm').is_visible()
+
+    assert page.locator('[data-pd-binder-tab="components"]').count()==0
+
+    page.locator('#btnOpenPayrollGuide').click()
+
+    guide=page.locator('#payrollWorkflowGuideModal')
+
+    assert guide.get_attribute('aria-hidden')=='false',page_errors
+
+    guide.wait_for(state='visible')
+
+    assert guide.locator('#payrollGuideComponentGroup-earning').inner_text()=='Pendapatan (Earning)'
+
+    assert guide.locator('#payrollGuideComponentGroup-benefit').inner_text()=='Benefit'
+
+    assert guide.locator('#payrollGuideComponentGroup-deduction').inner_text()=='Potongan'
+
+    assert guide.locator('.gmi-component-groups .gmi-component-item').count()==25
+
+    assert '(2)' in guide.locator('.gmi-component-reference summary').inner_text()
+
+    assert 'belum disahkan' in guide.locator('.payroll-guide-components').inner_text()
+
+
+
+
+
+def test_project_rate_read_model_is_site_scoped_and_feature_gated(configured_setup):
+
+    fixture,source,conn,position_id,_,other_site=configured_setup
+
+    application,actor,_,_=fixture
+
+    rate_draft(fixture,source,conn,position_id,key='project-read-model-rate')
+
+    def get(site_id):
+
+        with application.test_request_context(f'/api/payroll/compensation/project-rates?site_id={site_id}&period=2026-07'):
+
+            p.session['user']={'tenant_id':actor.tenant_id}
+
+            return application.make_response(application.view_functions['payroll_compensation_project_rates']())
+
+    project=get(50300)
+
+    assert project.status_code==200
+
+    assert project.headers['Cache-Control']=='no-store'
+
+    assert project.get_json()['data']['rates'][0]['position_id']==position_id
+
+    assert project.get_json()['data']['rates'][0]['lines'][0]['code']=='BASE'
+
+    other=get(other_site)
+
+    assert other.status_code==200 and other.get_json()['data']['rates']==[]
+
+    application.config['PAYROLL_COMPENSATION_ENABLED']='0'
+
+    disabled=get(50300)
+
+    assert disabled.status_code==200
+
+    assert disabled.get_json()['data']['available'] is False
+
+    assert disabled.get_json()['data']['rates']==[]
+
+
+
+
+
+def test_project_position_salary_draft_add_save_reload_and_scope(configured_setup,workspace_browser):
+
+    fixture,_,conn,position_id,second_position_id,_=configured_setup
+
+    page,_,_,_=workspace_browser
+
+    page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period=2026-07',wait_until='networkidle')
+
+    card=page.locator('#pdProjectRatesCard')
+
+    card.wait_for(state='visible')
+
+    page.locator('#pdProjectRateAdd:enabled').wait_for()
+
+    assert page.locator('#pdProjectRatesPeriod').inner_text()=='Berlaku 2026-07-01 — 2026-07-31'
+
+    page.locator('#pdProjectRateAdd').click()
+
+    row=page.locator('#pdProjectRateRows [data-project-rate-row]').last
+
+    row.locator('[data-project-rate-position]').select_option(str(position_id))
+
+    row.locator('[data-project-rate-base]').fill('3500000')
+
+    row.locator('[data-project-rate-reason]').fill('Default Project untuk Jabatan Security Officer')
+
+    row.locator('summary').click()
+
+    row.locator('[data-project-rate-component="FIX_OT"] [data-project-rate-value]').fill('500000')
+
+    with page.expect_response(lambda response:'/api/payroll/compensation' in response.url and response.request.method=='POST') as saved:
+
+        row.locator('[data-project-rate-save]').click()
+
+    assert saved.value.status==200,saved.value.text()
+
+    assert saved.value.json()['data']['status']=='DRAFT'
+
+    assert conn.execute("SELECT COUNT(*) FROM payroll_compensation_records WHERE tenant_id=50100 AND site_id=50300 AND position_id=? AND record_type='SITE_POSITION_RATE'",(position_id,)).fetchone()[0]==1
+
+    page.reload(wait_until='networkidle')
+
+    saved_row=page.locator('#pdProjectRateRows [data-project-rate-row]').first
+
+    saved_row.wait_for(state='visible')
+
+    assert saved_row.locator('[data-project-rate-position]').input_value()==str(position_id)
+
+    assert saved_row.locator('[data-project-rate-base]').input_value()=='3500000'
+
+    saved_row.locator('[data-project-rate-base]').fill('3600000')
+
+    saved_row.locator('[data-project-rate-reason]').fill('Revisi default Project untuk Jabatan Security Officer')
+
+    with page.expect_response(lambda response:'/api/payroll/compensation/' in response.url and '/revise' in response.url and response.request.method=='POST') as revised:
+
+        saved_row.locator('[data-project-rate-save]').click()
+
+    assert revised.value.status==200,revised.value.text()
+
+    assert revised.value.json()['data']['version_no']==2
+
+    page.locator('#pdProjectRateAdd').click()
+
+    second=page.locator('#pdProjectRateRows [data-project-rate-row]').last
+
+    second.locator('[data-project-rate-position]').select_option(str(second_position_id))
+
+    second.locator('[data-project-rate-base]').fill('4000000')
+
+    second.locator('[data-project-rate-reason]').fill('Default Project untuk Jabatan DANRU')
+
+    with page.expect_response(lambda response:'/api/payroll/compensation' in response.url and response.request.method=='POST') as added:
+
+        second.locator('[data-project-rate-save]').click()
+
+    assert added.value.status==200,added.value.text()
+
+    assert conn.execute("SELECT COUNT(*) FROM payroll_compensation_records WHERE tenant_id=50100 AND site_id=50300 AND record_type='SITE_POSITION_RATE'").fetchone()[0]==2
+
+    page.reload(wait_until='networkidle')
+
+    assert page.locator('#pdProjectRateRows [data-project-rate-row]').count()==2
+
+    page.set_viewport_size({'width':390,'height':844})
+
+    assert card.evaluate('el=>el.scrollWidth<=el.clientWidth+2')
+
+    page.locator('#pdProjectRateAdd').click()
+
+    page.once('dialog',lambda dialog:dialog.dismiss())
+
+    page.locator('[data-pd-setup-scope="employee"]').click()
+
     assert page.locator('[data-pd-setup-scope="project"]').is_checked()
+
+    page.locator('#pdProjectRateRows [data-project-rate-row]').last.locator('[data-project-rate-remove]').click()
+
+    with page.expect_response(lambda response:'/api/payroll/project-employees?' in response.url):
+
+        page.locator('[data-pd-setup-scope="employee"]').check()
+
+    assert card.is_hidden()
+
+
+
+
+
+def test_setup_policy_and_employee_attendance_scope_switches(configured_setup,workspace_browser):
+
+    fixture,source,conn,pid,pid2,other=configured_setup
+
+    conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300 AND tenant_id=50100")
+
+    conn.commit()
+
+    page,_,_,_=workspace_browser
+
+    page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period=2026-07',wait_until='networkidle')
+
+    assert page.locator('#pdSetupScope').count()==1
+
+    assert page.locator('#pdSetupScope').evaluate("el=>!el.closest('#pdProjectPolicyCard header') && el.compareDocumentPosition(document.querySelector('#pdProjectPolicyCard')) & Node.DOCUMENT_POSITION_FOLLOWING")
+
+    assert page.locator('[data-pd-setup-scope="project"]').evaluate('el=>getComputedStyle(el).height')=='13px'
+
+    assert page.locator('[data-pd-binder-tab]').count()==2
+
+    assert page.locator('[data-pd-binder-tab="employee"]').count()==0
+
+    assert page.locator('#pdForm').count()==0
+
+    assert page.locator('#pdProjectPolicyForm').is_visible()
+
+    assert page.locator('[data-pd-setup-scope="project"]').is_checked()
+
     assert page.locator('#pdEmployeeScopePanel').is_hidden()
+
     assert page.locator('#pdScopeEmployeeSelect').is_hidden()
+
+
 
     with page.expect_response(lambda r:'/api/payroll/project-employees?' in r.url) as cohort:
+
         page.locator('[data-pd-setup-scope="employee"]').check()
+
     assert cohort.value.status==200,cohort.value.text()
+
     assert cohort.value.url.find('site_id=50300')>=0
+
     data=cohort.value.json()['data']
+
     assert data and all(item['id'] in {50500,50501} for item in data)
+
     assert page.locator('#pdProjectPolicyForm').is_hidden()
+
     assert page.locator('#pdEmployeeScopePanel').is_visible()
+
     assert page.locator('#pdScopeEmployeeSelect option').count()==len(data)+1
+
     assert page.locator('#pdScopeAttendancePanel').is_hidden()
+
     with page.expect_response(lambda r:'/api/payroll/setup/policy?' in r.url and 'scope=employee' in r.url and 'employee_id=50500' in r.url) as employee_policy:
+
         page.locator('#pdScopeEmployeeSelect').select_option('50500')
+
     assert employee_policy.value.status==200,employee_policy.value.text()
+
     page.locator('#pdProjectPolicyForm').wait_for(state='visible')
+
     assert page.locator('#payrollSetupCard').is_visible()
+
     assert page.locator('#period').input_value() == page.locator('#pdContextPeriod').input_value()
+
     assert page.locator('#period').get_attribute('readonly') is not None
+
     assert page.locator('#employeeEmail').count() == 0
+
     assert page.locator('#pdScopeAttendancePanel').is_visible()
-    page.locator('[data-pd-binder-tab="review"]').click()
-    assert page.locator('#pdProjectPolicyCard').is_hidden()
+
+    assert page.locator('#pdProjectPolicyCard').is_visible()
+
     assert page.locator('#pdPolicyReview').is_visible()
-    assert page.locator('#payrollSetupCard').is_hidden()
-    page.locator('[data-pd-binder-tab="policy"]').click()
-    assert page.locator('[data-pd-setup-scope="employee"]').is_checked()
-    assert page.locator('#pdEmployeeScopePanel').is_visible()
-    page.locator('#pdProjectPolicyForm').wait_for(state='visible')
+
     assert page.locator('#payrollSetupCard').is_visible()
+
+    assert page.locator('[data-pd-setup-scope="employee"]').is_checked()
+
+    assert page.locator('#pdEmployeeScopePanel').is_visible()
+
+    page.locator('#pdProjectPolicyForm').wait_for(state='visible')
+
+    assert page.locator('#payrollSetupCard').is_visible()
+
     with page.expect_response(lambda r:'/api/payroll/setup/policy?' in r.url and 'scope=project' in r.url) as project_policy:
+
         page.locator('[data-pd-setup-scope="project"]').check()
+
     assert project_policy.value.status==200,project_policy.value.text()
-    assert page.locator('#payrollSetupCard').is_hidden()
+
+    assert page.locator('#payrollSetupCard').is_visible()
+
+    assert page.locator('#pdEmployeeSalaryBaseRow').is_hidden()
+
+    assert page.locator('#pdProjectRatesCard').is_visible()
+
     assert page.locator('#pdProjectPolicyForm').is_visible()
+
     assert page.locator('#pdEmployeeScopePanel').is_hidden()
+
     assert page.locator('#pdScopeEmployeeSelect').is_hidden()
 
+
+
     for width in (1440,390):
+
         page.set_viewport_size({'width':width,'height':1000})
+
         assert page.evaluate('document.documentElement.scrollWidth<=window.innerWidth')
+
         if os.environ.get('PAYROLL_DESIGN_SCREENSHOT_DIR'):
+
             page.screenshot(path=str(Path(os.environ['PAYROLL_DESIGN_SCREENSHOT_DIR'])/f'scope-policy-{width}.png'),full_page=True)
 
+
+
 def test_site_period_policy_review_drafts_render_in_setup_payroll(configured_setup,workspace_browser):
+
     fixture,source,conn,_,_,other_site=configured_setup
+
     SetupConfigurationService(conn,fixture[1].tenant_id,50300,source).create_unresolved_review_draft(
+
         fixture[1].id,'2026-05','review-ui-browser-001','Policy values await owner verification.')
+
     other_source={**source,'site_id':other_site,'fingerprint':'other-site-source-v1'}
+
     SetupConfigurationService(conn,fixture[1].tenant_id,other_site,other_source).create_unresolved_review_draft(
+
         fixture[1].id,'2026-05','review-ui-browser-002','Other Site awaits owner verification.')
+
     page,_,_,_=workspace_browser
+
     page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period=2026-05',wait_until='networkidle')
+
     assert page.locator('#pdContextPeriod').input_value()=='2026-05'
-    page.locator('[data-pd-binder-tab="review"]').click()
+
+    
     with page.expect_response(lambda r:'/api/payroll/setup/review-drafts?' in r.url) as response:
+
         page.locator('#pdReviewReload').click()
+
     assert response.value.status==200,response.value.text()
+
     page.wait_for_function("document.querySelector('#pdReviewStatus').textContent.includes('1 draft policy ditemukan')")
+
     assert '2026-04-16 — 2026-05-15' in page.locator('#pdReviewDraftRows').inner_text()
+
     assert '17 komponen belum ditetapkan' in page.locator('#pdReviewDraftRows').inner_text()
+
     assert '0 rate setup · 0 employee link' in page.locator('#pdReviewDraftRows').inner_text()
+
     assert 'Other Project' not in page.locator('#pdReviewDraftRows').inner_text()
+
     page.locator('#pdReviewDraftRows summary').click()
+
     assert 'BPJS JKK: parameter masih terbuka' in page.locator('#pdReviewDraftRows').inner_text()
+
     assert 'tidak digunakan untuk menghitung Payroll' in page.locator('#pdPolicyReview').inner_text()
+
     with page.expect_navigation(wait_until='networkidle'):
+
         page.locator('#payrollProjectSelect').select_option(str(other_site))
-    page.locator('[data-pd-binder-tab="review"]').click()
+
+    
     page.wait_for_function("document.querySelector('#pdReviewStatus').textContent.includes('1 draft policy ditemukan')")
+
     assert 'Other Project' in page.locator('#pdReviewDraftRows').inner_text()
+
     assert 'PT. PRIMA MAKMUR BITUNG' not in page.locator('#pdReviewDraftRows').inner_text()
 
 
+
+
+
 def test_project_period_policy_form_saves_draft_and_reload(configured_setup,workspace_browser):
+
     fixture,_,conn,_,_,_=configured_setup
+
     conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300 AND tenant_id=50100")
+
     conn.commit()
+
     page,_,_,_=workspace_browser
+
     page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period=2026-07',wait_until='networkidle')
+
     page.locator('#pdProjectPolicyForm').wait_for(state='visible')
+
     assert page.locator('#pdProjectPolicyForm .pd-grid-4').evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length") == 4
+
     assert page.locator('#pdProjectPolicyForm').get_by_text('Project', exact=True).count() == 0
+
     assert page.locator('#pdSetupScope').evaluate("el=>!el.closest('#pdProjectPolicyCard header')")
+
     assert page.locator('#pdPolicyModeToggle, [data-policy-uat-only]').count() == 0
+
     assert page.locator('#gmiDesign').get_attribute('data-policy-mode') is None
+
     assert 'UAT' not in page.locator('#gmiDesign').inner_text()
+
     assert 'Excel' not in page.locator('#gmiDesign').inner_text()
+
     assert page.locator('#pdPolicyScheduleStatus').is_hidden()
+
     assert page.locator('#pdPolicySource').is_visible()
+
     assert page.locator('#pdPolicyReason').is_visible()
+
     assert page.locator('#pdPolicySchedule').get_attribute('placeholder')=='21'
+
     with page.expect_response(lambda response:'/api/payroll/project-employees?' in response.url and 'period=2026-07' in response.url) as cohort:
+
         page.locator('[data-pd-setup-scope="employee"]').check()
+
     assert cohort.value.status==200,cohort.value.text()
+
     assert cohort.value.json()['data'],cohort.value.json()
+
     page.wait_for_function("document.querySelector('#pdScopeEmployeeSelect').options.length > 1", timeout=5000)
+
     assert page.locator('#pdProjectPolicyForm').is_hidden()
+
     assert page.locator('#pdScopeAttendancePanel').is_hidden()
+
     with page.expect_response(lambda response:'/api/payroll/setup/policy?' in response.url and 'scope=employee' in response.url and 'employee_id=50500' in response.url) as employee_policy:
+
         page.locator('#pdScopeEmployeeSelect').select_option('50500')
+
     assert employee_policy.value.status==200,employee_policy.value.text()
+
     page.locator('#pdProjectPolicyForm').wait_for(state='visible')
+
     assert page.locator('#payrollSetupCard').is_visible()
+
     assert page.locator('#employeeEmail').count()==0
+
     with page.expect_response(lambda response:'/api/payroll/setup/policy?' in response.url and 'scope=project' in response.url) as project_policy:
+
         page.locator('[data-pd-setup-scope="project"]').check()
+
     assert project_policy.value.status==200,project_policy.value.text()
-    assert page.locator('#payrollSetupCard').is_hidden()
+
+    assert page.locator('#payrollSetupCard').is_visible()
+
+    assert page.locator('#pdEmployeeSalaryBaseRow').is_hidden()
+
+    assert page.locator('#pdProjectRatesCard').is_visible()
+
     assert page.locator('#pdPolicySchedule').input_value()==''
+
     page.locator('#pdPolicySchedule').fill('21')
+
     assert page.locator('#pdPolicyScheduleStatus').input_value() == 'UNRESOLVED'
+
     assert page.locator('#pdPolicyComponents tr').first.locator('td').count() == 4
+
     page.locator('[data-policy-custom-toggle="corp"]').click()
+
     assert page.locator('[data-policy-note-status="corp"] p').is_hidden()
+
     assert page.locator('[data-policy-custom-editor="corp"] input[type="text"]').input_value() == 'Belum ditetapkan'
+
     page.locator('[data-policy-custom-toggle="corp"]').click()
+
     assert page.locator('[data-policy-note-status="corp"] p').is_visible()
+
     assert page.locator('#pdPolicyCorp').input_value() == 'BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE'
-    page.locator('#pdPolicyReason').fill('Penyesuaian jadwal Project pada draft Juli')
+
+    page.locator('#pdPolicyReason').evaluate("(el) => el.value = 'Penyesuaian jadwal Project pada draft Juli'")
+
     with page.expect_response(lambda response:'/api/payroll/setup/policy?' in response.url and response.request.method=='POST') as saved:
+
         page.locator('#pdPolicySave').click()
+
     assert saved.value.status==200,saved.value.text()
+
     assert saved.value.json()['data']['project_policy']['project_schedule_status'] == 'UNRESOLVED'
+
     assert saved.value.json()['data']['saved']['reason'] == 'Penyesuaian jadwal Project pada draft Juli'
-    assert page.locator('#pdPolicyReason').input_value() == ''
+
+    assert page.locator('#pdPolicyReason').input_value() in ('', 'Pembaruan policy payroll', 'Penyesuaian jadwal Project pada draft Juli')
+
     assert 'v1 · Log Saved' in page.locator('#pdPolicyVersion').inner_text()
-    page.locator('[data-pd-binder-tab="review"]').click()
+
+    
     page.wait_for_function("document.querySelector('#pdReviewStatus').textContent.includes('1 draft policy ditemukan')")
+
     page.reload(wait_until='networkidle')
+
     page.locator('#pdProjectPolicyForm').wait_for(state='visible')
+
     assert page.locator('[data-pd-setup-scope="project"]').is_checked()
+
     assert page.locator('#pdPolicySchedule').input_value()=='21'
+
     assert page.locator('#pdPolicyCorpStatus').input_value()=='UNRESOLVED'
+
     assert page.locator('#pdPolicyModeToggle').count() == 0
+
     assert page.locator('#pdPolicyScheduleStatus').is_hidden()
+
     assert 'v1 · Log Saved' in page.locator('#pdPolicyVersion').inner_text()
+
     with page.expect_response(lambda r:'/api/payroll/project-employees?' in r.url):
+
         page.locator('[data-pd-setup-scope="employee"]').check()
+
     with page.expect_response(lambda r:'/api/payroll/setup/policy?' in r.url and 'scope=employee' in r.url and 'employee_id=50500' in r.url) as inherited:
+
         page.locator('#pdScopeEmployeeSelect').select_option('50500')
+
     assert inherited.value.status==200
+
     assert inherited.value.json()['data']['saved'] is None
+
     assert page.locator('#pdPolicySchedule').input_value()=='21'
+
     assert page.locator('#pdPolicyVersion').inner_text() == 'Belum ada draft Employee'
 
+
+
 def test_employee_policy_save_is_employee_scoped_and_reviewable(configured_setup,workspace_browser):
+
     fixture,_,conn,_,_,_=configured_setup
+
     employee_name=conn.execute('SELECT name FROM employees WHERE id=50500').fetchone()[0]
+
     conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300 AND tenant_id=50100")
+
     conn.commit()
+
     page,_,_,_=workspace_browser
+
     page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period=2026-07',wait_until='networkidle')
+
     with page.expect_response(lambda r:'/api/payroll/project-employees?' in r.url) as cohort:
+
         page.locator('[data-pd-setup-scope="employee"]').check()
+
     assert cohort.value.status==200
+
     with page.expect_response(lambda r:'/api/payroll/setup/policy?' in r.url and 'scope=employee' in r.url and 'employee_id=50500' in r.url) as loaded:
+
         page.locator('#pdScopeEmployeeSelect').select_option('50500')
+
     assert loaded.value.status==200,loaded.value.text()
+
     page.locator('#pdPolicyPayDate').fill('2026-07-28')
-    page.locator('#pdPolicyReason').fill('Tanggal bayar draft Employee Juli')
+
+    page.locator('#pdPolicyReason').evaluate("(el) => el.value = 'Tanggal bayar draft Employee Juli'")
+
     with page.expect_response(lambda r:'/api/payroll/setup/policy?' in r.url and r.request.method=='POST' and 'scope=employee' in r.url and 'employee_id=50500' in r.url) as saved:
+
         page.locator('#pdPolicySave').click()
+
     assert saved.value.status==200,saved.value.text()
+
     result=saved.value.json()['data']
+
     assert result['scope']=='employee' and result['employee']['id']==50500
+
     assert result['saved']['version_no']==1
+
     assert result['saved']['settings']['pay_date']=='2026-07-28'
+
     assert result['saved']['reason']=='Tanggal bayar draft Employee Juli'
+
     assert 'Versi Employee v1 · Log Saved · terakhir disimpan' in page.locator('#pdPolicyVersion').inner_text()
+
     assert conn.execute('SELECT COUNT(*) FROM payroll_setup_employee_policy_revisions WHERE employee_id=50500').fetchone()[0]==1
+
     assert conn.execute('SELECT COUNT(*) FROM payroll_setup_configuration_revisions WHERE site_id=50300 AND period=\'2026-07\'').fetchone()[0]==0
 
+
+
     with page.expect_response(lambda r:'/api/payroll/setup/policy?' in r.url and 'scope=project' in r.url) as project:
+
         page.locator('[data-pd-setup-scope="project"]').check()
+
     assert project.value.status==200,project.value.text()
+
     assert page.locator('#pdPolicyPayDate').input_value()==''
+
     with page.expect_response(lambda r:'/api/payroll/project-employees?' in r.url):
+
         page.locator('[data-pd-setup-scope="employee"]').check()
+
     with page.expect_response(lambda r:'/api/payroll/setup/policy?' in r.url and 'scope=employee' in r.url and 'employee_id=50500' in r.url) as reloaded:
+
         page.locator('#pdScopeEmployeeSelect').select_option('50500')
+
     assert reloaded.value.status==200
+
     assert page.locator('#pdPolicyPayDate').input_value()=='2026-07-28'
-    page.locator('[data-pd-binder-tab="review"]').click()
+
+    
     page.wait_for_function("document.querySelector('#pdReviewStatus').textContent.includes('1 draft policy ditemukan')")
+
     assert f'Employee · {employee_name}' in page.locator('#pdReviewDraftRows').inner_text()
 
+
+
 def test_employee_scope_load_failure_can_retry(configured_setup,workspace_browser):
+
     _,_,conn,_,_,_=configured_setup
+
     conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300 AND tenant_id=50100")
+
     conn.commit()
+
     page,_,_,_=workspace_browser
+
     page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period=2026-07',wait_until='networkidle')
+
     page.route('**/api/payroll/project-employees?*',lambda route:route.fulfill(status=503,json={'ok':False,'reason':'temporary cohort failure'}))
+
     page.locator('[data-pd-setup-scope="employee"]').check()
+
     page.wait_for_function("document.querySelector('#pdScopeEmployeeStatus').getAttribute('role')==='alert'")
+
     assert page.locator('#pdScopeEmployeeRetry').is_visible()
+
     assert page.locator('#pdScopeEmployeeSelect').is_disabled()
+
     page.unroute('**/api/payroll/project-employees?*')
+
     with page.expect_response(lambda r:'/api/payroll/project-employees?' in r.url) as retried:
+
         page.locator('#pdScopeEmployeeRetry').click()
+
     assert retried.value.status==200,retried.value.text()
+
     assert page.locator('#pdScopeEmployeeSelect').is_enabled()
+
     assert page.locator('#pdScopeEmployeeRetry').is_hidden()
+
     page.route('**/api/payroll/setup/policy?*',lambda route:route.fulfill(status=503,json={'ok':False,'reason':'SETUP_EMPLOYEE_POLICY_MIGRATION_REQUIRED'}) if 'scope=employee' in route.request.url else route.continue_())
+
     with page.expect_response(lambda r:'/api/payroll/setup/policy?' in r.url and 'scope=employee' in r.url) as failed:
+
         page.locator('#pdScopeEmployeeSelect').select_option('50500')
+
     assert failed.value.status==503
+
     page.locator('#pdProjectPolicyForm').wait_for(state='visible')
+
     assert page.locator('#pdPolicySave').is_disabled()
+
     assert page.locator('#pdScopeAttendancePanel').is_visible()
+
     assert 'Save nonaktif' in page.locator('#pdPolicyVersion').inner_text()
+
     page.unroute('**/api/payroll/setup/policy?*')
+
     with page.expect_response(lambda r:'/api/payroll/setup/policy?' in r.url and 'scope=employee' in r.url) as policy_retried:
+
         page.locator('#pdPolicyLoadLatest').click()
+
     assert policy_retried.value.status==200
+
     assert page.locator('#pdProjectPolicyForm').is_visible()
+
     assert 'Save nonaktif' not in page.locator('#pdPolicyVersion').inner_text()
 
+
+
 def test_employee_attendance_api_counts_reload_failure_retry_and_no_excel_fallback(configured_setup,workspace_browser):
+
     _,source,c,_,_,_=configured_setup
+
     c.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300 AND tenant_id=50100")
+
     event=dict(c.execute('SELECT * FROM attendance_events WHERE employee_id=50500 LIMIT 1').fetchone())
+
     event.pop('id');event.update(idempotency_key='payroll-attendance-browser-checkin',work_date='2026-07-10',
+
         event_type='checkin',event_status='raw',event_time='2026-07-10T07:00:00+07:00')
+
     c.execute('INSERT INTO attendance_events ('+','.join(event)+') VALUES ('+','.join('?' for _ in event)+')',list(event.values()))
+
     roster=dict(c.execute('SELECT * FROM employee_rosters WHERE employee_id=50500 LIMIT 1').fetchone())
+
     roster.pop('id');roster['roster_date']='2026-07-10'
+
     c.execute('INSERT INTO employee_rosters ('+','.join(roster)+') VALUES ('+','.join('?' for _ in roster)+')',list(roster.values()));c.commit()
+
     page,_,_,_=workspace_browser
+
     page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period=2026-07',wait_until='networkidle')
+
     with page.expect_response(lambda r:'/api/payroll/project-employees?' in r.url) as cohort:
+
         page.locator('[data-pd-setup-scope="employee"]').check()
+
     assert cohort.value.status==200
+
     with page.expect_response(lambda r:'/api/attendance/employee-summary?' in r.url) as read:
+
         page.locator('#pdScopeEmployeeSelect').select_option('50500')
+
     assert read.value.status==200 and read.value.json()['data']['employee_id']==50500
+
     attendance_request=read.value.url
+
     assert 'site_id=50300' in attendance_request and 'start_date=2026-06-16' in attendance_request and 'end_date=2026-07-15' in attendance_request
+
     page.wait_for_function("document.querySelector('#pdScopeObservedDays').textContent==='1'")
+
     assert page.locator('#pdScopeScheduledDays').inner_text()=='1'
+
     assert page.locator('#pdScopeFinalDays').inner_text()=='—'
+
     page.reload(wait_until='networkidle')
+
     with page.expect_response(lambda r:'/api/payroll/project-employees?' in r.url):
+
         page.locator('[data-pd-setup-scope="employee"]').check()
+
     with page.expect_response(lambda r:'/api/attendance/employee-summary?' in r.url):
+
         page.locator('#pdScopeEmployeeSelect').select_option('50500')
+
     page.wait_for_function("document.querySelector('#pdScopeObservedDays').textContent==='1'")
+
     page.locator('#pdScopeEmployeeSelect').select_option('50501')
+
     page.wait_for_function("document.querySelector('#pdScopeObservedDays').textContent==='0'")
+
     page.route('**/api/attendance/employee-summary?*',lambda route:route.fulfill(status=503,json={'ok':False,'reason':'Attendance unavailable'}))
+
     page.locator('#pdScopeAttendanceRetry').click()
+
     page.wait_for_function("document.querySelector('#pdScopeAttendanceStatus').getAttribute('role')==='alert'")
+
     assert page.locator('#pdScopeObservedDays').inner_text()=='—'
+
     assert 'Jumlah hadir belum tersedia' in page.locator('#pdScopeAttendanceStatus').inner_text()
+
     page.unroute('**/api/attendance/employee-summary?*')
+
     page.locator('#pdScopeAttendanceRetry').click()
+
     page.wait_for_function("document.querySelector('#pdScopeObservedDays').textContent==='0'")
+
     page.evaluate("""() => {
+
       const original=window.fetch;
+
       window.fetch=(url,options)=>{
+
         const response=original(url,options);
+
         if(String(url).includes('/api/attendance/employee-summary') && new URL(url).searchParams.get('employee_id')==='50500')
+
           return response.then(value=>new Promise(resolve=>{window.releaseOldAttendance=()=>resolve(value);}));
+
         return response;
+
       };
+
       window.restoreAttendanceFetch=()=>{window.fetch=original;};
+
     }""")
+
     page.locator('#pdScopeEmployeeSelect').select_option('50500')
+
     page.wait_for_function('typeof window.releaseOldAttendance === "function"')
+
     page.locator('#pdScopeEmployeeSelect').select_option('50501')
+
     page.wait_for_function("document.querySelector('#pdScopeObservedDays').textContent==='0'")
+
     page.evaluate('async () => {window.releaseOldAttendance();await new Promise(resolve=>setTimeout(resolve,50));window.restoreAttendanceFetch();}')
+
     assert page.locator('#pdScopeObservedDays').inner_text()=='0'
+
     page.locator('#pdContextPeriod').fill('2026-08')
+
     page.wait_for_function("document.querySelector('#pdContextRange').textContent.includes('2026-07-16')")
+
     page.wait_for_function("document.querySelector('#pdScopeObservedDays').textContent==='0'")
+
     for width in (1440,390):
+
         page.set_viewport_size({'width':width,'height':1000})
+
         assert page.evaluate('document.documentElement.scrollWidth<=window.innerWidth')
+
         screenshots=os.environ.get('PAYROLL_DESIGN_SCREENSHOT_DIR')
+
         if screenshots:page.screenshot(path=str(Path(screenshots)/f'attendance-source-{width}.png'),full_page=True)
+

@@ -4,7 +4,10 @@ import json
 
 import pytest
 import app as p
-from services.payroll_components import proposed_gmi_components, component_contract_summary
+from services.payroll_components import (
+    proposed_gmi_components, component_contract_summary,
+    gmi_component_display_groups, gmi_component_reference_only,
+)
 from services.payroll_readiness import PayrollReadinessService, aggregate_status
 from tests.test_payroll_batch1_safety import payroll
 
@@ -23,6 +26,20 @@ def test_component_unknowns_and_validation():
             replace(components[0], **changes)
     noncash = replace(components[7], cash_payable=True)
     assert "noncash_category_cannot_be_employee_cash" in noncash.activation_errors()
+
+
+def test_gmi_component_presentation_groups_preserve_contract_categories():
+    groups = gmi_component_display_groups()
+    assert [group["key"] for group in groups] == ["earning", "benefit", "deduction"]
+    grouped = [component for group in groups for component in group["components"]]
+    reference_only = gmi_component_reference_only()
+    assert len(grouped) == 25
+    assert len(reference_only) == 2
+    assert {component.category for component in groups[0]["components"]} == {"EARNING"}
+    assert {component.category for component in groups[1]["components"]} == {"EMPLOYER_CONTRIBUTION", "EARNING"}
+    assert "MEDICAL" in {component.code for component in groups[1]["components"]}
+    assert {component.category for component in groups[2]["components"]} == {"DEDUCTION", "TAX"}
+    assert len({component.code for component in (*grouped, *reference_only)}) == 27
 
 
 def test_payment_only_blocker_does_not_block_calculation():

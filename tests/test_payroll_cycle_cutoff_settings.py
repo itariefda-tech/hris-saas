@@ -44,13 +44,13 @@ def test_attendance_policy_ui_no_longer_contains_payroll_schedule_or_cutoff():
 def test_payroll_scheme_is_exposed_by_employee_payroll_profile_only():
     root = Path(__file__).resolve().parents[1]
     payroll_ui = (root / "templates/dashboard/admin_payroll.html").read_text(encoding="utf-8")
-    payroll_profile_ui = (root / "templates/dashboard/_payroll_existing_profile.html").read_text(encoding="utf-8")
+    payroll_design_ui = (root / "templates/dashboard/_payroll_design.html").read_text(encoding="utf-8")
     policy_ui = (root / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
 
-    assert 'id="payrollProfileScheme"' in payroll_profile_ui
-    assert 'value="PRORATED_ATTENDANCE"' in payroll_profile_ui
-    assert 'value="FULL_MONTHLY_DEDUCTION"' in payroll_profile_ui
-    assert "Ikuti konfigurasi sebelumnya" in payroll_profile_ui
+    assert 'id="payrollProfileScheme"' in payroll_design_ui
+    assert 'value="PRORATED_ATTENDANCE"' in payroll_design_ui
+    assert 'value="FULL_MONTHLY_DEDUCTION"' in payroll_design_ui
+    assert "Ikuti konfigurasi sebelumnya" not in payroll_design_ui
     assert 'name="payroll_scheme"' not in policy_ui
 
 

@@ -9793,6 +9793,76 @@ def create_app() -> Flask:
         except Exception:
             return jsonify(ok=False, message="Gagal membuat payroll."), 500
 
+    @app.get("/api/payroll/compensation/project-rates")
+    def payroll_compensation_project_rates():
+        """Read Project Position rate drafts from the canonical Compensation owner."""
+        from services.payroll_compensation import CompensationService, CompensationError
+
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        denied = _require_payroll_route_guard(user, allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_PAYROLL, permission_keys="view_payroll")
+        if denied:
+            return denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id or not _is_pro(user):
+            return _json_forbidden()
+        if not _payroll_enabled(user, None):
+            return _payroll_required_response()
+        project = _payroll_selected_project(user, request.args.get("site_id"))
+        if not project:
+            return jsonify(ok=False, reason="SETUP_PROJECT_REQUIRED"), 422
+        raw_period = request.args.get("period")
+        if not raw_period or not _normalize_period_input(raw_period):
+            return jsonify(ok=False, reason="SETUP_INVALID_PERIOD"), 422
+        period = _payroll_project_period(user, raw_period, selected_site=project)
+        enabled = str(app.config.get("PAYROLL_COMPENSATION_ENABLED", os.getenv("PAYROLL_COMPENSATION_ENABLED", "0"))).lower() in {"1", "true"}
+        data = {"site_id": project["id"], "period": raw_period,
+            "effective_from": period["period_start"], "effective_to": period["period_end"],
+            "available": enabled, "can_save": enabled and _tenant_user_has_permission(user, "manage_payroll"),
+            "rates": []}
+        if not enabled:
+            response = jsonify(ok=True, data=data)
+            response.headers["Cache-Control"] = "no-store"
+            return response
+        conn = _db_connect()
+        try:
+            actor = {"user_id": user.id, "tenant_id": tenant_id, "role": user.role,
+                "permissions": {key for key in ("view_payroll", "manage_payroll") if _tenant_user_has_permission(user, key)},
+                "client_id": getattr(user, "client_id", None), "site_id": getattr(user, "site_id", None)}
+            service = CompensationService(conn, tenant_id, enabled=True)
+            conn.execute("PRAGMA query_only=ON")
+            conn.execute("BEGIN")
+            revisions = conn.execute('''SELECT v.id FROM payroll_compensation_revisions v
+                JOIN payroll_compensation_records r ON r.id=v.record_id AND r.tenant_id=v.tenant_id
+                JOIN positions p ON p.id=r.position_id AND p.tenant_id=r.tenant_id
+                  AND p.deleted_at IS NULL AND upper(COALESCE(p.status,'ACTIVE'))='ACTIVE'
+                  AND COALESCE(p.is_active,1)=1
+                WHERE v.tenant_id=? AND r.site_id=? AND r.record_type='SITE_POSITION_RATE'
+                  AND v.status IN ('DRAFT','PENDING_APPROVAL','APPROVED','REJECTED')
+                  AND v.effective_from<=? AND (v.effective_to IS NULL OR v.effective_to>=?)
+                ORDER BY r.position_id, v.id DESC''',
+                (tenant_id, project["id"], period["period_end"], period["period_start"])).fetchall()
+            for item in revisions:
+                row = service.load(item["id"])
+                service._scope(actor, row)
+                data["rates"].append({"revision_id": row["id"], "record_key": row["record_key"],
+                    "position_id": row["position_id"], "status": row["status"],
+                    "version_no": row["version_no"], "state_revision": row["state_revision"],
+                    "effective_from": row["effective_from"], "effective_to": row["effective_to"],
+                    "reason": row["reason"],
+                    "lines": [{"code": line["component_code"], "value": line["value_decimal"],
+                               "unit": line["unit"]} for line in service.lines(row["id"])]})
+            response = jsonify(ok=True, data=data)
+            response.headers["Cache-Control"] = "no-store"
+            return response
+        except (CompensationError, sqlite3.OperationalError):
+            return jsonify(ok=False, reason="COMPENSATION_SOURCE_UNAVAILABLE"), 503
+        finally:
+            conn.rollback()
+            conn.close()
+
     @app.route("/api/payroll/compensation", methods=["GET", "POST"])
     @app.route("/api/payroll/compensation/<int:revision_id>", methods=["GET"])
     @app.route("/api/payroll/compensation/<int:revision_id>/<action>", methods=["POST"])
@@ -100274,6 +100344,7 @@ def admin_bp() -> Blueprint:
         active_tab = request.args.get("payroll_tab")
         if active_tab not in {"gmiDesign", "gmiReadiness", "gmiRecords", "gmiSetup"}:
             active_tab = "gmiDesign"
+        from services.payroll_components import gmi_component_display_groups, gmi_component_reference_only
         return render_template(
             "dashboard/admin_payroll.html",
             user=user,
@@ -100282,6 +100353,8 @@ def admin_bp() -> Blueprint:
             payroll_project_setup_available=setup_available,
             payroll_review_period=review_period,
             payroll_active_tab=active_tab,
+            payroll_gmi_component_groups=gmi_component_display_groups(),
+            payroll_gmi_component_reference_only=gmi_component_reference_only(),
             payroll_matrix_positions=_assignment_structure_positions(user, tenant_id=tenant_id),
             payroll_enabled=_payroll_enabled(user),
             workflow_readiness=_admin_workflow_page_readiness(user),
