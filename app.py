@@ -86113,11 +86113,13 @@ def _mobile_identity_projection(user: User, employee: dict | None, tenant_id: in
     employee_id = int(_row_get(employee, "id") or 0) if employee else None
     employee_number = _row_get(employee, "employee_number") or _row_get(employee, "nik") if employee else None
     display_name = (_row_get(employee, "full_name") or _row_get(employee, "name") or user.name) if employee else user.name
+    assignment = _get_active_assignment(user.id) if user and hasattr(user, "id") else None
     return {
         "user_id": _mobile_opaque_reference("usr", tenant_id, user.id),
         "employee_id": _mobile_opaque_reference("emp", tenant_id, employee_id),
         "employee_number": employee_number,
         "display_name": display_name,
+        "job_title": _row_get(assignment, "job_title") or _row_get(employee, "job_title") or "Security Officer",
         "roles": [user.role],
     }
 
@@ -87116,6 +87118,7 @@ def mobile_api_bp() -> Blueprint:
         return _mobile_success({
             "date": today,
             "duty_status": duty_status,
+            "job_title": _row_get(assignment, "job_title") or _row_get(employee, "job_title") or "Security Officer",
             "work_mode": work_plan.get("work_mode") or "ONSITE",
             "work_mode_label": _work_mode_display_label(work_plan.get("work_mode")),
             "requires_site_geofence": requires_site_geofence,
