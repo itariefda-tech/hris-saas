@@ -72,6 +72,7 @@ def review_api(fixture,period='2026-07',site=50300):
 
 def policy_payload(expected=0):
     return dict(period='2026-07', expected_version=expected,
+        payroll_calculation_scheme='PRORATED_ATTENDANCE',
         settings=dict(pay_date='',tax_period='2026-07',bpjs_period='2026-07',rounding='UNRESOLVED',
                       absence_method='UNRESOLVED',tax_method='UNRESOLVED',tax_rule_reference='',bpjs_rule_reference='',
                       bpjs_programs=program_defaults()),
@@ -113,6 +114,7 @@ def test_project_policy_form_revision_is_independent_of_rate_source_and_preserve
     conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300 AND tenant_id=50100")
     conn.commit()
     initial=policy_payload()
+    initial['payroll_calculation_scheme']='FULL_MONTHLY_DEDUCTION'
     initial['settings']['bpjs_programs'][0].update(employer_rate_percent='1.74',employee_rate_percent='0',
         wage_basis='EMPLOYEE_MEMBERSHIP_WAGE',minimum_base='0',cap_mode='NONE',risk_class='synthetic-risk',
         rule_reference='Synthetic applicable rule')
@@ -120,6 +122,8 @@ def test_project_policy_form_revision_is_independent_of_rate_source_and_preserve
     first=policy_api(fixture,'POST',initial,'policy-form-001')
     assert first.status_code==200,first.get_json()
     saved=first.get_json()['data']['saved']
+    assert first.get_json()['data']['payroll_calculation_scheme']=='FULL_MONTHLY_DEDUCTION'
+    assert conn.execute('SELECT payroll_calculation_scheme FROM sites WHERE id=50300').fetchone()[0]=='FULL_MONTHLY_DEDUCTION'
     assert saved['version_no']==1 and saved['state']=='DRAFT' and saved['rate_setups']==[]
     assert saved['settings']['project_policy']['corp_rate_status']=='OBSERVED_PATTERN'
     assert saved['settings']['bpjs_programs'][0]['employer_rate_percent']=='1.74'
@@ -143,6 +147,19 @@ def test_project_policy_form_revision_is_independent_of_rate_source_and_preserve
     assert not conn.execute('PRAGMA foreign_key_check').fetchall()
 
 
+def test_policy_save_rejects_invalid_payroll_calculation_scheme(configured_setup):
+    fixture, _, conn, *_ = configured_setup
+    conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300")
+    conn.commit()
+    payload = policy_payload()
+    payload['payroll_calculation_scheme'] = 'UNSUPPORTED_SCHEME'
+    response = policy_api(fixture, 'POST', payload, 'invalid-calculation-scheme-001')
+    assert response.status_code == 422
+    assert response.get_json()['reason'] == 'PAYROLL_CALCULATION_SCHEME_INVALID'
+    assert conn.execute('SELECT payroll_calculation_scheme FROM sites WHERE id=50300').fetchone()[0] == 'PRORATED_ATTENDANCE'
+    assert conn.execute('SELECT COUNT(*) FROM payroll_setup_configuration_revisions').fetchone()[0] == 0
+
+
 def test_employee_policy_scope_saves_immutable_independent_revisions_and_review(configured_setup):
     fixture,_,conn,_,_,other_site=configured_setup
     compensation_counts_before=tuple(conn.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0]
@@ -157,15 +174,20 @@ def test_employee_policy_scope_saves_immutable_independent_revisions_and_review(
     assert initial.get_json()['data']['saved'] is None
 
     first_payload=policy_payload()
+    first_payload['payroll_calculation_scheme']='FULL_MONTHLY_DEDUCTION'
     first=policy_api(fixture,'POST',first_payload,'employee-policy-50500-v1',employee_id=50500)
     assert first.status_code==200,first.get_json()
     assert first.get_json()['data']['scope']=='employee'
     assert first.get_json()['data']['saved']['version_no']==1
+    assert first.get_json()['data']['payroll_calculation_scheme']=='FULL_MONTHLY_DEDUCTION'
+    assert conn.execute('SELECT payroll_calculation_scheme FROM sites WHERE id=50300').fetchone()[0]=='FULL_MONTHLY_DEDUCTION'
     assert first.get_json()['data']['saved']['settings']['project_policy']['project_schedule_days']=='21'
     assert conn.execute('SELECT COUNT(*) FROM payroll_setup_employee_policy_revisions').fetchone()[0]==1
 
     project=policy_api(fixture)
     other_employee=policy_api(fixture,employee_id=50501)
+    assert project.get_json()['data']['payroll_calculation_scheme']=='FULL_MONTHLY_DEDUCTION'
+    assert other_employee.get_json()['data']['payroll_calculation_scheme']=='FULL_MONTHLY_DEDUCTION'
     assert project.get_json()['data']['saved'] is None
     assert other_employee.get_json()['data']['saved'] is None
     assert policy_api(fixture,employee_id=50500).get_json()['data']['saved']['id']==first.get_json()['data']['saved']['id']

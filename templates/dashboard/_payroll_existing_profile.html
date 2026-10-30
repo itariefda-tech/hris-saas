@@ -2,7 +2,8 @@
 
 
 
-<div class="gmi-panel exec-card payroll-setup-card" id="payrollSetupCard">
+<div class="gmi-panel exec-card payroll-setup-card" id="payrollSetupCard" data-scope="project"
+  data-earning-sources-endpoint="{{ url_for('payroll_employee_earning_sources') }}">
 
 
 
@@ -290,6 +291,11 @@
           <input type="number" id="payrollLessSalaryEmployee" class="input" placeholder="0" min="0" disabled>
           <small class="field-hint">Koreksi per Employee untuk kekurangan bayar gaji bulan lalu atau pengembalian akibat kelebihan bayar pajak.</small>
         </div>
+        <div class="form-row" id="pdEmployeeApprovedOvertimeRow" data-employee-component="APPROVED_OVERTIME" hidden>
+          <label class="label" for="payrollApprovedOvertimeEmployee">Lembur Disetujui</label>
+          <input type="text" id="payrollApprovedOvertimeEmployee" class="input" value="Menunggu Timesheet dan Overtime final" readonly disabled>
+          <small class="field-hint" id="payrollApprovedOvertimeStatus">Mengikuti Overtime approved dan period lock. Nilai ini sudah masuk ke kalkulasi Generate.</small>
+        </div>
         <div class="form-row" id="pdProjectRatesStatusRow" data-project-component="COMPENSATION_STATUS" style="grid-column:1 / -1;">
           <span id="pdProjectRatesStatus" class="field-hint" role="status" aria-live="polite"></span>
         </div>
@@ -353,13 +359,19 @@
         <div class="form-row" id="pdEmployeeLoanRow" data-employee-component="LOAN" hidden>
           <label class="label" for="payrollLoanEmployee">Loan</label>
           <input type="number" id="payrollLoanEmployee" class="input" placeholder="0" min="0" step="1000" data-payroll-deduction="loan" disabled>
-          <small class="field-hint">Nilai profile akan terbawa setiap Generate; ini bukan saldo atau jadwal cicilan.</small>
+
         </div>
 
         <div class="form-row" id="pdEmployeePotonganLainRow" data-employee-component="POTONGAN_LAIN" hidden>
           <label class="label" for="payrollPotonganLainEmployee">Potongan Lain-lain</label>
           <input type="number" id="payrollPotonganLainEmployee" class="input" placeholder="0" min="0" step="1000" data-payroll-deduction="potongan_lain" disabled>
-          <small class="field-hint">Nilai profile terbawa setiap Generate; transaksi satu kali harus dicatat melalui owner transaksi terkait.</small>
+
+        </div>
+
+        <div class="form-row" id="pdEmployeeLogisticsRegistrationRow" data-employee-component="LOGISTICS_REGISTRATION" hidden>
+          <label class="label" for="payrollLogisticsRegistrationEmployee">Logistics &amp; Registrasi</label>
+          <input type="text" id="payrollLogisticsRegistrationEmployee" class="input" value="Tidak ada cicilan Payroll aktif" readonly disabled>
+          <small class="field-hint" id="payrollLogisticsRegistrationStatus">Sumber: cicilan biaya registrasi yang sudah disinkronkan ke Payroll pada modul Logistics &amp; Registrasi.</small>
         </div>
 <!-- Separator between Deduction and Configuration Profile -->
 
@@ -379,8 +391,8 @@
           <small class="field-hint">Disimpan dalam Saved Profile Employee. Perhitungan Overtime memakai approval dan rate snapshot dari modul Overtime.</small>
         </div>
         <div class="form-row" id="pdEmployeeOvertimeDutyRow" data-employee-component="OVERTIME_DUTY_RATE" data-compensation-draft-field hidden>
-          <label class="label" for="payrollOvertimeDutyRateEmployee">Overtime Rate / Duty</label>
-          <input type="number" id="payrollOvertimeDutyRateEmployee" class="input" min="0" step="1000" placeholder="Rate per duty" disabled>
+          <label class="label" for="payrollOvertimeDutyRateEmployee">Overtime Rate per Duty</label>
+          <input type="number" id="payrollOvertimeDutyRateEmployee" name="overtime_duty_rate" class="input" min="0" step="1000" placeholder="Rate per duty" disabled>
           <small class="field-hint">Disimpan sebagai Compensation DRAFT Employee; belum mengubah kalkulasi Overtime.</small>
         </div>
         <div class="form-row" id="pdProjectOvertimeHourlyCard" data-project-component="OVERTIME_HOURLY_RATE">
@@ -404,15 +416,6 @@
           <small class="field-hint" style="display:block;margin-top:6px;">THR Period, Tenure, THR Override, dan PPh21 Override hanya dikirim pada Generate ini; Saved Profile tidak menyimpannya.</small>
         </div>
 
-        <div class="form-row" id="payrollProfileSchemeRow" data-employee-component="CONFIG" hidden>
-          <label class="label" for="payrollProfileScheme">Metode Perhitungan Gaji</label>
-          <select id="payrollProfileScheme" class="input" disabled>
-            <option value="PRORATED_ATTENDANCE">Prorated berdasarkan kehadiran</option>
-            <option value="FULL_MONTHLY_DEDUCTION">Gaji bulanan penuh dikurangi potongan</option>
-          </select>
-          <small class="field-hint" id="payrollProfileSchemeHint">Disimpan khusus untuk Employee yang dipilih dan menjadi prioritas saat payroll dihitung.</small>
-        </div>
-
         <div class="form-row" id="payrollTaxStatusRow" data-employee-component="CONFIG" hidden>
           <label class="label" for="payrollTaxStatus">Tax Status</label>
           <select id="payrollTaxStatus" class="input" disabled>
@@ -429,12 +432,12 @@
           <small class="field-hint" id="payrollTaxStatusHint">Status PTKP personal ditentukan per personil pada Scope Employee.</small>
         </div>
 
-        <div class="form-row" data-employee-component="CONFIG" hidden>
+        <div class="form-row" id="payrollThrMultiplierRow" data-employee-component="CONFIG" hidden>
           <label class="label" for="payrollThrMultiplier">THR Multiplier</label>
           <input type="number" id="payrollThrMultiplier" class="input" min="0" step="0.1" value="1" disabled>
         </div>
 
-        <div class="form-row payroll-generate-only-section" data-employee-component="CONFIG" hidden>
+        <div class="form-row payroll-generate-only-section" id="payrollIsThrPeriodRow" data-employee-component="CONFIG" hidden>
           <label class="label" for="payrollIsThrPeriod">THR Period</label>
           <label class="check-inline" style="height:40px;display:flex;align-items:center;cursor:pointer;">
             <input type="checkbox" id="payrollIsThrPeriod" disabled>
@@ -442,17 +445,17 @@
           </label>
         </div>
 
-        <div class="form-row payroll-generate-only-section" data-employee-component="CONFIG" hidden>
+        <div class="form-row payroll-generate-only-section" id="payrollTenureMonthsRow" data-employee-component="CONFIG" hidden>
           <label class="label" for="payrollTenureMonths">Tenure Months</label>
           <input type="number" id="payrollTenureMonths" class="input" min="0" step="1" placeholder="12" disabled>
         </div>
 
-        <div class="form-row payroll-generate-only-section" data-employee-component="CONFIG" hidden>
+        <div class="form-row payroll-generate-only-section" id="payrollThrAmountRow" data-employee-component="CONFIG" hidden>
           <label class="label" for="payrollThrAmount">THR Override</label>
           <input type="number" id="payrollThrAmount" class="input" min="0" step="1000" placeholder="Opsional" disabled>
         </div>
 
-        <div class="form-row payroll-generate-only-section" data-employee-component="CONFIG" hidden>
+        <div class="form-row payroll-generate-only-section" id="payrollMonthlyTaxOverrideRow" data-employee-component="CONFIG" hidden>
           <label class="label" for="payrollMonthlyTaxOverride">PPh21 Override</label>
           <input type="number" id="payrollMonthlyTaxOverride" class="input" min="0" step="1000" placeholder="Opsional" disabled>
         </div>

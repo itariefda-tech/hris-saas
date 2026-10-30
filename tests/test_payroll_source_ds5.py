@@ -69,6 +69,48 @@ def test_ds5_payroll_uses_only_locked_timesheet_and_overtime(tmp_path, monkeypat
     assert presensi._payroll_source_data_quality_report()["ready_for_ds5"] is True
 
 
+def test_ds5_uses_verified_logistics_registration_installment_for_active_period(tmp_path, monkeypatch):
+    timesheet, actor = _settled_authority(tmp_path, monkeypatch)
+    from services import logistics_onboarding
+
+    conn = presensi._db_connect()
+    try:
+        logistics_onboarding.ensure_schema(conn)
+        checklist = logistics_onboarding.create_checklist(conn, {
+            "tenant_id": 50100,
+            "employee_id": 50500,
+            "site_id": 50300,
+            "assignment_id": 50300,
+            "form_date": "2026-07-01",
+            "registration_fee": {
+                "total_fee": 1200,
+                "down_payment": 0,
+                "tenor_months": 3,
+                "deduction_start_period": "2026-07-01",
+            },
+        }, user_id=actor.id)
+        logistics_onboarding.sync_registration_fee_to_payroll(conn, checklist["id"], user_id=actor.id)
+        conn.commit()
+    finally:
+        conn.close()
+
+    active = presensi._payroll_logistics_registration_installments(50500, 50300, "2026-07", 50100)
+    expired = presensi._payroll_logistics_registration_installments(50500, 50300, "2026-10", 50100)
+    assert active["status"] == "ACTIVE"
+    assert active["amount"] == pytest.approx(400)
+    assert active["installments"][0]["installment_number"] == 1
+    assert expired["status"] == "NO_ACTIVE_INSTALLMENT"
+
+    monkeypatch.setattr(presensi, "_resolve_pay_cycle", lambda *a, **k: {**_day_cycle(), "site_id": 50300})
+    payroll_id = presensi._create_payroll_record(
+        "stage5@test.local", "2026-07", 5_000_000,
+        require_canonical=True, actor=actor,
+    )
+    payroll = presensi._get_payroll_by_id(payroll_id)
+    deductions = payroll["breakdown"]["deductions"]["custom"]["items"]
+    assert deductions["logistics_registration"] == pytest.approx(400)
+
+
 def test_ds5_fails_closed_until_overtime_period_is_locked(tmp_path, monkeypatch):
     timesheet, actor = _prepare_ds4(tmp_path, monkeypatch)
     monkeypatch.setattr(presensi, "_resolve_pay_cycle", _day_cycle)

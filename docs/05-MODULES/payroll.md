@@ -313,7 +313,7 @@ Duty menyimpan/memuat revisi `EMPLOYEE_RATE` melalui
 `GET /api/payroll/compensation/employee-rate` dan endpoint create/revise Compensation,
 terikat ke tenant, canonical Site, Employee cohort Assignment, dan periode efektif.
 Semua revisi tetap `DRAFT` sampai lifecycle Compensation yang terpisah; perubahan ini
-tidak mengubah `/api/payroll/profile` atau input yang dibaca Generate Existing.
+tidak mengubah Saved Profile Employee atau rate snapshot Overtime.
 Component policy dan perlakuan formula tetap belum disahkan.
 
 Field non-earning pada panel juga mengikuti owner masing-masing: rate telat/absen
@@ -324,6 +324,12 @@ referensi Compensation DRAFT, belum mengubah rate snapshot atau kalkulasi Overti
 Rate deduction Project yang belum tersimpan ditampilkan kosong; form tidak mengisi
 angka default buatan. Nilai Loan/Potongan Lain Employee adalah recurring profile
 defaults dan bukan saldo ledger.
+Metode perhitungan `PRORATED_ATTENDANCE` atau `FULL_MONTHLY_DEDUCTION` adalah policyProject pada `sites.payroll_calculation_scheme`; UI-nya digabung dalam grid fieldPolicy Payroll yang dipakai oleh scope Project dan Employee. Nilainya tetap satupolicy Site yang berlaku untuk kedua scope. Generate Existing mengabaikan nilai`payroll_scheme` lama dari Employee Payroll Profile. Earning `Lembur Disetujui` hanya
+membaca Overtime approved dari Timesheet approved/locked dan period lock; nilainya
+sudah masuk kalkulasi Generate. Potongan `Logistics & Registrasi` membaca angsuran
+registrasi `SYNCED_PAYROLL` pada checklist `VERIFIED` sesuai Site, Employee, dan
+periode cicilan. Nilai periode ini masuk ke snapshot kalkulasi Payroll.
+
 Generate-only THR period/tenure/override dan PPh21 override dikirim pada request
 `/api/payroll/generate`, bukan Saved Profile. Actual Overtime tetap dimiliki modul
 Overtime dan hanya dipakai setelah approved serta period lock.

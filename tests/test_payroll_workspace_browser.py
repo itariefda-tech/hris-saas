@@ -49,12 +49,16 @@ def select_profile(page, email="stage5@test.local", expected_status=200):
         page.locator('[data-pd-setup-scope="employee"]').check()
     page.wait_for_function('(email) => [...document.querySelectorAll("#pdScopeEmployeeSelect option")].some(option => option.dataset.employeeEmail === email)', arg=email)
     employee_id = page.locator('#pdScopeEmployeeSelect option').evaluate_all('(options, email) => options.find(option => option.dataset.employeeEmail === email)?.value', email)
-    with page.expect_response(lambda response: "/api/payroll/profile?" in response.url) as loaded:
+    with page.expect_response(lambda response: "/api/payroll/profile?" in response.url) as loaded, \
+         page.expect_response(lambda response: "/api/payroll/employee-earning-sources?" in response.url) as sources:
         page.locator('#pdScopeEmployeeSelect').select_option(employee_id)
     assert loaded.value.status == expected_status
+    assert sources.value.status == 200
     assert page.locator('#payrollSetupCard').is_visible()
     if expected_status == 200:
         page.locator("#salaryBase:enabled").wait_for()
+        assert page.locator('#pdEmployeeApprovedOvertimeRow').is_visible()
+        assert page.locator('#pdEmployeeLogisticsRegistrationRow').is_visible()
 
 
 def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace_browser):
@@ -74,7 +78,14 @@ def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace
     page.locator("#payrollWorkflowGuideModal").wait_for(state="visible")
     page.locator('[data-payroll-open-tab="gmiDesign"]').last.click()
     page.locator("#payrollWorkflowGuideModal").wait_for(state="hidden")
+    if not page.locator('[data-pd-setup-scope="project"]').is_checked():
+        page.locator('[data-pd-setup-scope="project"]').check()
+    assert page.locator('#payrollProjectCalculationScheme').count() == 1
+    assert page.locator('#payrollProjectCalculationSchemeSave, #payrollProjectCalculationSchemeStatus').count() == 0
+    assert page.locator('#pdPolicySave').count() == 1
     select_profile(page)
+    assert page.locator('#payrollProjectCalculationSchemeRow').is_visible()
+    page.wait_for_function("document.querySelector('#payrollApprovedOvertimeEmployee')?.value.includes('225')")
     assert page.locator('#payrollSetupCard [title="Komponen belum disahkan / orphan"]').count() == 0
     assert page.locator('#payrollOvertimeRate').is_visible()
     assert page.locator('#pdEmployeeSalaryBaseRow .field-hint').count() == 0
@@ -103,7 +114,6 @@ def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace
     page.locator("#salaryBase").fill("6000000")
     page.locator("#potonganTelat").fill("0")
     page.locator("#potonganAbsen").fill("0")
-    page.locator("#payrollProfileScheme").select_option("FULL_MONTHLY_DEDUCTION")
     page.locator('[data-payroll-allowance="tetap"]').fill("700000")
     page.locator('[data-payroll-deduction="loan"]').fill("350000")
     page.locator("#payrollOvertimeRate").fill("90000")

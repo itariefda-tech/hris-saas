@@ -10168,6 +10168,7 @@ def create_app() -> Flask:
             return jsonify(ok=False, reason="SETUP_JSON_REQUIRED"), 400
         body = request.get_json(silent=True) if writing else None
         period = body.get("period") if isinstance(body, dict) else request.args.get("period")
+        previous_calculation_scheme = project.get("payroll_calculation_scheme") or PAYROLL_SCHEME_PRORATED
         conn = _db_connect()
         try:
             if employee_id is None:
@@ -10190,6 +10191,15 @@ def create_app() -> Flask:
                 conn.execute("PRAGMA query_only=ON")
                 conn.execute("BEGIN")
             data = service.policy_contract(period, employee_id=employee_id)
+            if writing and data["payroll_calculation_scheme"] != previous_calculation_scheme:
+                _log_audit_event(
+                    entity_type="payroll_project_policy", entity_id=int(project["id"]),
+                    action="UPDATE_CALCULATION_SCHEME", actor=user,
+                    summary="Project Payroll calculation method updated through Save Setup.",
+                    details={"site_id": int(project["id"]),
+                             "payroll_calculation_scheme": data["payroll_calculation_scheme"],
+                             "scope": scope, "period": period},
+                )
             data["project"] = {"id":project["id"], "name":project["name"],
                 "payroll_cutoff_scheme": project.get("payroll_cutoff_scheme") or "MONTH_END"}
             data["scope"] = scope
@@ -10328,6 +10338,69 @@ def create_app() -> Flask:
         finally:
             conn.close()
         response = jsonify(ok=True, data=rows, meta={"site_id": site["id"], **period})
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.route("/api/payroll/employee-earning-sources", methods=["GET"])
+    def payroll_employee_earning_sources():
+        """Read-only earning/deduction source values for one Employee in one Project period."""
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        denied = _require_payroll_route_guard(
+            user, allowed_roles=ADMIN_ROLES | CLIENT_ROLES, module_key=MODULE_PAYROLL,
+            permission_keys="view_payroll",
+        )
+        if denied:
+            return denied
+        client_scope = _client_user_client_id(user) if user.role in CLIENT_ROLES else None
+        if user.role in CLIENT_ROLES and not client_scope:
+            return _json_forbidden()
+        if user.role in ADMIN_ROLES and not _is_pro(user):
+            return _json_forbidden()
+        if not _payroll_enabled(user, client_scope):
+            return _payroll_required_response()
+        project = _payroll_selected_project(user, request.args.get("site_id"))
+        if not project:
+            return jsonify(ok=False, reason="PAYROLL_PROJECT_REQUIRED"), 422
+        raw_employee_id = request.args.get("employee_id", "")
+        try:
+            employee_id = int(raw_employee_id)
+            if employee_id <= 0:
+                raise ValueError()
+        except (TypeError, ValueError):
+            return jsonify(ok=False, reason="invalid_employee_id"), 400
+        period = _normalize_period_input(request.args.get("period"))
+        if not period:
+            return jsonify(ok=False, reason="invalid_payroll_period"), 400
+        employee = _employee_by_id(employee_id)
+        if not employee or not _payroll_employee_access_allowed(user, str(employee.get("email") or "")):
+            return _json_forbidden()
+        _payroll_require_project_employee(user, project, str(employee.get("email") or ""), period)
+        registration = _payroll_logistics_registration_installments(
+            employee_id, int(project["id"]), period,
+            int(project.get("tenant_id") or 0),
+        )
+        overtime = {"status": "AWAITING_AUTHORITY", "amount": 0.0, "minutes": 0,
+                    "message": "Menunggu Timesheet approved dan Overtime period lock."}
+        try:
+            authority = _canonical_payroll_authority(
+                employee_id, str(employee.get("email") or ""), period, actor=user,
+                site_id=int(project["id"]),
+            )
+            overtime = {
+                "status": "APPROVED_LOCKED",
+                "amount": float(authority.get("approved_overtime_amount") or 0),
+                "minutes": int(authority.get("approved_overtime_minutes") or 0),
+                "message": "Sumber approved Overtime dan period lock; jumlah sudah masuk kalkulasi Generate.",
+            }
+        except ValueError as exc:
+            overtime["reason"] = str(exc)
+        response = jsonify(ok=True, data={
+            "employee_id": employee_id, "site_id": int(project["id"]), "period": period,
+            "approved_overtime": overtime,
+            "logistics_registration": registration,
+        })
         response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -10657,6 +10730,7 @@ def create_app() -> Flask:
             potongan_lain = float(source.get("potongan_lain", 0) or 0)
             tunjangan = float(source.get("tunjangan", 0) or 0)
             overtime_rate = float(source.get("overtime_rate", 0) or 0)
+            overtime_duty_rate = float(source.get("overtime_duty_rate", 0) or 0)
             thr_base_multiplier = float(source.get("thr_base_multiplier", 1) or 1)
         except (TypeError, ValueError):
             return jsonify(ok=False, message="Nominal profile payroll tidak valid."), 400
@@ -10684,7 +10758,7 @@ def create_app() -> Flask:
         if (
             not all(math.isfinite(value) for value in (
                 salary_base, late_rate, absent_rate, potongan_lain, tunjangan,
-                overtime_rate, thr_base_multiplier,
+                overtime_rate, overtime_duty_rate, thr_base_multiplier,
             ))
             or salary_base <= 0
             or late_rate < 0
@@ -10692,6 +10766,7 @@ def create_app() -> Flask:
             or potongan_lain < 0
             or tunjangan < 0
             or overtime_rate < 0
+            or overtime_duty_rate < 0
             or thr_base_multiplier < 0
         ):
             return jsonify(ok=False, message="Nominal profile payroll wajib terbatas dan salary base harus > 0."), 400
@@ -10708,6 +10783,7 @@ def create_app() -> Flask:
             bpjs_kesehatan_enabled=_payroll_bool(source.get("bpjs_kesehatan_enabled"), True),
             bpjs_tk_enabled=_payroll_bool(source.get("bpjs_tk_enabled"), True),
             overtime_rate=overtime_rate,
+            overtime_duty_rate=overtime_duty_rate,
             thr_base_multiplier=thr_base_multiplier,
             allowances=allowances,
             deductions=deductions,
@@ -55584,6 +55660,7 @@ def _init_db() -> None:
                 is_internal INTEGER DEFAULT 0,
                 is_default INTEGER DEFAULT 0,
                 payroll_cutoff_scheme TEXT DEFAULT 'MONTH_END',
+                payroll_calculation_scheme TEXT DEFAULT 'PRORATED_ATTENDANCE',
                 is_active INTEGER DEFAULT 1,
                 created_at TEXT,
                 updated_at TEXT,
@@ -55600,6 +55677,7 @@ def _init_db() -> None:
             _ensure_column(conn, "sites", "is_internal", "is_internal INTEGER DEFAULT 0")
             _ensure_column(conn, "sites", "is_default", "is_default INTEGER DEFAULT 0")
             _ensure_column(conn, "sites", "payroll_cutoff_scheme", "payroll_cutoff_scheme TEXT DEFAULT 'MONTH_END'")
+            _ensure_column(conn, "sites", "payroll_calculation_scheme", "payroll_calculation_scheme TEXT DEFAULT 'PRORATED_ATTENDANCE'")
             conn.execute(
                 """
                 UPDATE sites
@@ -56674,6 +56752,7 @@ def _init_db() -> None:
                 default_allowance_json TEXT,
                 default_deduction_json TEXT,
                 overtime_rate REAL DEFAULT 0,
+                overtime_duty_rate REAL DEFAULT 0,
                 thr_base_multiplier REAL DEFAULT 1,
                 created_at TEXT NOT NULL,
                 updated_at TEXT,
@@ -56690,6 +56769,7 @@ def _init_db() -> None:
             _ensure_column(conn, "payroll_employee_profiles", "bpjs_kesehatan_enabled", "bpjs_kesehatan_enabled INTEGER DEFAULT 1")
             _ensure_column(conn, "payroll_employee_profiles", "bpjs_tk_enabled", "bpjs_tk_enabled INTEGER DEFAULT 1")
             _ensure_column(conn, "payroll_employee_profiles", "overtime_rate", "overtime_rate REAL DEFAULT 0")
+            _ensure_column(conn, "payroll_employee_profiles", "overtime_duty_rate", "overtime_duty_rate REAL DEFAULT 0")
             _ensure_column(conn, "payroll_employee_profiles", "thr_base_multiplier", "thr_base_multiplier REAL DEFAULT 1")
         if _table_exists(conn, "payroll"):
             _ensure_column(conn, "payroll", "client_id", "client_id INTEGER")
@@ -75128,6 +75208,7 @@ def _canonical_payroll_authority(
         "official_calculation_source": "approved_timesheet_and_overtime",
         "employee_id": canonical_employee_id,
         "employee_email": email_key,
+        "site_id": int(pay_cycle.get("site_id") or 0) or None,
         "period": pay_cycle["period"],
         "period_start": pay_cycle["period_start"],
         "period_end": pay_cycle["period_end"],
@@ -75143,6 +75224,60 @@ def _canonical_payroll_authority(
         "approved_overtime_amount": float(overtime.get("estimated_amount") or 0),
         "attendance_summary": attendance_summary,
     }
+
+
+def _payroll_logistics_registration_installments(
+    employee_id: int, site_id: int, period: str, tenant_id: int | None = None,
+) -> dict:
+    """Resolve only verified, Payroll-synced registration installments active in this period."""
+    period_key = _normalize_period_input(period)
+    empty = {"status": "NO_ACTIVE_INSTALLMENT", "amount": 0.0, "installments": []}
+    if not period_key or int(employee_id or 0) <= 0 or int(site_id or 0) <= 0:
+        return empty
+    target_year, target_month = (int(part) for part in period_key.split("-"))
+    target_index = target_year * 12 + target_month
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "employee_registration_fees") or not _table_exists(conn, "employee_onboarding_checklists"):
+            return {**empty, "status": "SOURCE_UNAVAILABLE"}
+        tenant_filter = " AND r.tenant_id = ? AND c.tenant_id = ?" if tenant_id else ""
+        rows = conn.execute(
+            f"""SELECT r.id, r.checklist_id, r.monthly_installment, r.installment_count,
+                      r.deduction_start_period, r.payroll_ledger_ref, c.form_date
+               FROM employee_registration_fees r
+               JOIN employee_onboarding_checklists c ON c.id = r.checklist_id
+               WHERE r.employee_id = ? AND c.employee_id = ? AND c.site_id = ?
+                 AND c.deleted_at IS NULL AND upper(c.status) = 'VERIFIED'
+                 AND upper(r.status) = 'SYNCED_PAYROLL'{tenant_filter}""",
+            (int(employee_id), int(employee_id), int(site_id), *([int(tenant_id), int(tenant_id)] if tenant_id else [])),
+        ).fetchall()
+        installments = []
+        for row in rows:
+            start_value = str(row["deduction_start_period"] or "").strip()
+            try:
+                start_year, start_month = (int(part) for part in start_value[:7].split("-"))
+                start_index = start_year * 12 + start_month
+                count = max(0, int(row["installment_count"] or 0))
+                installment_index = target_index - start_index
+                monthly_amount = max(0.0, float(row["monthly_installment"] or 0))
+            except (ValueError, TypeError):
+                continue
+            if 0 <= installment_index < count and monthly_amount > 0:
+                installments.append({
+                    "registration_fee_id": int(row["id"]),
+                    "checklist_id": int(row["checklist_id"]),
+                    "installment_number": installment_index + 1,
+                    "installment_count": count,
+                    "amount": monthly_amount,
+                    "payroll_ledger_ref": row["payroll_ledger_ref"],
+                })
+        return {
+            "status": "ACTIVE" if installments else "NO_ACTIVE_INSTALLMENT",
+            "amount": round(sum(item["amount"] for item in installments), 2),
+            "installments": installments,
+        }
+    finally:
+        conn.close()
 
 
 def _calculate_payroll(employee_email: str, period: str, salary_base: float,
@@ -75192,14 +75327,19 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
     }
     employee = _employee_by_email(employee_email, only_active=False) or {"email": employee_email}
     profile = _get_payroll_profile_for_employee(employee_email) or {}
-    profile_payroll_scheme = profile.get("payroll_scheme")
-    if profile_payroll_scheme in PAYROLL_SCHEME_OPTIONS:
-        payroll_scheme = profile_payroll_scheme
-        payroll_scheme_source = "employee_payroll_profile"
-    else:
-        payroll_scheme_source = "legacy_policy_fallback"
+    # Calculation method is owned by the selected Project policy; legacy Employee profile values are ignored.
+    payroll_scheme_source = "project_policy" if pay_cycle.get("site_id") else "legacy_policy_fallback"
     allowances = profile.get("allowances") if isinstance(profile.get("allowances"), dict) else {}
     deductions = profile.get("deductions") if isinstance(profile.get("deductions"), dict) else {}
+    if canonical_authority and canonical_authority.get("site_id"):
+        registration_deduction = _payroll_logistics_registration_installments(
+            int(canonical_authority.get("employee_id") or 0),
+            int(canonical_authority.get("site_id") or 0),
+            str(canonical_authority.get("period") or period),
+            int(employee_scope.get("tenant_id") or 0) or None,
+        )
+        if registration_deduction["amount"] > 0:
+            deductions = {**deductions, "logistics_registration": registration_deduction["amount"]}
     bpjs_enabled = bool(profile.get("bpjs_enabled"))
     advanced_config = dict(advanced_config) if isinstance(advanced_config, dict) else {}
     if canonical_authority:
@@ -75420,6 +75560,11 @@ def _resolve_pay_cycle(employee_email: str, period: str, *, site_id: int | None 
     effective_schedule = configured_schedule
     site_row = _get_site_by_id(canonical_site_id) if canonical_site_id else None
     site_dict = dict(site_row) if site_row else None
+    project_calculation_scheme = (
+        _normalize_payroll_scheme(site_dict.get("payroll_calculation_scheme"))
+        if site_dict and site_dict.get("payroll_calculation_scheme")
+        else None
+    )
     if canonical_site_id is not None:
         if not site_dict:
             raise ValueError("payroll_site_not_found")
@@ -75461,7 +75606,7 @@ def _resolve_pay_cycle(employee_email: str, period: str, *, site_id: int | None 
             cycle.update(
                 {
                     "period": period_key,
-                    "payroll_scheme": _normalize_payroll_scheme(policy.get("payroll_scheme")),
+                    "payroll_scheme": project_calculation_scheme or _normalize_payroll_scheme(policy.get("payroll_scheme")),
                     "policy": policy,
                     "policy_id": policy.get("policy_id"),
                     "site_id": target_site_id,
@@ -75482,7 +75627,7 @@ def _resolve_pay_cycle(employee_email: str, period: str, *, site_id: int | None 
     cycle.update(
         {
             "period": period_key,
-            "payroll_scheme": _normalize_payroll_scheme(policy.get("payroll_scheme")),
+            "payroll_scheme": project_calculation_scheme or _normalize_payroll_scheme(policy.get("payroll_scheme")),
             "policy": policy,
             "policy_id": policy.get("policy_id"),
             "site_id": target_site_id,
@@ -76254,6 +76399,7 @@ def _payroll_profile_payload(row: dict | None) -> dict | None:
         "allowances": loads_breakdown(row.get("default_allowance_json")),
         "deductions": loads_breakdown(row.get("default_deduction_json")),
         "overtime_rate": row.get("overtime_rate") or 0,
+        "overtime_duty_rate": row.get("overtime_duty_rate") or 0,
         "thr_base_multiplier": row.get("thr_base_multiplier") or 1,
         "updated_at": row.get("updated_at"),
     }
@@ -76353,6 +76499,7 @@ def _upsert_payroll_profile_for_employee(
     bpjs_kesehatan_enabled: bool | None = None,
     bpjs_tk_enabled: bool | None = None,
     overtime_rate: float | None = None,
+    overtime_duty_rate: float | None = None,
     thr_base_multiplier: float | None = None,
     allowances: dict | None = None,
     deductions: dict | None = None,
@@ -76385,6 +76532,7 @@ def _upsert_payroll_profile_for_employee(
         "bpjs_kesehatan_enabled": 1 if (bpjs_kesehatan_enabled if bpjs_kesehatan_enabled is not None else current.get("bpjs_kesehatan_enabled", True)) else 0,
         "bpjs_tk_enabled": 1 if (bpjs_tk_enabled if bpjs_tk_enabled is not None else current.get("bpjs_tk_enabled", True)) else 0,
         "overtime_rate": float(overtime_rate if overtime_rate is not None else current.get("overtime_rate") or 0),
+        "overtime_duty_rate": float(overtime_duty_rate if overtime_duty_rate is not None else current.get("overtime_duty_rate") or 0),
         "thr_base_multiplier": float(thr_base_multiplier if thr_base_multiplier is not None else current.get("thr_base_multiplier") or 1),
         "default_allowance_json": dumps_breakdown(allowance_payload),
         "default_deduction_json": dumps_breakdown(deduction_payload),
@@ -76403,7 +76551,7 @@ def _upsert_payroll_profile_for_employee(
                     absent_deduction_rate = ?, potongan_lain = ?, tunjangan = ?,
                     tax_status = ?, bpjs_enabled = ?, bpjs_kesehatan_enabled = ?,
                     bpjs_tk_enabled = ?, default_allowance_json = ?,
-                    default_deduction_json = ?, overtime_rate = ?, thr_base_multiplier = ?,
+                    default_deduction_json = ?, overtime_rate = ?, overtime_duty_rate = ?, thr_base_multiplier = ?,
                     updated_at = ?
                 WHERE employee_id = ?
                 """,
@@ -76423,6 +76571,7 @@ def _upsert_payroll_profile_for_employee(
                     payload["default_allowance_json"],
                     payload["default_deduction_json"],
                     payload["overtime_rate"],
+                    payload["overtime_duty_rate"],
                     payload["thr_base_multiplier"],
                     now,
                     employee.get("id"),
@@ -76436,8 +76585,8 @@ def _upsert_payroll_profile_for_employee(
                     absent_deduction_rate, potongan_lain, tunjangan, tax_status,
                     bpjs_enabled, bpjs_kesehatan_enabled, bpjs_tk_enabled,
                     default_allowance_json, default_deduction_json,
-                    overtime_rate, thr_base_multiplier, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    overtime_rate, overtime_duty_rate, thr_base_multiplier, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     employee.get("id"),
@@ -76456,6 +76605,7 @@ def _upsert_payroll_profile_for_employee(
                     payload["default_allowance_json"],
                     payload["default_deduction_json"],
                     payload["overtime_rate"],
+                    payload["overtime_duty_rate"],
                     payload["thr_base_multiplier"],
                     now,
                     now,

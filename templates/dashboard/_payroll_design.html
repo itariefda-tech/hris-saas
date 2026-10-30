@@ -2,12 +2,12 @@
 
  data-site-id="{{ payroll_selected_project.id if payroll_selected_project else '' }}"
  data-can-manage="{{ payroll_can_manage|default(false)|tojson }}"
+ data-payroll-calculation-scheme="{{ payroll_selected_project.payroll_calculation_scheme if payroll_selected_project else 'PRORATED_ATTENDANCE' }}"
  data-project-comp-can-save="false"
 
  data-project-employees-endpoint="{{ url_for('payroll_project_employees') }}"
 
  data-policy-endpoint="{{ url_for('payroll_project_policy', **({'site_id': payroll_selected_project.id} if payroll_selected_project else {})) }}"
-
  data-review-endpoint="{{ url_for('payroll_setup_review_drafts') }}"
 
  data-attendance-endpoint="{{ url_for('attendance_employee_summary') }}">
@@ -144,7 +144,7 @@
 
           <h3 class="exec-card__title" style="margin:0;">Policy Payroll</h3>
 
-          <p class="exec-card__subtitle" id="pdPolicyHeaderSubtitle" style="margin:4px 0 0;">Draft policy per Project atau Employee dan periode. Save Setup belum mengubah perhitungan Generate Existing.</p>
+          <p class="exec-card__subtitle" id="pdPolicyHeaderSubtitle" style="margin:4px 0 0;">Metode gaji adalah policy Project untuk kedua scope. Parameter draft Payroll tetap tersimpan terpisah dan belum mengubah Generate Existing.</p>
 
         </div>
 
@@ -302,7 +302,7 @@
 
             </div>
 
-            <p id="pdScopeAttendanceStatus" class="field-hint" role="status" aria-live="polite">Memuat rekap Attendance…</p>
+            <p id="pdScopeAttendanceStatus" class="field-hint" style="font-size:calc(1em - 2px);" role="status" aria-live="polite">Memuat rekap Attendance…</p>
 
           </div>
 
@@ -314,12 +314,22 @@
 
       <p id="pdPolicyMessage" class="field-hint" role="status" aria-live="polite">Memuat policy periode aktif.</p>
 
-      <form id="pdProjectPolicyForm" hidden>
+      <div class="pd-form-grid pd-grid-3 pd-policy-fields-shelf">
 
-        <div class="pd-form-grid pd-grid-4 pd-policy-fields-shelf">
+          <div class="form-row" id="payrollProjectCalculationSchemeRow">
+            <label class="label" for="payrollProjectCalculationScheme">Metode Perhitungan Gaji · Policy Project</label>
+            <select id="payrollProjectCalculationScheme" name="payroll_calculation_scheme" form="pdProjectPolicyForm" class="input" disabled>
+              <option value="PRORATED_ATTENDANCE">Prorated berdasarkan kehadiran</option>
+              <option value="FULL_MONTHLY_DEDUCTION">Gaji bulanan penuh dikurangi potongan</option>
+            </select>
+          </div>
 
-          <input id="pdPolicyPeriod" name="period" type="hidden" value="{{ payroll_review_period }}">
+          <div id="pdPolicyDraftFields" hidden>
+          <form id="pdProjectPolicyForm">
 
+        <input id="pdPolicyPeriod" name="period" type="hidden" value="{{ payroll_review_period }}">
+
+        <div class="pd-policy-draft-grid">
 
 
           <div class="form-row">
@@ -466,6 +476,8 @@
         <div class="pd-toolbar"><button class="btn primary" type="submit" id="pdPolicySave">Save Setup</button><button class="btn secondary" type="button" id="pdPolicyLoadLatest">Load saved</button><span id="pdPolicyVersion" class="field-hint pd-version-badge" data-state="idle">Belum tersimpan</span></div>
 
       </form>
+
+          </div>
 
       </div>
 
@@ -615,9 +627,9 @@
 
 </section>
 
-<script src="{{ url_for('static', filename='js/payroll_setup_scope.js', v='20261030-project-rates-panel') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_setup_scope.js', v='20261030-project-policy-scope') }}" defer></script>
 
-<script src="{{ url_for('static', filename='js/payroll_project_policy.js', v='20261029-component-navigation-copy') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_project_policy.js', v='20261031-project-policy-save-setup') }}" defer></script>
 
 <script src="{{ url_for('static', filename='js/payroll_project_rates.js', v='20261030-project-position-compensation') }}" defer></script>
 

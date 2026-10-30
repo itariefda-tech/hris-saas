@@ -41,7 +41,7 @@ def test_attendance_policy_ui_no_longer_contains_payroll_schedule_or_cutoff():
     assert "Attendance Policies" not in source
 
 
-def test_payroll_scheme_is_exposed_by_employee_payroll_profile_only():
+def test_payroll_scheme_is_owned_by_project_policy():
     root = Path(__file__).resolve().parents[1]
     payroll_ui = (root / "templates/dashboard/admin_payroll.html").read_text(encoding="utf-8")
     payroll_design_ui = (root / "templates/dashboard/_payroll_design.html").read_text(encoding="utf-8")
@@ -49,11 +49,22 @@ def test_payroll_scheme_is_exposed_by_employee_payroll_profile_only():
     combined_ui = payroll_design_ui + payroll_existing_ui
     policy_ui = (root / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
 
-    assert 'id="payrollProfileScheme"' in combined_ui
+    assert 'id="payrollProfileScheme"' not in combined_ui
+    assert 'id="payrollProjectCalculationScheme"' in combined_ui
+    assert 'id="payrollProjectCalculationScheme"' not in payroll_existing_ui
+    assert 'name="payroll_calculation_scheme"' in payroll_design_ui
+    assert 'form="pdProjectPolicyForm"' in payroll_design_ui
+    assert 'id="payrollProjectCalculationSchemeSave"' not in payroll_design_ui
+    assert 'id="payrollProjectCalculationSchemeStatus"' not in payroll_design_ui
     assert 'value="PRORATED_ATTENDANCE"' in combined_ui
     assert 'value="FULL_MONTHLY_DEDUCTION"' in combined_ui
+    assert 'id="payrollProjectCalculationSchemeRow"' in payroll_design_ui
+    policy_fields = payroll_design_ui.split('pd-policy-fields-shelf', 1)[1].split('id="pdPolicyDraftFields"', 1)[0]
+    assert 'id="payrollProjectCalculationSchemeRow"' in policy_fields
     assert "Ikuti konfigurasi sebelumnya" not in combined_ui
     assert 'name="payroll_scheme"' not in policy_ui
+    project_policy_ui = (root / "templates/dashboard/projects/workspace.html").read_text(encoding="utf-8")
+    assert 'name="payroll_calculation_scheme"' not in project_policy_ui
 
 
 def test_payroll_ui_places_schedule_and_cutoff_together():

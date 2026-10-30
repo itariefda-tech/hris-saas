@@ -66,7 +66,8 @@
 
 
 
-  let selectedProfileEmployeeEmail = '';
+  let selectedProfileEmployeeEmail = '', selectedProfileEmployeeId = '';
+  let earningSourceRequest = 0, earningSourceController;
 
 
 
@@ -487,7 +488,6 @@
 
 
 
-      payroll_scheme: document.getElementById('payrollProfileScheme')?.value || '',
 
 
 
@@ -516,6 +516,7 @@
 
 
       overtime_rate: parseFloat(document.getElementById('payrollOvertimeRate')?.value || '0'),
+      overtime_duty_rate: parseFloat(document.getElementById('payrollOvertimeDutyRateEmployee')?.value || '0'),
 
 
 
@@ -551,7 +552,6 @@
 
 
 
-    document.getElementById('payrollProfileScheme').value = profile.payroll_scheme || 'PRORATED_ATTENDANCE';
 
 
 
@@ -580,6 +580,7 @@
 
 
     document.getElementById('payrollOvertimeRate').value = Number(profile.overtime_rate || 0) || '';
+    if (document.getElementById('payrollOvertimeDutyRateEmployee') && profile.overtime_duty_rate !== undefined) document.getElementById('payrollOvertimeDutyRateEmployee').value = Number(profile.overtime_duty_rate || 0) || '';
     const ptkpBadge = document.getElementById('pdEmployeePtkpBadge');
     if (ptkpBadge) {
       const ptkp = profile.tax_status || 'Belum Diset';
@@ -632,7 +633,60 @@
 
   }
 
-
+  function loadEmployeeEarningSources() {
+    const amountInput = document.getElementById('payrollApprovedOvertimeEmployee');
+    const overtimeStatus = document.getElementById('payrollApprovedOvertimeStatus');
+    const registrationInput = document.getElementById('payrollLogisticsRegistrationEmployee');
+    const registrationStatus = document.getElementById('payrollLogisticsRegistrationStatus');
+    if (!amountInput || !registrationInput) return;
+    const requestId = ++earningSourceRequest;
+    earningSourceController?.abort();
+    amountInput.value = 'Menunggu Timesheet dan Overtime final';
+    overtimeStatus.textContent = 'Memuat sumber Overtime approved…';
+    registrationInput.value = 'Memuat cicilan registrasi…';
+    registrationStatus.textContent = 'Memuat data dari modul Logistics & Registrasi…';
+    if (!selectedProfileEmployeeId || !payrollSiteId) {
+      amountInput.value = 'Pilih Employee dan Project';
+      overtimeStatus.textContent = 'Nilai ditampilkan untuk Employee pada Project dan periode terpilih.';
+      registrationInput.value = 'Pilih Employee dan Project';
+      registrationStatus.textContent = 'Nilai dibaca dari sumber Logistics & Registrasi sesuai periode payroll.';
+      return;
+    }
+    const url = new URL(document.getElementById('payrollSetupCard').dataset.earningSourcesEndpoint, location.origin);
+    url.searchParams.set('site_id', payrollSiteId);
+    url.searchParams.set('employee_id', selectedProfileEmployeeId);
+    url.searchParams.set('period', document.getElementById('period').value || '');
+    earningSourceController = new AbortController();
+    const timeout = setTimeout(() => earningSourceController.abort(), 15000);
+    fetch(url, {headers: {Accept: 'application/json'}, signal: earningSourceController.signal})
+      .then(async response => {
+        const payload = await response.json();
+        if (!response.ok || !payload.ok) throw new Error(payload.message || payload.reason || 'Sumber Payroll tidak dapat dimuat.');
+        return payload.data;
+      })
+      .then(data => {
+        if (requestId !== earningSourceRequest) return;
+        const money = value => new Intl.NumberFormat('id-ID', {style: 'currency', currency: 'IDR', maximumFractionDigits: 0}).format(Number(value || 0));
+        const overtime = data.approved_overtime || {};
+        amountInput.value = overtime.status === 'APPROVED_LOCKED' ? money(overtime.amount) : 'Belum disetujui dan dikunci';
+        overtimeStatus.textContent = overtime.message || 'Menunggu sumber Overtime approved dan period lock.';
+        const registration = data.logistics_registration || {};
+        registrationInput.value = Number(registration.amount || 0) > 0 ? money(registration.amount) : 'Tidak ada cicilan Payroll aktif';
+        registrationStatus.textContent = registration.status === 'ACTIVE'
+          ? `${registration.installments.length} cicilan registrasi aktif pada periode ini. Nilai ini ikut dikurangi saat Generate Payroll.`
+          : registration.status === 'SOURCE_UNAVAILABLE'
+            ? 'Sumber modul Logistics & Registrasi belum tersedia.'
+            : 'Tidak ada cicilan registrasi berstatus Payroll aktif pada periode ini.';
+      })
+      .catch(error => {
+        if (requestId !== earningSourceRequest) return;
+        amountInput.value = 'Data Overtime tidak tersedia';
+        overtimeStatus.textContent = error.name === 'AbortError' ? 'Waktu tunggu sumber Overtime habis. Muat ulang panel.' : `Gagal memuat approved Overtime: ${error.message}`;
+        registrationInput.value = 'Data registrasi tidak tersedia';
+        registrationStatus.textContent = error.name === 'AbortError' ? 'Waktu tunggu modul Logistics & Registrasi habis. Muat ulang panel.' : `Gagal memuat modul Logistics & Registrasi: ${error.message}`;
+      })
+      .finally(() => clearTimeout(timeout));
+  }
 
   async function loadPayrollProfile(employeeEmail) {
 
@@ -2961,6 +3015,7 @@
 
 
       document.getElementById('period').value = event.detail?.period || '';
+      loadEmployeeEarningSources();
 
 
 
@@ -2984,11 +3039,16 @@
 
 
 
+      selectedProfileEmployeeId = selectedProfileEmployeeEmail ? String(detail.employee_id || '') : '';
+
+
+
       document.getElementById('period').value = detail.period || document.getElementById('pdContextPeriod')?.value || '';
 
 
 
       loadPayrollProfile(selectedProfileEmployeeEmail);
+      loadEmployeeEarningSources();
 
 
 
@@ -3625,6 +3685,7 @@
 
 
     document.getElementById('btnLoadSavedPayrollProfile').addEventListener('click', () => loadPayrollProfile(selectedProfileEmployeeEmail));
+
 
 
 

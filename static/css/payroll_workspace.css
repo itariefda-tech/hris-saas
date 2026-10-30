@@ -3440,6 +3440,22 @@ html[data-theme="light"] .payroll-workspace .pd-scope-kpi {
 
 }
 
+#gmiDesign #pdPolicyDraftFields,
+#gmiDesign #pdProjectPolicyForm,
+#gmiDesign .pd-policy-draft-grid {
+  display: contents;
+}
+
+#gmiDesign #pdPolicyDraftFields[hidden] {
+  display: none !important;
+}
+
+#gmiDesign .pd-policy-notes,
+#gmiDesign .pd-policy-bpjs-card,
+#gmiDesign #pdProjectPolicyForm .pd-toolbar {
+  grid-column: 1 / -1;
+}
+
 html[data-theme="light"] .payroll-workspace .pd-policy-fields-shelf {
 
   background: #f8fafc;
@@ -3704,7 +3720,7 @@ html[data-theme="light"] .payroll-workspace .pd-sub-card__icon-wrap--purple {
 
   white-space: normal;
 
-  font-size: 13.5px; /* +2px from 11.5px */
+  font-size: 12.5px; /* -1px adjusted */
 
   font-weight: 800;
 
@@ -3732,7 +3748,7 @@ html[data-theme="light"] #gmiDesign .pd-policy-matrix th {
 
   height: 50px;
 
-  font-size: 14px; /* +2px from 12px */
+  font-size: 13px; /* -1px adjusted */
 
   background: var(--panel);
 
@@ -3796,7 +3812,7 @@ html[data-theme="light"] #gmiDesign .pd-policy-matrix tr:hover td {
 
   padding: 6px 10px;
 
-  font-size: 14px; /* +2px from 12px */
+  font-size: 13px; /* -1px adjusted */
 
   border-radius: 8px;
 
@@ -6031,6 +6047,54 @@ html[data-theme="light"] .payroll-workspace .payroll-generate-filter {
   width: 100%;
 
   box-sizing: border-box;
+
+}
+
+.payroll-workspace #payrollSetupCard[data-scope="employee"] .payroll-generate-grid {
+
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+
+}
+
+.payroll-workspace #payrollSetupCard[data-scope="employee"] #payrollTaxStatusRow,
+.payroll-workspace #payrollSetupCard[data-scope="employee"] #payrollThrMultiplierRow,
+.payroll-workspace #payrollSetupCard[data-scope="employee"] #pdEmployeeOvertimeHourlyRow,
+.payroll-workspace #payrollSetupCard[data-scope="employee"] #pdEmployeeOvertimeDutyRow {
+  grid-column: span 2;
+}
+
+.payroll-workspace #payrollSetupCard[data-scope="employee"] #payrollIsThrPeriodRow {
+  grid-column: 1 / span 1;
+}
+
+.payroll-workspace #payrollSetupCard[data-scope="employee"] #payrollTenureMonthsRow {
+  grid-column: 2 / span 1;
+}
+
+.payroll-workspace #payrollSetupCard[data-scope="employee"] #payrollThrAmountRow {
+  grid-column: 3 / span 1;
+}
+
+.payroll-workspace #payrollSetupCard[data-scope="employee"] #payrollMonthlyTaxOverrideRow {
+  grid-column: 4 / span 1;
+}
+
+@media (max-width: 1080px) {
+
+  .payroll-workspace #payrollSetupCard[data-scope="employee"] .payroll-generate-grid {
+
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  }
+
+  .payroll-workspace #payrollSetupCard[data-scope="employee"] #payrollTaxStatusRow,
+  .payroll-workspace #payrollSetupCard[data-scope="employee"] #payrollThrMultiplierRow,
+  .payroll-workspace #payrollSetupCard[data-scope="employee"] #payrollIsThrPeriodRow,
+  .payroll-workspace #payrollSetupCard[data-scope="employee"] #payrollTenureMonthsRow,
+  .payroll-workspace #payrollSetupCard[data-scope="employee"] #payrollThrAmountRow,
+  .payroll-workspace #payrollSetupCard[data-scope="employee"] #payrollMonthlyTaxOverrideRow {
+    grid-column: auto;
+  }
 
 }
 

@@ -254,6 +254,9 @@ def test_update_project_payroll_scheme_route(attendance_matrix_db, monkeypatch):
             """,
             (now,),
         )
+        conn.execute(
+            "UPDATE sites SET payroll_calculation_scheme='FULL_MONTHLY_DEDUCTION' WHERE id=802"
+        )
         conn.commit()
     finally:
         conn.close()
@@ -275,13 +278,16 @@ def test_update_project_payroll_scheme_route(attendance_matrix_db, monkeypatch):
     # POST to update payroll scheme to MID_MONTH
     post_resp = client.post(
         "/dashboard/admin/projects/802/setup/payroll-scheme",
-        data={"payroll_cutoff_scheme": "MID_MONTH"},
+        data={
+            "payroll_cutoff_scheme": "MID_MONTH",
+        },
         follow_redirects=True,
     )
     assert post_resp.status_code == 200
 
     site_after = presensi._get_site_by_id(802)
     assert site_after["payroll_cutoff_scheme"] == "MID_MONTH"
+    assert site_after["payroll_calculation_scheme"] == "FULL_MONTHLY_DEDUCTION"
 
 
 def test_attendance_work_mode_normalization_and_records(attendance_matrix_db):
