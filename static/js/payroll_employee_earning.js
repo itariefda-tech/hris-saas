@@ -38,7 +38,7 @@
     fields.forEach(({id}) => {
       const input = form.querySelector('#' + id);
       if (input) {
-        input.dataset.compReadonly = String(Boolean(context.revisionId && !canEditRevision));
+        input.dataset.compReadonly = String(Boolean(context.featureUnavailable || (context.revisionId && !canEditRevision)));
         input.closest('[data-compensation-draft-field]')?.setAttribute('data-comp-busy', String(loading || saving));
         input.disabled = loading || saving || context.loadError || context.featureUnavailable || !context.employeeId || !context.canSave || !canEditRevision || root.dataset.canManage === 'false';
       }
@@ -75,7 +75,11 @@
       if (!response.ok || !body.ok) {
         if (body.reason === 'COMPENSATION_FEATURE_DISABLED') {
           context.featureUnavailable = true;
-          fields.forEach(({id}) => { const input = form.querySelector('#' + id); if (input) input.closest('[data-compensation-draft-field]').hidden = true; });
+          fields.forEach(({id}) => {
+            const input = form.querySelector('#' + id);
+            const row = input?.closest('[data-compensation-draft-field]');
+            if (row) row.hidden = id !== 'payrollOvertimeDutyRateEmployee';
+          });
           button.hidden = true;
           setStatus('Compensation belum aktif. Field Employee ini tidak dapat disimpan.', 'warning');
           return;

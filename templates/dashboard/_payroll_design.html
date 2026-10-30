@@ -7,6 +7,8 @@
 
  data-project-employees-endpoint="{{ url_for('payroll_project_employees') }}"
 
+ data-project-position-options-endpoint="{{ url_for('payroll_project_position_options') }}"
+
  data-policy-endpoint="{{ url_for('payroll_project_policy', **({'site_id': payroll_selected_project.id} if payroll_selected_project else {})) }}"
  data-review-endpoint="{{ url_for('payroll_setup_review_drafts') }}"
 
@@ -497,8 +499,6 @@
 
         <option value="">Pilih Jabatan</option>
 
-        {% for position in payroll_matrix_positions %}<option value="{{ position.id }}">{{ position.name }}</option>{% endfor %}
-
       </select>
 
       <input class="input" data-project-rate-base data-project-rate-value type="number" min="1" max="1000000000000" step="1000" required placeholder="Base Salary" style="flex: 1; min-width: 0; width: 100%; height: 40px;" aria-label="Nominal Base Salary">
@@ -523,8 +523,6 @@
 
         <option value="">Pilih Jabatan</option>
 
-        {% for position in payroll_matrix_positions %}<option value="{{ position.id }}">{{ position.name }}</option>{% endfor %}
-
       </select>
 
       <input class="input" data-project-rate-value type="number" min="0" max="1000000000000" step="1000" required placeholder="FIX OT" style="flex: 1; min-width: 0; width: 100%; height: 40px;" aria-label="Nominal FIX OT">
@@ -548,8 +546,6 @@
       <select class="input" data-project-rate-position required style="flex: 1.4; min-width: 0; width: 100%; height: 40px;" aria-label="Pilih Jabatan">
 
         <option value="">Pilih Jabatan</option>
-
-        {% for position in payroll_matrix_positions %}<option value="{{ position.id }}">{{ position.name }}</option>{% endfor %}
 
       </select>
 
@@ -631,7 +627,7 @@
 
 <script src="{{ url_for('static', filename='js/payroll_project_policy.js', v='20261031-project-policy-save-setup') }}" defer></script>
 
-<script src="{{ url_for('static', filename='js/payroll_project_rates.js', v='20261030-project-position-compensation') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_project_rates.js', v='20261031-project-position-badge') }}" defer></script>
 
-<script src="{{ url_for('static', filename='js/payroll_employee_earning.js', v='20261030-employee-compensation-rates') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_employee_earning.js', v='20261031-employee-overtime-duty-visible') }}" defer></script>
 

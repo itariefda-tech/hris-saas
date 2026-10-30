@@ -9834,7 +9834,7 @@ def create_app() -> Flask:
             service = CompensationService(conn, tenant_id, enabled=True)
             conn.execute("PRAGMA query_only=ON")
             conn.execute("BEGIN")
-            revisions = conn.execute('''SELECT v.id FROM payroll_compensation_revisions v
+            revisions = conn.execute('''SELECT v.id, p.name AS position_name FROM payroll_compensation_revisions v
                 JOIN payroll_compensation_records r ON r.id=v.record_id AND r.tenant_id=v.tenant_id
                 JOIN positions p ON p.id=r.position_id AND p.tenant_id=r.tenant_id
                   AND p.deleted_at IS NULL AND upper(COALESCE(p.status,'ACTIVE'))='ACTIVE'
@@ -9848,7 +9848,7 @@ def create_app() -> Flask:
                 row = service.load(item["id"])
                 service._scope(actor, row)
                 data["rates"].append({"revision_id": row["id"], "record_key": row["record_key"],
-                    "position_id": row["position_id"], "status": row["status"],
+                    "position_id": row["position_id"], "position_name": item["position_name"], "status": row["status"],
                     "version_no": row["version_no"], "state_revision": row["state_revision"],
                     "effective_from": row["effective_from"], "effective_to": row["effective_to"],
                     "reason": row["reason"],
@@ -10340,6 +10340,59 @@ def create_app() -> Flask:
         response = jsonify(ok=True, data=rows, meta={"site_id": site["id"], **period})
         response.headers["Cache-Control"] = "no-store"
         return response
+
+    @app.get("/api/payroll/project-position-options")
+    def payroll_project_position_options():
+        """Read canonical Positions used by the selected Site's active Workforce projection."""
+        from project_workspace.queries import workforce_projection
+
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        denied = _require_payroll_route_guard(user, allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_PAYROLL, permission_keys="view_payroll")
+        if denied:
+            return denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id or not _is_pro(user):
+            return _json_forbidden()
+        if not _payroll_enabled(user, None):
+            return _payroll_required_response()
+        site = _payroll_selected_project(user, request.args.get("site_id"))
+        if not site:
+            return jsonify(ok=False, reason="PAYROLL_PROJECT_REQUIRED"), 422
+
+        effective_date = _attendance_local_now(site.get("timezone") or "Asia/Jakarta").date().isoformat()
+        conn = _db_connect()
+        try:
+            workforce = workforce_projection(
+                conn, tenant_id=int(tenant_id), site_id=int(site["id"]), on_date=effective_date,
+            )
+            manpower_by_position = {}
+            for item in workforce:
+                position_id = item.get("position_id")
+                if position_id is not None:
+                    position_id = int(position_id)
+                    manpower_by_position[position_id] = manpower_by_position.get(position_id, 0) + 1
+            positions = []
+            if manpower_by_position:
+                placeholders = ",".join("?" for _ in manpower_by_position)
+                rows = conn.execute(f'''SELECT id, name FROM positions
+                    WHERE tenant_id=? AND deleted_at IS NULL
+                      AND upper(COALESCE(status,'ACTIVE'))='ACTIVE' AND COALESCE(is_active,1)=1
+                      AND id IN ({placeholders})
+                    ORDER BY name COLLATE NOCASE, id''',
+                    (int(tenant_id), *sorted(manpower_by_position))).fetchall()
+                positions = [{"id": int(row["id"]), "name": row["name"],
+                              "active_manpower": manpower_by_position[int(row["id"])]} for row in rows]
+            response = jsonify(ok=True, data={"site_id": int(site["id"]),
+                "effective_date": effective_date, "positions": positions})
+            response.headers["Cache-Control"] = "no-store"
+            return response
+        except sqlite3.Error:
+            return jsonify(ok=False, reason="PROJECT_POSITION_SOURCE_UNAVAILABLE"), 503
+        finally:
+            conn.close()
 
     @app.route("/api/payroll/employee-earning-sources", methods=["GET"])
     def payroll_employee_earning_sources():

@@ -67,6 +67,13 @@ def test_payroll_scheme_is_owned_by_project_policy():
     assert 'name="payroll_calculation_scheme"' not in project_policy_ui
 
 
+def test_payroll_project_rate_position_options_are_loaded_from_selected_project():
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "templates/dashboard/_payroll_design.html").read_text(encoding="utf-8")
+    assert 'data-project-position-options-endpoint="{{ url_for(\'payroll_project_position_options\') }}"' in source
+    assert 'for position in payroll_matrix_positions' not in source
+
+
 def test_payroll_ui_places_schedule_and_cutoff_together():
     source = (Path(__file__).resolve().parents[1] / "templates/dashboard/admin_payroll.html").read_text(encoding="utf-8")
     card = source.split('payroll-cycle-cutoff-card', 1)[1].split('</form>', 1)[0]

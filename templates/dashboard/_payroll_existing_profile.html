@@ -73,6 +73,8 @@
 
       <span class="exec-badge-pill exec-badge-pill--green" id="payrollSetupBadge">Fallback Project (Default)</span>
 
+      <span class="exec-badge-pill exec-badge-pill--blue" id="payrollSetupPositionBadge" role="status" aria-live="polite" hidden></span>
+
 
 
       <button class="payroll-profile-info-btn" id="btnPayrollProfileInfo" type="button" aria-label="Penjelasan Profil Payroll Existing" aria-haspopup="dialog" aria-controls="payrollProfileInfoModal" title="Penjelasan Profil Payroll Existing">!</button>
@@ -136,8 +138,7 @@
 
           <span id="pdProjectRatesPeriod" hidden></span>
 
-
-          <button type="button" id="pdProjectRateReload" hidden></button>
+          <button type="button" class="btn secondary sm" id="pdProjectRateReload" hidden>Muat ulang daftar Jabatan</button>
 
           <div id="pdProjectRateRows" class="pd-project-rates__rows"></div>
 
@@ -391,7 +392,7 @@
           <small class="field-hint">Disimpan dalam Saved Profile Employee. Perhitungan Overtime memakai approval dan rate snapshot dari modul Overtime.</small>
         </div>
         <div class="form-row" id="pdEmployeeOvertimeDutyRow" data-employee-component="OVERTIME_DUTY_RATE" data-compensation-draft-field hidden>
-          <label class="label" for="payrollOvertimeDutyRateEmployee">Overtime Rate per Duty</label>
+          <label class="label" for="payrollOvertimeDutyRateEmployee">Overtime Rate / Duty</label>
           <input type="number" id="payrollOvertimeDutyRateEmployee" name="overtime_duty_rate" class="input" min="0" step="1000" placeholder="Rate per duty" disabled>
           <small class="field-hint">Disimpan sebagai Compensation DRAFT Employee; belum mengubah kalkulasi Overtime.</small>
         </div>

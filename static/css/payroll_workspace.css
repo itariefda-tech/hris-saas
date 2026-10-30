@@ -3686,9 +3686,9 @@ html[data-theme="light"] .payroll-workspace .pd-sub-card__icon-wrap--purple {
 
 #gmiDesign .pd-policy-matrix {
 
-  width: 1420px;
+  width: 100%;
 
-  min-width: 1420px;
+  min-width: 100%;
 
   table-layout: fixed;
 
@@ -3702,7 +3702,7 @@ html[data-theme="light"] .payroll-workspace .pd-sub-card__icon-wrap--purple {
 
 #gmiDesign .pd-policy-matrix td {
 
-  padding: 6px 10px;
+  padding: 6px 6px;
 
   white-space: nowrap;
 
@@ -3712,17 +3712,32 @@ html[data-theme="light"] .payroll-workspace .pd-sub-card__icon-wrap--purple {
 
 }
 
+#gmiDesign .pd-policy-matrix th:first-child,
+#gmiDesign .pd-policy-matrix td:first-child {
+
+  position: sticky;
+
+  left: 0;
+
+  box-shadow: 2px 0 4px rgba(15, 23, 42, 0.08);
+
+}
+
+#gmiDesign .pd-policy-matrix th:first-child { z-index: 3; }
+
+#gmiDesign .pd-policy-matrix td:first-child { z-index: 2; }
+
 #gmiDesign .pd-policy-matrix th {
 
   height: 44px;
 
   line-height: 1.25;
 
-  white-space: normal;
+  white-space: nowrap !important;
 
   font-size: 12.5px; /* -1px adjusted */
 
-  font-weight: 800;
+  font-weight: 400;
 
   text-transform: uppercase;
 
@@ -3738,7 +3753,7 @@ html[data-theme="light"] #gmiDesign .pd-policy-matrix th {
 
   background: #f1f5f9;
 
-  color: #475569;
+  color: #4b5563;
 
   border-bottom-color: #cbd5e1;
 
@@ -3778,23 +3793,23 @@ html[data-theme="light"] #gmiDesign .pd-policy-matrix tr:hover td {
 
 /* BPJS Column Widths */
 
-#gmiDesign .pd-policy-matrix th:nth-child(1), #gmiDesign .pd-policy-matrix td:nth-child(1) { width: 130px; font-weight: 800; }
+#gmiDesign .pd-policy-matrix th:nth-child(1), #gmiDesign .pd-policy-matrix td:nth-child(1) { width: 8.75%; font-weight: 800; }
 
-#gmiDesign .pd-policy-matrix th:nth-child(2), #gmiDesign .pd-policy-matrix td:nth-child(2) { width: 140px; }
+#gmiDesign .pd-policy-matrix th:nth-child(2), #gmiDesign .pd-policy-matrix td:nth-child(2) { width: 10%; }
 
-#gmiDesign .pd-policy-matrix th:nth-child(3), #gmiDesign .pd-policy-matrix td:nth-child(3) { width: 140px; }
+#gmiDesign .pd-policy-matrix th:nth-child(3), #gmiDesign .pd-policy-matrix td:nth-child(3) { width: 10%; }
 
-#gmiDesign .pd-policy-matrix th:nth-child(4), #gmiDesign .pd-policy-matrix td:nth-child(4) { width: 220px; }
+#gmiDesign .pd-policy-matrix th:nth-child(4), #gmiDesign .pd-policy-matrix td:nth-child(4) { width: 13.33%; }
 
-#gmiDesign .pd-policy-matrix th:nth-child(5), #gmiDesign .pd-policy-matrix td:nth-child(5) { width: 140px; }
+#gmiDesign .pd-policy-matrix th:nth-child(5), #gmiDesign .pd-policy-matrix td:nth-child(5) { width: 10%; }
 
-#gmiDesign .pd-policy-matrix th:nth-child(6), #gmiDesign .pd-policy-matrix td:nth-child(6) { width: 130px; }
+#gmiDesign .pd-policy-matrix th:nth-child(6), #gmiDesign .pd-policy-matrix td:nth-child(6) { width: 6.67%; }
 
-#gmiDesign .pd-policy-matrix th:nth-child(7), #gmiDesign .pd-policy-matrix td:nth-child(7) { width: 140px; }
+#gmiDesign .pd-policy-matrix th:nth-child(7), #gmiDesign .pd-policy-matrix td:nth-child(7) { width: 10%; }
 
-#gmiDesign .pd-policy-matrix th:nth-child(8), #gmiDesign .pd-policy-matrix td:nth-child(8) { width: 120px; }
+#gmiDesign .pd-policy-matrix th:nth-child(8), #gmiDesign .pd-policy-matrix td:nth-child(8) { width: 8.75%; }
 
-#gmiDesign .pd-policy-matrix th:nth-child(9), #gmiDesign .pd-policy-matrix td:nth-child(9) { width: 260px; }
+#gmiDesign .pd-policy-matrix th:nth-child(9), #gmiDesign .pd-policy-matrix td:nth-child(9) { width: 22.5%; }
 
 #gmiDesign .pd-policy-matrix input.input,
 

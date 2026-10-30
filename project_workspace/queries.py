@@ -81,6 +81,7 @@ def workforce_projection(
         SELECT
             a.id AS assignment_id,
             a.employee_id,
+            a.position_id AS position_id,
             COALESCE(NULLIF(e.full_name, ''), NULLIF(e.name, ''), NULLIF(u.name, ''), '-') AS employee_name,
             COALESCE(NULLIF(ee.employee_number, ''), NULLIF(e.employee_number, ''), NULLIF(e.nik, ''), '-') AS employee_number,
             COALESCE(NULLIF(p.name, ''), NULLIF(a.job_title, ''), '-') AS position_name,

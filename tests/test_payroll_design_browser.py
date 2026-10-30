@@ -532,7 +532,7 @@ def test_project_period_policy_form_saves_draft_and_reload(configured_setup,work
 
     page.locator('#pdProjectPolicyForm').wait_for(state='visible')
 
-    assert page.locator('#pdProjectPolicyForm .pd-grid-4').evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length") == 4
+    assert page.locator('#gmiDesign .pd-policy-fields-shelf').evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length") == 3
 
     assert page.locator('#pdProjectPolicyForm').get_by_text('Project', exact=True).count() == 0
 

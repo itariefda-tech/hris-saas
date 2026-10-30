@@ -296,12 +296,10 @@ Client dapat membaca dalam scope-nya dan tidak dapat menyimpan. Setiap Site teta
 fail closed sampai mempunyai extract private yang tepat tenant/Site-nya; sumber
 PMR saat ini tidak otomatis menjadi preset untuk empat Site sampel lainnya.
 
-Per 26 Oktober 2026, form konfigurasi penghasilan Employee tersebut sementara
-dihilangkan dari Setup Payroll. Service Compensation, endpoint configuration, dan
+Per 31 Oktober 2026, form Compensation Employee tersedia pada panel Profil & Generate Payroll Existing setelah Employee dipilih. Service Compensation, endpoint configuration, dan
 riwayat link Employee tetap ada; tidak ada penghapusan schema atau data. Scope
 Employee memakai form Policy yang sama untuk menyimpan revisi policy Employee;
-panel Attendance tetap baca saja. Form Compensation/rate Employee tetap tersembunyi,
-sementara service, endpoint, dan riwayat link Employee tetap ada.
+panel Attendance tetap baca saja. Form tersebut mengikuti lifecycle Compensation dan feature gate akun.
 Panel **Profil & Generate Payroll Existing** tetap memiliki dua kontrak earning.
 Scope Project membaca dan menyimpan revisi `SITE_POSITION_RATE` melalui
 `GET /api/payroll/compensation/project-rates` dan `POST /api/payroll/compensation`;
@@ -311,8 +309,7 @@ Employee dan berarti koreksi kekurangan bayar gaji bulan lalu atau pengembalian
 akibat kelebihan bayar pajak. Field FIX OT, THR, Less Salary, dan Overtime Rate per
 Duty menyimpan/memuat revisi `EMPLOYEE_RATE` melalui
 `GET /api/payroll/compensation/employee-rate` dan endpoint create/revise Compensation,
-terikat ke tenant, canonical Site, Employee cohort Assignment, dan periode efektif.
-Semua revisi tetap `DRAFT` sampai lifecycle Compensation yang terpisah; perubahan ini
+terikat ke tenant, canonical Site, Employee cohort Assignment, dan periode efektif.Rate per Jam dan per Duty ditampilkan berdampingan pada scope Employee. Jika fiturCompensation belum aktif, field per Duty tetap terlihat tetapi disabled; tarifnyatidak diperlakukan sebagai Saved Profile atau input kalkulasi Overtime.Dropdown Jabatan rate Project memakai `GET /api/payroll/project-position-options`,yang berbagi proyeksi Workforce dengan halaman Position Project dan mengembalikanPosition master aktif yang dipakai Assignment aktif pada Site terpilih per tanggallokal Site. Master tenant lain yang tidak dipakai Project tidak masuk pilihan baru;rate tersimpan untuk Position yang masih valid namun tidak lagi dipakai tetapditampilkan sebagai pilihan terkunci pada baris rate lama.Semua revisi tetap `DRAFT` sampai lifecycle Compensation yang terpisah; perubahan ini
 tidak mengubah Saved Profile Employee atau rate snapshot Overtime.
 Component policy dan perlakuan formula tetap belum disahkan.
 

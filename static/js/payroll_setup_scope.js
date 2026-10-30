@@ -446,6 +446,8 @@
 
     const profileBadge = document.getElementById('payrollSetupBadge');
 
+    const profilePositionBadge = document.getElementById('payrollSetupPositionBadge');
+
 
 
     const profileSubtitle = document.getElementById('payrollSetupSubtitle');
@@ -465,6 +467,8 @@
 
 
       if (activeScope === 'project') {
+
+        if (profilePositionBadge) profilePositionBadge.hidden = false;
 
 
 
@@ -513,6 +517,8 @@
 
 
       } else {
+
+        if (profilePositionBadge) profilePositionBadge.hidden = true;
 
 
 

@@ -20,6 +20,16 @@
 
   const genericTemplate = root.querySelector('#pdProjectGenericRowTemplate');
 
+  const positionOptionsBadge = root.querySelector('#payrollSetupPositionBadge');
+
+  const positionReloadButton = root.querySelector('#pdProjectRateReload');
+
+  let projectPositionOptions = [];
+
+  let projectPositionsLoaded = false;
+
+  let projectPositionOptionsPromise;
+
 
 
   const COMPONENTS = [
@@ -61,6 +71,62 @@
   let controller;
 
   let saving = false;
+
+
+
+  async function loadProjectPositionOptions() {
+
+    projectPositionsLoaded = false;
+
+    if (positionReloadButton) positionReloadButton.hidden = true;
+
+    if (!siteId) {
+      if (positionOptionsBadge) {
+        positionOptionsBadge.textContent = 'Pilih Project';
+        positionOptionsBadge.hidden = false;
+      }
+      return false;
+    }
+
+    if (positionOptionsBadge) {
+      positionOptionsBadge.textContent = 'Memuat Jabatan…';
+      positionOptionsBadge.hidden = false;
+    }
+
+    try {
+      const url = new URL(root.dataset.projectPositionOptionsEndpoint, location.origin);
+      url.searchParams.set('site_id', siteId);
+      const response = await fetch(url, {headers:{Accept:'application/json'}, credentials:'same-origin', cache:'no-store'});
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || !body.ok || Number(body.data?.site_id) !== Number(siteId) || !Array.isArray(body.data?.positions)) {
+        throw new Error(body.reason || 'Daftar Position Project tidak dapat dimuat.');
+      }
+      projectPositionOptions = body.data.positions.filter(position => Number.isInteger(Number(position.id)) && Number(position.id) > 0 && String(position.name || '').trim());
+      projectPositionsLoaded = true;
+      [...root.querySelectorAll('template')]
+        .flatMap(template => [...template.content.querySelectorAll('select[data-project-rate-position]')])
+        .forEach(select => {
+        const placeholder = new Option(projectPositionOptions.length ? 'Pilih Jabatan' : 'Belum ada Jabatan aktif di Project', '');
+        select.replaceChildren(placeholder, ...projectPositionOptions.map(position => new Option(position.name, String(position.id))));
+        select.disabled = projectPositionOptions.length === 0;
+      });
+      if (positionOptionsBadge) {
+        positionOptionsBadge.textContent = `${projectPositionOptions.length} jabatan aktif`;
+        positionOptionsBadge.dataset.state = projectPositionOptions.length ? 'info' : 'empty';
+        positionOptionsBadge.hidden = false;
+      }
+      return true;
+    } catch (error) {
+      projectPositionOptions = [];
+      if (positionOptionsBadge) {
+        positionOptionsBadge.textContent = 'Jabatan gagal dimuat';
+        positionOptionsBadge.dataset.state = 'error';
+        positionOptionsBadge.hidden = false;
+      }
+      if (positionReloadButton) positionReloadButton.hidden = false;
+      return false;
+    }
+  }
 
 
 
@@ -129,7 +195,16 @@
 
       if (position) {
 
-        position.value = String(saved.position_id);
+        const savedPositionId = String(saved.position_id);
+
+        if (![...position.options].some(option => option.value === savedPositionId)) {
+          const savedLabel = saved.position_name
+            ? `${saved.position_name} (tidak digunakan pada Project aktif)`
+            : `Jabatan tersimpan ${savedPositionId} (tidak digunakan pada Project aktif)`;
+          position.add(new Option(savedLabel, savedPositionId));
+        }
+
+        position.value = savedPositionId;
 
         position.disabled = true;
 
@@ -140,6 +215,8 @@
       if (line && valInput) valInput.value = line.value;
 
     }
+
+    if (position && !saved) position.disabled = !projectPositionsLoaded || projectPositionOptions.length === 0;
 
 
 
@@ -234,6 +311,10 @@
       return;
 
     }
+
+    await projectPositionOptionsPromise;
+
+    if (current !== generation) return;
 
 
 
@@ -646,6 +727,13 @@
 
   window.saveAllProjectRates = saveAllRates;
 
+  positionReloadButton?.addEventListener('click', async () => {
+    projectPositionOptionsPromise = loadProjectPositionOptions();
+    await projectPositionOptionsPromise;
+    loadedPeriod = '';
+    load();
+  });
+
 
 
   // Scope & Binder event listeners
@@ -678,6 +766,8 @@
   }, true);
 
 
+
+  projectPositionOptionsPromise = loadProjectPositionOptions();
 
   load();
 

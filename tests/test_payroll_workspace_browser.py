@@ -61,6 +61,49 @@ def select_profile(page, email="stage5@test.local", expected_status=200):
         assert page.locator('#pdEmployeeLogisticsRegistrationRow').is_visible()
 
 
+def _seed_project_position_options():
+    conn = p._db_connect()
+    try:
+        active_position_id = conn.execute(
+            """INSERT INTO positions
+               (tenant_id, position_code, name, status, is_active, created_at)
+               VALUES (50100, 'PAYROLL-SITE-SO', 'Security Officer Project', 'ACTIVE', 1, ?)""",
+            (p._now_ts(),),
+        ).lastrowid
+        conn.execute(
+            """INSERT INTO positions
+               (tenant_id, position_code, name, status, is_active, created_at)
+               VALUES (50100, 'PAYROLL-UNUSED-DANRU', 'DANRU Unused Other Project', 'ACTIVE', 1, ?)""",
+            (p._now_ts(),),
+        )
+        assignment = conn.execute(
+            "SELECT id FROM assignments WHERE tenant_id=50100 AND site_id=50300 AND employee_id=50500 ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        assert assignment, "Payroll fixture should include an active Project Assignment"
+        conn.execute(
+            "UPDATE assignments SET position_id=?, start_date=?, end_date=NULL, status='ACTIVE' WHERE id=?",
+            (active_position_id, p._today_key(), assignment["id"]),
+        )
+        conn.commit()
+        return int(active_position_id)
+    finally:
+        conn.close()
+
+
+def test_project_rate_dropdown_contains_only_positions_used_by_selected_project(workspace_browser):
+    page, _, _, _ = workspace_browser
+    active_position_id = _seed_project_position_options()
+    with page.expect_response(lambda response: "/api/payroll/project-position-options?" in response.url) as options_loaded:
+        page.goto("/dashboard/admin/payroll?site_id=50300&setup_period=2026-07&period=2026-07", wait_until="networkidle")
+    assert options_loaded.value.status == 200
+    body = options_loaded.value.json()
+    assert [position["id"] for position in body["data"]["positions"]] == [active_position_id]
+    assert page.locator("#payrollSetupPositionBadge").inner_text().lower() == "1 jabatan aktif"
+    selects = page.locator('#pdProjectRatesCard select[data-project-rate-position]')
+    assert selects.count() >= 1
+    assert selects.first.locator('option').evaluate_all('(options) => options.map(option => option.value)') == ['', str(active_position_id)]
+
+
 def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace_browser):
     page, _, pid, _ = workspace_browser
     page.goto("/dashboard/admin/payroll?site_id=50300&setup_period=2026-07&period=2026-07", wait_until="networkidle")
@@ -99,6 +142,12 @@ def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace
     assert page.locator('#pdEmployeeFixOtRow').is_hidden()
     assert page.locator('#pdEmployeeThrRow').is_hidden()
     assert page.locator('#pdEmployeeLessSalaryRow').is_hidden()
+    duty_row = page.locator('#pdEmployeeOvertimeDutyRow')
+    assert duty_row.is_visible()
+    assert page.locator('#payrollOvertimeDutyRateEmployee').is_disabled()
+    hourly_box = page.locator('#pdEmployeeOvertimeHourlyRow').bounding_box()
+    duty_box = duty_row.bounding_box()
+    assert hourly_box and duty_box and abs(hourly_box['y'] - duty_box['y']) < 2
     assert page.locator('#btnTogglePayrollSetup, #btnCancelGenerate, #btnRetryPayrollProfile').count() == 0
     assert page.locator('#btnSavePayrollProfile').inner_text() == 'Saved Profile'
     assert page.locator('#btnLoadSavedPayrollProfile').inner_text() == 'Load Saved'
