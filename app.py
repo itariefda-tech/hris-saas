@@ -9865,7 +9865,7 @@ def create_app() -> Flask:
 
     @app.get("/api/payroll/compensation/employee-rate")
     def payroll_compensation_employee_rate():
-        """Read the selected Employee's dated earning draft from Compensation."""
+        """Read the selected Employee's dated Compensation rate draft."""
         from services.payroll_compensation import CompensationService, CompensationError
 
         user = _current_user()

@@ -77,7 +77,12 @@ def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace
     select_profile(page)
     assert page.locator('#payrollSetupCard [title="Komponen belum disahkan / orphan"]').count() == 0
     assert page.locator('#payrollOvertimeRate').is_visible()
-    assert page.locator('#payrollOvertimeDutyRate, #pdProjectOvertimeHourlyCard, #pdProjectOvertimeDutyCard').count() == 0
+    assert page.locator('#pdEmployeeSalaryBaseRow .field-hint').count() == 0
+    assert 'kekurangan bayar gaji bulan lalu' in page.locator('#pdEmployeeLessSalaryRow .field-hint').inner_text()
+    assert page.locator('#payrollOvertimeDutyRate').count() == 0
+    assert page.locator('#pdProjectOvertimeHourlyCard, #pdProjectOvertimeDutyCard').count() == 2
+    assert page.locator('#pdProjectOvertimeHourlyCard').is_hidden()
+    assert page.locator('#pdProjectOvertimeDutyCard').is_hidden()
     page.wait_for_function("document.querySelector('#employeeEarningDraftStatus')?.textContent.includes('Compensation belum aktif')")
     assert page.locator('#btnSaveEmployeeEarningDraft').is_hidden()
     assert page.locator('#pdEmployeeFixOtRow').is_hidden()

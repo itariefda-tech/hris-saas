@@ -40,11 +40,13 @@
 
     { code: 'THR', cardId: 'pdProjectThrCard', rowsId: 'pdProjectThrRows', label: 'THR' },
 
-    { code: 'BACKPAY_CANDIDATE', cardId: 'pdProjectLessSalaryCard', rowsId: 'pdProjectLessSalaryRows', label: 'Less Salary' },
-
     { code: 'OTHER_DEDUCTION', cardId: 'pdProjectLateDeductionCard', rowsId: 'pdProjectLateDeductionRows', label: 'Late Deduction Rate' },
 
     { code: 'UNPAID_ABSENCE', cardId: 'pdProjectAbsentDeductionCard', rowsId: 'pdProjectAbsentDeductionRows', label: 'Absent Deduction Rate' },
+
+    { code: 'OVERTIME_HOURLY_RATE', cardId: 'pdProjectOvertimeHourlyCard', rowsId: 'pdProjectOvertimeHourlyRows', label: 'Overtime Rate / Jam', unit: 'HOUR' },
+
+    { code: 'OVERTIME_DUTY_RATE', cardId: 'pdProjectOvertimeDutyCard', rowsId: 'pdProjectOvertimeDutyRows', label: 'Overtime Rate / Duty', unit: 'DUTY' },
 
   ];
 
@@ -93,6 +95,7 @@
 
 
     const row = tpl.content.firstElementChild.cloneNode(true);
+    row.dataset.projectRateRow = 'true';
 
     row.dataset.dirty = 'false';
 
@@ -501,7 +504,7 @@
 
           currency: 'IDR',
 
-          unit: 'MONTHLY'
+          unit: cfg.unit || 'MONTHLY'
 
         });
 

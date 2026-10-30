@@ -172,6 +172,8 @@ def test_employee_existing_earning_fields_save_compensation_draft(configured_set
 
     page.locator('#pdScopeEmployeeSelect').select_option('50500')
 
+    assert page.locator('#pdEmployeeOvertimeDutyRow').is_visible()
+
     button=page.locator('#btnSaveEmployeeEarningDraft')
 
     button.wait_for(state='visible')
@@ -179,6 +181,8 @@ def test_employee_existing_earning_fields_save_compensation_draft(configured_set
     page.locator('#payrollFixOtEmployee').fill('500000')
 
     page.locator('#payrollThrEmployee').fill('250000')
+
+    page.locator('#payrollOvertimeDutyRateEmployee').fill('75000')
 
     with page.expect_response(lambda response:'/api/payroll/compensation' in response.url and response.request.method=='POST') as saved:
 
@@ -192,7 +196,8 @@ def test_employee_existing_earning_fields_save_compensation_draft(configured_set
 
     assert tuple(row)==('EMPLOYEE_RATE',50300,50500,'DRAFT')
 
-    assert {r[0] for r in conn.execute('SELECT component_code FROM payroll_compensation_lines WHERE revision_id=?',(saved.value.json()['data']['revision_id'],))}=={'FIX_OT','THR'}
+    assert {r[0] for r in conn.execute('SELECT component_code FROM payroll_compensation_lines WHERE revision_id=?',(saved.value.json()['data']['revision_id'],))}=={'FIX_OT','THR','OVERTIME_DUTY_RATE'}
+    assert conn.execute("SELECT unit FROM payroll_compensation_lines WHERE revision_id=? AND component_code='OVERTIME_DUTY_RATE'",(saved.value.json()['data']['revision_id'],)).fetchone()[0]=='DUTY'
 
     page.reload(wait_until='networkidle')
 
@@ -207,6 +212,8 @@ def test_employee_existing_earning_fields_save_compensation_draft(configured_set
     assert page.locator('#payrollFixOtEmployee').input_value()=='500000'
 
     assert page.locator('#payrollThrEmployee').input_value()=='250000'
+
+    assert page.locator('#payrollOvertimeDutyRateEmployee').input_value()=='75000'
 
 
 
@@ -226,9 +233,13 @@ def test_project_position_salary_draft_add_save_reload_and_scope(configured_setu
 
     assert page.locator('#payrollSetupCard [title="Komponen belum disahkan / orphan"]').count()==0
 
-    assert page.locator('#pdProjectOvertimeRateInfo').is_visible()
+    assert page.locator('#pdProjectOvertimeHourlyCard, #pdProjectOvertimeDutyCard').count()==2
 
-    assert page.locator('#pdProjectOvertimeHourlyCard, #pdProjectOvertimeDutyCard').count()==0
+    assert page.locator('#pdProjectLessSalaryCard').count()==0
+
+    assert page.locator('#pdProjectRatesStatusRow').is_visible()
+
+    assert page.locator('#pdProjectRatesStatusRow').evaluate("el => Boolean(el.compareDocumentPosition(document.querySelector('#pdProjectThrCard')) & Node.DOCUMENT_POSITION_PRECEDING)")
 
     page.locator('#pdProjectRateAdd:enabled').wait_for()
 
@@ -246,11 +257,12 @@ def test_project_position_salary_draft_add_save_reload_and_scope(configured_setu
 
     row.locator('[data-project-rate-base]').fill('3500000')
 
-    backpay=page.locator('#pdProjectLessSalaryRows [data-project-rate-position]').first
-
-    backpay.select_option(str(position_id))
-
-    page.locator('#pdProjectLessSalaryRows [data-project-rate-value]').first.fill('150000')
+    hourly=page.locator('#pdProjectOvertimeHourlyRows [data-project-rate-row]').first
+    hourly.locator('[data-project-rate-position]').select_option(str(position_id))
+    hourly.locator('[data-project-rate-value]').fill('50000')
+    duty=page.locator('#pdProjectOvertimeDutyRows [data-project-rate-row]').first
+    duty.locator('[data-project-rate-position]').select_option(str(position_id))
+    duty.locator('[data-project-rate-value]').fill('75000')
 
     with page.expect_response(lambda response:'/api/payroll/compensation' in response.url and response.request.method=='POST') as saved:
 
@@ -260,7 +272,9 @@ def test_project_position_salary_draft_add_save_reload_and_scope(configured_setu
 
     assert saved.value.json()['data']['status']=='DRAFT'
 
-    assert {item[0] for item in conn.execute("SELECT component_code FROM payroll_compensation_lines WHERE revision_id=?",(saved.value.json()['data']['revision_id'],))}=={'BASE','BACKPAY_CANDIDATE'}
+    assert {item[0] for item in conn.execute("SELECT component_code FROM payroll_compensation_lines WHERE revision_id=?",(saved.value.json()['data']['revision_id'],))}=={'BASE','OVERTIME_HOURLY_RATE','OVERTIME_DUTY_RATE'}
+    units={row[0]:row[1] for row in conn.execute("SELECT component_code,unit FROM payroll_compensation_lines WHERE revision_id=?",(saved.value.json()['data']['revision_id'],))}
+    assert units['OVERTIME_HOURLY_RATE']=='HOUR' and units['OVERTIME_DUTY_RATE']=='DUTY'
 
     assert conn.execute("SELECT COUNT(*) FROM payroll_compensation_records WHERE tenant_id=50100 AND site_id=50300 AND position_id=? AND record_type='SITE_POSITION_RATE'",(position_id,)).fetchone()[0]==1
 
