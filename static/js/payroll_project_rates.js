@@ -20,6 +20,8 @@
     { code: 'OTHER', cardId: 'pdProjectOtherCard', rowsId: 'pdProjectOtherRows', label: 'Lain-lain' },
     { code: 'THR', cardId: 'pdProjectThrCard', rowsId: 'pdProjectThrRows', label: 'THR' },
     { code: 'BACKPAY_CANDIDATE', cardId: 'pdProjectLessSalaryCard', rowsId: 'pdProjectLessSalaryRows', label: 'Less Salary' },
+    { code: 'OTHER_DEDUCTION', cardId: 'pdProjectLateDeductionCard', rowsId: 'pdProjectLateDeductionRows', label: 'Late Deduction Rate' },
+    { code: 'UNPAID_ABSENCE', cardId: 'pdProjectAbsentDeductionCard', rowsId: 'pdProjectAbsentDeductionRows', label: 'Absent Deduction Rate' },
   ];
 
   let contract = null;
@@ -51,7 +53,13 @@
 
     const position = row.querySelector('[data-project-rate-position], [data-project-fix-ot-position]');
     const valInput = row.querySelector('[data-project-rate-base], [data-project-fix-ot-value], [data-project-rate-value]');
-    if (valInput) valInput.placeholder = cfg.label;
+    if (valInput) {
+      valInput.placeholder = cfg.label;
+      if (!saved) {
+        if (cfg.code === 'OTHER_DEDUCTION' && !valInput.value) valInput.value = '50000';
+        if (cfg.code === 'UNPAID_ABSENCE' && !valInput.value) valInput.value = '100000';
+      }
+    }
 
     const remove = row.querySelector('[data-project-rate-remove], [data-project-fix-ot-remove]');
     const addBtn = row.querySelector('[data-project-rate-add], [data-project-fix-ot-add]');

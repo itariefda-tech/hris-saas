@@ -5,22 +5,57 @@
  data-review-endpoint="{{ url_for('payroll_setup_review_drafts') }}"
  data-attendance-endpoint="{{ url_for('attendance_employee_summary') }}">
 
-  <div class="pd-context-navigation pd-filter-toolbar">
-    <div class="pd-filter-toolbar__period">
-      <label class="label" for="pdContextPeriod">Periode Payroll Aktif</label>
-      <input class="input" id="pdContextPeriod" type="month" min="1900-01" max="9998-12" value="{{ request.args.get('setup_period') or payroll_review_period }}" required>
+  <div class="pd-context-navigation pd-filter-toolbar proj-op-filter-bar">
+    <div class="pd-filter-toolbar__cluster">
+      <div class="form-row pd-filter-item pd-filter-item--period">
+        <label class="label" for="pdContextPeriod">
+          <svg class="pd-filter-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+            <line x1="16" y1="2" x2="16" y2="6"></line>
+            <line x1="8" y1="2" x2="8" y2="6"></line>
+            <line x1="3" y1="10" x2="21" y2="10"></line>
+          </svg>
+          <span>Periode Payroll Aktif</span>
+        </label>
+        <div class="pd-filter-control">
+          <input class="input pd-filter-input" id="pdContextPeriod" type="month" min="1900-01" max="9998-12" value="{{ request.args.get('setup_period') or payroll_review_period }}" required>
+        </div>
+      </div>
+
+      <div class="pd-filter-divider" aria-hidden="true"></div>
+
+      <div class="form-row pd-filter-item pd-filter-item--scope">
+        <label class="label" id="pdSetupScopeLabel">
+          <svg class="pd-filter-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+            <polyline points="2 17 12 22 22 17"></polyline>
+            <polyline points="2 12 12 17 22 12"></polyline>
+          </svg>
+          <span>Scope Konfigurasi</span>
+        </label>
+        <fieldset class="pd-setup-scope" id="pdSetupScope" aria-labelledby="pdSetupScopeLabel">
+          <div class="pd-setup-scope__options pd-segmented-control">
+            <label class="pd-setup-scope__option pd-segmented-option">
+              <input type="radio" name="pd_setup_scope" value="project" data-pd-setup-scope="project" checked>
+              <span>Project</span>
+            </label>
+            <label class="pd-setup-scope__option pd-segmented-option">
+              <input type="radio" name="pd_setup_scope" value="employee" data-pd-setup-scope="employee" {% if not payroll_selected_project %}disabled{% endif %}>
+              <span>Employee</span>
+            </label>
+          </div>
+        </fieldset>
+      </div>
     </div>
 
     <span id="pdContextRange" hidden aria-live="polite"></span>
 
-    <div class="pd-filter-toolbar__scope">
-      <fieldset class="pd-setup-scope" id="pdSetupScope" aria-label="Scope pengisian">
-        <legend>SCOPE</legend>
-        <div class="pd-setup-scope__options">
-          <label class="pd-setup-scope__option"><input type="radio" name="pd_setup_scope" value="project" data-pd-setup-scope="project" checked><span>Project</span></label>
-          <label class="pd-setup-scope__option"><input type="radio" name="pd_setup_scope" value="employee" data-pd-setup-scope="employee" {% if not payroll_selected_project %}disabled{% endif %}><span>Employee</span></label>
-        </div>
-      </fieldset>
+    <div class="pd-filter-toolbar__meta">
+      <div class="pd-filter-status-card">
+        <span class="pd-filter-status-dot"></span>
+        <span class="pd-filter-status-title">Mode:</span>
+        <span class="pd-filter-status-val" id="pdToolbarScopeDisplay">Project Level</span>
+      </div>
     </div>
   </div>
 

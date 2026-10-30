@@ -167,6 +167,12 @@
     if (employeeFixOtRow) employeeFixOtRow.hidden = activeScope !== 'employee';
     if (employeeFixOtInput) employeeFixOtInput.disabled = activeScope !== 'employee';
 
+    const employeeLateRow = profileCard.querySelector('#pdEmployeeLateDeductionRow');
+    if (employeeLateRow) employeeLateRow.hidden = activeScope !== 'employee';
+
+    const employeeAbsentRow = profileCard.querySelector('#pdEmployeeAbsentDeductionRow');
+    if (employeeAbsentRow) employeeAbsentRow.hidden = activeScope !== 'employee';
+
     const generateSection = profileCard.querySelector('#pdEmployeeGenerateSection');
 
     const projectBanner = profileCard.querySelector('#pdProjectGenerateBanner');
@@ -413,7 +419,7 @@
 
     loadReviewDrafts();
 
-    else if (activeScope === 'employee') loadEmployees(selectedEmployeeId);
+    if (activeScope === 'employee') loadEmployees(selectedEmployeeId);
 
   }
 
@@ -441,6 +447,11 @@
 
     updatePanels();
     loadReviewDrafts();
+
+    const toolbarScope = document.getElementById('pdToolbarScopeDisplay');
+    if (toolbarScope) {
+      toolbarScope.textContent = activeScope === 'employee' ? 'Employee Level' : 'Project Level';
+    }
 
     if (activeScope === 'employee') loadEmployees();
 
