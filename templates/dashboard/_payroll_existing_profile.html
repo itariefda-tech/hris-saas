@@ -1,302 +1,566 @@
 <!-- Existing Payroll profile and generation (Panel 2) -->
 
+
+
 <div class="gmi-panel exec-card payroll-setup-card" id="payrollSetupCard">
+
+
 
   <header class="gmi-panel-header exec-card__header exec-card__header--green payroll-setup-header" id="payrollSetupHeader">
 
+
+
     <div class="exec-card__title-wrap">
+
+
 
       <div class="exec-card__icon exec-card__icon--green" id="payrollSetupIcon">
 
+
+
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+
+
 
           <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
 
+
+
           <circle cx="9" cy="7" r="4"/>
+
+
 
           <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
 
+
+
           <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+
+
 
         </svg>
 
+
+
       </div>
+
+
 
       <div>
 
+
+
         <h3 class="exec-card__title" id="payrollSetupTitle" style="margin:0;">Profil &amp; Generate Payroll Existing</h3>
+
+
 
         <p class="exec-card__subtitle" id="payrollSetupSubtitle" style="margin:4px 0 0;">Setup payroll sebagai fallback (default) Project: gaji pokok per Jabatan &amp; komponen gaji.</p>
 
+
+
       </div>
 
+
+
     </div>
+
+
 
     <div class="payroll-setup-header__actions">
 
+
+
       <span class="exec-badge-pill exec-badge-pill--green" id="payrollSetupBadge">Fallback Project (Default)</span>
+
+
 
       <button class="payroll-profile-info-btn" id="btnPayrollProfileInfo" type="button" aria-label="Penjelasan Profil Payroll Existing" aria-haspopup="dialog" aria-controls="payrollProfileInfoModal" title="Penjelasan Profil Payroll Existing">!</button>
 
+
+
     </div>
+
+
 
   </header>
 
+
+
   <div id="generateForm" class="exec-card__body payroll-setup-body">
+
+
 
     <form id="payrollGenerateForm" class="payroll-generate-form">
 
+
+
       <div class="payroll-generate-grid">
+
+
 
         <!-- Period hidden input for internal form binding -->
 
-        <input type="hidden" id="period" name="period">
+
+
+        <input type="hidden" id="period" name="period" readonly>
+
+
 
         <!-- Sub Header Earning (Pendapatan) -->
+
         <div class="pd-section-subheader" style="grid-column: 1 / -1; margin-top: 4px; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1.5px solid var(--border);">
+
           <span style="font-size: 13px; font-weight: 750; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text);">Earning (Pendapatan)</span>
+
         </div>
 
-        <!-- Employee Scope: Base Salary Karyawan Tunggal -->
 
-        <div class="form-row" id="pdEmployeeSalaryBaseRow" hidden>
+
+        <!-- 1. Base Salary -->
+
+        <div class="form-row" id="pdEmployeeSalaryBaseRow" data-employee-component="BASE" hidden>
 
           <label class="label" for="salaryBase">Base Salary</label>
 
-          <input type="number" id="salaryBase" class="input" placeholder="5000000" min="1" disabled>
+          <input type="number" id="salaryBase" class="input" placeholder="0" min="0" disabled>
 
           <small class="field-hint">Gaji pokok individual karyawan. Jika kosong, mewarisi fallback default Jabatan Project.</small>
 
         </div>
 
-        <!-- Project Scope: Base Salary per Jabatan -->
         <div class="form-row" id="pdProjectRatesCard" data-project-component="BASE"
+
             data-project-rates-endpoint="{{ url_for('payroll_compensation_project_rates') }}">
+
           <label class="label">Base Salary</label>
+
           <span id="pdProjectRatesPeriod" hidden></span>
+
           <span id="pdProjectRatesStatus" hidden></span>
+
           <button type="button" id="pdProjectRateReload" hidden></button>
+
           <div id="pdProjectRateRows" class="pd-project-rates__rows"></div>
+
         </div>
 
-        <!-- Employee Scope: FIX OT Karyawan Tunggal -->
-        <div class="form-row" id="pdEmployeeFixOtRow" hidden>
-          <label class="label" for="payrollFixOtEmployee">FIX OT</label>
-          <input type="number" id="payrollFixOtEmployee" class="input" placeholder="1000000" min="0" disabled>
+
+
+        <!-- 2. FIX OT -->
+
+        <div class="form-row" id="pdEmployeeFixOtRow" data-employee-component="FIX_OT" hidden>
+
+          <label class="label" for="payrollFixOtEmployee">FIX OT <span style="color:#ef4444;font-weight:bold;" title="Komponen belum disahkan / orphan">**</span></label>
+
+          <input type="number" id="payrollFixOtEmployee" class="input" placeholder="0" min="0" disabled>
+
         </div>
 
-        <!-- Project Scope: FIX OT per Jabatan -->
         <div class="form-row" id="pdProjectFixOtCard" data-project-component="FIX_OT">
-          <label class="label">FIX OT</label>
+
+          <label class="label">FIX OT <span style="color:#ef4444;font-weight:bold;" title="Komponen belum disahkan / orphan">**</span></label>
+
           <div id="pdProjectFixOtRows" class="pd-project-rates__rows"></div>
+
         </div>
 
-        <!-- Project Scope: Tunjangan Jabatan -->
+
+
+        <!-- 3. Tunjangan Jabatan -->
+
+        <div class="form-row" id="pdEmployeePosAllowanceRow" data-employee-component="POSITION_ALLOWANCE" hidden>
+
+          <label class="label" for="payrollPosAllowanceEmployee">Tunjangan Jabatan</label>
+
+          <input type="number" id="payrollPosAllowanceEmployee" class="input" placeholder="0" min="0" data-payroll-allowance="jabatan" disabled>
+
+        </div>
+
         <div class="form-row" id="pdProjectPosAllowanceCard" data-project-component="POSITION_ALLOWANCE">
+
           <label class="label">Tunjangan Jabatan</label>
+
           <div id="pdProjectPosAllowanceRows" class="pd-project-rates__rows"></div>
+
         </div>
 
-        <!-- Project Scope: Tunjangan Harian (Daily) -->
+
+
+        <!-- 4. Tunjangan Harian (Daily) -->
+
+        <div class="form-row" id="pdEmployeeDailyAllowanceRow" data-employee-component="DAILY_ALLOWANCE" hidden>
+
+          <label class="label" for="payrollDailyAllowanceEmployee">Tunjangan Harian (Daily)</label>
+
+          <input type="number" id="payrollDailyAllowanceEmployee" class="input" placeholder="0" min="0" data-payroll-allowance="makan" disabled>
+
+        </div>
+
         <div class="form-row" id="pdProjectDailyAllowanceCard" data-project-component="DAILY_ALLOWANCE">
+
           <label class="label">Tunjangan Harian (Daily)</label>
+
           <div id="pdProjectDailyAllowanceRows" class="pd-project-rates__rows"></div>
+
         </div>
 
-        <!-- Project Scope: Tunjangan Shift -->
+
+
+        <!-- 5. Tunjangan Shift -->
+
+        <div class="form-row" id="pdEmployeeShiftAllowanceRow" data-employee-component="SHIFT_ALLOWANCE" hidden>
+
+          <label class="label" for="payrollShiftAllowanceEmployee">Tunjangan Shift</label>
+
+          <input type="number" id="payrollShiftAllowanceEmployee" class="input" placeholder="0" min="0" data-payroll-allowance="tetap" disabled>
+
+        </div>
+
         <div class="form-row" id="pdProjectShiftAllowanceCard" data-project-component="SHIFT_ALLOWANCE">
+
           <label class="label">Tunjangan Shift</label>
+
           <div id="pdProjectShiftAllowanceRows" class="pd-project-rates__rows"></div>
+
         </div>
 
-        <!-- Project Scope: Transport -->
+
+
+        <!-- 6. Transport -->
+
+        <div class="form-row" id="pdEmployeeTransportRow" data-employee-component="TRANSPORT" hidden>
+
+          <label class="label" for="payrollTransportEmployee">Transport</label>
+
+          <input type="number" id="payrollTransportEmployee" class="input" placeholder="0" min="0" data-payroll-allowance="transport" disabled>
+
+        </div>
+
         <div class="form-row" id="pdProjectTransportCard" data-project-component="TRANSPORT">
+
           <label class="label">Transport</label>
+
           <div id="pdProjectTransportRows" class="pd-project-rates__rows"></div>
+
         </div>
 
-        <!-- Project Scope: Lain-lain -->
+
+
+        <!-- 7. Lain-lain -->
+
+        <div class="form-row" id="pdEmployeeOtherRow" data-employee-component="OTHER" hidden>
+
+          <label class="label" for="payrollOtherEmployee">Lain-lain</label>
+
+          <input type="number" id="payrollOtherEmployee" class="input" placeholder="0" min="0" data-payroll-allowance="custom" disabled>
+
+        </div>
+
         <div class="form-row" id="pdProjectOtherCard" data-project-component="OTHER">
+
           <label class="label">Lain-lain</label>
+
           <div id="pdProjectOtherRows" class="pd-project-rates__rows"></div>
+
         </div>
 
-        <!-- Project Scope: THR -->
+
+
+        <!-- 8. THR -->
+
+        <div class="form-row" id="pdEmployeeThrRow" data-employee-component="THR" hidden>
+
+          <label class="label" for="payrollThrEmployee">THR <span style="color:#ef4444;font-weight:bold;" title="Komponen belum disahkan / orphan">**</span></label>
+
+          <input type="number" id="payrollThrEmployee" class="input" placeholder="0" min="0" disabled>
+
+        </div>
+
         <div class="form-row" id="pdProjectThrCard" data-project-component="THR">
-          <label class="label">THR</label>
+
+          <label class="label">THR <span style="color:#ef4444;font-weight:bold;" title="Komponen belum disahkan / orphan">**</span></label>
+
           <div id="pdProjectThrRows" class="pd-project-rates__rows"></div>
+
         </div>
 
-        <!-- Project Scope: Less Salary -->
-        <div class="form-row" id="pdProjectLessSalaryCard" data-project-component="BACKPAY_CANDIDATE">
-          <label class="label">Less Salary</label>
-          <div id="pdProjectLessSalaryRows" class="pd-project-rates__rows"></div>
-        </div>
 
-        <!-- Separator between Earning and Deduction -->
+
+        <!-- 9. Less Salary -->
+        <div class="form-row" id="pdEmployeeLessSalaryRow" data-employee-component="BACKPAY_CANDIDATE" hidden>
+          <label class="label" for="payrollLessSalaryEmployee">Less Salary <span style="color:#ef4444;font-weight:bold;" title="Komponen belum disahkan / orphan">**</span></label>
+          <input type="number" id="payrollLessSalaryEmployee" class="input" placeholder="0" min="0" disabled>
+        </div>
+<!-- Separator between Earning and Deduction -->
+
         <div class="pd-section-divider" style="grid-column: 1 / -1; margin: 12px 0 14px 0; border-top: 1.5px solid var(--border);"></div>
+
+
 
         <!-- Sub Header Deduction (Potongan) -->
+
         <div class="pd-section-subheader" style="grid-column: 1 / -1; margin-top: 4px; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1.5px solid var(--border);">
+
           <span style="font-size: 13px; font-weight: 750; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text);">Deduction (Potongan)</span>
+
         </div>
 
-        <!-- Employee Scope: Late Deduction Rate Karyawan Tunggal -->
-        <div class="form-row" id="pdEmployeeLateDeductionRow" hidden>
+
+
+        <!-- 10. Late Deduction Rate -->
+
+        <div class="form-row" id="pdEmployeeLateDeductionRow" data-employee-component="OTHER_DEDUCTION" hidden>
+
           <label class="label" for="potonganTelat" id="potonganTelatLabel">Late Deduction Rate</label>
-          <input type="number" id="potonganTelat" class="input" placeholder="50000" min="0" value="50000">
+
+          <input type="number" id="potonganTelat" class="input" placeholder="50000" min="0" value="50000" disabled>
+
         </div>
 
-        <!-- Project Scope: Late Deduction Rate per Jabatan -->
         <div class="form-row" id="pdProjectLateDeductionCard" data-project-component="OTHER_DEDUCTION">
+
           <label class="label">Late Deduction Rate</label>
+
           <div id="pdProjectLateDeductionRows" class="pd-project-rates__rows"></div>
+
         </div>
 
-        <!-- Employee Scope: Absent Deduction Rate Karyawan Tunggal -->
-        <div class="form-row" id="pdEmployeeAbsentDeductionRow" hidden>
+
+
+        <!-- 11. Absent Deduction Rate -->
+
+        <div class="form-row" id="pdEmployeeAbsentDeductionRow" data-employee-component="UNPAID_ABSENCE" hidden>
+
           <label class="label" for="potonganAbsen" id="potonganAbsenLabel">Absent Deduction Rate</label>
-          <input type="number" id="potonganAbsen" class="input" placeholder="100000" min="0" value="100000">
+
+          <input type="number" id="potonganAbsen" class="input" placeholder="100000" min="0" value="100000" disabled>
+
         </div>
 
-        <!-- Project Scope: Absent Deduction Rate per Jabatan -->
         <div class="form-row" id="pdProjectAbsentDeductionCard" data-project-component="UNPAID_ABSENCE">
+
           <label class="label">Absent Deduction Rate</label>
+
           <div id="pdProjectAbsentDeductionRows" class="pd-project-rates__rows"></div>
+
         </div>
 
-        <!-- Deduction Details (Loan, Penalty, Custom) -->
-        <div class="form-row payroll-component-group" style="grid-column: 1 / -1;">
-          <label class="label">Deduction Detail</label>
-          <small class="field-hint">Loan/cicilan dan penalty tersimpan sebagai potongan berulang pada profil Employee. Periksa dan hapus nilainya saat kewajiban selesai.</small>
-          <div class="payroll-component-grid">
-            <input type="number" class="input" min="0" step="1000" placeholder="Loan / cicilan" aria-label="Potongan loan atau cicilan" data-payroll-deduction="loan">
-            <input type="number" class="input" min="0" step="1000" placeholder="Penalty" aria-label="Potongan penalty" data-payroll-deduction="penalty">
-            <input type="number" class="input" min="0" step="1000" placeholder="Custom" aria-label="Potongan custom" data-payroll-deduction="custom">
-          </div>
+
+
+        <!-- Deduction Items: Loan & Potongan Lain-lain -->
+        <div class="form-row" id="pdEmployeeLoanRow" data-employee-component="LOAN" hidden>
+          <label class="label" for="payrollLoanEmployee">Loan</label>
+          <input type="number" id="payrollLoanEmployee" class="input" placeholder="0" min="0" step="1000" data-payroll-deduction="loan" disabled>
         </div>
 
-        <!-- Separator between Deduction and Configuration Profile -->
+        <div class="form-row" id="pdEmployeePotonganLainRow" data-employee-component="POTONGAN_LAIN" hidden>
+          <label class="label" for="payrollPotonganLainEmployee">Potongan Lain-lain</label>
+          <input type="number" id="payrollPotonganLainEmployee" class="input" placeholder="0" min="0" step="1000" data-payroll-deduction="potongan_lain" disabled>
+        </div>
+<!-- Separator between Deduction and Configuration Profile -->
+
         <div class="pd-section-divider" style="grid-column: 1 / -1; margin: 12px 0 14px 0; border-top: 1.5px solid var(--border);"></div>
 
-        <!-- Sub Header Konfigurasi Profil (PPh21, THR, Overtime) -->
+
+
+        <!-- Sub Header Overtime Rate -->
         <div class="pd-section-subheader" style="grid-column: 1 / -1; margin-top: 4px; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1.5px solid var(--border);">
-          <span style="font-size: 13px; font-weight: 750; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text);">Konfigurasi Profil (PPh21, THR, Overtime)</span>
+          <span style="font-size: 13px; font-weight: 750; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text);">Overtime Rate</span>
         </div>
 
-        <div class="payroll-form-section" style="grid-column: 1 / -1;">
-          <div class="payroll-advanced-grid">
-            <div class="form-row" id="payrollTaxStatusRow">
-              <label class="label" for="payrollTaxStatus">Tax Status</label>
-              <select id="payrollTaxStatus" class="input" disabled>
-                <option value="">Belum diset</option>
-                <option value="TK0">TK0</option>
-                <option value="TK1">TK1</option>
-                <option value="TK2">TK2</option>
-                <option value="TK3">TK3</option>
-                <option value="K0">K0</option>
-                <option value="K1">K1</option>
-                <option value="K2">K2</option>
-                <option value="K3">K3</option>
-              </select>
-              <small class="field-hint" id="payrollTaxStatusHint">Status PTKP personal ditentukan per personil pada Scope Employee.</small>
-            </div>
-
-            <div class="form-row">
-              <label class="label" for="payrollOvertimeRate">Overtime Rate</label>
-              <input type="number" id="payrollOvertimeRate" class="input" min="0" step="1000" placeholder="Rate per jam">
-              <small class="field-hint">Tarif profil dipakai sumber Overtime existing.</small>
-            </div>
-
-            <div class="form-row">
-              <label class="label" for="payrollThrMultiplier">THR Multiplier</label>
-              <input type="number" id="payrollThrMultiplier" class="input" min="0" step="0.1" value="1">
-            </div>
-          </div>
+        <!-- Overtime Rate / Jam -->
+        <div class="form-row" id="pdEmployeeOvertimeHourlyRow" data-employee-component="OVERTIME_HOURLY" hidden>
+          <label class="label" for="payrollOvertimeRate">Overtime Rate / Jam</label>
+          <input type="number" id="payrollOvertimeRate" class="input" min="0" step="1000" placeholder="Rate per jam" disabled>
+        </div>
+        <div class="form-row" id="pdProjectOvertimeHourlyCard" data-project-component="OVERTIME_HOURLY">
+          <label class="label">Overtime Rate / Jam</label>
+          <div id="pdProjectOvertimeHourlyRows" class="pd-project-rates__rows"></div>
         </div>
 
-        <!-- Informational banner for Project Scope (hidden per user request) -->
+        <!-- Overtime Rate / Duty -->
+        <div class="form-row" id="pdEmployeeOvertimeDutyRow" data-employee-component="OVERTIME_DUTY" hidden>
+          <label class="label" for="payrollOvertimeDutyRate">Overtime Rate / Duty <span style="color:#ef4444;font-weight:bold;" title="Komponen belum disahkan / orphan">**</span></label>
+          <input type="number" id="payrollOvertimeDutyRate" class="input" min="0" step="1000" placeholder="Rate per duty" disabled>
+        </div>
+        <div class="form-row" id="pdProjectOvertimeDutyCard" data-project-component="OVERTIME_DUTY">
+          <label class="label">Overtime Rate / Duty <span style="color:#ef4444;font-weight:bold;" title="Komponen belum disahkan / orphan">**</span></label>
+          <div id="pdProjectOvertimeDutyRows" class="pd-project-rates__rows"></div>
+        </div>
+
+        <!-- Separator between Overtime and Configuration Profile -->
+        <div class="pd-section-divider" style="grid-column: 1 / -1; margin: 12px 0 14px 0; border-top: 1.5px solid var(--border);"></div>
+
+        <!-- Sub Header Konfigurasi Profil & Parameter Periode -->
+        <div class="pd-section-subheader" style="grid-column: 1 / -1; margin-top: 4px; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1.5px solid var(--border);">
+          <span style="font-size: 13px; font-weight: 750; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text);">Konfigurasi Profil &amp; Parameter Periode</span>
+        </div>
+
+        <div class="form-row" id="payrollProfileSchemeRow" data-employee-component="CONFIG" hidden>
+          <label class="label" for="payrollProfileScheme">Metode Perhitungan Gaji</label>
+          <select id="payrollProfileScheme" class="input" disabled>
+            <option value="PRORATED_ATTENDANCE">Prorated berdasarkan kehadiran</option>
+            <option value="FULL_MONTHLY_DEDUCTION">Gaji bulanan penuh dikurangi potongan</option>
+          </select>
+          <small class="field-hint" id="payrollProfileSchemeHint">Disimpan khusus untuk Employee yang dipilih dan menjadi prioritas saat payroll dihitung.</small>
+        </div>
+
+        <div class="form-row" id="payrollTaxStatusRow" data-employee-component="CONFIG" hidden>
+          <label class="label" for="payrollTaxStatus">Tax Status</label>
+          <select id="payrollTaxStatus" class="input" disabled>
+            <option value="">Belum diset</option>
+            <option value="TK0">TK0</option>
+            <option value="TK1">TK1</option>
+            <option value="TK2">TK2</option>
+            <option value="TK3">TK3</option>
+            <option value="K0">K0</option>
+            <option value="K1">K1</option>
+            <option value="K2">K2</option>
+            <option value="K3">K3</option>
+          </select>
+          <small class="field-hint" id="payrollTaxStatusHint">Status PTKP personal ditentukan per personil pada Scope Employee.</small>
+        </div>
+
+        <div class="form-row" data-employee-component="CONFIG" hidden>
+          <label class="label" for="payrollThrMultiplier">THR Multiplier</label>
+          <input type="number" id="payrollThrMultiplier" class="input" min="0" step="0.1" value="1" disabled>
+        </div>
+
+        <div class="form-row payroll-generate-only-section" data-employee-component="CONFIG" hidden>
+          <label class="label" for="payrollIsThrPeriod">THR Period</label>
+          <label class="check-inline" style="height:40px;display:flex;align-items:center;cursor:pointer;">
+            <input type="checkbox" id="payrollIsThrPeriod" disabled>
+            <span style="font-size:13px;font-weight:600;margin-left:6px;">Masukkan THR periode ini</span>
+          </label>
+        </div>
+
+        <div class="form-row" data-employee-component="CONFIG" hidden>
+          <label class="label" for="payrollTenureMonths">Tenure Months <span style="color:#ef4444;font-weight:bold;" title="Komponen belum disahkan / orphan">**</span></label>
+          <input type="number" id="payrollTenureMonths" class="input" min="0" step="1" placeholder="12" disabled>
+        </div>
+
+        <div class="form-row" data-employee-component="CONFIG" hidden>
+          <label class="label" for="payrollThrAmount">THR Override <span style="color:#ef4444;font-weight:bold;" title="Komponen belum disahkan / orphan">**</span></label>
+          <input type="number" id="payrollThrAmount" class="input" min="0" step="1000" placeholder="Opsional" disabled>
+        </div>
+
+        <div class="form-row" data-employee-component="CONFIG" hidden>
+          <label class="label" for="payrollMonthlyTaxOverride">PPh21 Override <span style="color:#ef4444;font-weight:bold;" title="Komponen belum disahkan / orphan">**</span></label>
+          <input type="number" id="payrollMonthlyTaxOverride" class="input" min="0" step="1000" placeholder="Opsional" disabled>
+        </div>
+
+        <!-- Hidden container for backward compatibility with scripts checking pdEmployeeGenerateSection -->
+        <div id="pdEmployeeGenerateSection" hidden style="display:none;"></div>
         <div id="pdProjectGenerateBanner" hidden aria-hidden="true"></div>
+<div class="btn-row payroll-generate-actions" style="grid-column:1/-1;">
 
-        <div class="payroll-form-section payroll-generate-only-section" id="pdEmployeeGenerateSection" hidden>
 
-          <h4 class="payroll-form-section-title">Input khusus Generate periode ini</h4>
-
-          <p class="field-hint">Input di bawah tidak ikut Saved Profile dan akan kosong lagi saat Load Saved atau ganti Employee. Nilai THR serta PPh21 Existing perlu ditinjau sebelum hasil dipakai.</p>
-
-          <div class="payroll-advanced-grid">
-
-            <div class="form-row">
-
-              <label class="label" for="payrollIsThrPeriod">THR Period</label>
-
-              <label class="check-inline" style="height:40px;display:flex;align-items:center;cursor:pointer;"><input type="checkbox" id="payrollIsThrPeriod"><span style="font-size:13px;font-weight:600;margin-left:6px;">Masukkan THR periode ini</span></label>
-
-            </div>
-
-            <div class="form-row"><label class="label" for="payrollTenureMonths">Tenure Months</label><input type="number" id="payrollTenureMonths" class="input" min="0" step="1" placeholder="12"></div>
-
-            <div class="form-row"><label class="label" for="payrollThrAmount">THR Override</label><input type="number" id="payrollThrAmount" class="input" min="0" step="1000" placeholder="Opsional"></div>
-
-            <div class="form-row"><label class="label" for="payrollMonthlyTaxOverride">PPh21 Override</label><input type="number" id="payrollMonthlyTaxOverride" class="input" min="0" step="1000" placeholder="Opsional"></div>
-
-          </div>
-
-        </div>
-
-        <div class="btn-row payroll-generate-actions" style="grid-column:1/-1;">
 
           <button type="button" class="btn secondary" id="btnSavePayrollProfile">
 
+
+
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:6px;">
+
+
 
               <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
 
+
+
               <polyline points="17 21 17 13 7 13 7 21"/>
+
+
 
               <polyline points="7 3 7 8 15 8"/>
 
+
+
             </svg>
+
+
 
             <span id="btnSavePayrollProfileText">Saved Profile</span>
 
+
+
           </button>
+
+
 
           <button type="button" class="btn secondary" id="btnLoadSavedPayrollProfile">Load Saved</button>
 
+
+
           <button type="submit" class="btn primary" id="btnGeneratePayroll">Generate</button>
+
+
 
           <span id="payrollProfileSaveStatus" class="field-hint payroll-profile-save-status pd-version-badge" data-state="idle" role="status" aria-live="polite">Belum tersimpan</span>
 
+
+
         </div>
+
+
 
       </div>
 
+
+
     </form>
+
+
 
   </div>
 
+
+
 </div>
+
+
 
 <div class="modal payroll-profile-info-modal" id="payrollProfileInfoModal" aria-hidden="true">
 
+
+
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="payrollProfileInfoTitle" aria-describedby="payrollProfileInfoText">
+
+
 
     <div class="modal-title">
 
+
+
       <strong id="payrollProfileInfoTitle">Profil Payroll Existing</strong>
+
+
 
       <button type="button" class="payroll-profile-info-close" id="btnClosePayrollProfileInfo" aria-label="Tutup penjelasan">×</button>
 
+
+
     </div>
+
+
 
     <div class="modal-body">
 
+
+
       <p id="payrollProfileInfoText">Periode mengikuti Policy Payroll. Pada Scope Project, panel ini berfungsi sebagai fallback default: gaji pokok diatur per Jabatan, sedangkan komponen potongan dan BPJS menjadi acuan seluruh personil Project. Pada Scope Employee, profil disimpan khusus untuk karyawan yang dipilih. Generate membuat draft dari Timesheet approved/locked dan Overtime approved pada periode terkunci; review hasilnya di Records Existing.</p>
+
+
 
     </div>
 
+
+
   </div>
 
+
+
 </div>
+
+
 

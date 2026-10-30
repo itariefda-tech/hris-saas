@@ -45,12 +45,14 @@ def test_payroll_scheme_is_exposed_by_employee_payroll_profile_only():
     root = Path(__file__).resolve().parents[1]
     payroll_ui = (root / "templates/dashboard/admin_payroll.html").read_text(encoding="utf-8")
     payroll_design_ui = (root / "templates/dashboard/_payroll_design.html").read_text(encoding="utf-8")
+    payroll_existing_ui = (root / "templates/dashboard/_payroll_existing_profile.html").read_text(encoding="utf-8")
+    combined_ui = payroll_design_ui + payroll_existing_ui
     policy_ui = (root / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
 
-    assert 'id="payrollProfileScheme"' in payroll_design_ui
-    assert 'value="PRORATED_ATTENDANCE"' in payroll_design_ui
-    assert 'value="FULL_MONTHLY_DEDUCTION"' in payroll_design_ui
-    assert "Ikuti konfigurasi sebelumnya" not in payroll_design_ui
+    assert 'id="payrollProfileScheme"' in combined_ui
+    assert 'value="PRORATED_ATTENDANCE"' in combined_ui
+    assert 'value="FULL_MONTHLY_DEDUCTION"' in combined_ui
+    assert "Ikuti konfigurasi sebelumnya" not in combined_ui
     assert 'name="payroll_scheme"' not in policy_ui
 
 

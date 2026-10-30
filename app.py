@@ -10605,7 +10605,7 @@ def create_app() -> Flask:
             )
             deductions = _payroll_component_payload(
                 source.get("deductions"),
-                {"loan", "penalty", "custom"},
+                {"loan", "penalty", "custom", "potongan_lain", "lain"},
             )
         except ValueError as exc:
             return jsonify(ok=False, message=str(exc)), 400

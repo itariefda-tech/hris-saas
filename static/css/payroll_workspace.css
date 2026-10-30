@@ -3878,9 +3878,9 @@ html[data-theme="light"] #gmiDesign .pd-policy-matrix tr:hover td:first-child { 
 
 /* ── Component Treatment Table (+2px Font Size: 14px cells, 13.5px headers) ── */
 
-#gmiDesign .pd-policy-component-card > .pd-sub-card__body { padding: 14px 16px 16px; }
+.payroll-workspace .pd-policy-component-card > .pd-sub-card__body { padding: 14px 16px 16px; }
 
-#gmiDesign .pd-policy-component-matrix-wrap {
+.payroll-workspace .pd-policy-component-matrix-wrap {
 
   overflow-x: auto;
 
@@ -3894,11 +3894,11 @@ html[data-theme="light"] #gmiDesign .pd-policy-matrix tr:hover td:first-child { 
 
 }
 
-#gmiDesign .pd-policy-component-matrix {
+.payroll-workspace .pd-policy-component-matrix {
 
-  width: 1300px;
+  width: 100%;
 
-  min-width: 1300px;
+  min-width: 960px;
 
   table-layout: fixed;
 
@@ -3908,9 +3908,9 @@ html[data-theme="light"] #gmiDesign .pd-policy-matrix tr:hover td:first-child { 
 
 }
 
-#gmiDesign .pd-policy-component-matrix th,
+.payroll-workspace .pd-policy-component-matrix th,
 
-#gmiDesign .pd-policy-component-matrix td {
+.payroll-workspace .pd-policy-component-matrix td {
 
   padding: 6px 10px;
 
@@ -3922,7 +3922,7 @@ html[data-theme="light"] #gmiDesign .pd-policy-matrix tr:hover td:first-child { 
 
 }
 
-#gmiDesign .pd-policy-component-matrix th {
+.payroll-workspace .pd-policy-component-matrix th {
 
   height: 44px;
 
@@ -3944,7 +3944,7 @@ html[data-theme="light"] #gmiDesign .pd-policy-matrix tr:hover td:first-child { 
 
 }
 
-html[data-theme="light"] #gmiDesign .pd-policy-component-matrix th {
+html[data-theme="light"] .payroll-workspace .pd-policy-component-matrix th {
 
   background: #f1f5f9;
 
@@ -3954,7 +3954,7 @@ html[data-theme="light"] #gmiDesign .pd-policy-component-matrix th {
 
 }
 
-#gmiDesign .pd-policy-component-matrix td {
+.payroll-workspace .pd-policy-component-matrix td {
 
   height: 50px;
 
@@ -3966,7 +3966,7 @@ html[data-theme="light"] #gmiDesign .pd-policy-component-matrix th {
 
 }
 
-html[data-theme="light"] #gmiDesign .pd-policy-component-matrix td {
+html[data-theme="light"] .payroll-workspace .pd-policy-component-matrix td {
 
   background: #ffffff;
 
@@ -3974,31 +3974,29 @@ html[data-theme="light"] #gmiDesign .pd-policy-component-matrix td {
 
 }
 
-#gmiDesign .pd-policy-component-matrix tr:hover td {
+.payroll-workspace .pd-policy-component-matrix tr:hover td {
 
   background: color-mix(in srgb, var(--panel) 88%, var(--accent) 5%);
 
 }
 
-html[data-theme="light"] #gmiDesign .pd-policy-component-matrix tr:hover td {
+html[data-theme="light"] .payroll-workspace .pd-policy-component-matrix tr:hover td {
 
   background: #f8fafc;
 
 }
 
-/* Component Column Widths */
+/* Component Column Widths (3 columns: Komponen, Penggunaan, Referensi periode) */
 
-#gmiDesign .pd-policy-component-matrix th:nth-child(1), #gmiDesign .pd-policy-component-matrix td:nth-child(1) { width: 260px; font-weight: 800; }
+.payroll-workspace .pd-policy-component-matrix th:nth-child(1), .payroll-workspace .pd-policy-component-matrix td:nth-child(1) { width: 280px; font-weight: 800; }
 
-#gmiDesign .pd-policy-component-matrix th:nth-child(2), #gmiDesign .pd-policy-component-matrix td:nth-child(2) { width: 250px; font-weight: 600; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.payroll-workspace .pd-policy-component-matrix th:nth-child(2), .payroll-workspace .pd-policy-component-matrix td:nth-child(2) { width: 280px; }
 
-#gmiDesign .pd-policy-component-matrix th:nth-child(3), #gmiDesign .pd-policy-component-matrix td:nth-child(3) { width: 250px; }
+.payroll-workspace .pd-policy-component-matrix th:nth-child(3), .payroll-workspace .pd-policy-component-matrix td:nth-child(3) { width: auto; min-width: 400px; }
 
-#gmiDesign .pd-policy-component-matrix th:nth-child(4), #gmiDesign .pd-policy-component-matrix td:nth-child(4) { width: 540px; }
+.payroll-workspace .pd-policy-component-matrix input.input,
 
-#gmiDesign .pd-policy-component-matrix input.input,
-
-#gmiDesign .pd-policy-component-matrix select.input {
+.payroll-workspace .pd-policy-component-matrix select.input {
 
   width: 100%;
 
@@ -4028,9 +4026,9 @@ html[data-theme="light"] #gmiDesign .pd-policy-component-matrix tr:hover td {
 
 }
 
-html[data-theme="light"] #gmiDesign .pd-policy-component-matrix input.input,
+html[data-theme="light"] .payroll-workspace .pd-policy-component-matrix input.input,
 
-html[data-theme="light"] #gmiDesign .pd-policy-component-matrix select.input {
+html[data-theme="light"] .payroll-workspace .pd-policy-component-matrix select.input {
 
   background: #ffffff;
 
@@ -4040,9 +4038,9 @@ html[data-theme="light"] #gmiDesign .pd-policy-component-matrix select.input {
 
 }
 
-#gmiDesign .pd-policy-component-matrix input.input:focus,
+.payroll-workspace .pd-policy-component-matrix input.input:focus,
 
-#gmiDesign .pd-policy-component-matrix select.input:focus {
+.payroll-workspace .pd-policy-component-matrix select.input:focus {
 
   border-color: #2563eb;
 
@@ -4052,9 +4050,9 @@ html[data-theme="light"] #gmiDesign .pd-policy-component-matrix select.input {
 
 }
 
-#gmiDesign .pd-policy-component-matrix th:first-child,
+.payroll-workspace .pd-policy-component-matrix th:first-child,
 
-#gmiDesign .pd-policy-component-matrix td:first-child {
+.payroll-workspace .pd-policy-component-matrix td:first-child {
 
   position: sticky;
 
@@ -4064,7 +4062,7 @@ html[data-theme="light"] #gmiDesign .pd-policy-component-matrix select.input {
 
 }
 
-#gmiDesign .pd-policy-component-matrix th:first-child {
+.payroll-workspace .pd-policy-component-matrix th:first-child {
 
   z-index: 5;
 
@@ -4072,7 +4070,7 @@ html[data-theme="light"] #gmiDesign .pd-policy-component-matrix select.input {
 
 }
 
-#gmiDesign .pd-policy-component-matrix td:first-child {
+.payroll-workspace .pd-policy-component-matrix td:first-child {
 
   z-index: 3;
 
@@ -4080,17 +4078,17 @@ html[data-theme="light"] #gmiDesign .pd-policy-component-matrix select.input {
 
 }
 
-html[data-theme="light"] #gmiDesign .pd-policy-component-matrix th:first-child { background: #edf2f7; }
+html[data-theme="light"] .payroll-workspace .pd-policy-component-matrix th:first-child { background: #edf2f7; }
 
-html[data-theme="light"] #gmiDesign .pd-policy-component-matrix td:first-child { background: #ffffff; }
+html[data-theme="light"] .payroll-workspace .pd-policy-component-matrix td:first-child { background: #ffffff; }
 
-#gmiDesign .pd-policy-component-matrix tr:hover td:first-child {
+.payroll-workspace .pd-policy-component-matrix tr:hover td:first-child {
 
   background: color-mix(in srgb, var(--panel) 88%, var(--accent) 5%);
 
 }
 
-html[data-theme="light"] #gmiDesign .pd-policy-component-matrix tr:hover td:first-child { background: #f8fafc; }
+html[data-theme="light"] .payroll-workspace .pd-policy-component-matrix tr:hover td:first-child { background: #f8fafc; }
 
 /* ── Panel Catatan (+2px Font Size) ── */
 
@@ -6470,7 +6468,9 @@ html[data-theme="light"] .payroll-guide-modal-btn {
 
 .payroll-guide-modal-card {
 
-  width: min(860px, calc(100vw - 32px)) !important;
+  width: min(1075px, calc(100vw - 32px)) !important;
+
+  max-width: min(1075px, calc(100vw - 32px)) !important;
 
   max-height: min(90vh, 880px) !important;
 

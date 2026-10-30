@@ -42,6 +42,10 @@ def test_payroll_draft_source_labels_never_claim_approval():
 
 def test_gmi_component_catalog_is_in_payroll_guide(configured_setup,workspace_browser):
 
+    fixture,_,conn,_,_,_=configured_setup
+    conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300 AND tenant_id=50100")
+    conn.commit()
+
     page,_,_,_=workspace_browser
 
     page_errors=[]
@@ -50,11 +54,11 @@ def test_gmi_component_catalog_is_in_payroll_guide(configured_setup,workspace_br
 
     page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period=2026-07',wait_until='networkidle')
 
-    assert page.locator('[data-pd-binder-tab]').count()==2
+    assert page.locator('[data-pd-binder-tab]').count()==0
 
     assert page.locator('[data-pd-binder-tab="components"]').count()==0
 
-    page.locator('#btnOpenPayrollGuide').click()
+    page.locator('#btnOpenPayrollGuide').click(force=True)
 
     guide=page.locator('#payrollWorkflowGuideModal')
 
@@ -73,6 +77,8 @@ def test_gmi_component_catalog_is_in_payroll_guide(configured_setup,workspace_br
     assert '(2)' in guide.locator('.gmi-component-reference summary').inner_text()
 
     assert 'belum disahkan' in guide.locator('.payroll-guide-components').inner_text()
+    assert guide.locator('.pd-policy-component-matrix').is_visible()
+    assert guide.locator('.pd-policy-component-matrix thead th').all_inner_texts() == ['KOMPONEN', 'PENGGUNAAN']
 
 
 
@@ -146,15 +152,9 @@ def test_project_position_salary_draft_add_save_reload_and_scope(configured_setu
 
     row.locator('[data-project-rate-base]').fill('3500000')
 
-    row.locator('[data-project-rate-reason]').fill('Default Project untuk Jabatan Security Officer')
-
-    row.locator('summary').click()
-
-    row.locator('[data-project-rate-component="FIX_OT"] [data-project-rate-value]').fill('500000')
-
     with page.expect_response(lambda response:'/api/payroll/compensation' in response.url and response.request.method=='POST') as saved:
 
-        row.locator('[data-project-rate-save]').click()
+        page.locator('#btnSavePayrollProfile').click()
 
     assert saved.value.status==200,saved.value.text()
 
@@ -174,11 +174,9 @@ def test_project_position_salary_draft_add_save_reload_and_scope(configured_setu
 
     saved_row.locator('[data-project-rate-base]').fill('3600000')
 
-    saved_row.locator('[data-project-rate-reason]').fill('Revisi default Project untuk Jabatan Security Officer')
-
     with page.expect_response(lambda response:'/api/payroll/compensation/' in response.url and '/revise' in response.url and response.request.method=='POST') as revised:
 
-        saved_row.locator('[data-project-rate-save]').click()
+        page.locator('#btnSavePayrollProfile').click()
 
     assert revised.value.status==200,revised.value.text()
 
@@ -192,11 +190,9 @@ def test_project_position_salary_draft_add_save_reload_and_scope(configured_setu
 
     second.locator('[data-project-rate-base]').fill('4000000')
 
-    second.locator('[data-project-rate-reason]').fill('Default Project untuk Jabatan DANRU')
-
     with page.expect_response(lambda response:'/api/payroll/compensation' in response.url and response.request.method=='POST') as added:
 
-        second.locator('[data-project-rate-save]').click()
+        page.locator('#btnSavePayrollProfile').click()
 
     assert added.value.status==200,added.value.text()
 
@@ -210,7 +206,7 @@ def test_project_position_salary_draft_add_save_reload_and_scope(configured_setu
 
     assert card.evaluate('el=>el.scrollWidth<=el.clientWidth+2')
 
-    page.locator('#pdProjectRateAdd').click()
+    page.locator('[data-project-rate-add]').first.click()
 
     page.once('dialog',lambda dialog:dialog.dismiss())
 
@@ -248,7 +244,7 @@ def test_setup_policy_and_employee_attendance_scope_switches(configured_setup,wo
 
     assert page.locator('[data-pd-setup-scope="project"]').evaluate('el=>getComputedStyle(el).height')=='13px'
 
-    assert page.locator('[data-pd-binder-tab]').count()==2
+    assert page.locator('[data-pd-binder-tab]').count()==0
 
     assert page.locator('[data-pd-binder-tab="employee"]').count()==0
 
@@ -436,9 +432,9 @@ def test_project_period_policy_form_saves_draft_and_reload(configured_setup,work
 
     assert page.locator('#pdPolicyScheduleStatus').is_hidden()
 
-    assert page.locator('#pdPolicySource').is_visible()
+    assert page.locator('#pdPolicySource').is_hidden()
 
-    assert page.locator('#pdPolicyReason').is_visible()
+    assert page.locator('#pdPolicyReason').is_hidden()
 
     assert page.locator('#pdPolicySchedule').get_attribute('placeholder')=='21'
 
@@ -486,7 +482,7 @@ def test_project_period_policy_form_saves_draft_and_reload(configured_setup,work
 
     assert page.locator('#pdPolicyScheduleStatus').input_value() == 'UNRESOLVED'
 
-    assert page.locator('#pdPolicyComponents tr').first.locator('td').count() == 4
+    assert page.locator('#pdPolicyComponents tr').first.locator('td').count() == 2
 
     page.locator('[data-policy-custom-toggle="corp"]').click()
 
@@ -823,4 +819,5 @@ def test_employee_attendance_api_counts_reload_failure_retry_and_no_excel_fallba
         screenshots=os.environ.get('PAYROLL_DESIGN_SCREENSHOT_DIR')
 
         if screenshots:page.screenshot(path=str(Path(screenshots)/f'attendance-source-{width}.png'),full_page=True)
+
 
