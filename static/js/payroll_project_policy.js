@@ -10,6 +10,8 @@
 
   const form = root.querySelector('#pdProjectPolicyForm');
 
+  const policyDraftFields = root.querySelector('#pdPolicyDraftFields');
+
   const contextPeriod = root.querySelector('#pdContextPeriod');
 
   const status = root.querySelector('#pdPolicyMessage');
@@ -43,6 +45,11 @@
   const siteId = String(root.dataset.siteId || document.getElementById('payrollWorkspace')?.dataset.siteId || '').trim();
 
   if (!siteId) { status.textContent = 'Pilih satu Project pada filter di atas.'; return; }
+
+  const calculationScheme = root.querySelector('#payrollProjectCalculationScheme');
+  if (calculationScheme && ['PRORATED_ATTENDANCE','FULL_MONTHLY_DEDUCTION'].includes(root.dataset.payrollCalculationScheme)) {
+    calculationScheme.value = root.dataset.payrollCalculationScheme;
+  }
 
   if (version) setVersionBadge(version.textContent.trim() || 'Belum tersimpan');
 
@@ -345,6 +352,13 @@
   }
   function renderForm(data) {
 
+    if (calculationScheme) {
+      if (['PRORATED_ATTENDANCE','FULL_MONTHLY_DEDUCTION'].includes(data.payroll_calculation_scheme)) {
+        calculationScheme.value = data.payroll_calculation_scheme;
+      }
+      calculationScheme.disabled = !data.can_save;
+    }
+
     for (const key of policyFields) form.elements[key].value = data.project_policy[key] || '';
 
     for (const key of settingsFields) form.elements[key].value = data.settings[key] || '';
@@ -359,7 +373,7 @@
 
     renderComponents(data.component_catalogue, data.components);
 
-    form.hidden = false;
+    policyDraftFields.hidden = false;
 
   }
 
@@ -375,7 +389,7 @@
 
       current = null;
 
-      form.hidden = true;
+      policyDraftFields.hidden = true;
 
       loadLatestButton.disabled = true;
 
@@ -385,7 +399,7 @@
 
     }
 
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) { form.hidden = true; show('Pilih bulan periode yang valid.', true); return; }
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) { policyDraftFields.hidden = true; show('Pilih bulan periode yang valid.', true); return; }
 
     loading = true;
 
@@ -393,7 +407,7 @@
 
     loadLatestButton.disabled = true;
 
-    form.hidden = true;
+    policyDraftFields.hidden = true;
 
     show(`Memuat policy ${target.scope === 'employee' ? 'Employee' : 'Project'} untuk periode aktif…`);
 
@@ -541,7 +555,7 @@
 
       current = null;
 
-      form.hidden = true;
+      policyDraftFields.hidden = true;
 
       loadLatestButton.disabled = true;
 
@@ -595,7 +609,7 @@
 
     if(scopeTarget.scope==='employee'){
 
-      ++generation;current=null;form.hidden=true;loadLatestButton.disabled=true;
+      ++generation;current=null;policyDraftFields.hidden=true;loadLatestButton.disabled=true;
 
       show('Memeriksa Employee pada Project dan periode terpilih…');
 
@@ -612,6 +626,8 @@
   form.addEventListener('input', () => { isDirty = true; });
 
   form.addEventListener('change', () => { isDirty = true; });
+
+  calculationScheme?.addEventListener('change', () => { isDirty = true; });
 
   // Treatment components table in guide modal is an orphan reference tool and does not dirty the main policy form
   document.getElementById('payrollProjectSelect')?.addEventListener('change', event => {
@@ -647,6 +663,8 @@
       period, expected_version: current.saved?.version_no || 0,
 
       project_policy: Object.fromEntries(policyFields.map(key => [key, form.elements[key].value.trim()])),
+
+      payroll_calculation_scheme: calculationScheme?.value || 'PRORATED_ATTENDANCE',
 
       settings: {...Object.fromEntries(settingsFields.map(key => [key, form.elements[key].value.trim()])),
 
@@ -689,6 +707,8 @@
       if (form.elements.period.value !== period) return;
 
       current = body.data;
+
+      if (calculationScheme && current.payroll_calculation_scheme) calculationScheme.value = current.payroll_calculation_scheme;
 
       isDirty = false;
 

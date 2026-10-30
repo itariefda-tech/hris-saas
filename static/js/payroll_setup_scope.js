@@ -369,27 +369,6 @@
 
 
 
-    const schemeHint = profileCard.querySelector('#payrollProfileSchemeHint');
-
-
-
-    if (schemeHint) {
-
-
-
-      schemeHint.textContent = activeScope === 'project'
-
-
-
-        ? 'Skema default yang diwarisi seluruh personil Project saat tidak ada penetapan khusus.'
-
-
-
-        : 'Disimpan khusus untuk Employee yang dipilih dan menjadi prioritas saat payroll dihitung.';
-
-
-
-    }
 
 
 

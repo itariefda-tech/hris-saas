@@ -4,7 +4,7 @@
 {% set subtitle = "Setup Payroll, sumber data, dan Payroll existing" %}
 
 {% block head_extra %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/payroll_workspace.css') }}?v={{ boot_id|default('20261024_v8') }}_20261030_project_position_rates" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/payroll_workspace.css') }}?v={{ boot_id|default('20261024_v8') }}_20261030_project_policy_shared_fields" />
 {% endblock %}
 
 {% block body %}
@@ -874,5 +874,5 @@ html[data-theme="light"] .payroll-advanced-box {
 }
 </style>
 
-<script src="{{ url_for('static', filename='js/payroll_workspace.js', v='20261030-compensation-profile-rates') }}"></script>
+<script src="{{ url_for('static', filename='js/payroll_workspace.js', v='20261030-project-policy-earning-sources') }}"></script>
 {% endblock %}

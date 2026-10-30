@@ -31,6 +31,7 @@ PROJECT_POLICY_FIELDS = {'project_schedule_days', 'project_schedule_status', 'co
                          'corp_rate_status', 'daily_treatment', 'daily_status',
                          'external_overtime_treatment', 'external_overtime_status', 'source_reference'}
 POLICY_STATUSES = {'UNRESOLVED', 'OBSERVED_PATTERN', 'USER_CONFIRMED'}
+PAYROLL_CALCULATION_SCHEMES = {'PRORATED_ATTENDANCE', 'FULL_MONTHLY_DEDUCTION'}
 
 
 def project_policy_defaults():
@@ -235,8 +236,11 @@ class SetupConfigurationService:
             saved = self.latest_employee_policy(period, employee_id)
         effective = saved or project_default
         settings = effective['settings'] if effective else empty_policy_settings(period)
+        site = self.conn.execute('SELECT payroll_calculation_scheme FROM sites WHERE id=? AND tenant_id=?',
+                                 (self.site_id, self.tenant_id)).fetchone()
         return dict(period=period, saved=saved, settings=settings,
                     project_policy={**project_policy_defaults(), **settings.get('project_policy', {})},
+                    payroll_calculation_scheme=site['payroll_calculation_scheme'] if site else 'PRORATED_ATTENDANCE',
                     components=effective['components'] if effective else empty_policy_components(),
                     effective_scope='employee' if saved and employee_id is not None else 'project',
                     project_default_version=project_default['version_no'] if project_default else 0,
@@ -255,8 +259,14 @@ class SetupConfigurationService:
         if not self.conn.execute('SELECT 1 FROM users WHERE id=? AND tenant_id=?', (actor_id, self.tenant_id)).fetchone():
             raise SetupConfigurationError('SETUP_ACTOR_SCOPE_DENIED', 403)
         required = {'period', 'expected_version', 'settings', 'project_policy', 'components', 'reason'}
-        if not isinstance(payload, dict) or set(payload) != required | ({'expected_project_version'} if employee_id is not None else set()):
+        optional = {'payroll_calculation_scheme'}
+        if not isinstance(payload, dict) or set(payload) not in (
+                required | ({'expected_project_version'} if employee_id is not None else set()),
+                required | optional | ({'expected_project_version'} if employee_id is not None else set())):
             raise SetupConfigurationError('SETUP_INVALID_PAYLOAD')
+        calculation_scheme = payload.get('payroll_calculation_scheme')
+        if calculation_scheme is not None and calculation_scheme not in PAYROLL_CALCULATION_SCHEMES:
+            raise SetupConfigurationError('PAYROLL_CALCULATION_SCHEME_INVALID', 422)
         period = payload['period']
         start, end = period_dates(period)
         if employee_id is not None:
@@ -327,6 +337,8 @@ class SetupConfigurationService:
             if row['mode'] not in modes: raise SetupConfigurationError('SETUP_INVALID_COMPONENT_TREATMENT')
         normalized = {'period':period,'expected_version':payload['expected_version'], 'settings':incoming,
                       'project_policy':policy, 'components':sorted(components,key=lambda row:row['code']), 'reason':reason.strip()}
+        if calculation_scheme is not None:
+            normalized['payroll_calculation_scheme'] = calculation_scheme
         if employee_id is not None:
             normalized['expected_project_version'] = payload['expected_project_version']
         key_hash = hashlib.sha256(request_key.encode()).hexdigest()
@@ -349,6 +361,12 @@ class SetupConfigurationService:
                 project_default = self.latest(period)
                 if (project_default['version_no'] if project_default else 0) != payload['expected_project_version']:
                     raise SetupConfigurationError('SETUP_STALE_PROJECT_DEFAULT',409)
+            if calculation_scheme is not None:
+                updated = self.conn.execute('''UPDATE sites SET payroll_calculation_scheme=?,updated_at=?
+                    WHERE id=? AND tenant_id=?''',
+                    (calculation_scheme, datetime.now(timezone.utc).isoformat(), self.site_id, self.tenant_id))
+                if updated.rowcount != 1:
+                    raise SetupConfigurationError('SETUP_PROJECT_REQUIRED', 404)
             settings = {**(latest['settings'] if latest else empty_policy_settings(period)), **incoming,
                         'effective_from':start, 'effective_to':end, 'project_policy':policy}
             rate_setups = ([{k:v for k,v in slot.items() if k not in ('compensation_status','compensation_state_revision','values','source_current')}
