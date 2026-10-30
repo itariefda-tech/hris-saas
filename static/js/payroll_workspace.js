@@ -215,7 +215,13 @@
 
 
       if (control.closest('[data-project-component], #pdProjectRatesCard, #pdProjectFixOtCard')) {
-        control.disabled = isProjectScope ? (!payrollCanManage || profileBusy) : true;
+        control.disabled = isProjectScope ? (!payrollCanManage || profileBusy || document.getElementById('gmiDesign')?.dataset.projectCompCanSave !== 'true') : true;
+        return;
+      }
+
+      if (control.closest('[data-compensation-draft-field]')) {
+        const row = control.closest('[data-compensation-draft-field]');
+        control.disabled = !payrollCanManage || row.dataset.compBusy === 'true' || control.dataset.compReadonly === 'true' || !selectedProfileEmployeeEmail;
         return;
       }
 
@@ -510,7 +516,6 @@
 
 
       overtime_rate: parseFloat(document.getElementById('payrollOvertimeRate')?.value || '0'),
-      overtime_duty_rate: parseFloat(document.getElementById('payrollOvertimeDutyRate')?.value || '0'),
 
 
 
@@ -575,7 +580,6 @@
 
 
     document.getElementById('payrollOvertimeRate').value = Number(profile.overtime_rate || 0) || '';
-    if (document.getElementById('payrollOvertimeDutyRate')) document.getElementById('payrollOvertimeDutyRate').value = Number(profile.overtime_duty_rate || 0) || '';
     const ptkpBadge = document.getElementById('pdEmployeePtkpBadge');
     if (ptkpBadge) {
       const ptkp = profile.tax_status || 'Belum Diset';
@@ -599,20 +603,6 @@
 
 
     });
-
-
-
-    const fixOtInp = document.getElementById('payrollFixOtEmployee');
-
-    if (fixOtInp) fixOtInp.value = Number(profile.fix_ot || profile.fix_ot_rate || (profile.allowances || {}).fix_ot || 0) || '';
-
-    const thrInp = document.getElementById('payrollThrEmployee');
-
-    if (thrInp) thrInp.value = Number(profile.thr_amount || profile.thr || 0) || '';
-
-    const lessInp = document.getElementById('payrollLessSalaryEmployee');
-
-    if (lessInp) lessInp.value = Number(profile.less_salary || (profile.allowances || {}).less_salary || 0) || '';
 
 
 
@@ -2917,6 +2907,8 @@
 
 
     });
+
+    window.addEventListener('payroll-compensation-state-change', syncProfileControls);
 
 
 

@@ -1,6 +1,8 @@
 <section id="gmiDesign" class="pd-panel" {% if payroll_active_tab != 'gmiDesign' %}hidden{% endif %} aria-labelledby="gmiTabDesign"
 
  data-site-id="{{ payroll_selected_project.id if payroll_selected_project else '' }}"
+ data-can-manage="{{ payroll_can_manage|default(false)|tojson }}"
+ data-project-comp-can-save="false"
 
  data-project-employees-endpoint="{{ url_for('payroll_project_employees') }}"
 
@@ -617,5 +619,7 @@
 
 <script src="{{ url_for('static', filename='js/payroll_project_policy.js', v='20261029-component-navigation-copy') }}" defer></script>
 
-<script src="{{ url_for('static', filename='js/payroll_project_rates.js', v='20261030-project-position-rates') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_project_rates.js', v='20261030-project-position-compensation') }}" defer></script>
+
+<script src="{{ url_for('static', filename='js/payroll_employee_earning.js', v='20261030-employee-earning-compensation') }}" defer></script>
 

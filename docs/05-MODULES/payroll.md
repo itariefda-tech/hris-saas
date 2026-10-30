@@ -302,6 +302,28 @@ riwayat link Employee tetap ada; tidak ada penghapusan schema atau data. Scope
 Employee memakai form Policy yang sama untuk menyimpan revisi policy Employee;
 panel Attendance tetap baca saja. Form Compensation/rate Employee tetap tersembunyi,
 sementara service, endpoint, dan riwayat link Employee tetap ada.
+Panel **Profil & Generate Payroll Existing** tetap memiliki dua kontrak earning.
+Scope Project membaca dan menyimpan revisi `SITE_POSITION_RATE` melalui
+`GET /api/payroll/compensation/project-rates` dan `POST /api/payroll/compensation`;
+komponen tambahan Less Salary dipetakan ke `BACKPAY_CANDIDATE`. Pada Scope Employee,
+field FIX OT, THR, dan Less Salary menyimpan/memuat revisi `EMPLOYEE_RATE` melalui
+`GET /api/payroll/compensation/employee-rate` dan endpoint create/revise Compensation,
+terikat ke tenant, canonical Site, Employee cohort Assignment, dan periode efektif.
+Semua revisi tetap `DRAFT` sampai lifecycle Compensation yang terpisah; perubahan ini
+tidak mengubah `/api/payroll/profile` atau input yang dibaca Generate Existing.
+Component policy dan perlakuan formula tetap belum disahkan.
+
+Field non-earning pada panel juga mengikuti owner masing-masing: rate telat/absen
+Project adalah draft Compensation per Jabatan; rate telat/absen, cicilan/komponen
+potongan dan rate Overtime per jam Employee disimpan lewat `/api/payroll/profile`.
+Rate deduction Project yang belum tersimpan ditampilkan kosong; form tidak mengisi
+angka default buatan. Nilai Loan/Potongan Lain Employee adalah recurring profile
+defaults dan bukan saldo ledger.
+Generate-only THR period/tenure/override dan PPh21 override dikirim pada request
+`/api/payroll/generate`, bukan Saved Profile. Overtime rate per duty tidak memiliki
+kontrak Payroll terpisah; field duplikat itu dihapus. Project tidak mengarang rate
+Overtime karena actual Overtime dimiliki modul Overtime dan harus approved.
+
 
 `payroll_setup_configuration_revisions` menyimpan periode, rentang berlaku, tanggal
 bayar terjadwal, masa pajak/bulan iuran, usulan rounding/absence/tax method, parameter

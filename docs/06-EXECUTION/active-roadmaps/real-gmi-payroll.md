@@ -5,7 +5,7 @@ status: ACTIVE
 module: payroll
 concern: real-gmi-payroll
 owner: payroll
-last_verified: 2026-10-26
+last_verified: 2026-10-30
 verified_against_commit: worktree
 supersedes: []
 code_references:
@@ -27,6 +27,7 @@ code_references:
   - services/attendance_employee_summary.py
   - migrations/20261026_payroll_employee_policy_revisions.sql
   - static/js/payroll_workspace.js
+  - static/js/payroll_employee_earning.js
   - templates/dashboard/_payroll_start.html
   - tests/test_payroll_workspace_browser.py
   - services/payroll_gmi_source_mapping.py
@@ -75,7 +76,7 @@ Tidak ada angka kemajuan baru tanpa evaluasi ulang exit criteria seluruh fase.
 - [x] **V8-02 — Rekonsiliasi aritmetika referensi:** hitung ulang Decimal enam relasi source pada `29_Rekonsiliasi_5P`, masing-masing 86/86 cocok (toleransi analisis Rp0,000001). Ini belum engine-to-source UAT; 2 excluded tetap terpisah dari 84 aktif.
 - [x] **V8-03 — Dokumen diselaraskan:** blueprint, roadmap dan pointer canonical diperbarui; Toro, default Corp Rate lima Project, Daily entitlement, payer/offset, hidden Loan, kit/Wagely dan batas rounding dicatat.
 - [x] **Checkpoint UI existing:** satu panel periode/nav, range badge, KPI redundan dihapus dan status ringkas dipasang. Skrip tidak lagi merujuk KPI; browser fokus 1 PASS pada sesi UI sebelumnya. Perubahan dokumen ini tidak menjalankan ulang browser.
-- [~] **V8-04 — Setup rate/kontrak individual:** Compensation memiliki SITE_POSITION_RATE/EMPLOYEE_RATE/EMPLOYEE_EXCEPTION dengan effective dates dan lifecycle. Scope Project kini mempunyai panel komponen untuk menambah draft default `SITE_POSITION_RATE` per Jabatan secara manual tanpa workbook; `BASE` wajib dan enam komponen penghasilan opsional. Ini belum approval atau integrasi engine. Form Compensation Employee masih tersembunyi dan pengisian tarif individual tanpa workbook tetap perlu delivery. Mode resolver EMPLOYEE tetap hanya menerima rate individual; resolver standar memakai Site/Position approved sebagai fallback ketika rate individual tidak ada. Dua Employee berjabatan sama tetap boleh mempunyai nominal berbeda.
+- [~] **V8-04 — Setup rate/kontrak individual:** Compensation memiliki `SITE_POSITION_RATE`/`EMPLOYEE_RATE`/`EMPLOYEE_EXCEPTION` dengan effective dates dan lifecycle. Scope Project pada panel Existing membuat draft per Jabatan untuk BASE dan komponen earning termasuk FIX_OT, tunjangan, THR, dan `BACKPAY_CANDIDATE`; form Compensation Employee pada panel yang sama kini membuat draft `EMPLOYEE_RATE` untuk FIX_OT, THR, dan `BACKPAY_CANDIDATE` tanpa workbook. Revisi ini tidak disetujui dan tidak dibaca oleh Generate Existing. Form-first Employee BASE/komponen lainnya, approval, serta integrasi engine tetap terbuka. Mode resolver EMPLOYEE tetap hanya menerima rate individual; resolver standar memakai Site/Position approved sebagai fallback ketika rate individual tidak ada. Dua Employee berjabatan sama tetap boleh mempunyai nominal berbeda.
 - [~] **V8-05 — Policy Project/periode:** draft editor/revision tersedia; schema membedakan UNRESOLVED/OBSERVED_PATTERN/USER_CONFIRMED. Jangan mengubah pola sumber atau default desain menjadi USER_CONFIRMED tanpa bukti owner. Pada 24 Okt 2026, PMR Bitung Mei memiliki revisi lokal DRAFT v4 dengan source/legal references, pembulatan rekomendasi, parameter BPJS yang memiliki dasar umum, dan mapping komponen; Daily eligibility, tax burden method, JKK risk class, JKM/JKP status, dan tujuh mapping komponen tetap terbuka. Pay date `2026-10-28` tidak diverifikasi ulang. Pada 25 Okt 2026, empat Site sampel non-PMR Mei memiliki revisi lokal DRAFT v2 dengan jadwal/divisor v8, pembulatan dan tax method sementara, rujukan, serta mapping 20 komponen. Daily dan lembur eksternal hanya terobservasi untuk Papertech; lokasi UMK, enrollment/status JKP, kelas risiko JKK, kontrak tax-burden, dan mapping komponen yang belum memiliki sumber tetap terbuka. Fingerprint setup lama diwariskan dan belum dibuktikan cocok dengan workbook v8; tidak ada rate atau link Employee baru. Lihat [evidence empat Site Mei](../../07-EVIDENCE/payroll-four-site-may-2026-policy-drafts.md) dan [evidence policy PMR Bitung Mei](../../07-EVIDENCE/payroll-pmr-bitung-may-2026-policy-reference-review.md).
 - [ ] **V8-06 — Reference engine lima Project:** versi aturan baru menggunakan policy revision dan divisor per Project; Corp Rate/absen/regular OT, Daily entitlement, gross/net normalized, payer offset dan hidden Loan. Runtime v1 masih PMR-only; jangan tandai lintas lima Project sudah implemented.
 - [ ] **V8-07 — Extract/snapshot refresh dan binding:** review private 86 source rows/84 aktif, matching Employee/Assignment bertanggal, mapping role, source fingerprint v8 dan policy revision. Buat revision baru; jangan menimpa snapshot/rate/source historical.

@@ -40,13 +40,11 @@
 
     { code: 'THR', cardId: 'pdProjectThrCard', rowsId: 'pdProjectThrRows', label: 'THR' },
 
+    { code: 'BACKPAY_CANDIDATE', cardId: 'pdProjectLessSalaryCard', rowsId: 'pdProjectLessSalaryRows', label: 'Less Salary' },
+
     { code: 'OTHER_DEDUCTION', cardId: 'pdProjectLateDeductionCard', rowsId: 'pdProjectLateDeductionRows', label: 'Late Deduction Rate' },
 
     { code: 'UNPAID_ABSENCE', cardId: 'pdProjectAbsentDeductionCard', rowsId: 'pdProjectAbsentDeductionRows', label: 'Absent Deduction Rate' },
-
-    { code: 'ACTUAL_OT', cardId: 'pdProjectOvertimeHourlyCard', rowsId: 'pdProjectOvertimeHourlyRows', label: 'Overtime Rate / Jam' },
-
-    { code: 'OVERTIME_DUTY', cardId: 'pdProjectOvertimeDutyCard', rowsId: 'pdProjectOvertimeDutyRows', label: 'Overtime Rate / Duty', isOrphan: true },
 
   ];
 
@@ -113,14 +111,6 @@
     if (valInput) {
 
       valInput.placeholder = cfg.label;
-
-      if (!saved) {
-
-        if (cfg.code === 'OTHER_DEDUCTION' && !valInput.value) valInput.value = '50000';
-
-        if (cfg.code === 'UNPAID_ABSENCE' && !valInput.value) valInput.value = '100000';
-
-      }
 
     }
 
@@ -206,6 +196,10 @@
 
     const period = periodInput ? periodInput.value : '';
 
+    root.dataset.projectCompCanSave = 'false';
+
+    window.dispatchEvent(new Event('payroll-compensation-state-change'));
+
     const current = ++generation;
 
     controller?.abort();
@@ -227,6 +221,10 @@
 
 
     if (!siteId || !/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) {
+
+      const status = root.querySelector('#pdProjectRatesStatus');
+
+      if (status) status.textContent = 'Pilih Project dan periode untuk memuat Compensation.';
 
       COMPONENTS.forEach(cfg => makeComponentRow(cfg));
 
@@ -268,6 +266,21 @@
 
         contract = body.data || {};
 
+        const canSave = Boolean(contract.available && contract.can_save);
+
+        root.dataset.projectCompCanSave = String(canSave);
+
+        const status = root.querySelector('#pdProjectRatesStatus');
+
+        if (status) {
+          status.textContent = !contract.available ? 'Compensation belum aktif untuk akun ini.'
+            : canSave ? 'Tarif Project disimpan sebagai Compensation DRAFT.'
+            : 'Scope ini hanya dapat melihat Compensation.';
+          status.dataset.state = canSave ? 'info' : 'warning';
+        }
+
+        window.dispatchEvent(new Event('payroll-compensation-state-change'));
+
         loadedPeriod = period;
 
         if (periodLabel) periodLabel.textContent = `Berlaku ${contract.effective_from || ''} — ${contract.effective_to || ''}`;
@@ -308,7 +321,13 @@
 
     } catch (e) {
 
-      // ignore
+      const status = root.querySelector('#pdProjectRatesStatus');
+
+      if (status) { status.textContent = 'Compensation tidak dapat dimuat. Coba ganti periode atau muat ulang halaman.'; status.dataset.state = 'error'; }
+
+      root.dataset.projectCompCanSave = 'false';
+
+      window.dispatchEvent(new Event('payroll-compensation-state-change'));
 
     } finally {
 
@@ -335,6 +354,8 @@
   async function saveAllRates() {
 
     if (saving) return { savedCount: 0 };
+
+    if (!contract?.available || !contract.can_save) throw new Error('Compensation belum tersedia atau izin simpan tidak ada.');
 
 
 
@@ -472,21 +493,17 @@
 
         const item = positionMap.get(posId);
 
-        if (!cfg.isOrphan) {
+        item.lines.push({
 
-          item.lines.push({
+          component_code: cfg.code,
 
-            component_code: cfg.code,
+          value_decimal: val,
 
-            value_decimal: val,
+          currency: 'IDR',
 
-            currency: 'IDR',
+          unit: 'MONTHLY'
 
-            unit: 'MONTHLY'
-
-          });
-
-        }
+        });
 
         item.rows.push(r);
 

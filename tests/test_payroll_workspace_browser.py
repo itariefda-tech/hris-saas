@@ -75,6 +75,14 @@ def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace
     page.locator('[data-payroll-open-tab="gmiDesign"]').last.click()
     page.locator("#payrollWorkflowGuideModal").wait_for(state="hidden")
     select_profile(page)
+    assert page.locator('#payrollSetupCard [title="Komponen belum disahkan / orphan"]').count() == 0
+    assert page.locator('#payrollOvertimeRate').is_visible()
+    assert page.locator('#payrollOvertimeDutyRate, #pdProjectOvertimeHourlyCard, #pdProjectOvertimeDutyCard').count() == 0
+    page.wait_for_function("document.querySelector('#employeeEarningDraftStatus')?.textContent.includes('Compensation belum aktif')")
+    assert page.locator('#btnSaveEmployeeEarningDraft').is_hidden()
+    assert page.locator('#pdEmployeeFixOtRow').is_hidden()
+    assert page.locator('#pdEmployeeThrRow').is_hidden()
+    assert page.locator('#pdEmployeeLessSalaryRow').is_hidden()
     assert page.locator('#btnTogglePayrollSetup, #btnCancelGenerate, #btnRetryPayrollProfile').count() == 0
     assert page.locator('#btnSavePayrollProfile').inner_text() == 'Saved Profile'
     assert page.locator('#btnLoadSavedPayrollProfile').inner_text() == 'Load Saved'
@@ -111,11 +119,19 @@ def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace
     assert reloaded.value.status == 200
     assert page.locator('#salaryBase').input_value() == '6000000'
     assert page.locator('#btnGeneratePayroll').is_enabled()
+    page.locator('#payrollIsThrPeriod').check()
+    page.locator('#payrollTenureMonths').fill('6')
+    page.locator('#payrollThrAmount').fill('1000')
+    page.locator('#payrollMonthlyTaxOverride').fill('2000')
     with page.expect_response(lambda response: "/api/payroll/generate?" in response.url) as generated:
         page.locator('#btnGeneratePayroll').click()
     assert generated.value.status == 200, generated.value.text()
     assert [urlsplit(request.url).path for request in posted] == ["/api/payroll/profile", "/api/payroll/generate"]
     assert not {"overtime_hours", "overtime_amount", "overtime_multiplier", "workforce_scope"} & posted[-1].post_data_json.keys()
+    assert posted[-1].post_data_json["is_thr_period"] is True
+    assert posted[-1].post_data_json["tenure_months"] == 6
+    assert posted[-1].post_data_json["thr_amount"] == 1000
+    assert posted[-1].post_data_json["monthly_tax_override"] == 2000
     record = generated.value.json()["data"]
     assert record["id"] == pid
     assert record["official_calculation_source"] == "approved_timesheet_and_overtime"

@@ -126,6 +126,90 @@ def test_project_rate_read_model_is_site_scoped_and_feature_gated(configured_set
 
 
 
+def test_employee_rate_read_model_is_site_employee_and_period_scoped(configured_setup):
+
+    fixture,source,conn,position_id,_,other_site=configured_setup
+
+    application,actor,_,_=fixture
+
+    created=rate_draft(fixture,source,conn,position_id,employee_id=50500,key='employee-read-model-rate')
+
+    def get(site_id=50300,employee_id=50500,period='2026-07'):
+
+        with application.test_request_context(f'/api/payroll/compensation/employee-rate?site_id={site_id}&employee_id={employee_id}&period={period}'):
+
+            p.session['user']={'tenant_id':actor.tenant_id}
+
+            return application.make_response(application.view_functions['payroll_compensation_employee_rate']())
+
+    result=get()
+
+    assert result.status_code==200,result.get_json()
+
+    assert result.headers['Cache-Control']=='no-store'
+
+    assert result.get_json()['data']['rate']['revision_id']==created['revision_id']
+
+    assert result.get_json()['data']['rate']['status']=='DRAFT'
+
+    assert {line['code'] for line in result.get_json()['data']['rate']['lines']}=={'BASE','FIX_OT'}
+
+    assert get(employee_id=99999).status_code==404
+
+    assert get(site_id=other_site).status_code==404
+
+
+
+def test_employee_existing_earning_fields_save_compensation_draft(configured_setup,workspace_browser):
+
+    fixture,_,conn,_,_,_=configured_setup
+
+    page,_,_,_=workspace_browser
+
+    page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period=2026-07',wait_until='networkidle')
+
+    page.locator('[data-pd-setup-scope="employee"]').check()
+
+    page.locator('#pdScopeEmployeeSelect').select_option('50500')
+
+    button=page.locator('#btnSaveEmployeeEarningDraft')
+
+    button.wait_for(state='visible')
+
+    page.locator('#payrollFixOtEmployee').fill('500000')
+
+    page.locator('#payrollThrEmployee').fill('250000')
+
+    with page.expect_response(lambda response:'/api/payroll/compensation' in response.url and response.request.method=='POST') as saved:
+
+        button.click()
+
+    assert saved.value.status==200,saved.value.text()
+
+    assert saved.value.json()['data']['status']=='DRAFT'
+
+    row=conn.execute("SELECT r.record_type,r.site_id,r.employee_id,v.status FROM payroll_compensation_records r JOIN payroll_compensation_revisions v ON v.record_id=r.id WHERE r.tenant_id=50100 AND r.site_id=50300 AND r.employee_id=50500 AND r.record_type='EMPLOYEE_RATE'").fetchone()
+
+    assert tuple(row)==('EMPLOYEE_RATE',50300,50500,'DRAFT')
+
+    assert {r[0] for r in conn.execute('SELECT component_code FROM payroll_compensation_lines WHERE revision_id=?',(saved.value.json()['data']['revision_id'],))}=={'FIX_OT','THR'}
+
+    page.reload(wait_until='networkidle')
+
+    page.locator('[data-pd-setup-scope="project"]').check()
+
+    with page.expect_response(lambda response:'/api/payroll/project-employees?' in response.url):
+        page.locator('[data-pd-setup-scope="employee"]').check()
+
+    with page.expect_response(lambda response:'/api/payroll/compensation/employee-rate?' in response.url):
+        page.locator('#pdScopeEmployeeSelect').select_option('50500')
+
+    assert page.locator('#payrollFixOtEmployee').input_value()=='500000'
+
+    assert page.locator('#payrollThrEmployee').input_value()=='250000'
+
+
+
 
 
 def test_project_position_salary_draft_add_save_reload_and_scope(configured_setup,workspace_browser):
@@ -140,7 +224,17 @@ def test_project_position_salary_draft_add_save_reload_and_scope(configured_setu
 
     card.wait_for(state='visible')
 
+    assert page.locator('#payrollSetupCard [title="Komponen belum disahkan / orphan"]').count()==0
+
+    assert page.locator('#pdProjectOvertimeRateInfo').is_visible()
+
+    assert page.locator('#pdProjectOvertimeHourlyCard, #pdProjectOvertimeDutyCard').count()==0
+
     page.locator('#pdProjectRateAdd:enabled').wait_for()
+
+    assert page.locator('#pdProjectLateDeductionRows [data-project-rate-value]').first.input_value()==''
+
+    assert page.locator('#pdProjectAbsentDeductionRows [data-project-rate-value]').first.input_value()==''
 
     assert page.locator('#pdProjectRatesPeriod').inner_text()=='Berlaku 2026-07-01 — 2026-07-31'
 
@@ -152,6 +246,12 @@ def test_project_position_salary_draft_add_save_reload_and_scope(configured_setu
 
     row.locator('[data-project-rate-base]').fill('3500000')
 
+    backpay=page.locator('#pdProjectLessSalaryRows [data-project-rate-position]').first
+
+    backpay.select_option(str(position_id))
+
+    page.locator('#pdProjectLessSalaryRows [data-project-rate-value]').first.fill('150000')
+
     with page.expect_response(lambda response:'/api/payroll/compensation' in response.url and response.request.method=='POST') as saved:
 
         page.locator('#btnSavePayrollProfile').click()
@@ -159,6 +259,8 @@ def test_project_position_salary_draft_add_save_reload_and_scope(configured_setu
     assert saved.value.status==200,saved.value.text()
 
     assert saved.value.json()['data']['status']=='DRAFT'
+
+    assert {item[0] for item in conn.execute("SELECT component_code FROM payroll_compensation_lines WHERE revision_id=?",(saved.value.json()['data']['revision_id'],))}=={'BASE','BACKPAY_CANDIDATE'}
 
     assert conn.execute("SELECT COUNT(*) FROM payroll_compensation_records WHERE tenant_id=50100 AND site_id=50300 AND position_id=? AND record_type='SITE_POSITION_RATE'",(position_id,)).fetchone()[0]==1
 

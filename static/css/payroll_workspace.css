@@ -6138,6 +6138,10 @@ html[data-theme="light"] .payroll-workspace .payroll-generate-filter {
 
 }
 
+.payroll-workspace .payroll-generate-grid .btn[hidden] {
+  display: none !important;
+}
+
 .payroll-workspace .payroll-form-section {
 
   grid-column: 1 / -1;
