@@ -305,8 +305,11 @@ sementara service, endpoint, dan riwayat link Employee tetap ada.
 Panel **Profil & Generate Payroll Existing** tetap memiliki dua kontrak earning.
 Scope Project membaca dan menyimpan revisi `SITE_POSITION_RATE` melalui
 `GET /api/payroll/compensation/project-rates` dan `POST /api/payroll/compensation`;
-komponen tambahan Less Salary dipetakan ke `BACKPAY_CANDIDATE`. Pada Scope Employee,
-field FIX OT, THR, dan Less Salary menyimpan/memuat revisi `EMPLOYEE_RATE` melalui
+Project juga menyimpan Overtime Rate per Jam (`HOUR`) dan per Duty (`DUTY`) per
+Jabatan sebagai Compensation DRAFT. Pada Scope Employee, Less Salary hanya milik
+Employee dan berarti koreksi kekurangan bayar gaji bulan lalu atau pengembalian
+akibat kelebihan bayar pajak. Field FIX OT, THR, Less Salary, dan Overtime Rate per
+Duty menyimpan/memuat revisi `EMPLOYEE_RATE` melalui
 `GET /api/payroll/compensation/employee-rate` dan endpoint create/revise Compensation,
 terikat ke tenant, canonical Site, Employee cohort Assignment, dan periode efektif.
 Semua revisi tetap `DRAFT` sampai lifecycle Compensation yang terpisah; perubahan ini
@@ -315,16 +318,17 @@ Component policy dan perlakuan formula tetap belum disahkan.
 
 Field non-earning pada panel juga mengikuti owner masing-masing: rate telat/absen
 Project adalah draft Compensation per Jabatan; rate telat/absen, cicilan/komponen
-potongan dan rate Overtime per jam Employee disimpan lewat `/api/payroll/profile`.
+potongan serta rate Overtime per jam Employee disimpan lewat `/api/payroll/profile`.
+Rate Overtime Project per Jam/per Duty dan rate Employee per Duty hanya menyimpan
+referensi Compensation DRAFT, belum mengubah rate snapshot atau kalkulasi Overtime.
 Rate deduction Project yang belum tersimpan ditampilkan kosong; form tidak mengisi
 angka default buatan. Nilai Loan/Potongan Lain Employee adalah recurring profile
 defaults dan bukan saldo ledger.
 Generate-only THR period/tenure/override dan PPh21 override dikirim pada request
-`/api/payroll/generate`, bukan Saved Profile. Overtime rate per duty tidak memiliki
-kontrak Payroll terpisah; field duplikat itu dihapus. Project tidak mengarang rate
-Overtime karena actual Overtime dimiliki modul Overtime dan harus approved.
+`/api/payroll/generate`, bukan Saved Profile. Actual Overtime tetap dimiliki modul
+Overtime dan hanya dipakai setelah approved serta period lock.
 
-
+
 `payroll_setup_configuration_revisions` menyimpan periode, rentang berlaku, tanggal
 bayar terjadwal, masa pajak/bulan iuran, usulan rounding/absence/tax method, parameter
 per-program BPJS dan penggunaan/reference komponen. Tabel link menyimpan mapping

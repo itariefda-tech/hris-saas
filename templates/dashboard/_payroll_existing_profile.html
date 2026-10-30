@@ -124,7 +124,6 @@
 
           <input type="number" id="salaryBase" class="input" placeholder="0" min="0" disabled>
 
-          <small class="field-hint">Gaji pokok individual karyawan. Jika kosong, mewarisi fallback default Jabatan Project.</small>
 
         </div>
 
@@ -136,7 +135,6 @@
 
           <span id="pdProjectRatesPeriod" hidden></span>
 
-          <span id="pdProjectRatesStatus" class="field-hint" role="status" aria-live="polite"></span>
 
           <button type="button" id="pdProjectRateReload" hidden></button>
 
@@ -290,10 +288,10 @@
         <div class="form-row" id="pdEmployeeLessSalaryRow" data-employee-component="BACKPAY_CANDIDATE" data-compensation-draft-field hidden>
           <label class="label" for="payrollLessSalaryEmployee">Less Salary</label>
           <input type="number" id="payrollLessSalaryEmployee" class="input" placeholder="0" min="0" disabled>
+          <small class="field-hint">Koreksi per Employee untuk kekurangan bayar gaji bulan lalu atau pengembalian akibat kelebihan bayar pajak.</small>
         </div>
-        <div class="form-row" id="pdProjectLessSalaryCard" data-project-component="BACKPAY_CANDIDATE">
-          <label class="label">Less Salary</label>
-          <div id="pdProjectLessSalaryRows" class="pd-project-rates__rows"></div>
+        <div class="form-row" id="pdProjectRatesStatusRow" data-project-component="COMPENSATION_STATUS" style="grid-column:1 / -1;">
+          <span id="pdProjectRatesStatus" class="field-hint" role="status" aria-live="polite"></span>
         </div>
 <!-- Separator between Earning and Deduction -->
 
@@ -374,18 +372,27 @@
           <span style="font-size: 13px; font-weight: 750; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text);">Overtime Rate</span>
         </div>
 
-        <!-- Hourly rate is Employee Profile-owned; Project rates are not an Overtime owner. -->
-        <div class="pd-section-subheader" data-employee-component="OVERTIME_CONFIG" style="grid-column:1/-1;margin-top:4px;margin-bottom:8px;padding-bottom:8px;border-bottom:1.5px solid var(--border);">
-          <span style="font-size:13px;font-weight:750;text-transform:uppercase;letter-spacing:.05em;color:var(--text);">Overtime Rate</span>
-        </div>
+        <!-- Employee hourly rate remains profile-owned. Duty and Project rates are Compensation drafts. -->
         <div class="form-row" id="pdEmployeeOvertimeHourlyRow" data-employee-component="OVERTIME_CONFIG" hidden>
           <label class="label" for="payrollOvertimeRate">Overtime Rate / Jam</label>
           <input type="number" id="payrollOvertimeRate" class="input" min="0" step="1000" placeholder="Rate per jam" disabled>
           <small class="field-hint">Disimpan dalam Saved Profile Employee. Perhitungan Overtime memakai approval dan rate snapshot dari modul Overtime.</small>
         </div>
-        <div class="form-row" id="pdProjectOvertimeRateInfo" data-project-component="OVERTIME_CONFIG_NOTE">
-          <label class="label">Overtime</label>
-          <small class="field-hint">Rate per jam dikelola pada Saved Profile Employee; Overtime actual tetap berasal dari modul Overtime yang approved.</small>
+        <div class="form-row" id="pdEmployeeOvertimeDutyRow" data-employee-component="OVERTIME_DUTY_RATE" data-compensation-draft-field hidden>
+          <label class="label" for="payrollOvertimeDutyRateEmployee">Overtime Rate / Duty</label>
+          <input type="number" id="payrollOvertimeDutyRateEmployee" class="input" min="0" step="1000" placeholder="Rate per duty" disabled>
+          <small class="field-hint">Disimpan sebagai Compensation DRAFT Employee; belum mengubah kalkulasi Overtime.</small>
+        </div>
+        <div class="form-row" id="pdProjectOvertimeHourlyCard" data-project-component="OVERTIME_HOURLY_RATE">
+          <label class="label">Overtime Rate / Jam</label>
+          <div id="pdProjectOvertimeHourlyRows" class="pd-project-rates__rows"></div>
+        </div>
+        <div class="form-row" id="pdProjectOvertimeDutyCard" data-project-component="OVERTIME_DUTY_RATE">
+          <label class="label">Overtime Rate / Duty</label>
+          <div id="pdProjectOvertimeDutyRows" class="pd-project-rates__rows"></div>
+        </div>
+        <div class="form-row" data-project-component="OVERTIME_CONFIG_NOTE" style="grid-column:1 / -1;">
+          <small class="field-hint">Tarif per Jabatan disimpan sebagai Compensation DRAFT dan belum mengubah kalkulasi Overtime approved.</small>
         </div>
 
         <!-- Separator between Overtime and Configuration Profile -->
@@ -491,7 +498,7 @@
 
           <button type="button" class="btn secondary" id="btnLoadSavedPayrollProfile">Load Saved</button>
 
-          <button type="button" class="btn secondary" id="btnSaveEmployeeEarningDraft" hidden disabled>Simpan Earning Draft</button>
+          <button type="button" class="btn secondary" id="btnSaveEmployeeEarningDraft" hidden disabled>Simpan Compensation Draft</button>
 
           <button type="button" class="btn secondary" id="btnRetryEmployeeEarningDraft" hidden>Ulangi Load Earning</button>
 

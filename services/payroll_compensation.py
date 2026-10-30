@@ -13,12 +13,24 @@ import re
 import sqlite3
 import uuid
 
-from services.payroll_components import proposed_gmi_components
+from services.payroll_components import PayrollComponent, proposed_gmi_components
 from services.approval_routing.foundation import ApprovalRoutingService, ApprovalRoutingError, material_checksum
 
 MIGRATION = Path(__file__).resolve().parents[1] / 'migrations/20261005_payroll_compensation_employee_rates.sql'
 PREFIX = 'payroll_compensation_'
 VERSION = 'compensation.resolution.v1'
+
+
+def compensation_rate_components():
+    """Rate references stored in Compensation without treating them as payable lines."""
+    return (
+        PayrollComponent('OVERTIME_HOURLY_RATE', 'Overtime Rate per Jam', 'INFORMATION_ONLY',
+                         'compensation_rate', 'Payroll Existing Profile / Overtime Rate per Jam',
+                         ('GMI-POL-03',)),
+        PayrollComponent('OVERTIME_DUTY_RATE', 'Overtime Rate per Duty', 'INFORMATION_ONLY',
+                         'compensation_rate', 'Payroll Existing Profile / Overtime Rate per Duty',
+                         ('GMI-POL-03',)),
+    )
 
 
 class CompensationError(ValueError):
@@ -136,7 +148,7 @@ class CompensationService:
     def __init__(self, conn, tenant_id, *, enabled=False, components=None, routing_enabled=None):
         self.conn, self.tenant_id, self.enabled = conn, int(tenant_id), enabled
         self.conn.row_factory = sqlite3.Row
-        self.components = {c.code: c for c in (components if components is not None else proposed_gmi_components())}
+        self.components = {c.code: c for c in (components if components is not None else (*proposed_gmi_components(), *compensation_rate_components()))}
         self.routing = ApprovalRoutingService(conn, self.tenant_id, feature_enabled=enabled if routing_enabled is None else routing_enabled)
 
     def _actor(self, actor, permission):
