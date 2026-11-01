@@ -249,6 +249,8 @@ dilewati. Regu harus memiliki roster Rotation pada periode acuan. Assignment amb
 membership historis pada regu lain, publikasi, Attendance, Timesheet, atau Payroll yang
 terdampak menahan transaksi. Roster existing tetap dipertahankan. Semua pola yang
 dipilih disimpan atomik dan audit mencatat periode serta jumlah hasil.
+Jika kalender gaji Project berubah setelah halaman dibuka, Generate ditolak sampai
+operator memuat ulang periode yang ditampilkan.
 
 Pada entrypoint Project Workspace, Project sudah dikunci oleh context URL canonical
 `sites.id`; form Roster Harian tidak meminta pemilihan Site/Project kedua dan langsung

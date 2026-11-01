@@ -26,6 +26,7 @@ def _reference(payload):
 def _submit(client, cycles):
     return client.post('/dashboard/admin/rosters/rotations/backward/generate', data={
         'csrf_token': 'csrf-rcr3a', 'site_id': '91200', 'month': '2026-10',
+        'expected_from': '2026-08-16', 'expected_to': '2026-09-15',
         'cycles_json': json.dumps(cycles), 'date_from': '2020-01-01', 'date_to': '2020-01-01'})
 
 
@@ -120,6 +121,20 @@ def test_backward_uses_historical_ended_assignment_without_modifying_it(r1b_db):
     with presensi._db_connect() as conn:
         assert conn.execute("SELECT COUNT(*) FROM employee_rosters WHERE assignment_id=91602 AND roster_date BETWEEN '2026-08-16' AND '2026-09-15'").fetchone()[0] == 31
         assert tuple(conn.execute('SELECT status,start_date,end_date FROM assignments WHERE id=91602').fetchone()) == ('ENDED','2026-08-16','2026-09-15')
+
+
+def test_backward_rejects_stale_project_payroll_period(r1b_db):
+    payload = _setup(); _enable_http_actor()
+    cycle = [{'template_id': payload['template_id'], 'crew_ids': payload['crew_ids']}]
+    _reference(cycle); before = _rows()
+    with presensi._db_connect() as conn:
+        conn.execute("UPDATE sites SET payroll_cutoff_scheme='MONTH_END' WHERE id=91200")
+    with _flask_app().test_client() as client:
+        _login(client)
+        result = _submit(client, cycle)
+        assert 'rotation_view=backward' in result.location
+        assert 'Periode Project berubah' in client.get(result.location).get_data(as_text=True)
+    assert _rows() == before
 
 
 @pytest.mark.parametrize('blocker', ['attendance', 'timesheet', 'publication', 'payroll'])

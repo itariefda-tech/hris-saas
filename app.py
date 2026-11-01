@@ -93699,8 +93699,13 @@ def admin_bp() -> Blueprint:
                     raise ValueError('Pilihan pola tidak valid. Muat ulang halaman.') from exc
             else:
                 cycles = [{'template_id': request.form.get('template_id'), 'crew_ids': request.form.getlist('crew_ids')}]
+            expected_from = _normalize_date_input(request.form.get('expected_from'))
+            expected_to = _normalize_date_input(request.form.get('expected_to'))
+            if not expected_from or not expected_to:
+                raise ValueError('Periode roster mundur tidak valid. Muat ulang halaman.')
             from services.roster_backward import generate
-            result = generate(sys.modules[__name__], user, site, month, cycles)
+            result = generate(sys.modules[__name__], user, site, month, cycles,
+                              expected_from=expected_from, expected_to=expected_to)
             flash(f"Roster mundur selesai: {result['created']} dibuat, {result['preserved']} roster existing dipertahankan; {result['skipped']} Employee/tanggal tanpa Assignment Project dilewati.")
             return redirect(_roster_workspace_return_url(user, roster_page='matrix', roster_tab='rotation',
                 site_id=site_id, matrix_date=result['period']['date_from']))

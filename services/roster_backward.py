@@ -3,17 +3,13 @@ from datetime import date, timedelta
 import secrets
 
 
-def generate(runtime, actor, site, month, cycles):
+def generate(runtime, actor, site, month, cycles, *, expected_from=None, expected_to=None):
     tenant = int(runtime._resolve_tenant_id_for_user(actor) or 0)
     site_id = int(site['id'])
     if not tenant or int(site.get('tenant_id') or 0) != tenant:
         raise ValueError('Project berada di luar tenant.')
     if not runtime._normalize_period_input(month):
         raise ValueError('Bulan periode Project tidak valid.')
-    current = runtime._roster_matrix_period(site, month)
-    previous = (date.fromisoformat(current['date_from']) - timedelta(days=1)).isoformat()
-    target = runtime._roster_matrix_period(site, legacy_period_start=previous)
-    dates = runtime._date_keys_between(target['date_from'], target['date_to'], limit_days=31)
     if not isinstance(cycles, list) or not 1 <= len(cycles) <= 50:
         raise ValueError('Pilih satu sampai 50 pola yang valid.')
     conn = runtime._db_connect()
@@ -22,6 +18,15 @@ def generate(runtime, actor, site, month, cycles):
         runtime._shift_rotation_require_schema_with_conn(conn)
         conn.commit()
         conn.execute('BEGIN IMMEDIATE')
+        fresh = conn.execute('SELECT * FROM sites WHERE id=? AND tenant_id=?', (site_id, tenant)).fetchone()
+        if not fresh:
+            raise ValueError('Project tidak ditemukan dalam tenant.')
+        current = runtime._roster_matrix_period(dict(fresh), month)
+        previous = (date.fromisoformat(current['date_from']) - timedelta(days=1)).isoformat()
+        target = runtime._roster_matrix_period(dict(fresh), legacy_period_start=previous)
+        if expected_from is not None and (expected_from, expected_to) != (target['date_from'], target['date_to']):
+            raise ValueError('Periode Project berubah. Muat ulang halaman sebelum membuat roster mundur.')
+        dates = runtime._date_keys_between(target['date_from'], target['date_to'], limit_days=31)
         planned, selected_templates, selections = [], set(), []
         skipped, preserved = 0, 0
         candidates = set()
@@ -46,6 +51,8 @@ def generate(runtime, actor, site, month, cycles):
                        'work_mode_policy_id': None, 'notes': None}
             source = runtime._shift_rotation_collect_source_with_conn(conn, request)
             crew_map = {int(c['id']): c for c in source['crews']}
+            if any(int(c['phase_offset_days']) < 0 for c in source['crews']):
+                raise ValueError('Posisi awal regu tidak valid.')
             if set(crews) != {int(m['crew_id']) for m in source['memberships']}:
                 raise ValueError('Setiap regu terpilih harus memiliki anggota efektif pada akhir periode acuan.')
             selections.append({'template_id': template_id, 'crew_ids': crews,

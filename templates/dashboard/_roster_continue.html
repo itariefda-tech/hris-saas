@@ -9,6 +9,7 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <input type="hidden" name="site_id" value="{{ filters.site_id }}" />
     <input type="hidden" name="month" value="{{ matrix_month_key }}" />
+    {% if roster_backward %}<input type="hidden" name="expected_from" value="{{ continuation_date_from }}" /><input type="hidden" name="expected_to" value="{{ continuation_date_to }}" />{% endif %}
     <input type="hidden" name="cycles_json" value="" data-roster-continuation-cycles />
     <div class="roster-continuation-bulk-copy"><strong>Semua siklus ({{ continuation_templates_with_crews|length }} pola)</strong><span class="muted">Gunakan regu yang dipilih pada setiap pola.</span></div>
     <button class="btn primary" type="submit">Generate Semua Siklus</button>
@@ -26,6 +27,7 @@
     <input type="hidden" name="template_id" value="{{ pattern.id }}" />
     <input type="hidden" name="site_id" value="{{ filters.site_id }}" />
     <input type="hidden" name="month" value="{{ matrix_month_key }}" />
+    {% if roster_backward %}<input type="hidden" name="expected_from" value="{{ continuation_date_from }}" /><input type="hidden" name="expected_to" value="{{ continuation_date_to }}" />{% endif %}
     <h4>{{ pattern.name }} · v{{ pattern.version }}</h4>
     <p class="muted">Siklus {{ pattern.cycle_length_days }} hari · tanggal acuan {{ pattern.effective_from|ddmmyyyy }} · {{ pattern.work_mode_name or 'Work Mode pola' }}</p>
     <fieldset class="roster-continuation-crews"><legend>Pilih regu</legend>
