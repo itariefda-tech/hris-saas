@@ -2421,14 +2421,27 @@
     </div>
     <div class="roster-method-panel roster-authoring-content">
    {% if roster_tab == "daily" %}
-     <section class="roster-daily-editor card" data-roster-form>
+     <section class="roster-daily-editor card exec-card" data-roster-form>
       <form class="daily-shift-setup" data-daily-roster-shift-setup data-roster-page="{{ roster_page }}" data-preview-url="{{ url_for('admin.daily_roster_shift_setup_preview') }}" data-save-url="{{ url_for('admin.daily_roster_shift_setup_save') }}">
-        <div class="daily-shift-setup-head">
-          <div><h3>Buat Roster Harian</h3></div>
+        <header class="exec-card__header exec-card__header--blue daily-shift-setup-head">
+          <div class="exec-card__title-wrap">
+            <div class="exec-card__icon exec-card__icon--blue">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+                <line x1="16" y1="2" x2="16" y2="6"/>
+                <line x1="8" y1="2" x2="8" y2="6"/>
+                <line x1="3" y1="10" x2="21" y2="10"/>
+              </svg>
+            </div>
+            <div>
+              <h3 class="exec-card__title">Buat Roster Harian</h3>
+              <p class="exec-card__subtitle">Penyusunan jadwal shift individual harian untuk personel project</p>
+            </div>
+          </div>
           <button class="daily-shift-setup-toggle" type="button" data-daily-shift-setup-toggle data-tooltip="Create Shift" aria-label="Create Shift" aria-controls="dailyShiftSetupContent" aria-expanded="{{ 'false' if shift_options else 'true' }}">
             <svg class="daily-shift-setup-toggle-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M6 3v3M18 3v3M4.5 9h15M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z"/><path d="M12 12v5M9.5 14.5h5"/></svg>
           </button>
-        </div>
+        </header>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <input type="hidden" name="project_site_id" value="{{ project_context.site_id if project_context else '' }}" />
         <input type="hidden" data-daily-shift-setup-site value="{{ daily_project.id if daily_project else '' }}" />
@@ -4964,47 +4977,72 @@
     if (!authoringToolbar) return;
 
     const dateInput = document.getElementById('rosterAuthoringDate');
-    const hiddenDate = document.getElementById('roster-date');
+    const dailyDate = document.getElementById('roster-date');
+    const groupDate = document.getElementById('setup-start');
+    const rotationCrewDate = document.getElementById('rotation-crew-bulk-from');
     const methodRadios = authoringToolbar.querySelectorAll('input[name="roster_method_option"]');
 
-    if (dateInput && hiddenDate) {
-      if (hiddenDate.value && !dateInput.value) {
-        dateInput.value = hiddenDate.value;
-      } else if (dateInput.value && !hiddenDate.value) {
-        hiddenDate.value = dateInput.value;
+    function syncDateToTargets(val) {
+      if (!val) return;
+      if (dailyDate && dailyDate.value !== val) {
+        dailyDate.value = val;
+        dailyDate.dispatchEvent(new Event('input', { bubbles: true }));
+        dailyDate.dispatchEvent(new Event('change', { bubbles: true }));
       }
-      dateInput.addEventListener('input', () => {
-        hiddenDate.value = dateInput.value;
-        hiddenDate.dispatchEvent(new Event('input', { bubbles: true }));
-        hiddenDate.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-      dateInput.addEventListener('change', () => {
-        hiddenDate.value = dateInput.value;
-        hiddenDate.dispatchEvent(new Event('input', { bubbles: true }));
-        hiddenDate.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-      hiddenDate.addEventListener('input', () => {
-        if (dateInput.value !== hiddenDate.value) {
-          dateInput.value = hiddenDate.value;
-        }
-      });
-      hiddenDate.addEventListener('change', () => {
-        if (dateInput.value !== hiddenDate.value) {
-          dateInput.value = hiddenDate.value;
-        }
-      });
-    }
-
-    const rotationCrewDate = document.getElementById('rotation-crew-bulk-from');
-    if (dateInput && rotationCrewDate) {
-      if (rotationCrewDate.value && !dateInput.value) {
-        dateInput.value = rotationCrewDate.value;
+      if (groupDate && groupDate.value !== val) {
+        groupDate.value = val;
+        groupDate.dispatchEvent(new Event('input', { bubbles: true }));
+        groupDate.dispatchEvent(new Event('change', { bubbles: true }));
       }
-      dateInput.addEventListener('input', () => {
-        rotationCrewDate.value = dateInput.value;
+      if (rotationCrewDate && rotationCrewDate.value !== val) {
+        rotationCrewDate.value = val;
         rotationCrewDate.dispatchEvent(new Event('input', { bubbles: true }));
         rotationCrewDate.dispatchEvent(new Event('change', { bubbles: true }));
-      });
+      }
+    }
+
+    if (dateInput) {
+      if (dateInput.value) {
+        syncDateToTargets(dateInput.value);
+      } else if (dailyDate && dailyDate.value) {
+        dateInput.value = dailyDate.value;
+        syncDateToTargets(dateInput.value);
+      } else if (groupDate && groupDate.value) {
+        dateInput.value = groupDate.value;
+        syncDateToTargets(dateInput.value);
+      } else if (rotationCrewDate && rotationCrewDate.value) {
+        dateInput.value = rotationCrewDate.value;
+        syncDateToTargets(dateInput.value);
+      }
+
+      dateInput.addEventListener('input', () => syncDateToTargets(dateInput.value));
+      dateInput.addEventListener('change', () => syncDateToTargets(dateInput.value));
+
+      if (dailyDate) {
+        dailyDate.addEventListener('input', () => {
+          if (dateInput.value !== dailyDate.value) {
+            dateInput.value = dailyDate.value;
+          }
+        });
+        dailyDate.addEventListener('change', () => {
+          if (dateInput.value !== dailyDate.value) {
+            dateInput.value = dailyDate.value;
+          }
+        });
+      }
+
+      if (groupDate) {
+        groupDate.addEventListener('input', () => {
+          if (dateInput.value !== groupDate.value) {
+            dateInput.value = groupDate.value;
+          }
+        });
+        groupDate.addEventListener('change', () => {
+          if (dateInput.value !== groupDate.value) {
+            dateInput.value = groupDate.value;
+          }
+        });
+      }
     }
 
     methodRadios.forEach(radio => {

@@ -75,3 +75,38 @@ def test_add_roster_authoring_toolbar_panel():
     assert 'roster-method-panel roster-authoring-content' in template
     assert 'roster-daily-editor' in template
 
+
+def test_add_roster_content_panels_modern_styling_and_no_double_date():
+    """Verify modern executive panel styling for Add Roster and elimination of double date pickers."""
+    root = Path(__file__).resolve().parent.parent
+    daily_template = (root / "templates" / "dashboard" / "admin_rosters.html").read_text(encoding="utf-8")
+    group_template = (root / "templates" / "dashboard" / "_roster_group_setup.html").read_text(encoding="utf-8")
+    css = (root / "static" / "css" / "roster_workspace.css").read_text(encoding="utf-8")
+
+    # 1. Executive headers and colorful accent strips
+    assert 'class="exec-card__header exec-card__header--blue daily-shift-setup-head"' in daily_template
+    assert 'class="exec-card__header exec-card__header--purple rotation-setup-head"' in group_template
+    assert 'exec-card__icon--blue' in daily_template
+    assert 'exec-card__icon--purple' in group_template
+    assert 'Buat Roster Harian' in daily_template
+    assert 'Buat Roster Group' in group_template
+
+    # 2. Duplicate Tanggal Mulai is hidden from content panels so only top toolbar has the visible picker
+    assert '.roster-authoring-content .roster-create-date-row' in css
+    assert 'position: absolute !important;' in css
+    assert 'opacity: 0 !important;' in css
+    assert 'pointer-events: none !important;' in css
+
+    # 3. Form fields remain in DOM with synchronization to top toolbar
+    assert 'id="roster-date"' in daily_template
+    assert 'id="setup-start"' in group_template
+    assert 'syncDateToTargets' in daily_template
+
+    # 4. Modern background and styling tokens on setup group (no legacy backgrounds)
+    assert '.rotation-setup-head::before' in css
+    assert 'linear-gradient(90deg, #8b5cf6, #a78bfa)' in css
+    assert '.rotation-setup-shift-panel' in css
+    assert '.rotation-setup-shift-kind' in css
+    assert '.rotation-setup-crew.card' in css
+
+

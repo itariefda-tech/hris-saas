@@ -1,12 +1,25 @@
-<section class="card rotation-setup" aria-labelledby="rotationSetupTitle">
-  <div class="rotation-setup-head">
-    <h3 id="rotationSetupTitle">Buat Roster Group</h3>
+<section class="card rotation-setup exec-card" aria-labelledby="rotationSetupTitle">
+  <header class="exec-card__header exec-card__header--purple rotation-setup-head">
+    <div class="exec-card__title-wrap">
+      <div class="exec-card__icon exec-card__icon--purple">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+          <circle cx="9" cy="7" r="4"></circle>
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+          <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+        </svg>
+      </div>
+      <div>
+        <h3 class="exec-card__title" id="rotationSetupTitle">Buat Roster Group</h3>
+        <p class="exec-card__subtitle">Penyusunan jadwal rotasi kerja beregu dengan pola shift otomatis</p>
+      </div>
+    </div>
     <div class="rotation-intro-actions">
       <button class="daily-shift-setup-toggle" type="button" data-group-shift-setup-toggle data-tooltip="Susun Pola Shift" aria-label="Susun Pola Shift" aria-controls="groupShiftSetupContent" aria-expanded="true">
         <svg class="daily-shift-setup-toggle-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M6 3v3M18 3v3M4.5 9h15M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z"/><path d="M12 12v5M9.5 14.5h5"/></svg>
       </button>
     </div>
-  </div>
+  </header>
   <form data-roster-group-setup data-preview-url="{{ url_for('admin.roster_group_setup_preview') }}" data-save-url="{{ url_for('admin.roster_group_setup_save') }}" data-shift-save-url="{{ url_for('admin.daily_roster_shift_setup_save') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <fieldset class="rotation-setup-fields" aria-labelledby="rotationSetupTitle"{% if not rotation_project %} disabled{% endif %}>
