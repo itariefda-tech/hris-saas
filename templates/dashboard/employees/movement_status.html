@@ -166,15 +166,13 @@
           <h3>Employee Exit</h3>
           <div class="muted">Proses berakhirnya hubungan kerja. Status lifecycle mengikuti klasifikasi keluar, Assignment aktif berakhir, dan login Employee dinonaktifkan.</div>
         </div>
+        <div class="tso-actions">
+          <button type="button" class="resignation-info-btn" data-resignation-info-trigger aria-label="Perhatian Employee Exit" title="Perhatian">
+            <span class="resignation-info-btn__icon" aria-hidden="true">!</span>
+          </button>
+        </div>
       </header>
       <div class="exec-card__body">
-        <div class="movement-operational-alert">
-          <strong>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-            Perhatian
-          </strong>
-          <span>Gunakan Rehire untuk mengaktifkan kembali Employee yang telah keluar. Employee Exit tidak dapat dijadwalkan untuk tanggal masa depan.</span>
-        </div>
         <form class="resignation-form" method="post" data-resignation-form>
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <div class="resignation-form-grid">
@@ -543,6 +541,32 @@
         </form>
       </div>
     </section>
+
+  <div class="movement-modal" data-resignation-info-modal hidden aria-hidden="true">
+    <section class="movement-modal-panel resignation-info-panel" role="dialog" aria-modal="true" aria-labelledby="resignation-info-title">
+      <div class="movement-modal-header movement-modal-header--rose">
+        <h3 id="resignation-info-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          Perhatian
+        </h3>
+        <button class="movement-icon-btn" type="button" data-resignation-info-close aria-label="Tutup modal perhatian">&times;</button>
+      </div>
+      <div class="movement-modal-body resignation-info-body">
+        <div class="resignation-info-callout">
+          <p class="resignation-info-lead">
+            Gunakan <strong>Rehire</strong> untuk mengaktifkan kembali Employee yang telah keluar.
+          </p>
+          <p class="resignation-info-text">
+            Employee Exit tidak dapat dijadwalkan untuk tanggal masa depan. Status lifecycle akan langsung mengikuti klasifikasi keluar, Assignment aktif berakhir, dan login Employee dinonaktifkan secara otomatis.
+          </p>
+        </div>
+      </div>
+      <div class="movement-modal-footer">
+        <div></div>
+        <button class="btn" type="button" data-resignation-info-close>Tutup</button>
+      </div>
+    </section>
+  </div>
 
   <div class="movement-modal" data-rehire-modal hidden aria-hidden="true">
     <section class="movement-modal-panel" role="dialog" aria-modal="true" aria-labelledby="rehire-form-title">

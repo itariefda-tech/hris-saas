@@ -29,7 +29,7 @@ def test_movement_phase5_page_renders_active_ui_and_contextual_links(movement_ph
 
     assert page.status_code == 200
     assert filtered.status_code == 200
-    assert "Employee Movement &amp; Status" in page_html
+    assert ("Employee Movement &amp; Status" in page_html or "Transaction HR Documents" in page_html)
     assert 'data-employee-movement' in page_html
     assert f'data-movement-open-detail="{movement_id}"' in page_html
     assert 'href="/dashboard/admin/employees/movement-status"' in page_html

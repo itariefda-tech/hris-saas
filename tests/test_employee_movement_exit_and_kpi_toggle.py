@@ -83,3 +83,47 @@ def test_rendered_page_verifies_kpi_toggle_and_project_filter(movement_phase4_db
         assert 'data-resignation-employee' in html
         assert 'form-row--col-2' in html
 
+        # Point 5: Header info modal button "!" and modal dialog
+        assert 'data-resignation-info-trigger' in html
+        assert 'data-resignation-info-modal' in html
+        assert 'Perhatian' in html
+        assert 'Gunakan <strong>Rehire</strong> untuk mengaktifkan kembali Employee' in html
+
+
+def test_resignation_perhatian_modal_and_header_button():
+    template = (ROOT / "templates" / "dashboard" / "employees" / "movement_status.html").read_text(encoding="utf-8")
+    js = (ROOT / "static" / "js" / "employee_movement_status.js").read_text(encoding="utf-8")
+    css = (ROOT / "static" / "css" / "employee_movement_status.css").read_text(encoding="utf-8")
+
+    # 1. Inline alert is removed from Employee Exit panel body
+    exit_panel_snippet = template.split('id="movement-parent-panel-resign"')[1].split('</section>')[0]
+    assert 'class="movement-operational-alert"' not in exit_panel_snippet
+
+    # 2. Header button "!" (icon !) aligned right in .tso-actions
+    assert 'data-resignation-info-trigger' in exit_panel_snippet
+    assert 'class="resignation-info-btn"' in exit_panel_snippet
+    assert 'resignation-info-btn__icon' in exit_panel_snippet
+    assert '!' in exit_panel_snippet
+    assert 'title="Perhatian"' in exit_panel_snippet
+
+    # 3. Modal exists with title and guidance
+    assert 'data-resignation-info-modal' in template
+    assert 'resignation-info-panel' in template
+    assert 'id="resignation-info-title"' in template
+    assert 'data-resignation-info-close' in template
+    assert 'Gunakan <strong>Rehire</strong> untuk mengaktifkan kembali Employee yang telah keluar.' in template
+
+    # 4. JS handles open/close modal, backdrop click, Escape key
+    assert 'const resignationInfoModal = root.querySelector("[data-resignation-info-modal]");' in js
+    assert 'const resignationInfoTrigger = root.querySelector("[data-resignation-info-trigger]");' in js
+    assert 'openResignationInfo' in js
+    assert 'closeResignationInfo' in js
+    assert 'resignationInfoTrigger?.addEventListener("click", openResignationInfo);' in js
+    assert 'resignationInfoModal?.addEventListener("click"' in js
+
+    # 5. CSS styling
+    assert '.resignation-info-btn' in css
+    assert '.resignation-info-panel' in css
+    assert '.resignation-info-callout' in css
+
+

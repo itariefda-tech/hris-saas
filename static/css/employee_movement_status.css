@@ -1703,3 +1703,126 @@ html[data-theme="light"] .reprimand-filter {
   }
 }
 
+/* ── Employee Exit Header Attention Info Button & Modal ── */
+.resignation-info-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  min-height: 32px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  border: 1.5px solid rgba(244, 63, 94, 0.45) !important;
+  background: rgba(244, 63, 94, 0.12) !important;
+  color: #fb7185 !important;
+  font-size: 16px !important;
+  font-weight: 850 !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+html[data-theme="light"] .resignation-info-btn {
+  border: 1.5px solid rgba(225, 29, 72, 0.35) !important;
+  background: rgba(255, 255, 255, 0.95) !important;
+  color: #e11d48 !important;
+  box-shadow: 0 1px 3px rgba(225, 29, 72, 0.12) !important;
+}
+
+.resignation-info-btn:hover {
+  background: rgba(244, 63, 94, 0.25) !important;
+  color: #ffffff !important;
+  transform: scale(1.08) !important;
+  box-shadow: 0 4px 14px rgba(225, 29, 72, 0.3) !important;
+}
+
+html[data-theme="light"] .resignation-info-btn:hover {
+  background: #ffe4e6 !important;
+  color: #be123c !important;
+  box-shadow: 0 4px 14px rgba(225, 29, 72, 0.2) !important;
+}
+
+.resignation-info-btn:focus-visible {
+  outline: none !important;
+  box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.4) !important;
+}
+
+.resignation-info-panel {
+  width: min(100%, 540px) !important;
+  border: 1px solid rgba(244, 63, 94, 0.35) !important;
+  border-radius: 18px !important;
+  overflow: hidden !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(244, 63, 94, 0.15) !important;
+}
+
+.resignation-info-panel .movement-modal-header--rose {
+  background: linear-gradient(135deg, rgba(244, 63, 94, 0.18) 0%, rgba(225, 29, 72, 0.25) 100%) !important;
+  border-bottom: 1px solid rgba(244, 63, 94, 0.3) !important;
+  padding: 16px 20px !important;
+}
+
+html[data-theme="light"] .resignation-info-panel .movement-modal-header--rose {
+  background: linear-gradient(135deg, rgba(255, 228, 230, 0.95) 0%, rgba(254, 205, 211, 0.8) 100%) !important;
+  border-bottom: 1px solid rgba(244, 63, 94, 0.25) !important;
+}
+
+.resignation-info-panel .movement-modal-header--rose h3 {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  color: #f43f5e !important;
+}
+
+html[data-theme="light"] .resignation-info-panel .movement-modal-header--rose h3 {
+  color: #be123c !important;
+}
+
+.resignation-info-body {
+  padding: 20px !important;
+}
+
+.resignation-info-callout {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+  border-radius: 12px;
+  background: rgba(244, 63, 94, 0.08);
+  border: 1px solid rgba(244, 63, 94, 0.25);
+}
+
+html[data-theme="light"] .resignation-info-callout {
+  background: #fff1f2;
+  border-color: #fecdd3;
+}
+
+.resignation-info-lead {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #f43f5e;
+}
+
+html[data-theme="light"] .resignation-info-lead {
+  color: #be123c;
+}
+
+.resignation-info-lead strong {
+  font-weight: 850;
+}
+
+.resignation-info-text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text);
+}
+
+.resignation-info-panel .movement-modal-footer {
+  padding: 14px 20px !important;
+  display: flex !important;
+  justify-content: flex-end !important;
+}

@@ -25,6 +25,8 @@
   const movementSubmitButton = movementFormPanel?.querySelector("[data-movement-submit]") || null;
   const resignationForm = root.querySelector("[data-resignation-form]");
   const resignationUrlTemplate = root.dataset.resignationUrlTemplate || "";
+  const resignationInfoModal = root.querySelector("[data-resignation-info-modal]");
+  const resignationInfoTrigger = root.querySelector("[data-resignation-info-trigger]");
   const rehireDetailPanel = root.querySelector("[data-rehire-detail-panel]");
   const rehireModal = root.querySelector("[data-rehire-modal]");
   const rehireForm = root.querySelector("[data-rehire-form]");
@@ -800,6 +802,18 @@
     }
   };
 
+  const closeResignationInfo = () => {
+    if (!resignationInfoModal) return;
+    resignationInfoModal.hidden = true;
+    resignationInfoModal.setAttribute("aria-hidden", "true");
+  };
+
+  const openResignationInfo = () => {
+    if (!resignationInfoModal) return;
+    resignationInfoModal.hidden = false;
+    resignationInfoModal.setAttribute("aria-hidden", "false");
+  };
+
   const closeWorkflowAction = () => {
     if (!actionModal || inFlightActions.size) return;
     actionModal.hidden = true;
@@ -1007,16 +1021,22 @@
   movementFormPanel?.querySelector("[data-movement-cancel]")?.addEventListener("click", () => resetMovementForm());
   root.querySelectorAll("[data-rehire-close]").forEach((button) => button.addEventListener("click", closeRehireModal));
   root.querySelectorAll("[data-workflow-action-close]").forEach((button) => button.addEventListener("click", closeWorkflowAction));
+  root.querySelectorAll("[data-resignation-info-close]").forEach((button) => button.addEventListener("click", closeResignationInfo));
+  resignationInfoTrigger?.addEventListener("click", openResignationInfo);
   rehireModal?.addEventListener("click", (event) => {
     if (event.target === rehireModal) closeRehireModal();
   });
   actionModal?.addEventListener("click", (event) => {
     if (event.target === actionModal) closeWorkflowAction();
   });
+  resignationInfoModal?.addEventListener("click", (event) => {
+    if (event.target === resignationInfoModal) closeResignationInfo();
+  });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       closeRehireModal();
       closeWorkflowAction();
+      closeResignationInfo();
     }
   });
 
