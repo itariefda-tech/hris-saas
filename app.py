@@ -10542,8 +10542,6 @@ def create_app() -> Flask:
         project = _payroll_selected_project(user, request.args.get("site_id"))
         if not project:
             return jsonify(ok=False, reason="SETUP_PROJECT_REQUIRED"), 422
-        if project.get("payroll_cutoff_scheme") != "MID_MONTH":
-            return jsonify(ok=False, reason="SETUP_MID_MONTH_PROJECT_REQUIRED"), 409
         scope = (request.args.get("scope") or "project").strip().lower()
         if scope not in ("project", "employee"):
             return jsonify(ok=False, reason="SETUP_INVALID_SCOPE"), 422

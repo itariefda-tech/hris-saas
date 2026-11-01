@@ -480,7 +480,7 @@ html.hide-roster-kpis .roster-kpi-toggle-btn .roster-kpi-toggle-btn__status {
 }
 
 .roster-kpi-toggle-btn {
-  margin-left: auto !important;
+  margin-left: 0 !important;
   display: inline-flex !important;
   align-items: center !important;
   gap: 5px !important;
@@ -1976,3 +1976,7 @@ html[data-theme="light"] .roster-authoring-toolbar .pd-filter-status-card {
     justify-content: flex-start !important;
   }
 }
+
+/* Keep the KPI control right-aligned when no Project actions are shown. */
+.roster-cockpit-nav > .roster-kpi-toggle-btn:first-of-type { margin-left: auto !important; }
+.roster-cockpit-nav > .roster-continuation-nav-actions + .roster-kpi-toggle-btn { margin-left: 0 !important; }

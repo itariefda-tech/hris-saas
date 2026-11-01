@@ -42,8 +42,8 @@ def project_policy_defaults():
                 source_reference='')
 
 
-def empty_policy_settings(period):
-    start, end = period_dates(period)
+def empty_policy_settings(period, dates=None):
+    start, end = dates or period_dates(period)
     return dict(effective_from=start, effective_to=end, pay_date='', tax_period=period,
                 bpjs_period=period, rounding='UNRESOLVED', absence_method='UNRESOLVED',
                 tax_method='UNRESOLVED', tax_rule_reference='', bpjs_rule_reference='',
@@ -190,6 +190,16 @@ class SetupConfigurationService:
         if self.source['tenant_id'] != self.tenant_id or self.source['site_id'] != self.site_id:
             raise SetupConfigurationError('SETUP_SOURCE_SCOPE_DENIED', 404)
 
+    def _policy_period_dates(self, period):
+        start, end = period_dates(period)
+        site = self.conn.execute("SELECT payroll_cutoff_scheme FROM sites WHERE id=? AND tenant_id=?",
+                                 (self.site_id, self.tenant_id)).fetchone()
+        if site and site["payroll_cutoff_scheme"] != "MID_MONTH":
+            first = date.fromisoformat(period + "-01")
+            next_month = first.replace(year=first.year + 1, month=1) if first.month == 12 else first.replace(month=first.month + 1)
+            return first.isoformat(), (next_month - timedelta(days=1)).isoformat()
+        return start, end
+
     def latest(self, period):
         period_dates(period); self._scope()
         if not self.available(): return None
@@ -201,7 +211,7 @@ class SetupConfigurationService:
     def _employee_scope(self, employee_id, period):
         if type(employee_id) is not int or employee_id <= 0:
             raise SetupConfigurationError('SETUP_EMPLOYEE_REQUIRED')
-        start, end = period_dates(period)
+        start, end = self._policy_period_dates(period)
         row = self.conn.execute('''SELECT e.id,e.name
             FROM employees e
             WHERE e.id=? AND e.tenant_id=? AND EXISTS (
@@ -235,7 +245,7 @@ class SetupConfigurationService:
         else:
             saved = self.latest_employee_policy(period, employee_id)
         effective = saved or project_default
-        settings = effective['settings'] if effective else empty_policy_settings(period)
+        settings = effective['settings'] if effective else empty_policy_settings(period, self._policy_period_dates(period))
         site = self.conn.execute('SELECT payroll_calculation_scheme FROM sites WHERE id=? AND tenant_id=?',
                                  (self.site_id, self.tenant_id)).fetchone()
         return dict(period=period, saved=saved, settings=settings,
@@ -268,7 +278,7 @@ class SetupConfigurationService:
         if calculation_scheme is not None and calculation_scheme not in PAYROLL_CALCULATION_SCHEMES:
             raise SetupConfigurationError('PAYROLL_CALCULATION_SCHEME_INVALID', 422)
         period = payload['period']
-        start, end = period_dates(period)
+        start, end = self._policy_period_dates(period)
         if employee_id is not None:
             self._employee_scope(employee_id, period)
         if type(payload['expected_version']) is not int or payload['expected_version'] < 0:
@@ -367,7 +377,7 @@ class SetupConfigurationService:
                     (calculation_scheme, datetime.now(timezone.utc).isoformat(), self.site_id, self.tenant_id))
                 if updated.rowcount != 1:
                     raise SetupConfigurationError('SETUP_PROJECT_REQUIRED', 404)
-            settings = {**(latest['settings'] if latest else empty_policy_settings(period)), **incoming,
+            settings = {**(latest['settings'] if latest else empty_policy_settings(period, (start, end))), **incoming,
                         'effective_from':start, 'effective_to':end, 'project_policy':policy}
             rate_setups = ([{k:v for k,v in slot.items() if k not in ('compensation_status','compensation_state_revision','values','source_current')}
                             for slot in latest['rate_setups']] if latest else []) if employee_id is None else []

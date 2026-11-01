@@ -866,3 +866,6 @@ recalculated from current profile. Snapshot identity/status/source/engine are sh
 read-only. Empty or non-REGULAR queries do not synthesize a result. This is not a new
 GMI run, component engine or statutory certification; the original per-Employee
 readiness response remains free of monetary amounts.
+
+
+Setup Payroll Policy supports Site cutoff `MONTH_END` (first through last day) and `MID_MONTH` (16th of the prior month through 15th). Policy draft dates and Employee Assignment eligibility follow the selected Site period. Drafts remain separate from Payroll Generate authorization.

@@ -94,6 +94,40 @@ def policy_api(fixture,method='GET',body=None,key='',site=50300,employee_id=None
         return application.make_response(application.view_functions['payroll_project_policy']())
 
 
+@pytest.mark.parametrize('scheme,start,end', [
+    ('MONTH_END', '2026-07-01', '2026-07-31'),
+    ('MID_MONTH', '2026-06-16', '2026-07-15'),
+])
+def test_policy_scopes_follow_site_cutoff_on_load_and_save(configured_setup, scheme, start, end):
+    fixture, _, conn, *_ = configured_setup
+    conn.execute("UPDATE sites SET payroll_cutoff_scheme=? WHERE id=50300", (scheme,))
+    conn.commit()
+    for employee_id in (None, 50500):
+        loaded = policy_api(fixture, employee_id=employee_id)
+        assert loaded.status_code == 200, loaded.get_json()
+        settings = loaded.get_json()['data']['settings']
+        assert (settings['effective_from'], settings['effective_to']) == (start, end)
+        payload = policy_payload()
+        if employee_id is not None:
+            payload['expected_project_version'] = 1
+        saved = policy_api(fixture, 'POST', payload,
+                           f'cutoff-policy-{scheme}-{employee_id}', employee_id=employee_id)
+        assert saved.status_code == 200, saved.get_json()
+        settings = saved.get_json()['data']['saved']['settings']
+        assert (settings['effective_from'], settings['effective_to']) == (start, end)
+        assert policy_api(fixture, employee_id=employee_id).get_json()['data']['saved']['settings'] == settings
+
+
+def test_month_end_employee_scope_excludes_prior_month_assignment(configured_setup):
+    fixture, _, conn, *_ = configured_setup
+    conn.execute("UPDATE sites SET payroll_cutoff_scheme='MONTH_END' WHERE id=50300")
+    conn.execute("UPDATE assignments SET start_date='2026-06-01', end_date='2026-06-30', status='ENDED' WHERE employee_id=50500")
+    conn.commit()
+    response = policy_api(fixture, employee_id=50500)
+    assert response.status_code == 403
+    assert response.get_json()['reason'] == 'SETUP_EMPLOYEE_SCOPE_DENIED'
+
+
 @pytest.mark.parametrize('method', ['GET', 'POST'])
 def test_policy_api_reports_missing_live_storage_as_actionable_503(configured_setup, method):
     fixture, _source, conn, *_ = configured_setup
@@ -272,12 +306,12 @@ def test_employee_policy_storage_migration_is_explicit_and_actionable(configured
     assert policy_api(fixture,employee_id=50500).status_code==200
 
 
-def test_project_policy_rejects_unverified_confirmation_and_non_midmonth(configured_setup,monkeypatch):
+def test_project_policy_rejects_unverified_confirmation_and_preserves_permissions(configured_setup,monkeypatch):
     fixture,_,conn,_,_,other_site=configured_setup
-    assert policy_api(fixture).status_code==409
+    assert policy_api(fixture).status_code==200
     conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300 AND tenant_id=50100")
     conn.commit()
-    assert policy_api(fixture,'POST',policy_payload(),'policy-other-site-001',site=other_site).status_code==409
+    assert policy_api(fixture, site=other_site).status_code==200
     with monkeypatch.context() as denied:
         denied.setattr(p,'_tenant_user_has_permission',lambda actor,key:key=='view_payroll')
         assert policy_api(fixture,'POST',policy_payload(),'policy-permission-001').status_code==403
@@ -476,7 +510,9 @@ def test_permission_feature_unprepared_scope_and_missing_storage_fail_closed(pmr
     response=api(fixture)
     assert response.status_code==200 and response.get_json()['data']['storage_available'] is False
     assert response.get_json()['data']['can_save'] is False
-    assert api(fixture,'POST',{},'missing-schema-key').status_code==409
+    missing = api(fixture,'POST',{},'missing-schema-key')
+    assert missing.status_code == 503
+    assert missing.get_json()['reason'] == 'SETUP_MIGRATION_REQUIRED'
     assert api(fixture,site=other).status_code==409
     assert api(fixture,period='2026-13').status_code==422
     monkeypatch.setattr(p,'_tenant_user_has_permission',lambda actor,key:key=='view_payroll')
