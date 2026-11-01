@@ -16,6 +16,38 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/roster_workspace.css') }}?v={{ boot_id|default('') }}" />
 <link rel="stylesheet" href="{{ url_for('static', filename='css/project_matrix.css') }}?v={{ boot_id|default('') }}" />
 <link rel="stylesheet" href="{{ url_for('static', filename='css/roster_continuation.css') }}?v={{ boot_id|default('') }}" />
+<style>
+  html.hide-roster-kpis .roster-kpis,
+  html.hide-roster-kpis .project-kpis.roster-kpis {
+    display: none !important;
+  }
+  html.hide-roster-kpis .roster-kpi-toggle-btn {
+    opacity: 0.75 !important;
+    border-color: var(--border) !important;
+    background: color-mix(in srgb, var(--panel) 40%, var(--border)) !important;
+  }
+  html.hide-roster-kpis .roster-kpi-toggle-btn .roster-kpi-toggle-btn__badge {
+    background: color-mix(in srgb, var(--panel) 60%, var(--border)) !important;
+    color: var(--muted) !important;
+    box-shadow: none !important;
+  }
+  html.hide-roster-kpis .roster-kpi-toggle-btn .roster-kpi-toggle-btn__status {
+    color: var(--muted) !important;
+    font-weight: 700 !important;
+  }
+</style>
+<script>
+  (function() {
+    try {
+      if (localStorage.getItem('roster_kpi_state') === 'off') {
+        document.documentElement.classList.add('hide-roster-kpis');
+      } else {
+        document.documentElement.classList.remove('hide-roster-kpis');
+      }
+    } catch (e) {}
+  })();
+</script>
+
 {% if roster_continuation %}<script defer src="{{ url_for('static', filename='js/roster_continuation_bulk.js') }}?v={{ boot_id|default('') }}"></script>{% endif %}
 {% if not project_context and roster_page == 'table' %}
 <style>
@@ -2249,7 +2281,29 @@
        <a class="btn secondary roster-continuation-trigger" data-roster-continue-link aria-label="Lanjutkan Roster" title="Lanjutkan Roster" href="{{ roster_workspace_url(roster_page='add', roster_tab='rotation', rotation_view='continue', site_id=filters.site_id, month=matrix_month_key) }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.9-4L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 4L21 15"/><path d="M21 20v-5h-5"/></svg></a>
      </div>
      {% endif %}
-   </nav>
+         {% if not project_context %}
+      <button type="button"
+              class="roster-kpi-toggle-btn"
+              id="rosterKpiToggleBtn"
+              aria-pressed="true"
+              title="Tampilkan / Sembunyikan KPI">
+        <span class="roster-kpi-toggle-btn__badge">KPI</span>
+        <span class="roster-kpi-toggle-btn__status" id="rosterKpiToggleStatus">ON</span>
+      </button>
+      <script>
+        (function() {
+          try {
+            if (localStorage.getItem('roster_kpi_state') === 'off' || document.documentElement.classList.contains('hide-roster-kpis')) {
+              var b = document.getElementById('rosterKpiToggleBtn');
+              var s = document.getElementById('rosterKpiToggleStatus');
+              if (b) { b.setAttribute('data-state', 'off'); b.setAttribute('aria-pressed', 'false'); }
+              if (s) { s.textContent = 'OFF'; }
+            }
+          } catch(e) {}
+        })();
+      </script>
+      {% endif %}
+    </nav>
 {% if not project_context %}
    <section class="project-kpis roster-kpis" aria-label="Ringkasan Metrik Work Schedule">
      <div class="project-kpi roster-kpi roster-kpi-card--blue">
@@ -2311,8 +2365,61 @@
      <script src="{{ url_for('static', filename='js/roster_matrix_order.js') }}?v={{ boot_id|default('') }}"></script>
    </section>
    {% endif %}
-   {% if show_roster_authoring %}
-   <section class="card roster-method-panel hr-binder" aria-label="Metode Roster">
+    {% if show_roster_authoring %}
+    <div class="roster-authoring-toolbar pd-context-navigation pd-filter-toolbar proj-op-filter-bar">
+      <div class="pd-filter-toolbar__cluster roster-filter-toolbar__cluster">
+        <div class="form-row pd-filter-item pd-filter-item--period roster-filter-item--date">
+          <label class="label" for="rosterAuthoringDate">
+            <svg class="pd-filter-icon roster-filter-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="16" y1="2" x2="16" y2="6"></line>
+              <line x1="8" y1="2" x2="8" y2="6"></line>
+              <line x1="3" y1="10" x2="21" y2="10"></line>
+            </svg>
+            <span>Tanggal Mulai</span>
+          </label>
+          <div class="pd-filter-control roster-filter-control">
+            <input class="input pd-filter-input roster-filter-input" id="rosterAuthoringDate" type="date" value="{{ request.args.get('roster_date') or date_from or '' }}" aria-label="Tanggal mulai roster" required>
+          </div>
+        </div>
+
+        <div class="pd-filter-divider roster-filter-divider" aria-hidden="true"></div>
+
+        <div class="form-row pd-filter-item pd-filter-item--scope roster-filter-item--method">
+          <label class="label" id="rosterMethodScopeLabel">
+            <svg class="pd-filter-icon roster-filter-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+              <polyline points="2 17 12 22 22 17"></polyline>
+              <polyline points="2 12 12 17 22 12"></polyline>
+            </svg>
+            <span>Metode Pembuatan Roster</span>
+          </label>
+          <fieldset class="pd-setup-scope roster-setup-scope" id="rosterMethodScope" aria-labelledby="rosterMethodScopeLabel">
+            <div class="pd-setup-scope__options pd-segmented-control roster-segmented-control">
+              {% if user.role != 'client_admin' %}
+              <label class="pd-setup-scope__option pd-segmented-option roster-segmented-option">
+                <input type="radio" name="roster_method_option" value="daily" data-roster-method-radio="daily" {% if roster_tab == 'daily' %}checked{% endif %}>
+                <span>Roster Harian</span>
+              </label>
+              {% endif %}
+              <label class="pd-setup-scope__option pd-segmented-option roster-segmented-option">
+                <input type="radio" name="roster_method_option" value="rotation" data-roster-method-radio="rotation" {% if roster_tab == 'rotation' %}checked{% endif %}>
+                <span>Roster Group</span>
+              </label>
+            </div>
+          </fieldset>
+        </div>
+      </div>
+
+      <div class="pd-filter-toolbar__meta roster-filter-toolbar__meta">
+        <div class="pd-filter-status-card roster-filter-status-card">
+          <span class="pd-filter-status-dot roster-filter-status-dot"></span>
+          <span class="pd-filter-status-title roster-filter-status-title">Mode:</span>
+          <span class="pd-filter-status-val roster-filter-status-val" id="rosterToolbarModeDisplay">{{ 'Roster Group' if roster_tab == 'rotation' else 'Roster Harian' }}</span>
+        </div>
+      </div>
+    </div>
+       <section class="card roster-method-panel hr-binder" aria-label="Metode Roster">
      <header class="exec-card__header exec-card__header--blue" style="border-radius:16px 16px 0 0;">
        <div class="exec-card__title-wrap">
          <div class="exec-card__icon exec-card__icon--blue">
@@ -3933,7 +4040,7 @@
     const independentAuthoring = {{ (roster_page == 'add')|tojson }};
     const legacyMonth = document.querySelector('input[name="month"]');
     const monthValue = () => independentAuthoring
-      ? document.getElementById('roster-date')?.value?.slice(0, 7) || ''
+      ? (document.getElementById('roster-date')?.value?.slice(0, 7) || document.getElementById('rosterAuthoringDate')?.value?.slice(0, 7) || '')
       : matrixMonth?.value || legacyMonth?.value || "";
     const projectSiteId = document.querySelector('[data-roster-ui]')?.dataset.projectSiteId || '';
     const projectSelected = () => Boolean(projectSiteId || projectSelect?.value);
@@ -4811,6 +4918,130 @@
         submitBtn.disabled = false;
         submitBtn.textContent = originalText;
       }
+    });
+  })();
+
+  // KPI Toggle Controller
+  (function initRosterKpiToggle() {
+    var STORAGE_KEY = 'roster_kpi_state';
+    
+    function updateKpiButton(isOff) {
+      var btn = document.getElementById('rosterKpiToggleBtn');
+      var statusLabel = document.getElementById('rosterKpiToggleStatus');
+      if (btn) {
+        btn.setAttribute('data-state', isOff ? 'off' : 'on');
+        btn.setAttribute('aria-pressed', isOff ? 'false' : 'true');
+      }
+      if (statusLabel) {
+        statusLabel.textContent = isOff ? 'OFF' : 'ON';
+      }
+    }
+
+    function initKpiToggle() {
+      var isOff = false;
+      try {
+        isOff = localStorage.getItem(STORAGE_KEY) === 'off';
+      } catch (e) {}
+
+      if (isOff) {
+        document.documentElement.classList.add('hide-roster-kpis');
+      } else {
+        document.documentElement.classList.remove('hide-roster-kpis');
+      }
+      updateKpiButton(isOff);
+
+      var btn = document.getElementById('rosterKpiToggleBtn');
+      if (btn && !btn.dataset.bound) {
+        btn.dataset.bound = 'true';
+        btn.addEventListener('click', function(e) {
+          e.preventDefault();
+          var currentlyOff = document.documentElement.classList.contains('hide-roster-kpis');
+          var nextIsOff = !currentlyOff;
+          
+          if (nextIsOff) {
+            document.documentElement.classList.add('hide-roster-kpis');
+            try { localStorage.setItem(STORAGE_KEY, 'off'); } catch (err) {}
+          } else {
+            document.documentElement.classList.remove('hide-roster-kpis');
+            try { localStorage.setItem(STORAGE_KEY, 'on'); } catch (err) {}
+          }
+          updateKpiButton(nextIsOff);
+        });
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initKpiToggle);
+    } else {
+      initKpiToggle();
+    }
+  })();
+
+  // Add Roster Authoring Toolbar Controller
+  (function initRosterAuthoringToolbar() {
+    const authoringToolbar = document.querySelector('.roster-authoring-toolbar');
+    if (!authoringToolbar) return;
+
+    const dateInput = document.getElementById('rosterAuthoringDate');
+    const hiddenDate = document.getElementById('roster-date');
+    const methodRadios = authoringToolbar.querySelectorAll('input[name="roster_method_option"]');
+
+    if (dateInput && hiddenDate) {
+      if (hiddenDate.value && !dateInput.value) {
+        dateInput.value = hiddenDate.value;
+      } else if (dateInput.value && !hiddenDate.value) {
+        hiddenDate.value = dateInput.value;
+      }
+      dateInput.addEventListener('input', () => {
+        hiddenDate.value = dateInput.value;
+        hiddenDate.dispatchEvent(new Event('input', { bubbles: true }));
+        hiddenDate.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      dateInput.addEventListener('change', () => {
+        hiddenDate.value = dateInput.value;
+        hiddenDate.dispatchEvent(new Event('input', { bubbles: true }));
+        hiddenDate.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      hiddenDate.addEventListener('input', () => {
+        if (dateInput.value !== hiddenDate.value) {
+          dateInput.value = hiddenDate.value;
+        }
+      });
+      hiddenDate.addEventListener('change', () => {
+        if (dateInput.value !== hiddenDate.value) {
+          dateInput.value = hiddenDate.value;
+        }
+      });
+    }
+
+    const rotationCrewDate = document.getElementById('rotation-crew-bulk-from');
+    if (dateInput && rotationCrewDate) {
+      if (rotationCrewDate.value && !dateInput.value) {
+        dateInput.value = rotationCrewDate.value;
+      }
+      dateInput.addEventListener('input', () => {
+        rotationCrewDate.value = dateInput.value;
+        rotationCrewDate.dispatchEvent(new Event('input', { bubbles: true }));
+        rotationCrewDate.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    }
+
+    methodRadios.forEach(radio => {
+      radio.addEventListener('change', () => {
+        if (!radio.checked) return;
+        const targetMethod = radio.value;
+        const switchBtn = document.querySelector(`button[data-roster-method-switch="${targetMethod}"]`);
+        if (switchBtn) {
+          switchBtn.click();
+        } else {
+          const url = new URL(window.location.href);
+          url.searchParams.set('roster_tab', targetMethod);
+          if (dateInput && dateInput.value) {
+            url.searchParams.set('month', dateInput.value.slice(0, 7));
+          }
+          window.location.assign(url.toString());
+        }
+      });
     });
   })();
 

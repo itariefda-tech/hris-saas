@@ -458,6 +458,128 @@ nav.roster-top-nav a.btn[aria-current="page"] svg {
 }
 
 /* ==========================================================================
+   KPI Toggle Button for Work Schedule Workspace (AGENTS.md Pattern)
+   ========================================================================== */
+html.hide-roster-kpis .roster-kpis,
+html.hide-roster-kpis .project-kpis.roster-kpis {
+  display: none !important;
+}
+html.hide-roster-kpis .roster-kpi-toggle-btn {
+  opacity: 0.75 !important;
+  border-color: var(--border) !important;
+  background: color-mix(in srgb, var(--panel) 40%, var(--border)) !important;
+}
+html.hide-roster-kpis .roster-kpi-toggle-btn .roster-kpi-toggle-btn__badge {
+  background: color-mix(in srgb, var(--panel) 60%, var(--border)) !important;
+  color: var(--muted) !important;
+  box-shadow: none !important;
+}
+html.hide-roster-kpis .roster-kpi-toggle-btn .roster-kpi-toggle-btn__status {
+  color: var(--muted) !important;
+  font-weight: 700 !important;
+}
+
+.roster-kpi-toggle-btn {
+  margin-left: auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  min-height: 28px !important;
+  height: 28px !important;
+  padding: 2px 8px 2px 5px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--border) !important;
+  background: color-mix(in srgb, var(--panel) 75%, var(--border)) !important;
+  color: var(--text) !important;
+  font-size: 11px !important;
+  font-weight: 750 !important;
+  cursor: pointer !important;
+  transition: background 0.18s ease, border-color 0.18s ease, opacity 0.18s ease, box-shadow 0.18s ease, transform 0.15s ease !important;
+  flex-shrink: 0 !important;
+  user-select: none !important;
+  text-decoration: none !important;
+  box-sizing: border-box !important;
+}
+
+.roster-kpi-toggle-btn:hover {
+  transform: translateY(-1px) !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05) !important;
+}
+
+.roster-kpi-toggle-btn__badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 20px !important;
+  height: 16px !important;
+  padding: 0 4px !important;
+  border-radius: 5px !important;
+  font-size: 8.5px !important;
+  font-weight: 850 !important;
+  letter-spacing: 0.04em !important;
+  line-height: 1 !important;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease !important;
+  box-sizing: border-box !important;
+}
+
+.roster-kpi-toggle-btn__status {
+  font-size: 9.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.04em !important;
+  line-height: 1 !important;
+  transition: color 0.18s ease !important;
+}
+
+/* Active / ON State (Default) */
+.roster-kpi-toggle-btn[data-state="on"],
+.roster-kpi-toggle-btn:not([data-state="off"]) {
+  border-color: rgba(37, 99, 235, 0.35) !important;
+  background: rgba(37, 99, 235, 0.08) !important;
+}
+.roster-kpi-toggle-btn[data-state="on"] .roster-kpi-toggle-btn__badge,
+.roster-kpi-toggle-btn:not([data-state="off"]) .roster-kpi-toggle-btn__badge {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 5px rgba(37, 99, 235, 0.25) !important;
+}
+.roster-kpi-toggle-btn[data-state="on"] .roster-kpi-toggle-btn__status,
+.roster-kpi-toggle-btn:not([data-state="off"]) .roster-kpi-toggle-btn__status {
+  color: #1d4ed8 !important;
+}
+
+/* Inactive / OFF State */
+.roster-kpi-toggle-btn[data-state="off"] {
+  opacity: 0.75 !important;
+  border-color: var(--border) !important;
+  background: color-mix(in srgb, var(--panel) 40%, var(--border)) !important;
+}
+.roster-kpi-toggle-btn[data-state="off"] .roster-kpi-toggle-btn__badge {
+  background: color-mix(in srgb, var(--panel) 60%, var(--border)) !important;
+  color: var(--muted) !important;
+  box-shadow: none !important;
+}
+.roster-kpi-toggle-btn[data-state="off"] .roster-kpi-toggle-btn__status {
+  color: var(--muted) !important;
+  font-weight: 700 !important;
+}
+
+/* Dark Mode Adjustments */
+html[data-theme="dark"] .roster-kpi-toggle-btn[data-state="on"],
+html[data-theme="dark"] .roster-kpi-toggle-btn:not([data-state="off"]) {
+  border-color: rgba(59, 130, 246, 0.4) !important;
+  background: rgba(59, 130, 246, 0.16) !important;
+}
+html[data-theme="dark"] .roster-kpi-toggle-btn[data-state="on"] .roster-kpi-toggle-btn__status,
+html[data-theme="dark"] .roster-kpi-toggle-btn:not([data-state="off"]) .roster-kpi-toggle-btn__status {
+  color: #60a5fa !important;
+}
+html[data-theme="dark"] .roster-kpi-toggle-btn[data-state="off"],
+html[data-theme="dark"].hide-roster-kpis .roster-kpi-toggle-btn {
+  background: color-mix(in srgb, var(--panel) 85%, var(--border)) !important;
+  border-color: color-mix(in srgb, var(--border) 80%, transparent) !important;
+}
+
+/* ==========================================================================
    3. 4-COLUMN OPERATIONAL KPI DECK (.project-kpis.roster-kpis)
    Standardized to AGENTS.md Section 7
    ========================================================================== */
@@ -1270,3 +1392,277 @@ html[data-theme="light"] .card.rotation-card {
 }
 .rotation-crew-table { width: 100%; min-width: 0; table-layout: auto; }
 .rotation-crew-table :is(th, td) { white-space: nowrap; }
+
+/* ==========================================================================
+   Add Roster Authoring Toolbar Panel (Executive Standard)
+   ========================================================================== */
+.roster-authoring-toolbar {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 20px !important;
+  flex-wrap: wrap !important;
+  padding: 16px 22px !important;
+  margin: 0 0 20px !important;
+  border-radius: 16px !important;
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
+  background: color-mix(in srgb, var(--panel) 94%, var(--accent) 3%) !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04) !important;
+  box-sizing: border-box !important;
+  position: relative !important;
+  overflow: hidden !important;
+}
+
+.roster-authoring-toolbar::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #3b82f6, #60a5fa);
+}
+
+html[data-theme="light"] .roster-authoring-toolbar {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 3px 14px rgba(148, 163, 184, 0.12), 0 1px 3px rgba(148, 163, 184, 0.06) !important;
+}
+
+.roster-authoring-toolbar .roster-filter-toolbar__cluster {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: flex-end !important;
+  gap: 20px !important;
+  flex-wrap: wrap !important;
+  margin: 0 !important;
+}
+
+.roster-authoring-toolbar .roster-filter-item {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  margin: 0 !important;
+  min-width: 0 !important;
+}
+
+.roster-authoring-toolbar .roster-filter-item .label,
+.roster-authoring-toolbar .roster-filter-item legend.label {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  font-size: 11px !important;
+  font-weight: 750 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  color: var(--muted) !important;
+  line-height: 14px !important;
+  height: 14px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+}
+
+.roster-authoring-toolbar .roster-filter-icon {
+  color: #2563eb !important;
+  flex-shrink: 0 !important;
+}
+
+.roster-authoring-toolbar .roster-filter-divider {
+  width: 1px !important;
+  height: 36px !important;
+  background: var(--border) !important;
+  align-self: flex-end !important;
+  margin-bottom: 2px !important;
+  opacity: 0.7 !important;
+}
+
+html[data-theme="light"] .roster-authoring-toolbar .roster-filter-divider {
+  background: #cbd5e1 !important;
+  opacity: 0.8 !important;
+}
+
+/* Date Picker Control */
+.roster-authoring-toolbar .roster-filter-input {
+  width: 180px !important;
+  height: 40px !important;
+  border-radius: 10px !important;
+  border: 1.5px solid var(--border) !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  padding: 0 14px !important;
+  background: var(--panel) !important;
+  color: var(--text) !important;
+  box-sizing: border-box !important;
+  transition: border-color 0.2s, box-shadow 0.2s !important;
+}
+
+html[data-theme="light"] .roster-authoring-toolbar .roster-filter-input {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+
+.roster-authoring-toolbar .roster-filter-input:focus {
+  border-color: #2563eb !important;
+  outline: none !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2) !important;
+}
+
+/* Method Segmented Control */
+.roster-authoring-toolbar .roster-setup-method {
+  display: block !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  min-inline-size: 0 !important;
+}
+
+.roster-authoring-toolbar .roster-segmented-control {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  height: 40px !important;
+  padding: 3px 4px !important;
+  border-radius: 10px !important;
+  border: 1.5px solid var(--border) !important;
+  background: color-mix(in srgb, var(--panel) 85%, var(--border)) !important;
+  box-sizing: border-box !important;
+}
+
+html[data-theme="light"] .roster-authoring-toolbar .roster-segmented-control {
+  background: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+}
+
+.roster-authoring-toolbar .roster-segmented-option {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 7px !important;
+  height: 32px !important;
+  padding: 0 14px !important;
+  border-radius: 7px !important;
+  font-size: 13px !important;
+  font-weight: 650 !important;
+  cursor: pointer !important;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  user-select: none !important;
+  color: var(--muted) !important;
+  border: 1px solid transparent !important;
+  box-sizing: border-box !important;
+}
+
+.roster-authoring-toolbar .roster-segmented-option input[type="radio"] {
+  width: 13px !important;
+  height: 13px !important;
+  margin: 0 !important;
+  accent-color: #2563eb !important;
+  cursor: pointer !important;
+}
+
+.roster-authoring-toolbar .roster-segmented-option:hover {
+  color: var(--text) !important;
+  background: rgba(0, 0, 0, 0.04) !important;
+}
+
+html[data-theme="dark"] .roster-authoring-toolbar .roster-segmented-option:hover {
+  background: rgba(255, 255, 255, 0.06) !important;
+}
+
+.roster-authoring-toolbar .roster-segmented-option:has(input:checked) {
+  background: #ffffff !important;
+  color: #1d4ed8 !important;
+  font-weight: 750 !important;
+  border-color: rgba(37, 99, 235, 0.25) !important;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.12), 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+}
+
+html[data-theme="dark"] .roster-authoring-toolbar .roster-segmented-option:has(input:checked) {
+  background: color-mix(in srgb, #2563eb 22%, var(--panel)) !important;
+  color: #93c5fd !important;
+  border-color: rgba(59, 130, 246, 0.4) !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25) !important;
+}
+
+.roster-authoring-toolbar .roster-segmented-option:has(input:disabled) {
+  opacity: 0.45 !important;
+  cursor: not-allowed !important;
+  pointer-events: none !important;
+}
+
+/* Executive Meta / Status Indicator (Right side) */
+.roster-authoring-toolbar .roster-filter-toolbar__meta {
+  display: inline-flex !important;
+  align-items: center !important;
+  margin-left: auto !important;
+}
+
+.roster-authoring-toolbar .roster-filter-status-card {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  height: 38px !important;
+  padding: 0 16px !important;
+  border-radius: 9999px !important;
+  font-size: 12px !important;
+  border: 1px solid var(--border) !important;
+  background: color-mix(in srgb, var(--panel) 80%, var(--border)) !important;
+  box-sizing: border-box !important;
+}
+
+html[data-theme="light"] .roster-authoring-toolbar .roster-filter-status-card {
+  background: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+}
+
+.roster-authoring-toolbar .roster-filter-status-dot {
+  width: 8px !important;
+  height: 8px !important;
+  border-radius: 50% !important;
+  background: #10b981 !important;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2) !important;
+  flex-shrink: 0 !important;
+}
+
+.roster-authoring-toolbar .roster-filter-status-title {
+  color: var(--muted) !important;
+  font-weight: 600 !important;
+}
+
+.roster-authoring-toolbar .roster-filter-status-val {
+  color: #2563eb !important;
+  font-weight: 750 !important;
+}
+
+@media (max-width: 768px) {
+  .roster-authoring-toolbar {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 16px !important;
+    padding: 14px 16px !important;
+  }
+  .roster-authoring-toolbar .roster-filter-toolbar__cluster {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 14px !important;
+  }
+  .roster-authoring-toolbar .roster-filter-divider {
+    display: none !important;
+  }
+  .roster-authoring-toolbar .roster-filter-input {
+    width: 100% !important;
+  }
+  .roster-authoring-toolbar .roster-segmented-control {
+    width: 100% !important;
+    display: flex !important;
+  }
+  .roster-authoring-toolbar .roster-segmented-option {
+    flex: 1 !important;
+    justify-content: center !important;
+  }
+  .roster-authoring-toolbar .roster-filter-toolbar__meta {
+    margin-left: 0 !important;
+    justify-content: flex-start !important;
+  }
+}
