@@ -69,3 +69,9 @@ def test_add_roster_authoring_toolbar_panel():
     assert 'roster-filter-item' in template
     assert 'roster-setup-scope' in template
 
+    # 7. Wrapping binder panel removed; content panels are independent
+    assert 'class="tabs hr-binder-tabs roster-method-toggle"' not in template
+    assert 'Penjadwalan &amp; Pembuatan Roster' not in template
+    assert 'roster-method-panel roster-authoring-content' in template
+    assert 'roster-daily-editor' in template
+

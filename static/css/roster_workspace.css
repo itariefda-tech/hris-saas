@@ -1241,12 +1241,17 @@ html[data-theme="light"] .roster-method-toggle .tab-btn.hr-binder-tab.active {
   color: #ffffff;
 }
 
-.hr-binder-panel.roster-method-content {
-  padding: 20px 22px;
-  display: flex;
-  flex-direction: column;
-  gap: var(--roster-panel-gap, 16px);
-  margin: 0;
+.hr-binder-panel.roster-method-content,
+.roster-method-panel.roster-authoring-content {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: var(--roster-panel-gap, 20px) !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 16px !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
 }
 
 /* Daily Authoring Card Inside */

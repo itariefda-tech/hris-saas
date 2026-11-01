@@ -2397,12 +2397,12 @@
           <fieldset class="pd-setup-scope roster-setup-scope" id="rosterMethodScope" aria-labelledby="rosterMethodScopeLabel">
             <div class="pd-setup-scope__options pd-segmented-control roster-segmented-control">
               {% if user.role != 'client_admin' %}
-              <label class="pd-setup-scope__option pd-segmented-option roster-segmented-option">
+              <label class="pd-setup-scope__option pd-segmented-option roster-segmented-option" data-roster-method-switch="daily" aria-selected="{{ 'true' if roster_tab == 'daily' else 'false' }}" role="tab">
                 <input type="radio" name="roster_method_option" value="daily" data-roster-method-radio="daily" {% if roster_tab == 'daily' %}checked{% endif %}>
                 <span>Roster Harian</span>
               </label>
               {% endif %}
-              <label class="pd-setup-scope__option pd-segmented-option roster-segmented-option">
+              <label class="pd-setup-scope__option pd-segmented-option roster-segmented-option" data-roster-method-switch="rotation" aria-selected="{{ 'true' if roster_tab == 'rotation' else 'false' }}" role="tab">
                 <input type="radio" name="roster_method_option" value="rotation" data-roster-method-radio="rotation" {% if roster_tab == 'rotation' %}checked{% endif %}>
                 <span>Roster Group</span>
               </label>
@@ -2419,34 +2419,7 @@
         </div>
       </div>
     </div>
-       <section class="card roster-method-panel hr-binder" aria-label="Metode Roster">
-     <header class="exec-card__header exec-card__header--blue" style="border-radius:16px 16px 0 0;">
-       <div class="exec-card__title-wrap">
-         <div class="exec-card__icon exec-card__icon--blue">
-           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false">
-             <rect x="3" y="4" width="18" height="18" rx="2"/>
-             <line x1="16" y1="2" x2="16" y2="6"/>
-             <line x1="8" y1="2" x2="8" y2="6"/>
-             <line x1="3" y1="10" x2="21" y2="10"/>
-             <line x1="12" y1="14" x2="12" y2="18"/>
-             <line x1="10" y1="16" x2="14" y2="16"/>
-           </svg>
-         </div>
-         <div>
-           <h3 class="exec-card__title">Penjadwalan &amp; Pembuatan Roster</h3>
-           <p class="exec-card__subtitle">Pilih metode penyusunan jadwal kerja: Roster Harian individual atau Roster Group beregu</p>
-         </div>
-       </div>
-       <div class="exec-badge-pill exec-badge-pill--blue">
-         <span>Metode:</span>
-         <strong>{{ 'Roster Group' if roster_tab == 'rotation' else 'Roster Harian' }}</strong>
-       </div>
-     </header>
-     <nav class="tabs hr-binder-tabs roster-method-toggle" role="tablist" aria-label="Pilih metode roster">
-         {% if user.role != 'client_admin' %}<button class="tab-btn hr-binder-tab{% if roster_tab == 'daily' %} active{% endif %}" type="button" role="tab" data-roster-method-switch="daily" aria-selected="{{ 'true' if roster_tab == 'daily' else 'false' }}"><span class="hr-binder-tab__index">01</span><span class="hr-binder-tab__label">Roster Harian</span></button>{% endif %}
-         <button class="tab-btn hr-binder-tab{% if roster_tab == 'rotation' %} active{% endif %}" type="button" role="tab" data-roster-method-switch="rotation" aria-selected="{{ 'true' if roster_tab == 'rotation' else 'false' }}"><span class="hr-binder-tab__index">{{ '01' if user.role == 'client_admin' else '02' }}</span><span class="hr-binder-tab__label">Roster Group</span></button>
-     </nav>
-     <div class="hr-binder-panel roster-method-content">
+    <div class="roster-method-panel roster-authoring-content">
    {% if roster_tab == "daily" %}
      <section class="roster-daily-editor card" data-roster-form>
       <form class="daily-shift-setup" data-daily-roster-shift-setup data-roster-page="{{ roster_page }}" data-preview-url="{{ url_for('admin.daily_roster_shift_setup_preview') }}" data-save-url="{{ url_for('admin.daily_roster_shift_setup_save') }}">
@@ -2608,8 +2581,7 @@
    {% if roster_tab in ["daily", "rotation"] %}
      {% include "dashboard/_roster_rotation.html" %}
    {% endif %}
-     </div>
-   </section>
+    </div>
    {% endif %}
     {% if show_roster_table and user.role != 'client_admin' %}
      <section class="card roster-list-panel">
@@ -4044,13 +4016,22 @@
       : matrixMonth?.value || legacyMonth?.value || "";
     const projectSiteId = document.querySelector('[data-roster-ui]')?.dataset.projectSiteId || '';
     const projectSelected = () => Boolean(projectSiteId || projectSelect?.value);
-    document.querySelectorAll('[data-roster-method-switch]').forEach(button => button.addEventListener('click', () => {
-      const url = new URL(window.location.href); url.searchParams.set('roster_tab', button.dataset.rosterMethodSwitch);
+    document.querySelectorAll('[data-roster-method-switch]').forEach(button => button.addEventListener('click', (event) => {
+      if (event.target && event.target.tagName === 'INPUT') return;
+      const targetMethod = button.dataset.rosterMethodSwitch;
+      if (!targetMethod) return;
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('roster_tab') === targetMethod) return;
+      url.searchParams.set('roster_tab', targetMethod);
       url.searchParams.delete('rotation_view');
       url.searchParams.delete('batch_key');
       ['daily_month','group_month','list_month'].forEach(key => url.searchParams.delete(key));
       const selectedMonth = monthValue();
       if (selectedMonth) url.searchParams.set('month', selectedMonth);
+      else {
+        const authoringDate = document.getElementById('rosterAuthoringDate');
+        if (authoringDate && authoringDate.value) url.searchParams.set('month', authoringDate.value.slice(0, 7));
+      }
       if (projectSelect?.value) url.searchParams.set('site_id', projectSelect.value);
       window.location.assign(url.toString());
     }));
@@ -5030,17 +5011,17 @@
       radio.addEventListener('change', () => {
         if (!radio.checked) return;
         const targetMethod = radio.value;
-        const switchBtn = document.querySelector(`button[data-roster-method-switch="${targetMethod}"]`);
-        if (switchBtn) {
-          switchBtn.click();
-        } else {
-          const url = new URL(window.location.href);
-          url.searchParams.set('roster_tab', targetMethod);
-          if (dateInput && dateInput.value) {
-            url.searchParams.set('month', dateInput.value.slice(0, 7));
-          }
-          window.location.assign(url.toString());
-        }
+        const url = new URL(window.location.href);
+        if (url.searchParams.get('roster_tab') === targetMethod) return;
+        url.searchParams.set('roster_tab', targetMethod);
+        url.searchParams.delete('rotation_view');
+        url.searchParams.delete('batch_key');
+        ['daily_month','group_month','list_month'].forEach(key => url.searchParams.delete(key));
+        const selectedMonth = document.getElementById('roster-date')?.value?.slice(0, 7) || dateInput?.value?.slice(0, 7) || '';
+        if (selectedMonth) url.searchParams.set('month', selectedMonth);
+        const filterSelect = document.querySelector("[data-roster-project-filter]");
+        if (filterSelect?.value) url.searchParams.set('site_id', filterSelect.value);
+        window.location.assign(url.toString());
       });
     });
   })();
