@@ -2256,7 +2256,11 @@
 
 
 
-        headers: {'Content-Type': 'application/json', ...(payrollCsrfToken ? {'X-CSRF-Token': payrollCsrfToken} : {})},
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('idemp-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9)),
+          ...(payrollCsrfToken ? {'X-CSRF-Token': payrollCsrfToken} : {})
+        },
 
 
 

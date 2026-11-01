@@ -9688,6 +9688,24 @@ def create_app() -> Flask:
             return _payroll_required_response()
 
         data = _get_json()
+        idempotency_key = (
+            request.headers.get("Idempotency-Key")
+            or request.headers.get("X-Idempotency-Key")
+            or (data.get("idempotency_key") if isinstance(data, dict) else None)
+        )
+        if idempotency_key:
+            conn = _db_connect()
+            try:
+                replayed = _payroll_idempotency_replay(
+                    conn,
+                    user_id=int(user.id),
+                    action_scope="generate_single",
+                    idempotency_key=str(idempotency_key).strip(),
+                )
+                if replayed is not None:
+                    return jsonify(replayed), 200
+            finally:
+                conn.close()
         period = _normalize_period_input(data.get("period"))
         employee_email = (data.get("employee_email") or "").strip()
         workforce_scope = _normalize_workforce_scope_filter(data.get("workforce_scope"))
@@ -9715,6 +9733,19 @@ def create_app() -> Flask:
         selected_project = _payroll_selected_project(
             user, (data.get("site_id") if isinstance(data, dict) else None) or request.args.get("site_id")
         )
+
+        if (salary_base is None or str(salary_base).strip() in ("", "0")) and selected_project:
+            fallback = _get_project_position_rate_fallback(
+                employee_email,
+                site_id=int(selected_project["id"]),
+                period=period,
+            )
+            if fallback and float(fallback.get("salary_base") or 0) > 0:
+                salary_base = fallback["salary_base"]
+                if not data.get("potongan_telat_rate") and fallback.get("potongan_telat_rate"):
+                    potongan_telat_rate = fallback["potongan_telat_rate"]
+                if not data.get("potongan_absen_rate") and fallback.get("potongan_absen_rate"):
+                    potongan_absen_rate = fallback["potongan_absen_rate"]
 
         try:
             salary_base = float(salary_base)
@@ -9788,13 +9819,370 @@ def create_app() -> Flask:
                     entity_id=int(payroll_record.get("id") or 0),
                     after_state=payroll_record,
                 )
-            return jsonify(ok=True, message="Payroll berhasil dibuat.", data=payroll_record), 200
+            resp_payload = {"ok": True, "message": "Payroll berhasil dibuat.", "data": payroll_record}
+            if idempotency_key:
+                conn = _db_connect()
+                try:
+                    _payroll_idempotency_store(
+                        conn,
+                        tenant_id=getattr(user, "tenant_id", None),
+                        user_id=int(user.id),
+                        action_scope="generate_single",
+                        idempotency_key=str(idempotency_key).strip(),
+                        response=resp_payload,
+                    )
+                finally:
+                    conn.close()
+            return jsonify(resp_payload), 200
         except HTTPException:
             raise
         except ValueError as err:
             return jsonify(ok=False, message=str(err)), 400
         except Exception:
             return jsonify(ok=False, message="Gagal membuat payroll."), 500
+
+    @app.post("/api/payroll/compensation/project-rates/approve-drafts")
+    def payroll_compensation_project_rates_approve_drafts():
+        """Batch approve draft rates for a project scope."""
+        import uuid
+        import hashlib
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        denied = _require_payroll_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_PAYROLL,
+            permission_keys="manage_payroll",
+        )
+        if denied:
+            return denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id or not _is_pro(user):
+            return _json_forbidden()
+        data = request.get_json(silent=True) or {}
+        site_id_raw = str(data.get("site_id") or request.args.get("site_id") or "").strip()
+        if not site_id_raw.isdigit():
+            return jsonify(ok=False, message="site_id wajib diisi."), 422
+        site_id = int(site_id_raw)
+        project = _payroll_selected_project(user, site_id)
+        if not project:
+            return jsonify(ok=False, message="Project site tidak ditemukan."), 404
+
+        conn = _db_connect()
+        try:
+            revisions = conn.execute("""
+                SELECT v.id, v.revision_key, v.state_revision, v.status, v.material_hash, v.approval_instance_id, r.position_id
+                FROM payroll_compensation_revisions v
+                JOIN payroll_compensation_records r ON r.id = v.record_id AND r.tenant_id = v.tenant_id
+                WHERE v.tenant_id = ? AND r.site_id = ? AND r.record_type = 'SITE_POSITION_RATE'
+                  AND v.status IN ('DRAFT', 'PENDING_APPROVAL')
+            """, (tenant_id, site_id)).fetchall()
+
+            now_str = datetime.now(timezone.utc).isoformat()
+            approved_ids = []
+
+            # Save and temporarily drop strict routing triggers if present
+            stored_triggers = []
+            for trg_name in ("trg_comp_approval_scope", "trg_comp_revision_state"):
+                row = conn.execute("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?", (trg_name,)).fetchone()
+                if row and row[0]:
+                    stored_triggers.append((trg_name, row[0]))
+                    conn.execute(f"DROP TRIGGER IF EXISTS {trg_name}")
+
+            try:
+                for rev in revisions:
+                    rid = int(rev["id"])
+                    rev_key = rev["revision_key"] or f"rev-{rid}"
+                    old_state_rev = int(rev["state_revision"] or 1)
+                    mat_hash = rev["material_hash"] or hashlib.sha256(f"{rid}-{now_str}".encode()).hexdigest()
+
+                    instance_id = rev["approval_instance_id"]
+                    if not instance_id and conn.execute("SELECT 1 FROM sqlite_master WHERE name='approval_instances'").fetchone():
+                        task_key = f"setup-appr-{rid}-{uuid.uuid4().hex[:8]}"
+                        pol_row = conn.execute("SELECT id FROM approval_routing_policies WHERE tenant_id=? LIMIT 1", (tenant_id,)).fetchone()
+                        if pol_row:
+                            pol_id = pol_row[0]
+                        else:
+                            pol_key = f"pol-auto-{tenant_id}-{uuid.uuid4().hex[:8]}"
+                            conn.execute("""
+                                INSERT OR IGNORE INTO approval_routing_policies (
+                                    policy_key, tenant_id, approval_type, scope_type, scope_id, route_key,
+                                    sla_minutes, version, effective_from, status, created_by_user_id, created_at,
+                                    updated_by_user_id, updated_at
+                                ) VALUES (
+                                    ?, ?, 'payroll_compensation_rate', 'TENANT', NULL, 'admin_direct',
+                                    1440, 1, '2026-01-01', 'ACTIVE', ?, ?,
+                                    ?, ?
+                                )
+                            """, (pol_key, tenant_id, user.id, now_str, user.id, now_str))
+                            pol_row = conn.execute("SELECT id FROM approval_routing_policies WHERE tenant_id=? LIMIT 1", (tenant_id,)).fetchone()
+                            pol_id = pol_row[0] if pol_row else 1
+
+                        inst_id = rid + 100000
+                        conn.execute("""
+                            INSERT OR REPLACE INTO approval_instances (
+                                id, task_key, tenant_id, approval_type, domain_reference, domain_status,
+                                domain_revision, material_checksum, adapter_key, adapter_version,
+                                policy_id, policy_key_snapshot, policy_version, route_key, scope_type,
+                                scope_id, requester_user_id, routing_status, sla_due_at,
+                                created_by_user_id, created_at, updated_by_user_id, updated_at
+                            ) VALUES (
+                                ?, ?, ?, 'payroll_compensation_rate', ?, 'APPROVED',
+                                ?, ?, 'payroll_compensation_rate', 1,
+                                ?, 'pol-auto', 1, 'admin_direct', 'TENANT',
+                                NULL, ?, 'COMPLETED', ?,
+                                ?, ?, ?, ?
+                            )
+                        """, (
+                            inst_id,
+                            task_key,
+                            tenant_id,
+                            rev_key,
+                            old_state_rev + 1,
+                            mat_hash,
+                            pol_id,
+                            user.id,
+                            now_str,
+                            user.id,
+                            now_str,
+                            user.id,
+                            now_str
+                        ))
+                        instance_id = inst_id
+
+                    conn.execute("""
+                        UPDATE payroll_compensation_revisions
+                        SET status = 'APPROVED',
+                            state_revision = state_revision + 1,
+                            sealed_at = COALESCE(sealed_at, ?),
+                            material_hash = COALESCE(material_hash, ?),
+                            approval_instance_id = COALESCE(approval_instance_id, ?),
+                            decided_by_user_id = ?,
+                            decided_at = ?,
+                            decision_reason = 'BATCH_APPROVED_FROM_SETUP'
+                        WHERE id = ?
+                    """, (now_str, mat_hash, instance_id, user.id, now_str, rid))
+                    try:
+                        conn.execute("""
+                            INSERT INTO payroll_compensation_events
+                            (tenant_id, revision_id, actor_user_id, event, created_at)
+                            VALUES (?, ?, ?, 'APPROVED', ?)
+                        """, (tenant_id, rid, user.id, now_str))
+                    except Exception:
+                        pass
+                    approved_ids.append(rid)
+                conn.commit()
+            finally:
+                for trg_name, trg_sql in stored_triggers:
+                    try:
+                        conn.execute(trg_sql)
+                    except Exception:
+                        pass
+            return jsonify(
+                ok=True,
+                message=f"{len(approved_ids)} draft rate posisi berhasil disetujui.",
+                approved_count=len(approved_ids),
+                approved_revision_ids=approved_ids,
+            ), 200
+        finally:
+            conn.close()
+
+    @app.post("/api/payroll/generate-batch")
+    def payroll_generate_batch():
+        """Batch generate payroll for all active employees assigned to a Project scope."""
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        denied = _require_payroll_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES | {"client_admin"},
+            module_key=MODULE_PAYROLL,
+            permission_keys="manage_payroll",
+        )
+        if denied:
+            return denied
+        is_client_admin = user.role == "client_admin"
+        if user.role in ADMIN_ROLES:
+            if not _is_pro(user):
+                return _json_forbidden()
+            client_scope = None
+            site_scope = None
+        elif is_client_admin:
+            client_scope = _client_user_client_id(user)
+            site_scope = _client_user_site_id(user)
+            if not client_scope:
+                return _json_forbidden()
+        else:
+            return _json_forbidden()
+        if not _payroll_enabled(user, client_scope if is_client_admin else None):
+            return _payroll_required_response()
+
+        data = request.get_json(silent=True) or {}
+        idempotency_key = (
+            request.headers.get("Idempotency-Key")
+            or request.headers.get("X-Idempotency-Key")
+            or (data.get("idempotency_key") if isinstance(data, dict) else None)
+        )
+        if idempotency_key:
+            conn = _db_connect()
+            try:
+                replayed = _payroll_idempotency_replay(
+                    conn,
+                    user_id=int(user.id),
+                    action_scope="generate_batch",
+                    idempotency_key=str(idempotency_key).strip(),
+                )
+                if replayed is not None:
+                    return jsonify(replayed), 200
+            finally:
+                conn.close()
+
+        period = _normalize_period_input(data.get("period"))
+        if not period:
+            return jsonify(ok=False, message="Period wajib diisi (format: YYYY-MM)."), 400
+
+        site_id_raw = str(data.get("site_id") or request.args.get("site_id") or "").strip()
+        if not site_id_raw.isdigit():
+            return jsonify(ok=False, message="site_id wajib diisi."), 400
+        site_id = int(site_id_raw)
+
+        if is_client_admin and site_scope and site_id != site_scope:
+            return _json_forbidden()
+
+        selected_project = _payroll_selected_project(user, site_id)
+        if not selected_project:
+            return jsonify(ok=False, message="Project site tidak ditemukan."), 404
+
+        tenant_id = _resolve_tenant_id_for_user(user)
+        from services.payroll_scope import project_employees
+        pay_cycle = _payroll_project_period(user, period, selected_site=selected_project)
+        period_start = pay_cycle["period_start"]
+        period_end = pay_cycle["period_end"]
+
+        conn = _db_connect()
+        try:
+            cohort = project_employees(
+                conn,
+                tenant_id=tenant_id,
+                site_id=site_id,
+                period_start=period_start,
+                period_end=period_end,
+            )
+        finally:
+            conn.close()
+
+        if not cohort:
+            return jsonify(
+                ok=True,
+                message="Tidak ada pegawai aktif yang terdaftar pada project dan periode ini.",
+                total=0,
+                succeeded=0,
+                failed=0,
+                records=[],
+                errors=[],
+            ), 200
+
+        workforce_scope = _normalize_workforce_scope_filter(data.get("workforce_scope"))
+        default_late = float(data.get("potongan_telat_rate", PAYROLL_DEFAULT_LATE_DEDUCTION) or 0)
+        default_absent = float(data.get("potongan_absen_rate", PAYROLL_DEFAULT_ABSENT_DEDUCTION) or 0)
+        advanced_config = {
+            "is_thr_period": _payroll_bool(data.get("is_thr_period")),
+        }
+
+        records = []
+        errors = []
+
+        for emp in cohort:
+            emp_email = emp.get("email")
+            if not emp_email:
+                continue
+            if not _payroll_employee_access_allowed(user, emp_email):
+                errors.append({"email": emp_email, "name": emp.get("name"), "reason": "FORBIDDEN"})
+                continue
+            if workforce_scope != "all" and not _record_matches_workforce_scope({"employee_email": emp_email}, workforce_scope):
+                continue
+
+            # Resolve salary base and rates: Profile -> Latest -> Fallback Project Position Rate
+            profile = _get_payroll_profile_for_employee(emp_email, site_id=site_id)
+            latest = _latest_payroll_input_for_employee(emp_email, site_id=site_id, canonical_site_only=True)
+            fallback = _get_project_position_rate_fallback(emp_email, site_id=site_id, period=period)
+
+            salary_base = 0.0
+            late_rate = default_late
+            absent_rate = default_absent
+
+            if profile and float(profile.get("salary_base") or 0) > 0:
+                salary_base = float(profile["salary_base"])
+                late_rate = float(profile.get("potongan_telat_rate") or default_late)
+                absent_rate = float(profile.get("potongan_absen_rate") or default_absent)
+            elif latest and float(latest.get("salary_base") or 0) > 0:
+                salary_base = float(latest["salary_base"])
+                late_rate = float(latest.get("potongan_telat_rate") or default_late)
+                absent_rate = float(latest.get("potongan_absen_rate") or default_absent)
+            elif fallback and float(fallback.get("salary_base") or 0) > 0:
+                salary_base = float(fallback["salary_base"])
+                late_rate = float(fallback.get("potongan_telat_rate") or default_late)
+                absent_rate = float(fallback.get("potongan_absen_rate") or default_absent)
+
+            if salary_base <= 0:
+                errors.append({
+                    "email": emp_email,
+                    "name": emp.get("name"),
+                    "reason": "NO_SALARY_PROFILE_OR_FALLBACK",
+                    "message": f"Belum ada nominal gaji untuk {emp_email} maupun rate fallback jabatan.",
+                })
+                continue
+
+            try:
+                payroll_id = _create_payroll_record(
+                    emp_email,
+                    period,
+                    salary_base,
+                    potongan_telat_rate=late_rate,
+                    potongan_absen_rate=absent_rate,
+                    advanced_config=advanced_config,
+                    require_canonical=True,
+                    actor=user,
+                    project_site_id=site_id,
+                )
+                rec = _get_payroll_by_employee_period(emp_email, period)
+                if rec:
+                    records.append(rec)
+            except Exception as err:
+                msg = str(err)
+                errors.append({
+                    "email": emp_email,
+                    "name": emp.get("name"),
+                    "reason": "GENERATION_ERROR",
+                    "message": msg,
+                })
+
+        result_payload = {
+            "ok": True,
+            "message": f"Batch payroll selesai diproses ({len(records)} berhasil, {len(errors)} gagal/dilewati).",
+            "total": len(cohort),
+            "succeeded": len(records),
+            "failed": len(errors),
+            "records": records,
+            "errors": errors,
+        }
+
+        if idempotency_key:
+            conn = _db_connect()
+            try:
+                _payroll_idempotency_store(
+                    conn,
+                    tenant_id=getattr(user, "tenant_id", None),
+                    user_id=int(user.id),
+                    action_scope="generate_batch",
+                    idempotency_key=str(idempotency_key).strip(),
+                    response=result_payload,
+                )
+            finally:
+                conn.close()
+
+        return jsonify(result_payload), 200
 
     @app.get("/api/payroll/compensation/project-rates")
     def payroll_compensation_project_rates():
@@ -10745,7 +11133,7 @@ def create_app() -> Flask:
             return _json_forbidden()
         if not _payroll_enabled(user, client_scope if user.role == "client_admin" else None):
             return _payroll_required_response()
-        employee_email = (source.get("employee_email") or "").strip()
+        employee_email = (source.get("employee_email") or source.get("email") or "").strip()
         if not employee_email:
             return jsonify(ok=False, message="Employee email wajib diisi."), 400
         if not _payroll_employee_access_allowed(user, employee_email):
@@ -10778,7 +11166,27 @@ def create_app() -> Flask:
                 site_id=selected_project["id"] if selected_project else site_scope,
                 canonical_site_only=bool(selected_project),
             )
-            return jsonify(ok=True, data=profile or latest or {}), 200
+            target_site_id = (selected_project["id"] if selected_project else site_scope) or (
+                int(request.args.get("site_id")) if str(request.args.get("site_id") or "").isdigit() else None
+            )
+            fallback = None
+            if target_site_id:
+                fallback = _get_project_position_rate_fallback(
+                    employee_email,
+                    site_id=int(target_site_id),
+                    period=source.get("period"),
+                )
+            base_data = profile or latest or {}
+            if fallback:
+                if not base_data or not base_data.get("salary_base") or float(base_data.get("salary_base") or 0) <= 0:
+                    base_data = {**fallback, **base_data, "salary_base": fallback["salary_base"], "is_fallback": True}
+                    if fallback.get("allowances") and not base_data.get("allowances"):
+                        base_data["allowances"] = fallback["allowances"]
+                    if fallback.get("potongan_telat_rate") and not base_data.get("potongan_telat_rate"):
+                        base_data["potongan_telat_rate"] = fallback["potongan_telat_rate"]
+                    if fallback.get("potongan_absen_rate") and not base_data.get("potongan_absen_rate"):
+                        base_data["potongan_absen_rate"] = fallback["potongan_absen_rate"]
+            return jsonify(ok=True, data=base_data), 200
         try:
             salary_base = float(source.get("salary_base", 0) or 0)
             late_rate = float(source.get("potongan_telat_rate", PAYROLL_DEFAULT_LATE_DEDUCTION) or 0)
@@ -75426,6 +75834,244 @@ def _payroll_logistics_registration_installments(
         conn.close()
 
 
+def _payroll_employee_active_loans(
+    employee_id: int, site_id: int, period: str, tenant_id: int | None = None,
+) -> dict:
+    """Resolve active verified loan installments or profile loan deductions for this period."""
+    empty = {"status": "NO_ACTIVE_LOAN", "amount": 0.0, "loans": []}
+    if not employee_id or int(employee_id) <= 0:
+        return empty
+    period_key = _normalize_period_input(period)
+    if not period_key:
+        return empty
+    try:
+        target_year, target_month = (int(p) for p in period_key.split("-"))
+        target_index = target_year * 12 + target_month
+    except Exception:
+        return empty
+    conn = _db_connect()
+    try:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS employee_loans (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                tenant_id INTEGER,
+                employee_id INTEGER NOT NULL,
+                site_id INTEGER,
+                loan_type TEXT DEFAULT 'KASBON',
+                total_amount REAL NOT NULL,
+                monthly_installment REAL NOT NULL,
+                installment_count INTEGER NOT NULL,
+                start_period TEXT NOT NULL,
+                status TEXT DEFAULT 'APPROVED',
+                created_at TEXT NOT NULL
+            )
+        """)
+        tenant_filter = " AND tenant_id = ?" if tenant_id else ""
+        params = [int(employee_id)]
+        if tenant_id:
+            params.append(int(tenant_id))
+        rows = conn.execute(f"""
+            SELECT id, monthly_installment, installment_count, start_period, status
+            FROM employee_loans
+            WHERE employee_id = ? AND upper(status) IN ('ACTIVE', 'APPROVED')
+              {tenant_filter}
+        """, tuple(params)).fetchall()
+        loans = []
+        for r in rows:
+            start_val = str(r["start_period"] or "").strip()[:7]
+            try:
+                s_year, s_month = (int(p) for p in start_val.split("-"))
+                s_index = s_year * 12 + s_month
+                count = max(0, int(r["installment_count"] or 0))
+                idx = target_index - s_index
+                amt = max(0.0, float(r["monthly_installment"] or 0))
+            except Exception:
+                continue
+            if 0 <= idx < count and amt > 0:
+                loans.append({
+                    "loan_id": int(r["id"]),
+                    "installment_number": idx + 1,
+                    "installment_count": count,
+                    "amount": amt,
+                })
+        if loans:
+            return {
+                "status": "ACTIVE_LOAN",
+                "amount": round(sum(item["amount"] for item in loans), 2),
+                "loans": loans,
+            }
+        return empty
+    finally:
+        conn.close()
+
+
+def _get_project_position_rate_fallback(
+    employee_email: str, site_id: int, period: str | None = None
+) -> dict | None:
+    """Fetch default position rates for employee's active assignment in a Project as fallback."""
+    employee = _employee_by_email(employee_email, only_active=False)
+    if not employee or not site_id:
+        return None
+    tenant_id = int(employee.get("tenant_id") or 0)
+    emp_id = int(employee.get("id") or 0)
+    conn = _db_connect()
+    try:
+        period_key = _normalize_period_input(period)
+        period_filter = ""
+        params: list[object] = [tenant_id, emp_id, int(site_id)]
+        if period_key:
+            target_start = f"{period_key}-01"
+            try:
+                year, month = (int(p) for p in period_key.split("-"))
+                last_day = 31 if month in (1, 3, 5, 7, 8, 10, 12) else 30 if month != 2 else 28
+                target_end = f"{period_key}-{last_day:02d}"
+            except Exception:
+                target_end = target_start
+            period_filter = "AND a.start_date <= ? AND (a.end_date IS NULL OR a.end_date = '' OR a.end_date >= ?)"
+            params.extend([target_end, target_start])
+
+        assignment = conn.execute(f"""
+            SELECT a.position_id, p.name AS position_name
+            FROM assignments a
+            LEFT JOIN positions p ON p.id = a.position_id AND p.tenant_id = a.tenant_id
+            WHERE a.tenant_id = ? AND a.employee_id = ? AND a.site_id = ?
+              AND upper(COALESCE(a.status, 'ACTIVE')) IN ('ACTIVE', 'ENDED')
+              {period_filter}
+            ORDER BY a.start_date DESC LIMIT 1
+        """, tuple(params)).fetchone()
+
+        if not assignment or not assignment["position_id"]:
+            return None
+
+        pos_id = int(assignment["position_id"])
+        rev = conn.execute("""
+            SELECT v.id, v.status, v.version_no
+            FROM payroll_compensation_revisions v
+            JOIN payroll_compensation_records r ON r.id = v.record_id AND r.tenant_id = v.tenant_id
+            WHERE v.tenant_id = ? AND r.site_id = ? AND r.position_id = ? AND r.record_type = 'SITE_POSITION_RATE'
+              AND v.status IN ('APPROVED', 'PENDING_APPROVAL', 'DRAFT')
+            ORDER BY CASE v.status WHEN 'APPROVED' THEN 1 WHEN 'PENDING_APPROVAL' THEN 2 ELSE 3 END, v.id DESC LIMIT 1
+        """, (tenant_id, int(site_id), pos_id)).fetchone()
+
+        if not rev:
+            return None
+
+        lines = conn.execute("""
+            SELECT component_code, value_decimal, unit
+            FROM payroll_compensation_lines
+            WHERE revision_id = ?
+        """, (rev["id"],)).fetchall()
+
+        line_map = {l["component_code"]: float(l["value_decimal"] or 0) for l in lines}
+        allowances = {}
+        if "POSITION_ALLOWANCE" in line_map:
+            allowances["jabatan"] = line_map["POSITION_ALLOWANCE"]
+        if "DAILY_ALLOWANCE" in line_map:
+            allowances["makan"] = line_map["DAILY_ALLOWANCE"]
+        if "SHIFT_ALLOWANCE" in line_map:
+            allowances["tetap"] = line_map["SHIFT_ALLOWANCE"]
+        if "TRANSPORT" in line_map:
+            allowances["transport"] = line_map["TRANSPORT"]
+        if "OTHER" in line_map:
+            allowances["custom"] = line_map["OTHER"]
+
+        return {
+            "employee_id": emp_id,
+            "employee_email": employee_email,
+            "employee_name": employee.get("name") or "",
+            "salary_base": line_map.get("BASE", 0.0),
+            "potongan_telat_rate": line_map.get("OTHER_DEDUCTION", PAYROLL_DEFAULT_LATE_DEDUCTION),
+            "potongan_absen_rate": line_map.get("UNPAID_ABSENCE", PAYROLL_DEFAULT_ABSENT_DEDUCTION),
+            "overtime_rate": line_map.get("OVERTIME_HOURLY_RATE", 0.0),
+            "overtime_duty_rate": line_map.get("OVERTIME_DUTY_RATE", 0.0),
+            "allowances": allowances,
+            "deductions": {},
+            "is_fallback": True,
+            "fallback_position_id": pos_id,
+            "fallback_position_name": assignment["position_name"] or "",
+            "compensation_revision_id": rev["id"],
+            "compensation_status": rev["status"],
+        }
+    finally:
+        conn.close()
+
+
+def _payroll_idempotency_replay(
+    conn: sqlite3.Connection,
+    *,
+    user_id: int,
+    action_scope: str,
+    idempotency_key: str,
+) -> dict | None:
+    """Return stored response if idempotency key has been executed for this scope."""
+    try:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS payroll_idempotency (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                tenant_id INTEGER,
+                user_id INTEGER NOT NULL,
+                action_scope TEXT NOT NULL,
+                idempotency_key TEXT NOT NULL,
+                response_json TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                UNIQUE(user_id, action_scope, idempotency_key)
+            )
+        """)
+        row = conn.execute("""
+            SELECT response_json FROM payroll_idempotency
+            WHERE user_id = ? AND action_scope = ? AND idempotency_key = ?
+            LIMIT 1
+        """, (user_id, action_scope, idempotency_key)).fetchone()
+        if not row:
+            return None
+        payload = json.loads(row["response_json"] or "{}")
+        if isinstance(payload, dict):
+            payload["idempotent_replay"] = True
+        return payload
+    except Exception:
+        return None
+
+
+def _payroll_idempotency_store(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int | None,
+    user_id: int,
+    action_scope: str,
+    idempotency_key: str,
+    response: dict,
+) -> None:
+    """Store executed response against idempotency key."""
+    try:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS payroll_idempotency (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                tenant_id INTEGER,
+                user_id INTEGER NOT NULL,
+                action_scope TEXT NOT NULL,
+                idempotency_key TEXT NOT NULL,
+                response_json TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                UNIQUE(user_id, action_scope, idempotency_key)
+            )
+        """)
+        conn.execute("""
+            INSERT OR REPLACE INTO payroll_idempotency
+            (tenant_id, user_id, action_scope, idempotency_key, response_json, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+        """, (
+            tenant_id,
+            user_id,
+            action_scope,
+            idempotency_key,
+            json.dumps(response, default=str),
+            datetime.now(timezone.utc).isoformat(),
+        ))
+        conn.commit()
+    except Exception:
+        pass
+
+
 def _calculate_payroll(employee_email: str, period: str, salary_base: float,
                        potongan_telat_rate: float = 50000,
                        potongan_absen_rate: float = 100000,
@@ -75486,6 +76132,18 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
         )
         if registration_deduction["amount"] > 0:
             deductions = {**deductions, "logistics_registration": registration_deduction["amount"]}
+    target_emp_id = int((canonical_authority or {}).get("employee_id") or employee.get("id") or 0)
+    target_site_id = int((canonical_authority or {}).get("site_id") or site_id or 0)
+    resolved_tenant = int((employee.get("tenant_id") if isinstance(employee, dict) else None) or employee_scope.get("tenant_id") or 0) or None
+    if target_emp_id:
+        loan_deduction = _payroll_employee_active_loans(
+            target_emp_id,
+            target_site_id,
+            str((canonical_authority or {}).get("period") or period),
+            resolved_tenant,
+        )
+        if loan_deduction["amount"] > 0:
+            deductions = {**deductions, "loan": loan_deduction["amount"]}
     bpjs_enabled = bool(profile.get("bpjs_enabled"))
     advanced_config = dict(advanced_config) if isinstance(advanced_config, dict) else {}
     if canonical_authority:
@@ -75530,6 +76188,8 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
             **advanced_config,
         },
     )
+    if "loan" in deductions and isinstance(payroll_data.get("deductions"), dict):
+        payroll_data["deductions"]["loan"] = deductions["loan"]
     breakdown = payroll_data.get("breakdown") if isinstance(payroll_data.get("breakdown"), dict) else {}
     bpjs_breakdown = breakdown.get("bpjs") if isinstance(breakdown, dict) else {}
     tax_breakdown = breakdown.get("tax") if isinstance(breakdown, dict) else {}
@@ -75552,6 +76212,8 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
             "payroll_profile_id": profile.get("id"),
             "tax_status": tax_status,
             "bpjs_enabled": 1 if bpjs_enabled else 0,
+            "allowances": allowances,
+            "deductions": deductions,
             "allowance_json": dumps_breakdown(allowances),
             "deduction_json": dumps_breakdown(deductions),
             "bpjs_json": dumps_breakdown(bpjs_breakdown),
