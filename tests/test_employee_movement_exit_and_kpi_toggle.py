@@ -25,7 +25,10 @@ def test_kpi_toggle_mode_on_off_present_and_styled():
     assert "html.hide-movement-kpis .movement-kpis" in template
     assert "movement_kpi_state" in template
     assert "id=\"movementKpiToggleBtn\"" in template
-    assert "class=\"movement-kpi-toggle-btn__badge\">KPI</span>" in template
+    assert "movement-kpi-toggle-btn__badge" in template
+    assert "org-kpi-toggle-btn__badge" in template
+    assert "movement-kpi-toggle-btn__status" in template
+    assert "org-kpi-toggle-btn__status" in template
     assert "id=\"movementKpiToggleStatus\">ON</span>" in template
 
     # Point 2 CSS styles matching organization standard

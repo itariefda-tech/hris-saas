@@ -251,27 +251,34 @@ html.hide-movement-kpis .movement-kpis {
   display: none !important;
 }
 
-html.hide-movement-kpis .movement-kpi-toggle-btn {
+html.hide-movement-kpis .movement-kpi-toggle-btn,
+html.hide-movement-kpis .org-kpi-toggle-btn {
   opacity: 0.75 !important;
   border-color: var(--border) !important;
   background: color-mix(in srgb, var(--panel) 40%, var(--border)) !important;
 }
-html.hide-movement-kpis .movement-kpi-toggle-btn .movement-kpi-toggle-btn__badge {
+html.hide-movement-kpis .movement-kpi-toggle-btn .movement-kpi-toggle-btn__badge,
+html.hide-movement-kpis .org-kpi-toggle-btn .org-kpi-toggle-btn__badge {
   background: color-mix(in srgb, var(--panel) 60%, var(--border)) !important;
   color: var(--muted) !important;
   box-shadow: none !important;
 }
-html.hide-movement-kpis .movement-kpi-toggle-btn .movement-kpi-toggle-btn__status {
+html.hide-movement-kpis .movement-kpi-toggle-btn .movement-kpi-toggle-btn__status,
+html.hide-movement-kpis .org-kpi-toggle-btn .org-kpi-toggle-btn__status {
   color: var(--muted) !important;
   font-weight: 700 !important;
 }
 
-.movement-kpi-toggle-btn {
+.movement-top-nav .movement-kpi-toggle-btn,
+.movement-top-nav .org-kpi-toggle-btn,
+.movement-kpi-toggle-btn,
+.org-kpi-toggle-btn {
   margin-left: auto !important;
   display: inline-flex !important;
   align-items: center !important;
   gap: 5px !important;
   min-height: 28px !important;
+  max-height: 28px !important;
   height: 28px !important;
   padding: 2px 8px 2px 5px !important;
   border-radius: 8px !important;
@@ -286,14 +293,20 @@ html.hide-movement-kpis .movement-kpi-toggle-btn .movement-kpi-toggle-btn__statu
   user-select: none !important;
   text-decoration: none !important;
   box-sizing: border-box !important;
+  white-space: nowrap !important;
+  line-height: 1 !important;
 }
 
-.movement-kpi-toggle-btn:hover {
+.movement-top-nav .movement-kpi-toggle-btn:hover,
+.movement-top-nav .org-kpi-toggle-btn:hover,
+.movement-kpi-toggle-btn:hover,
+.org-kpi-toggle-btn:hover {
   transform: translateY(-1px) !important;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05) !important;
 }
 
-.movement-kpi-toggle-btn__badge {
+.movement-kpi-toggle-btn__badge,
+.org-kpi-toggle-btn__badge {
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -309,7 +322,8 @@ html.hide-movement-kpis .movement-kpi-toggle-btn .movement-kpi-toggle-btn__statu
   box-sizing: border-box !important;
 }
 
-.movement-kpi-toggle-btn__status {
+.movement-kpi-toggle-btn__status,
+.org-kpi-toggle-btn__status {
   font-size: 9.5px !important;
   font-weight: 800 !important;
   letter-spacing: 0.04em !important;
@@ -318,50 +332,95 @@ html.hide-movement-kpis .movement-kpi-toggle-btn .movement-kpi-toggle-btn__statu
 }
 
 /* Active / ON State (Default) */
+.movement-top-nav .movement-kpi-toggle-btn[data-state="on"],
+.movement-top-nav .movement-kpi-toggle-btn:not([data-state="off"]),
+.movement-top-nav .org-kpi-toggle-btn[data-state="on"],
+.movement-top-nav .org-kpi-toggle-btn:not([data-state="off"]),
 .movement-kpi-toggle-btn[data-state="on"],
-.movement-kpi-toggle-btn:not([data-state="off"]) {
+.movement-kpi-toggle-btn:not([data-state="off"]),
+.org-kpi-toggle-btn[data-state="on"],
+.org-kpi-toggle-btn:not([data-state="off"]) {
   border-color: rgba(37, 99, 235, 0.35) !important;
   background: rgba(37, 99, 235, 0.08) !important;
 }
+
 .movement-kpi-toggle-btn[data-state="on"] .movement-kpi-toggle-btn__badge,
-.movement-kpi-toggle-btn:not([data-state="off"]) .movement-kpi-toggle-btn__badge {
+.movement-kpi-toggle-btn:not([data-state="off"]) .movement-kpi-toggle-btn__badge,
+.org-kpi-toggle-btn[data-state="on"] .org-kpi-toggle-btn__badge,
+.org-kpi-toggle-btn:not([data-state="off"]) .org-kpi-toggle-btn__badge {
   background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
   color: #ffffff !important;
   box-shadow: 0 2px 5px rgba(37, 99, 235, 0.25) !important;
 }
+
+.movement-top-nav .movement-kpi-toggle-btn[data-state="on"] .movement-kpi-toggle-btn__status,
+.movement-top-nav .movement-kpi-toggle-btn:not([data-state="off"]) .movement-kpi-toggle-btn__status,
+.movement-top-nav .org-kpi-toggle-btn[data-state="on"] .org-kpi-toggle-btn__status,
+.movement-top-nav .org-kpi-toggle-btn:not([data-state="off"]) .org-kpi-toggle-btn__status,
 .movement-kpi-toggle-btn[data-state="on"] .movement-kpi-toggle-btn__status,
-.movement-kpi-toggle-btn:not([data-state="off"]) .movement-kpi-toggle-btn__status {
+.movement-kpi-toggle-btn:not([data-state="off"]) .movement-kpi-toggle-btn__status,
+.org-kpi-toggle-btn[data-state="on"] .org-kpi-toggle-btn__status,
+.org-kpi-toggle-btn:not([data-state="off"]) .org-kpi-toggle-btn__status {
   color: #1d4ed8 !important;
 }
 
 /* Inactive / OFF State */
-.movement-kpi-toggle-btn[data-state="off"] {
+.movement-top-nav .movement-kpi-toggle-btn[data-state="off"],
+.movement-top-nav .org-kpi-toggle-btn[data-state="off"],
+.movement-kpi-toggle-btn[data-state="off"],
+.org-kpi-toggle-btn[data-state="off"] {
   opacity: 0.75 !important;
   border-color: var(--border) !important;
   background: color-mix(in srgb, var(--panel) 40%, var(--border)) !important;
 }
-.movement-kpi-toggle-btn[data-state="off"] .movement-kpi-toggle-btn__badge {
+
+.movement-kpi-toggle-btn[data-state="off"] .movement-kpi-toggle-btn__badge,
+.org-kpi-toggle-btn[data-state="off"] .org-kpi-toggle-btn__badge {
   background: color-mix(in srgb, var(--panel) 60%, var(--border)) !important;
   color: var(--muted) !important;
   box-shadow: none !important;
 }
-.movement-kpi-toggle-btn[data-state="off"] .movement-kpi-toggle-btn__status {
+
+.movement-top-nav .movement-kpi-toggle-btn[data-state="off"] .movement-kpi-toggle-btn__status,
+.movement-top-nav .org-kpi-toggle-btn[data-state="off"] .org-kpi-toggle-btn__status,
+.movement-kpi-toggle-btn[data-state="off"] .movement-kpi-toggle-btn__status,
+.org-kpi-toggle-btn[data-state="off"] .org-kpi-toggle-btn__status {
   color: var(--muted) !important;
   font-weight: 700 !important;
 }
 
 /* Dark Mode Adjustments */
+html[data-theme="dark"] .movement-top-nav .movement-kpi-toggle-btn[data-state="on"],
+html[data-theme="dark"] .movement-top-nav .movement-kpi-toggle-btn:not([data-state="off"]),
+html[data-theme="dark"] .movement-top-nav .org-kpi-toggle-btn[data-state="on"],
+html[data-theme="dark"] .movement-top-nav .org-kpi-toggle-btn:not([data-state="off"]),
 html[data-theme="dark"] .movement-kpi-toggle-btn[data-state="on"],
-html[data-theme="dark"] .movement-kpi-toggle-btn:not([data-state="off"]) {
+html[data-theme="dark"] .movement-kpi-toggle-btn:not([data-state="off"]),
+html[data-theme="dark"] .org-kpi-toggle-btn[data-state="on"],
+html[data-theme="dark"] .org-kpi-toggle-btn:not([data-state="off"]) {
   border-color: rgba(59, 130, 246, 0.4) !important;
   background: rgba(59, 130, 246, 0.16) !important;
 }
+
+html[data-theme="dark"] .movement-top-nav .movement-kpi-toggle-btn[data-state="on"] .movement-kpi-toggle-btn__status,
+html[data-theme="dark"] .movement-top-nav .movement-kpi-toggle-btn:not([data-state="off"]) .movement-kpi-toggle-btn__status,
+html[data-theme="dark"] .movement-top-nav .org-kpi-toggle-btn[data-state="on"] .org-kpi-toggle-btn__status,
+html[data-theme="dark"] .movement-top-nav .org-kpi-toggle-btn:not([data-state="off"]) .org-kpi-toggle-btn__status,
 html[data-theme="dark"] .movement-kpi-toggle-btn[data-state="on"] .movement-kpi-toggle-btn__status,
-html[data-theme="dark"] .movement-kpi-toggle-btn:not([data-state="off"]) .movement-kpi-toggle-btn__status {
+html[data-theme="dark"] .movement-kpi-toggle-btn:not([data-state="off"]) .movement-kpi-toggle-btn__status,
+html[data-theme="dark"] .org-kpi-toggle-btn[data-state="on"] .org-kpi-toggle-btn__status,
+html[data-theme="dark"] .org-kpi-toggle-btn:not([data-state="off"]) .org-kpi-toggle-btn__status {
   color: #60a5fa !important;
 }
+
+html[data-theme="dark"] .movement-top-nav .movement-kpi-toggle-btn[data-state="off"],
+html[data-theme="dark"] .movement-top-nav .org-kpi-toggle-btn[data-state="off"],
+html[data-theme="dark"].hide-movement-kpis .movement-top-nav .movement-kpi-toggle-btn,
+html[data-theme="dark"].hide-movement-kpis .movement-top-nav .org-kpi-toggle-btn,
 html[data-theme="dark"] .movement-kpi-toggle-btn[data-state="off"],
-html[data-theme="dark"].hide-movement-kpis .movement-kpi-toggle-btn {
+html[data-theme="dark"].hide-movement-kpis .movement-kpi-toggle-btn,
+html[data-theme="dark"] .org-kpi-toggle-btn[data-state="off"],
+html[data-theme="dark"].hide-movement-kpis .org-kpi-toggle-btn {
   background: color-mix(in srgb, var(--panel) 85%, var(--border)) !important;
   border-color: color-mix(in srgb, var(--border) 80%, transparent) !important;
 }
