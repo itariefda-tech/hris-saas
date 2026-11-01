@@ -1263,3 +1263,8 @@ html[data-theme="light"] .card.rotation-card {
   gap: var(--roster-panel-gap, 16px);
   margin: 0;
 }
+.rotation-crew-member-form {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}

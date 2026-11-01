@@ -92869,10 +92869,12 @@ def admin_bp() -> Blueprint:
         _require_hr_or_client_admin(user)
         try:
             membership_id = _shift_rotation_membership_from_form(request.form, user)
-            flash(f"Crew membership berhasil dibuat (ID {membership_id}).")
+            flash(f"Personil berhasil ditambahkan ke regu (ID {membership_id}). Gunakan Generate roster untuk Preview dan Apply jadwal.")
         except ValueError as err:
             flash(str(err))
-        return redirect(_roster_workspace_return_url(user, roster_tab="rotation", rotation_view="crews"))
+        return redirect(_roster_workspace_return_url(user, roster_tab="rotation", roster_page="add",
+            site_id=(request.form.get("site_id") or "").strip(),
+            month=(request.form.get("month") or "").strip()))
 
     @bp.route("/rosters/rotations/memberships/<int:membership_id>/end", methods=["POST"])
     def roster_rotation_membership_end(membership_id: int):

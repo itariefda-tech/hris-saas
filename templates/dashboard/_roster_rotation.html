@@ -85,6 +85,26 @@
         <div class="muted">Pola dan periode tetap dipertahankan. Posisi awal dapat dikoreksi sebelum roster dipakai.</div>
         <div class="btn-row"><button class="btn primary" type="submit">Simpan</button><button class="btn secondary" type="button" data-modal-close>Tutup</button></div>
       </form>
+      {% if crew.status == 'active' %}
+      <form class="stack rotation-crew-member-form" method="post" action="{{ url_for('admin.roster_rotation_membership_create') }}" data-crew-member-form data-crew-from="{{ crew.effective_from }}" data-crew-to="{{ crew.effective_to or '' }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="crew_id" value="{{ crew.id }}" />
+        <input type="hidden" name="site_id" value="{{ rotation.existing_site_id or '' }}" />
+        <input type="hidden" name="month" value="{{ matrix_month_key }}" />
+        <div class="form-row"><label class="label" for="crew-member-assignment-{{ crew.id }}">Tambah Personil / Employee</label>
+          <select class="input" id="crew-member-assignment-{{ crew.id }}" name="assignment_ref" data-crew-member-assignment required>
+            <option value="">Pilih Employee</option>
+            {% for item in rotation.assignment_options if item.site_id == crew.site_id and (not item.end_date or item.end_date >= crew.effective_from) and (not crew.effective_to or item.start_date <= crew.effective_to) %}
+            <option value="{{ item.assignment_id }}:{{ item.employee_id }}" data-start="{{ item.start_date }}" data-end="{{ item.end_date or '' }}">{{ item.employee_name }} · Assignment {{ item.start_date|ddmmyyyy }}{% if item.end_date %} – {{ item.end_date|ddmmyyyy }}{% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-row"><label class="label" for="crew-member-start-{{ crew.id }}">Mulai ikut regu</label><input class="input" type="date" id="crew-member-start-{{ crew.id }}" name="effective_from" data-crew-member-start required /></div>
+        <div class="form-row"><label class="label" for="crew-member-end-{{ crew.id }}">Selesai (opsional)</label><input class="input" type="date" id="crew-member-end-{{ crew.id }}" name="effective_to" data-crew-member-end /></div>
+        <p class="muted">Tambahkan anggota, lalu gunakan Generate roster pada regu untuk Preview dan Apply jadwal. Roster yang sudah ada tetap dipertahankan.</p>
+        <div class="btn-row"><button class="btn primary" type="submit">Tambah Personil</button></div>
+      </form>
+      {% endif %}
     </div>
   </div>
   {% endfor %}

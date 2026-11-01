@@ -536,6 +536,12 @@ Owner tetap ditolak dari route Roster tenant. Check-in fisik belum tersedia.
 
 Rotation/Crew is a deterministic planning tool: template and effective membership produce preview/checksum/batch output, which applies into the canonical roster with existing-data precedence and tenant/site scope. It cannot become a second schedule authority.
 
+Edit Crew menyediakan penambahan satu personil per tindakan melalui Assignment aktif
+pada Project Crew dan tanggal membership dalam batas Assignment serta Crew. Penambahan
+menyimpan membership, bukan membuat roster otomatis: gunakan Generate roster Crew,
+Preview dan Apply untuk membuat jadwal dengan pola Crew dan mempertahankan roster yang
+sudah ada. Perubahan posisi awal tetap mengikuti guard Crew yang telah dipakai.
+
 Roster Group setup includes active Assignments overlapping its initial output period,
 including employees whose Assignment begins after the Group start. Membership starts
 no earlier than the Assignment, ends with its end date when present, and the preview

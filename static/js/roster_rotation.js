@@ -130,6 +130,23 @@
     shell.dataset.rotationBound = "true";
     bindCrewBulk(shell);
     bindScheduledChangeMoves(shell);
+    shell.querySelectorAll('[data-crew-member-form]').forEach(function (form) {
+      var select = form.querySelector('[data-crew-member-assignment]');
+      var start = form.querySelector('[data-crew-member-start]');
+      var end = form.querySelector('[data-crew-member-end]');
+      function syncDates() {
+        var selected = select.selectedOptions[0];
+        var assignmentStart = selected && selected.dataset.start || '';
+        var assignmentEnd = selected && selected.dataset.end || '';
+        var lower = [form.dataset.crewFrom, assignmentStart].filter(Boolean).sort().pop() || '';
+        var upper = [form.dataset.crewTo, assignmentEnd].filter(Boolean).sort()[0] || '';
+        start.min = lower; start.max = upper; start.value = select.value ? lower : '';
+        end.min = lower; end.max = upper; end.value = select.value ? upper : '';
+      }
+      select.addEventListener('change', syncDates);
+      start.addEventListener('change', function () { end.min = start.value || start.min; });
+      syncDates();
+    });
     shell.querySelectorAll("form").forEach(function (form) {
       if (form.hasAttribute("data-roster-group-setup")) return;
       form.addEventListener("submit", function (event) {

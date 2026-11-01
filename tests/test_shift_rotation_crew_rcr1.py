@@ -657,7 +657,7 @@ def test_crew_and_membership_corrections_are_available_via_roster_group_http(r1b
     )
     with _app().test_client() as client:
         _login(client)
-        page = client.get('/dashboard/admin/rosters?roster_tab=rotation&site_id=91200')
+        page = client.get('/dashboard/admin/rosters/add?roster_tab=rotation&site_id=91200')
         assert page.status_code == 200
         html = page.get_data(as_text=True)
         assert f'rotation-membership-edit-{member_id}' in html
