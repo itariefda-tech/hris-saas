@@ -1395,6 +1395,7 @@ html[data-theme="light"] .card.rotation-card {
 
 /* ==========================================================================
    Add Roster Authoring Toolbar Panel (Executive Standard)
+   Matches Payroll Setup Style: Label on top, Control on bottom, no fieldset border
    ========================================================================== */
 .roster-authoring-toolbar {
   display: flex !important;
@@ -1430,7 +1431,9 @@ html[data-theme="light"] .roster-authoring-toolbar {
   box-shadow: 0 3px 14px rgba(148, 163, 184, 0.12), 0 1px 3px rgba(148, 163, 184, 0.06) !important;
 }
 
-.roster-authoring-toolbar .roster-filter-toolbar__cluster {
+/* Cluster holding both filter items */
+.roster-authoring-toolbar .roster-filter-toolbar__cluster,
+.roster-authoring-toolbar .pd-filter-toolbar__cluster {
   display: flex !important;
   flex-direction: row !important;
   align-items: flex-end !important;
@@ -1439,16 +1442,29 @@ html[data-theme="light"] .roster-authoring-toolbar {
   margin: 0 !important;
 }
 
-.roster-authoring-toolbar .roster-filter-item {
+/* Individual Filter Item (Strictly Vertical: Label on top, Control on bottom - Matches Payroll Setup) */
+.roster-authoring-toolbar .form-row,
+.roster-authoring-toolbar .pd-filter-item,
+.roster-authoring-toolbar .roster-filter-item,
+.roster-authoring-toolbar .roster-filter-item--date,
+.roster-authoring-toolbar .roster-filter-item--method {
   display: flex !important;
   flex-direction: column !important;
+  align-items: flex-start !important;
+  justify-content: flex-start !important;
   gap: 8px !important;
   margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
   min-width: 0 !important;
+  grid-template-columns: none !important;
 }
 
+/* Uniform Label Typography & Icon (Uppercase 11px 750 weight) */
+.roster-authoring-toolbar .label,
 .roster-authoring-toolbar .roster-filter-item .label,
-.roster-authoring-toolbar .roster-filter-item legend.label {
+.roster-authoring-toolbar .pd-filter-item .label,
+.roster-authoring-toolbar legend.label {
   display: inline-flex !important;
   align-items: center !important;
   gap: 6px !important;
@@ -1464,12 +1480,25 @@ html[data-theme="light"] .roster-authoring-toolbar {
   border: none !important;
 }
 
-.roster-authoring-toolbar .roster-filter-icon {
+.roster-authoring-toolbar .label span,
+.roster-authoring-toolbar .roster-filter-item .label span,
+.roster-authoring-toolbar .pd-filter-item .label span {
+  font-size: 11px !important;
+  font-weight: 750 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  color: var(--muted) !important;
+}
+
+.roster-authoring-toolbar .roster-filter-icon,
+.roster-authoring-toolbar .pd-filter-icon {
   color: #2563eb !important;
   flex-shrink: 0 !important;
 }
 
-.roster-authoring-toolbar .roster-filter-divider {
+/* Subtle Vertical Divider between Filter Items */
+.roster-authoring-toolbar .roster-filter-divider,
+.roster-authoring-toolbar .pd-filter-divider {
   width: 1px !important;
   height: 36px !important;
   background: var(--border) !important;
@@ -1478,14 +1507,24 @@ html[data-theme="light"] .roster-authoring-toolbar {
   opacity: 0.7 !important;
 }
 
-html[data-theme="light"] .roster-authoring-toolbar .roster-filter-divider {
+html[data-theme="light"] .roster-authoring-toolbar .roster-filter-divider,
+html[data-theme="light"] .roster-authoring-toolbar .pd-filter-divider {
   background: #cbd5e1 !important;
   opacity: 0.8 !important;
 }
 
 /* Date Picker Control */
-.roster-authoring-toolbar .roster-filter-input {
-  width: 180px !important;
+.roster-authoring-toolbar .roster-filter-control,
+.roster-authoring-toolbar .pd-filter-control {
+  display: flex !important;
+  align-items: center !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.roster-authoring-toolbar .roster-filter-input,
+.roster-authoring-toolbar .pd-filter-input {
+  width: 190px !important;
   height: 40px !important;
   border-radius: 10px !important;
   border: 1.5px solid var(--border) !important;
@@ -1498,28 +1537,41 @@ html[data-theme="light"] .roster-authoring-toolbar .roster-filter-divider {
   transition: border-color 0.2s, box-shadow 0.2s !important;
 }
 
-html[data-theme="light"] .roster-authoring-toolbar .roster-filter-input {
+html[data-theme="light"] .roster-authoring-toolbar .roster-filter-input,
+html[data-theme="light"] .roster-authoring-toolbar .pd-filter-input {
   background: #ffffff !important;
   border-color: #cbd5e1 !important;
   color: #0f172a !important;
 }
 
-.roster-authoring-toolbar .roster-filter-input:focus {
+.roster-authoring-toolbar .roster-filter-input:focus,
+.roster-authoring-toolbar .pd-filter-input:focus {
   border-color: #2563eb !important;
   outline: none !important;
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2) !important;
 }
 
-/* Method Segmented Control */
+/* Method Scope Fieldset: Remove ALL borders, margins, padding, box outline (Hapus line kotak) */
+.roster-authoring-toolbar fieldset,
+.roster-authoring-toolbar fieldset.roster-setup-scope,
+.roster-authoring-toolbar fieldset.pd-setup-scope,
+.roster-authoring-toolbar .roster-setup-scope,
+.roster-authoring-toolbar .pd-setup-scope,
 .roster-authoring-toolbar .roster-setup-method {
   display: block !important;
   margin: 0 !important;
   padding: 0 !important;
-  border: none !important;
+  border: 0 !important;
+  border-style: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
   min-inline-size: 0 !important;
 }
 
-.roster-authoring-toolbar .roster-segmented-control {
+.roster-authoring-toolbar .roster-segmented-control,
+.roster-authoring-toolbar .pd-segmented-control,
+.roster-authoring-toolbar .pd-setup-scope__options.pd-segmented-control {
   display: inline-flex !important;
   align-items: center !important;
   gap: 4px !important;
@@ -1531,12 +1583,16 @@ html[data-theme="light"] .roster-authoring-toolbar .roster-filter-input {
   box-sizing: border-box !important;
 }
 
-html[data-theme="light"] .roster-authoring-toolbar .roster-segmented-control {
+html[data-theme="light"] .roster-authoring-toolbar .roster-segmented-control,
+html[data-theme="light"] .roster-authoring-toolbar .pd-segmented-control,
+html[data-theme="light"] .roster-authoring-toolbar .pd-setup-scope__options.pd-segmented-control {
   background: #f1f5f9 !important;
   border-color: #cbd5e1 !important;
 }
 
-.roster-authoring-toolbar .roster-segmented-option {
+.roster-authoring-toolbar .roster-segmented-option,
+.roster-authoring-toolbar .pd-segmented-option,
+.roster-authoring-toolbar .pd-setup-scope__option.pd-segmented-option {
   display: inline-flex !important;
   align-items: center !important;
   gap: 7px !important;
@@ -1553,7 +1609,8 @@ html[data-theme="light"] .roster-authoring-toolbar .roster-segmented-control {
   box-sizing: border-box !important;
 }
 
-.roster-authoring-toolbar .roster-segmented-option input[type="radio"] {
+.roster-authoring-toolbar .roster-segmented-option input[type="radio"],
+.roster-authoring-toolbar .pd-segmented-option input[type="radio"] {
   width: 13px !important;
   height: 13px !important;
   margin: 0 !important;
@@ -1561,16 +1618,19 @@ html[data-theme="light"] .roster-authoring-toolbar .roster-segmented-control {
   cursor: pointer !important;
 }
 
-.roster-authoring-toolbar .roster-segmented-option:hover {
+.roster-authoring-toolbar .roster-segmented-option:hover,
+.roster-authoring-toolbar .pd-segmented-option:hover {
   color: var(--text) !important;
   background: rgba(0, 0, 0, 0.04) !important;
 }
 
-html[data-theme="dark"] .roster-authoring-toolbar .roster-segmented-option:hover {
+html[data-theme="dark"] .roster-authoring-toolbar .roster-segmented-option:hover,
+html[data-theme="dark"] .roster-authoring-toolbar .pd-segmented-option:hover {
   background: rgba(255, 255, 255, 0.06) !important;
 }
 
-.roster-authoring-toolbar .roster-segmented-option:has(input:checked) {
+.roster-authoring-toolbar .roster-segmented-option:has(input:checked),
+.roster-authoring-toolbar .pd-segmented-option:has(input:checked) {
   background: #ffffff !important;
   color: #1d4ed8 !important;
   font-weight: 750 !important;
@@ -1578,27 +1638,31 @@ html[data-theme="dark"] .roster-authoring-toolbar .roster-segmented-option:hover
   box-shadow: 0 2px 6px rgba(37, 99, 235, 0.12), 0 1px 2px rgba(0, 0, 0, 0.04) !important;
 }
 
-html[data-theme="dark"] .roster-authoring-toolbar .roster-segmented-option:has(input:checked) {
+html[data-theme="dark"] .roster-authoring-toolbar .roster-segmented-option:has(input:checked),
+html[data-theme="dark"] .roster-authoring-toolbar .pd-segmented-option:has(input:checked) {
   background: color-mix(in srgb, #2563eb 22%, var(--panel)) !important;
   color: #93c5fd !important;
   border-color: rgba(59, 130, 246, 0.4) !important;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25) !important;
 }
 
-.roster-authoring-toolbar .roster-segmented-option:has(input:disabled) {
+.roster-authoring-toolbar .roster-segmented-option:has(input:disabled),
+.roster-authoring-toolbar .pd-segmented-option:has(input:disabled) {
   opacity: 0.45 !important;
   cursor: not-allowed !important;
   pointer-events: none !important;
 }
 
 /* Executive Meta / Status Indicator (Right side) */
-.roster-authoring-toolbar .roster-filter-toolbar__meta {
+.roster-authoring-toolbar .roster-filter-toolbar__meta,
+.roster-authoring-toolbar .pd-filter-toolbar__meta {
   display: inline-flex !important;
   align-items: center !important;
   margin-left: auto !important;
 }
 
-.roster-authoring-toolbar .roster-filter-status-card {
+.roster-authoring-toolbar .roster-filter-status-card,
+.roster-authoring-toolbar .pd-filter-status-card {
   display: inline-flex !important;
   align-items: center !important;
   gap: 8px !important;
@@ -1611,12 +1675,14 @@ html[data-theme="dark"] .roster-authoring-toolbar .roster-segmented-option:has(i
   box-sizing: border-box !important;
 }
 
-html[data-theme="light"] .roster-authoring-toolbar .roster-filter-status-card {
+html[data-theme="light"] .roster-authoring-toolbar .roster-filter-status-card,
+html[data-theme="light"] .roster-authoring-toolbar .pd-filter-status-card {
   background: #f8fafc !important;
   border-color: #e2e8f0 !important;
 }
 
-.roster-authoring-toolbar .roster-filter-status-dot {
+.roster-authoring-toolbar .roster-filter-status-dot,
+.roster-authoring-toolbar .pd-filter-status-dot {
   width: 8px !important;
   height: 8px !important;
   border-radius: 50% !important;
@@ -1625,12 +1691,14 @@ html[data-theme="light"] .roster-authoring-toolbar .roster-filter-status-card {
   flex-shrink: 0 !important;
 }
 
-.roster-authoring-toolbar .roster-filter-status-title {
+.roster-authoring-toolbar .roster-filter-status-title,
+.roster-authoring-toolbar .pd-filter-status-title {
   color: var(--muted) !important;
   font-weight: 600 !important;
 }
 
-.roster-authoring-toolbar .roster-filter-status-val {
+.roster-authoring-toolbar .roster-filter-status-val,
+.roster-authoring-toolbar .pd-filter-status-val {
   color: #2563eb !important;
   font-weight: 750 !important;
 }
@@ -1642,26 +1710,32 @@ html[data-theme="light"] .roster-authoring-toolbar .roster-filter-status-card {
     gap: 16px !important;
     padding: 14px 16px !important;
   }
-  .roster-authoring-toolbar .roster-filter-toolbar__cluster {
+  .roster-authoring-toolbar .roster-filter-toolbar__cluster,
+  .roster-authoring-toolbar .pd-filter-toolbar__cluster {
     flex-direction: column !important;
     align-items: stretch !important;
     gap: 14px !important;
   }
-  .roster-authoring-toolbar .roster-filter-divider {
+  .roster-authoring-toolbar .roster-filter-divider,
+  .roster-authoring-toolbar .pd-filter-divider {
     display: none !important;
   }
-  .roster-authoring-toolbar .roster-filter-input {
+  .roster-authoring-toolbar .roster-filter-input,
+  .roster-authoring-toolbar .pd-filter-input {
     width: 100% !important;
   }
-  .roster-authoring-toolbar .roster-segmented-control {
+  .roster-authoring-toolbar .roster-segmented-control,
+  .roster-authoring-toolbar .pd-segmented-control {
     width: 100% !important;
     display: flex !important;
   }
-  .roster-authoring-toolbar .roster-segmented-option {
+  .roster-authoring-toolbar .roster-segmented-option,
+  .roster-authoring-toolbar .pd-segmented-option {
     flex: 1 !important;
     justify-content: center !important;
   }
-  .roster-authoring-toolbar .roster-filter-toolbar__meta {
+  .roster-authoring-toolbar .roster-filter-toolbar__meta,
+  .roster-authoring-toolbar .pd-filter-toolbar__meta {
     margin-left: 0 !important;
     justify-content: flex-start !important;
   }

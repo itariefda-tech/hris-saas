@@ -54,10 +54,18 @@ def test_add_roster_authoring_toolbar_panel():
     assert 'roster-filter-status-dot' in template
     assert 'rosterToolbarModeDisplay' in template
 
-    # 5. CSS tokens for authoring toolbar
+    # 5. CSS tokens for authoring toolbar (Vertical layout & fieldset border reset)
     assert '.roster-authoring-toolbar' in css
     assert '.roster-authoring-toolbar::before' in css
     assert '.roster-authoring-toolbar .roster-segmented-control' in css
     assert '.roster-authoring-toolbar .roster-segmented-option' in css
     assert '.roster-authoring-toolbar .roster-filter-status-card' in css
     assert '.roster-authoring-toolbar .roster-filter-status-dot' in css
+    assert '.roster-authoring-toolbar fieldset' in css
+    assert 'border: 0 !important;' in css or 'border: none !important;' in css
+    assert 'flex-direction: column !important;' in css
+
+    # 6. Template uses roster-filter-item for vertical alignment
+    assert 'roster-filter-item' in template
+    assert 'roster-setup-scope' in template
+
