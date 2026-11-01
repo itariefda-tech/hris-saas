@@ -1,11 +1,11 @@
 <section class="card rotation-card roster-continuation" aria-labelledby="rosterContinueTitle">
-  <div class="section-head"><div><h3 id="rosterContinueTitle">Lanjutkan Roster</h3>
-    <p>Gunakan pola dan posisi regu yang tersimpan untuk periode gaji berikutnya.</p>
+  <div class="section-head"><div><h3 id="rosterContinueTitle">{{ 'Roster Mundur' if roster_backward else 'Lanjutkan Roster' }}</h3>
+    <p>Gunakan pola dan posisi regu yang tersimpan untuk periode gaji {{ 'sebelumnya' if roster_backward else 'berikutnya' }}.</p>
   </div></div>
-  <p class="roster-continuation-period"><strong>Periode berikutnya:</strong> {{ continuation_date_from|ddmmyyyy }} – {{ continuation_date_to|ddmmyyyy }}</p>
-  <p class="muted">Siklus berlanjut sesuai pola. Roster yang sudah ada tetap dipertahankan.</p>
+  <p class="roster-continuation-period"><strong>Periode {{ 'sebelumnya' if roster_backward else 'berikutnya' }}:</strong> {{ continuation_date_from|ddmmyyyy }} – {{ continuation_date_to|ddmmyyyy }}</p>
+  <p class="muted">{% if roster_backward %}Untuk UAT, susunan regu pada akhir periode acuan diproyeksikan mundur. Personil tanpa Assignment Project pada tanggal terkait dilewati.{% else %}Siklus berlanjut sesuai pola.{% endif %} Roster yang sudah ada tetap dipertahankan.</p>
   {% if continuation_templates_with_crews|length > 1 and continuation_templates_with_crews|length <= 50 %}
-  <form method="post" action="{{ url_for('admin.roster_continuation_generate') }}" class="roster-continuation-bulk-form" data-roster-continuation-bulk-form>
+  <form method="post" action="{{ url_for('admin.roster_backward_generate' if roster_backward else 'admin.roster_continuation_generate') }}" class="roster-continuation-bulk-form" data-roster-continuation-bulk-form{% if roster_backward %} data-confirm="Buat roster mundur untuk periode sebelumnya berdasarkan regu periode acuan?"{% endif %}>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <input type="hidden" name="site_id" value="{{ filters.site_id }}" />
     <input type="hidden" name="month" value="{{ matrix_month_key }}" />
@@ -21,7 +21,7 @@
   {% for pattern in continuation_templates %}
   {% set crews = rotation.existing_active_crews|selectattr('template_id', 'equalto', pattern.id)|list %}
   {% if crews %}
-  <form method="post" action="{{ url_for('admin.roster_continuation_generate') }}" class="roster-continuation-form" data-roster-continuation-form>
+  <form method="post" action="{{ url_for('admin.roster_backward_generate' if roster_backward else 'admin.roster_continuation_generate') }}" class="roster-continuation-form" data-roster-continuation-form{% if roster_backward %} data-confirm="Buat roster mundur untuk periode sebelumnya berdasarkan regu periode acuan?"{% endif %}>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <input type="hidden" name="template_id" value="{{ pattern.id }}" />
     <input type="hidden" name="site_id" value="{{ filters.site_id }}" />

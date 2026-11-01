@@ -2278,6 +2278,7 @@
      {% if filters.site_id %}
      <div class="roster-continuation-nav-actions">
        {% if roster_page == 'add' and roster_continuation %}<a class="btn secondary roster-continuation-new-group" href="{{ roster_workspace_url(roster_page='add', roster_tab='rotation', site_id=filters.site_id) }}">Buat Roster Group Baru</a>{% endif %}
+       <a class="btn secondary roster-continuation-trigger" data-roster-backward-link aria-label="Roster Mundur" title="Roster Mundur" href="{{ roster_workspace_url(roster_page='add', roster_tab='rotation', rotation_view='backward', site_id=filters.site_id, month=matrix_month_key) }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 11a8 8 0 0 1 14.9-4L21 9"/><path d="M21 4v5h-5"/><path d="M20 13a8 8 0 0 1-14.9 4L3 15"/><path d="M3 20v-5h5"/></svg></a>
        <a class="btn secondary roster-continuation-trigger" data-roster-continue-link aria-label="Lanjutkan Roster" title="Lanjutkan Roster" href="{{ roster_workspace_url(roster_page='add', roster_tab='rotation', rotation_view='continue', site_id=filters.site_id, month=matrix_month_key) }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.9-4L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 4L21 15"/><path d="M21 20v-5h-5"/></svg></a>
      </div>
      {% endif %}

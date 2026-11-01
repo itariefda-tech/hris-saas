@@ -240,6 +240,16 @@ Batch anggota bulk tidak dapat diterapkan terpisah melalui Apply Rotation biasa.
 Seluruh hasil tetap ditulis ke `employee_rosters`; tidak ada owner jadwal kedua
 atau schema tambahan.
 
+**Roster Mundur** adalah alat UAT di samping Lanjutkan Roster. Server menentukan
+satu periode gaji sebelum periode Project terpilih. Regu dan pola pada akhir periode
+acuan diproyeksikan ke belakang menggunakan posisi siklus yang sama, tanpa mengubah
+tanggal efektif Crew/Membership/Assignment. Hanya tanggal dengan tepat satu Assignment
+efektif di Project yang menghasilkan roster; tanggal tanpa Assignment Project
+dilewati. Regu harus memiliki roster Rotation pada periode acuan. Assignment ambigu,
+membership historis pada regu lain, publikasi, Attendance, Timesheet, atau Payroll yang
+terdampak menahan transaksi. Roster existing tetap dipertahankan. Semua pola yang
+dipilih disimpan atomik dan audit mencatat periode serta jumlah hasil.
+
 Pada entrypoint Project Workspace, Project sudah dikunci oleh context URL canonical
 `sites.id`; form Roster Harian tidak meminta pemilihan Site/Project kedua dan langsung
 memuat Employee Assignment serta Shift yang berada dalam Project tersebut.

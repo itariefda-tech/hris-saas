@@ -14223,6 +14223,7 @@ CLIENT_ADMIN_ROTATION_ENDPOINTS = {
     "admin.roster_rotation_bulk_preview",
     "admin.roster_rotation_bulk_apply",
     "admin.roster_continuation_generate",
+    "admin.roster_backward_generate",
     "admin.roster_scheduled_change_preview",
     "admin.roster_scheduled_change_approve",
     "admin.roster_scheduled_change_apply",
@@ -16231,6 +16232,7 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.roster_rotation_bulk_preview": "manage_schedule",
         "admin.roster_rotation_bulk_apply": "manage_schedule",
         "admin.roster_continuation_generate": "manage_schedule",
+        "admin.roster_backward_generate": "manage_schedule",
         "admin.roster_scheduled_change_preview": "manage_schedule",
         "admin.roster_scheduled_change_approve": "manage_schedule",
         "admin.roster_scheduled_change_apply": "manage_schedule",
@@ -19126,6 +19128,7 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.roster_rotation_bulk_preview": "rosters",
         "admin.roster_rotation_bulk_apply": "rosters",
         "admin.roster_continuation_generate": "rosters",
+        "admin.roster_backward_generate": "rosters",
         "admin.roster_scheduled_change_preview": "rosters",
         "admin.roster_scheduled_change_approve": "rosters",
         "admin.roster_scheduled_change_apply": "rosters",
@@ -92566,6 +92569,8 @@ def admin_bp() -> Blueprint:
 
         continuation_start = (date.fromisoformat(matrix_date_to) + timedelta(days=1)).isoformat()
         continuation_period = _roster_matrix_period(matrix_site, legacy_period_start=continuation_start)
+        backward_end = (date.fromisoformat(matrix_date_from) - timedelta(days=1)).isoformat()
+        backward_period = _roster_matrix_period(matrix_site, legacy_period_start=backward_end)
         continuation_templates = [
             template for template in (rotation_context or {}).get("active_templates", [])
             if site_id and int(template.get("site_id") or 0) == site_id
@@ -92597,11 +92602,12 @@ def admin_bp() -> Blueprint:
             ),
             roster_workspace_url=roster_workspace_url,
             roster_page=roster_page,
-            roster_continuation=request.args.get("rotation_view") == "continue",
+            roster_continuation=request.args.get("rotation_view") in {"continue", "backward"},
+            roster_backward=request.args.get("rotation_view") == "backward",
             continuation_templates=continuation_templates,
             continuation_templates_with_crews=continuation_templates_with_crews,
-            continuation_date_from=continuation_period["date_from"],
-            continuation_date_to=continuation_period["date_to"],
+            continuation_date_from=(backward_period if request.args.get("rotation_view") == "backward" else continuation_period)["date_from"],
+            continuation_date_to=(backward_period if request.args.get("rotation_view") == "backward" else continuation_period)["date_to"],
             show_roster_authoring=roster_page == "add",
             show_roster_matrix=roster_page == "matrix",
             show_roster_table=roster_page == "table",
@@ -93671,6 +93677,37 @@ def admin_bp() -> Blueprint:
         except ValueError as err:
             flash(str(err))
         return redirect(_roster_workspace_return_url(user, roster_tab="rotation", rotation_view="crews"))
+
+    @bp.route("/rosters/rotations/backward/generate", methods=["POST"])
+    def roster_backward_generate():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        site_raw = (request.form.get('site_id') or '').strip()
+        month = (request.form.get('month') or '').strip()
+        try:
+            site_id = _shift_rotation_positive_int(site_raw, 'Project')
+            site = next((dict(item) for item in _list_sites_for_user_scope(
+                user, client_scope=_client_admin_client_id(user)) if int(item.get('id') or 0) == site_id), None)
+            if not site or int(site.get('tenant_id') or 0) != int(_resolve_tenant_id_for_user(user) or 0):
+                raise ValueError('Project tidak ditemukan atau berada di luar akses Anda.')
+            if user.role == 'client_admin':
+                _require_client_admin_site(user, site_id)
+            if request.form.get('cycles_json'):
+                try:
+                    cycles = json.loads(request.form['cycles_json'])
+                except (TypeError, ValueError) as exc:
+                    raise ValueError('Pilihan pola tidak valid. Muat ulang halaman.') from exc
+            else:
+                cycles = [{'template_id': request.form.get('template_id'), 'crew_ids': request.form.getlist('crew_ids')}]
+            from services.roster_backward import generate
+            result = generate(sys.modules[__name__], user, site, month, cycles)
+            flash(f"Roster mundur selesai: {result['created']} dibuat, {result['preserved']} roster existing dipertahankan; {result['skipped']} Employee/tanggal tanpa Assignment Project dilewati.")
+            return redirect(_roster_workspace_return_url(user, roster_page='matrix', roster_tab='rotation',
+                site_id=site_id, matrix_date=result['period']['date_from']))
+        except ValueError as err:
+            flash(str(err))
+        return redirect(_roster_workspace_return_url(user, roster_page='add', roster_tab='rotation',
+            rotation_view='backward', site_id=site_raw, month=month))
 
     @bp.route("/rosters/rotations/continue/generate", methods=["POST"])
     def roster_continuation_generate():

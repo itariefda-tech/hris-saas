@@ -6,7 +6,6 @@
 
     const cyclesField = bulkForm.querySelector('[data-roster-continuation-cycles]');
     const errorMessage = bulkForm.querySelector('[data-roster-continuation-bulk-error]');
-    const submitButton = bulkForm.querySelector('button[type="submit"]');
 
     bulkForm.addEventListener('submit', (event) => {
       const forms = Array.from(document.querySelectorAll('[data-roster-continuation-form]'));
@@ -46,10 +45,6 @@
         errorMessage.hidden = true;
       }
       if (cyclesField) cyclesField.value = JSON.stringify(cycles);
-      if (submitButton) {
-        submitButton.disabled = true;
-        submitButton.textContent = 'Membuat Roster…';
-      }
     });
   }
 
