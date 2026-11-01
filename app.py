@@ -157,6 +157,9 @@ def create_app() -> Flask:
         APPROVAL_ROUTING_ENABLED=os.environ.get(
             "APPROVAL_ROUTING_ENABLED", "0"
         ),
+        PAYROLL_COMPENSATION_ENABLED=os.environ.get(
+            "PAYROLL_COMPENSATION_ENABLED", "0"
+        ),
         EMPLOYEE_IMPORT_STORAGE_ROOT=os.environ.get("EMPLOYEE_IMPORT_STORAGE_ROOT"),
         ATTENDANCE_BULK_EVIDENCE_ROOT=os.environ.get("ATTENDANCE_BULK_EVIDENCE_ROOT"),
         PAYROLL_SETUP_SOURCE_DIR=(
