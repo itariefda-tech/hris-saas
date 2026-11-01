@@ -246,6 +246,126 @@ html[data-theme="light"] .exec-badge-pill--blue {
   color: var(--muted);
 }
 
+/* KPI Toggle Button - Matches Organization Workspace Standard */
+html.hide-movement-kpis .movement-kpis {
+  display: none !important;
+}
+
+html.hide-movement-kpis .movement-kpi-toggle-btn {
+  opacity: 0.75 !important;
+  border-color: var(--border) !important;
+  background: color-mix(in srgb, var(--panel) 40%, var(--border)) !important;
+}
+html.hide-movement-kpis .movement-kpi-toggle-btn .movement-kpi-toggle-btn__badge {
+  background: color-mix(in srgb, var(--panel) 60%, var(--border)) !important;
+  color: var(--muted) !important;
+  box-shadow: none !important;
+}
+html.hide-movement-kpis .movement-kpi-toggle-btn .movement-kpi-toggle-btn__status {
+  color: var(--muted) !important;
+  font-weight: 700 !important;
+}
+
+.movement-kpi-toggle-btn {
+  margin-left: auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  min-height: 28px !important;
+  height: 28px !important;
+  padding: 2px 8px 2px 5px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--border) !important;
+  background: color-mix(in srgb, var(--panel) 75%, var(--border)) !important;
+  color: var(--text) !important;
+  font-size: 11px !important;
+  font-weight: 750 !important;
+  cursor: pointer !important;
+  transition: background 0.18s ease, border-color 0.18s ease, opacity 0.18s ease, box-shadow 0.18s ease, transform 0.15s ease !important;
+  flex-shrink: 0 !important;
+  user-select: none !important;
+  text-decoration: none !important;
+  box-sizing: border-box !important;
+}
+
+.movement-kpi-toggle-btn:hover {
+  transform: translateY(-1px) !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05) !important;
+}
+
+.movement-kpi-toggle-btn__badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 20px !important;
+  height: 16px !important;
+  padding: 0 4px !important;
+  border-radius: 5px !important;
+  font-size: 8.5px !important;
+  font-weight: 850 !important;
+  letter-spacing: 0.04em !important;
+  line-height: 1 !important;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease !important;
+  box-sizing: border-box !important;
+}
+
+.movement-kpi-toggle-btn__status {
+  font-size: 9.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.04em !important;
+  line-height: 1 !important;
+  transition: color 0.18s ease !important;
+}
+
+/* Active / ON State (Default) */
+.movement-kpi-toggle-btn[data-state="on"],
+.movement-kpi-toggle-btn:not([data-state="off"]) {
+  border-color: rgba(37, 99, 235, 0.35) !important;
+  background: rgba(37, 99, 235, 0.08) !important;
+}
+.movement-kpi-toggle-btn[data-state="on"] .movement-kpi-toggle-btn__badge,
+.movement-kpi-toggle-btn:not([data-state="off"]) .movement-kpi-toggle-btn__badge {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 5px rgba(37, 99, 235, 0.25) !important;
+}
+.movement-kpi-toggle-btn[data-state="on"] .movement-kpi-toggle-btn__status,
+.movement-kpi-toggle-btn:not([data-state="off"]) .movement-kpi-toggle-btn__status {
+  color: #1d4ed8 !important;
+}
+
+/* Inactive / OFF State */
+.movement-kpi-toggle-btn[data-state="off"] {
+  opacity: 0.75 !important;
+  border-color: var(--border) !important;
+  background: color-mix(in srgb, var(--panel) 40%, var(--border)) !important;
+}
+.movement-kpi-toggle-btn[data-state="off"] .movement-kpi-toggle-btn__badge {
+  background: color-mix(in srgb, var(--panel) 60%, var(--border)) !important;
+  color: var(--muted) !important;
+  box-shadow: none !important;
+}
+.movement-kpi-toggle-btn[data-state="off"] .movement-kpi-toggle-btn__status {
+  color: var(--muted) !important;
+  font-weight: 700 !important;
+}
+
+/* Dark Mode Adjustments */
+html[data-theme="dark"] .movement-kpi-toggle-btn[data-state="on"],
+html[data-theme="dark"] .movement-kpi-toggle-btn:not([data-state="off"]) {
+  border-color: rgba(59, 130, 246, 0.4) !important;
+  background: rgba(59, 130, 246, 0.16) !important;
+}
+html[data-theme="dark"] .movement-kpi-toggle-btn[data-state="on"] .movement-kpi-toggle-btn__status,
+html[data-theme="dark"] .movement-kpi-toggle-btn:not([data-state="off"]) .movement-kpi-toggle-btn__status {
+  color: #60a5fa !important;
+}
+html[data-theme="dark"] .movement-kpi-toggle-btn[data-state="off"],
+html[data-theme="dark"].hide-movement-kpis .movement-kpi-toggle-btn {
+  background: color-mix(in srgb, var(--panel) 85%, var(--border)) !important;
+  border-color: color-mix(in srgb, var(--border) 80%, transparent) !important;
+}
+
 /* ==========================================================================
    2. Floating Cockpit Tabs Header & Navigation (Matches Work Time Standard)
    ========================================================================== */
@@ -676,30 +796,66 @@ html[data-theme="light"] .movement-form-card .movement-modal-header {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
+.employee-movement-shell .form-row,
 .movement-modal-body .form-row,
 .movement-filter-form .form-row,
 .resignation-form-grid .form-row,
-.reprimand-form-grid .form-row {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.reprimand-form-grid .form-row,
+.reprimand-filter .form-row {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  justify-content: flex-start !important;
+  gap: 6px !important;
+  grid-template-columns: none !important;
+  text-align: left !important;
 }
 
+.employee-movement-shell .form-row > span,
+.employee-movement-shell .form-row label,
+.employee-movement-shell .form-row .label,
 .movement-modal-body .form-row > span,
 .movement-filter-form .form-row > span,
 .resignation-form-grid .form-row > span,
-.reprimand-form-grid .form-row > span {
-  font-size: 11px;
-  font-weight: 750;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--muted);
+.reprimand-form-grid .form-row > span,
+.reprimand-filter .form-row > span {
+  display: block !important;
+  font-size: 11px !important;
+  font-weight: 750 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  color: var(--muted) !important;
+  text-align: left !important;
+  align-self: flex-start !important;
+  margin: 0 0 2px 0 !important;
+  padding: 0 !important;
+}
+
+.employee-movement-shell .form-row .input,
+.employee-movement-shell .form-row input,
+.employee-movement-shell .form-row select,
+.employee-movement-shell .form-row textarea {
+  width: 100% !important;
+  text-align: left !important;
+  align-self: stretch !important;
 }
 
 .movement-modal-body .form-row--wide,
 .resignation-form-grid .form-row--wide,
 .reprimand-form-grid .form-row--wide {
   grid-column: 1 / -1;
+}
+
+.resignation-form-grid .form-row--col-2,
+.resignation-form-grid .form-row--span-2 {
+  grid-column: span 2;
+}
+
+.resignation-form-grid textarea.input {
+  height: auto !important;
+  min-height: 80px;
+  padding: 10px 12px;
+  resize: vertical;
 }
 
 .movement-modal-body .input,
@@ -1068,7 +1224,7 @@ html[data-theme="light"] .reprimand-filter {
 
 .resignation-form-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px 16px;
 }
 
@@ -1375,6 +1531,15 @@ html[data-theme="light"] .reprimand-filter {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .resignation-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .resignation-form-grid .form-row--col-2,
+  .resignation-form-grid .form-row--span-2 {
+    grid-column: span 2;
+  }
+
   .movement-filter-form {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1411,6 +1576,11 @@ html[data-theme="light"] .reprimand-filter {
   .reprimand-form-grid,
   .reprimand-filter {
     grid-template-columns: 1fr;
+  }
+
+  .resignation-form-grid .form-row--col-2,
+  .resignation-form-grid .form-row--span-2 {
+    grid-column: 1 / -1;
   }
 
   .movement-reason-notes-grid {

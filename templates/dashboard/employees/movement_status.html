@@ -5,7 +5,37 @@
 
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/policy_scope.css') }}?v={{ boot_id|default('') }}" />
-<link rel="stylesheet" href="{{ url_for('static', filename='css/employee_movement_status.css') }}?v={{ boot_id|default('20261007_v2') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/employee_movement_status.css') }}?v={{ boot_id|default('20261007_v3') }}" />
+<style>
+  html.hide-movement-kpis .movement-kpis {
+    display: none !important;
+  }
+  html.hide-movement-kpis .movement-kpi-toggle-btn {
+    opacity: 0.75 !important;
+    border-color: var(--border) !important;
+    background: color-mix(in srgb, var(--panel) 40%, var(--border)) !important;
+  }
+  html.hide-movement-kpis .movement-kpi-toggle-btn .movement-kpi-toggle-btn__badge {
+    background: color-mix(in srgb, var(--panel) 60%, var(--border)) !important;
+    color: var(--muted) !important;
+    box-shadow: none !important;
+  }
+  html.hide-movement-kpis .movement-kpi-toggle-btn .movement-kpi-toggle-btn__status {
+    color: var(--muted) !important;
+    font-weight: 700 !important;
+  }
+</style>
+<script>
+  (function() {
+    try {
+      if (localStorage.getItem('movement_kpi_state') === 'off') {
+        document.documentElement.classList.add('hide-movement-kpis');
+      } else {
+        document.documentElement.classList.remove('hide-movement-kpis');
+      }
+    } catch (e) {}
+  })();
+</script>
 <script src="{{ url_for('static', filename='js/global_project_filter.js') }}?v={{ boot_id|default('') }}" defer></script>
 {% endblock %}
 
@@ -41,7 +71,7 @@
       select_aria_label="Pilih Project",
       empty_label="Pilih Project (Semua)",
       empty_value="",
-      show_label=true,
+      show_label=false,
       label_text="Project",
       badge_html='<div class="exec-badge-pill exec-badge-pill--blue"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> Operational Scope</div>',
       preserve_request_args=true,
@@ -79,6 +109,27 @@
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>
         <span class="hr-binder-tab__label">Rehire</span>
       </button>
+
+      <button type="button"
+              class="movement-nav-btn movement-kpi-toggle-btn"
+              id="movementKpiToggleBtn"
+              aria-pressed="true"
+              title="Tampilkan / Sembunyikan KPI">
+        <span class="movement-kpi-toggle-btn__badge">KPI</span>
+        <span class="movement-kpi-toggle-btn__status" id="movementKpiToggleStatus">ON</span>
+      </button>
+      <script>
+        (function() {
+          try {
+            if (localStorage.getItem('movement_kpi_state') === 'off' || document.documentElement.classList.contains('hide-movement-kpis')) {
+              var b = document.getElementById('movementKpiToggleBtn');
+              var s = document.getElementById('movementKpiToggleStatus');
+              if (b) { b.setAttribute('data-state', 'off'); b.setAttribute('aria-pressed', 'false'); }
+              if (s) { s.textContent = 'OFF'; }
+            }
+          } catch(e) {}
+        })();
+      </script>
     </nav>
   </div>
 
@@ -127,7 +178,7 @@
         <form class="resignation-form" method="post" data-resignation-form>
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <div class="resignation-form-grid">
-            <label class="form-row form-row--wide"><span>Employee</span>
+            <label class="form-row"><span>Employee</span>
               <select class="input" name="employee_id" data-resignation-employee required>
                 <option value="">Pilih Employee</option>
                 {% for employee in employees %}
@@ -150,8 +201,8 @@
             <label class="form-row"><span>Time Off Compensation</span><input class="input" type="text" inputmode="decimal" name="time_off_compensation" data-resignation-time-off value="0" /></label>
             <label class="form-row"><span>Amount per day</span><input class="input" type="text" inputmode="decimal" name="amount_per_day" data-resignation-money value="0" /></label>
             <label class="form-row"><span>Total Amount</span><input class="input" type="text" name="total_amount" data-resignation-total value="0" readonly /></label>
-            <label class="form-row form-row--wide"><span>Keterangan / Alasan</span><textarea class="input" name="reason" rows="3" maxlength="500" required placeholder="Jelaskan alasan atau dasar Employee Exit"></textarea></label>
-            <label class="form-row form-row--wide"><span>Catatan Internal</span><textarea class="input" name="notes" rows="3" placeholder="Tambahkan catatan internal jika diperlukan"></textarea></label>
+            <label class="form-row form-row--col-2"><span>Keterangan / Alasan</span><textarea class="input" name="reason" rows="3" maxlength="500" required placeholder="Jelaskan alasan atau dasar Employee Exit"></textarea></label>
+            <label class="form-row form-row--col-2"><span>Catatan Internal</span><textarea class="input" name="notes" rows="3" placeholder="Tambahkan catatan internal jika diperlukan"></textarea></label>
           </div>
           <p class="muted">Pemeriksaan pengembalian aset tetap menggunakan data Asset Management canonical saat integrasi tersedia.</p>
           <div class="movement-form-actions"><button class="btn employee-resign-submit" type="submit">Proses Employee Exit</button></div>
@@ -608,4 +659,61 @@
 <script type="application/json" id="movement-capabilities">{{ movement_capabilities|tojson }}</script>
 <script type="application/json" id="movement-master-data">{{ {'departments': departments, 'positions': positions, 'job_levels': job_levels, 'clients': clients, 'sites': sites}|tojson }}</script>
 <script src="{{ url_for('static', filename='js/employee_movement_status.js') }}?v={{ boot_id|default('20261007_v2') }}" defer></script>
+<script>
+  // KPI Toggle Controller (Matches Global Organization Standard)
+  (function initMovementKpiToggle() {
+    var STORAGE_KEY = 'movement_kpi_state';
+    
+    function updateKpiButton(isOff) {
+      var btn = document.getElementById('movementKpiToggleBtn');
+      var statusLabel = document.getElementById('movementKpiToggleStatus');
+      if (btn) {
+        btn.setAttribute('data-state', isOff ? 'off' : 'on');
+        btn.setAttribute('aria-pressed', isOff ? 'false' : 'true');
+      }
+      if (statusLabel) {
+        statusLabel.textContent = isOff ? 'OFF' : 'ON';
+      }
+    }
+
+    function initKpiToggle() {
+      var isOff = false;
+      try {
+        isOff = localStorage.getItem(STORAGE_KEY) === 'off';
+      } catch (e) {}
+
+      if (isOff) {
+        document.documentElement.classList.add('hide-movement-kpis');
+      } else {
+        document.documentElement.classList.remove('hide-movement-kpis');
+      }
+      updateKpiButton(isOff);
+
+      var btn = document.getElementById('movementKpiToggleBtn');
+      if (btn && !btn.dataset.bound) {
+        btn.dataset.bound = 'true';
+        btn.addEventListener('click', function(e) {
+          e.preventDefault();
+          var currentlyOff = document.documentElement.classList.contains('hide-movement-kpis');
+          var nextIsOff = !currentlyOff;
+          
+          if (nextIsOff) {
+            document.documentElement.classList.add('hide-movement-kpis');
+            try { localStorage.setItem(STORAGE_KEY, 'off'); } catch (err) {}
+          } else {
+            document.documentElement.classList.remove('hide-movement-kpis');
+            try { localStorage.setItem(STORAGE_KEY, 'on'); } catch (err) {}
+          }
+          updateKpiButton(nextIsOff);
+        });
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initKpiToggle);
+    } else {
+      initKpiToggle();
+    }
+  })();
+</script>
 {% endblock %}
