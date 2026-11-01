@@ -1268,3 +1268,5 @@ html[data-theme="light"] .card.rotation-card {
   padding-top: 16px;
   border-top: 1px solid var(--border);
 }
+.rotation-crew-table { width: 100%; min-width: 0; table-layout: auto; }
+.rotation-crew-table :is(th, td) { white-space: nowrap; }

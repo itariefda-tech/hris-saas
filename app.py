@@ -70234,7 +70234,7 @@ def _shift_rotation_crew_from_form(form: dict, actor: User) -> int:
     )
 
 
-def _shift_rotation_membership_from_form(form: dict, actor: User) -> int:
+def _shift_rotation_membership_from_form(form: dict, actor: User, *, _conn=None) -> int:
     assignment_id = form.get("assignment_id")
     employee_id = form.get("employee_id")
     assignment_ref = str(form.get("assignment_ref") or "").strip()
@@ -70248,7 +70248,86 @@ def _shift_rotation_membership_from_form(form: dict, actor: User) -> int:
         effective_from=form.get("effective_from") or "",
         effective_to=form.get("effective_to") or None,
         actor=actor,
+        _conn=_conn,
     )
+
+
+def _shift_rotation_add_member_with_roster(form: dict, actor: User) -> dict:
+    """Add one member and fill their roster through the Crew's existing horizon atomically."""
+    conn = _db_connect()
+    try:
+        _shift_rotation_require_schema_with_conn(conn)
+        conn.commit()
+        conn.execute("BEGIN IMMEDIATE")
+        repair_id = _shift_rotation_positive_int(form.get('repair_membership_id'), 'Membership', required=False)
+        if repair_id:
+            membership_id = repair_id
+            member = conn.execute("SELECT * FROM shift_crew_memberships WHERE id=? AND status='active'", (membership_id,)).fetchone()
+            if not member:
+                raise ValueError('Membership aktif tidak ditemukan.')
+            crew = conn.execute("SELECT * FROM shift_crews WHERE id=? AND status='active'", (member['crew_id'],)).fetchone()
+            if not crew:
+                raise ValueError('Crew aktif tidak ditemukan.')
+            _shift_rotation_actor_tenant(actor, crew['tenant_id'])
+            _shift_rotation_require_actor_client_scope(actor, crew['client_id'])
+        else:
+            membership_id = _shift_rotation_membership_from_form(form, actor, _conn=conn)
+            member = conn.execute("SELECT * FROM shift_crew_memberships WHERE id=?", (membership_id,)).fetchone()
+            crew = conn.execute("SELECT * FROM shift_crews WHERE id=?", (member['crew_id'],)).fetchone()
+        horizon = conn.execute("""
+            SELECT MAX(r.roster_date) FROM employee_rosters r
+            JOIN shift_crew_memberships m ON m.employee_id=r.employee_id AND m.assignment_id=r.assignment_id
+            WHERE m.crew_id=? AND m.id<>? AND r.tenant_id=? AND r.site_id=?
+              AND r.source='rotation_template' AND lower(r.status) != 'cancelled'
+              AND r.roster_date BETWEEN m.effective_from AND COALESCE(m.effective_to,'9999-12-31')
+              AND r.roster_date >= ?
+        """, (crew['id'], membership_id, crew['tenant_id'], crew['site_id'], member['effective_from'])).fetchone()[0]
+        if not horizon:
+            raise ValueError('Regu belum memiliki roster acuan pada atau setelah tanggal mulai personil; buat roster regu dahulu.')
+        end = min(value for value in (horizon, member['effective_to'], crew['effective_to']) if value)
+        start = date.fromisoformat(member['effective_from'])
+        end_date = date.fromisoformat(end)
+        if (end_date - start).days >= 730:
+            raise ValueError('Rentang roster otomatis melebihi 730 hari; kurangi periode keanggotaan.')
+        if _table_exists(conn, 'roster_publications') and conn.execute("""
+            SELECT 1 FROM roster_publications WHERE tenant_id=? AND site_id=? AND status='PUBLISHED'
+              AND date_from <= ? AND date_to >= ? AND (employee_user_id IS NULL OR employee_user_id=?) LIMIT 1
+        """, (crew['tenant_id'], crew['site_id'], end, member['effective_from'],
+              conn.execute('SELECT employee_user_id FROM assignments WHERE id=?', (member['assignment_id'],)).fetchone()[0])).fetchone():
+            raise ValueError('Periode roster sudah dipublikasikan; selesaikan koreksi publikasi melalui alur Roster.')
+        created, preserved = 0, 0
+        cursor = start
+        while cursor <= end_date:
+            chunk_end = min(cursor + timedelta(days=30), end_date)
+            req = {'tenant_id': int(crew['tenant_id']), 'client_scope_id': _shift_rotation_actor_client_scope(actor),
+                   'template_id': int(crew['template_id']), 'crew_ids': [int(crew['id'])],
+                   'date_from': cursor.isoformat(), 'date_to': chunk_end.isoformat(),
+                   'work_mode_policy_id': None, 'notes': 'Personil ditambahkan ke regu.'}
+            source = _shift_rotation_collect_source_with_conn(conn, req)
+            source['memberships'] = [m for m in source['memberships'] if int(m['id']) == membership_id]
+            preview = _shift_rotation_plan(req, source)
+            if preview['status'] != 'dry_run_completed':
+                error = next((row['message'] for row in preview['rows'] if row['action'] == 'error'), 'Roster tidak dapat dibuat.')
+                raise ValueError(error)
+            for row in preview['rows']:
+                if row['action'] != 'would_create':
+                    preserved += 1
+                    continue
+                payload = dict(row['payload'])
+                payload['source_reference'] = f'crew-membership:{membership_id}'
+                roster_id = _insert_shift_rotation_roster_with_conn(conn, payload, actor)
+                _log_audit_event('employee_roster', roster_id, 'CREATE', actor,
+                                 'Roster otomatis dari anggota Crew.',
+                                 {'tenant_id': crew['tenant_id'], 'site_id': crew['site_id'], 'membership_id': membership_id}, _conn=conn)
+                created += 1
+            cursor = chunk_end + timedelta(days=1)
+        conn.commit()
+        return {'membership_id': membership_id, 'created': created, 'preserved': preserved, 'end': end}
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def _shift_rotation_preview_from_form(form: dict, actor: User) -> dict:
@@ -92868,8 +92947,9 @@ def admin_bp() -> Blueprint:
         user = _current_user()
         _require_hr_or_client_admin(user)
         try:
-            membership_id = _shift_rotation_membership_from_form(request.form, user)
-            flash(f"Personil berhasil ditambahkan ke regu (ID {membership_id}). Gunakan Generate roster untuk Preview dan Apply jadwal.")
+            result = _shift_rotation_add_member_with_roster(request.form, user)
+            action = 'Roster personil diperiksa' if request.form.get('repair_membership_id') else 'Personil berhasil ditambahkan ke regu'
+            flash(f"{action}. {result['created']} roster dibuat sampai {result['end']}; {result['preserved']} roster existing dipertahankan.")
         except ValueError as err:
             flash(str(err))
         return redirect(_roster_workspace_return_url(user, roster_tab="rotation", roster_page="add",

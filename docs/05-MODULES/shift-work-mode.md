@@ -538,9 +538,13 @@ Rotation/Crew is a deterministic planning tool: template and effective membershi
 
 Edit Crew menyediakan penambahan satu personil per tindakan melalui Assignment aktif
 pada Project Crew dan tanggal membership dalam batas Assignment serta Crew. Penambahan
-menyimpan membership, bukan membuat roster otomatis: gunakan Generate roster Crew,
-Preview dan Apply untuk membuat jadwal dengan pola Crew dan mempertahankan roster yang
-sudah ada. Perubahan posisi awal tetap mengikuti guard Crew yang telah dipakai.
+anggota beserta roster otomatis disimpan dalam satu transaksi, dari tanggal mulai hingga
+roster Rotation terakhir anggota lain pada Crew yang sama, dibatasi akhir membership.
+Roster existing dipertahankan; jika tidak ada roster acuan, periode sudah dipublikasikan,
+atau validasi gagal, seluruh transaksi ditolak. Perubahan posisi awal tetap mengikuti guard Crew yang telah dipakai.
+Keanggotaan tanpa tanggal akhir tetap berlaku untuk kelanjutan roster berikutnya.
+Membership yang sudah ada sebelum fitur otomatis dapat memakai tindakan Lengkapi Roster
+Personil; tindakan ini hanya mengisi roster kosong dan aman diulang.
 
 Roster Group setup includes active Assignments overlapping its initial output period,
 including employees whose Assignment begins after the Group start. Membership starts
