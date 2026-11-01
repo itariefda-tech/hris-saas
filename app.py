@@ -13811,6 +13811,7 @@ CLIENT_ADMIN_ROTATION_ENDPOINTS = {
     "admin.roster_rotation_apply",
     "admin.roster_rotation_bulk_preview",
     "admin.roster_rotation_bulk_apply",
+    "admin.roster_continuation_generate",
     "admin.roster_scheduled_change_preview",
     "admin.roster_scheduled_change_approve",
     "admin.roster_scheduled_change_apply",
@@ -15818,6 +15819,7 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.roster_rotation_apply": "manage_schedule",
         "admin.roster_rotation_bulk_preview": "manage_schedule",
         "admin.roster_rotation_bulk_apply": "manage_schedule",
+        "admin.roster_continuation_generate": "manage_schedule",
         "admin.roster_scheduled_change_preview": "manage_schedule",
         "admin.roster_scheduled_change_approve": "manage_schedule",
         "admin.roster_scheduled_change_apply": "manage_schedule",
@@ -18712,6 +18714,7 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.roster_rotation_apply": "rosters",
         "admin.roster_rotation_bulk_preview": "rosters",
         "admin.roster_rotation_bulk_apply": "rosters",
+        "admin.roster_continuation_generate": "rosters",
         "admin.roster_scheduled_change_preview": "rosters",
         "admin.roster_scheduled_change_approve": "rosters",
         "admin.roster_scheduled_change_apply": "rosters",
@@ -69001,6 +69004,14 @@ def _shift_rotation_collect_source_with_conn(
 ) -> dict:
     _shift_rotation_require_schema_with_conn(conn)
     tenant_id = int(request_payload["tenant_id"])
+    if request_payload.get("continuation_site_id"):
+        site = conn.execute("SELECT * FROM sites WHERE id=? AND tenant_id=?",
+                            (request_payload["continuation_site_id"], tenant_id)).fetchone()
+        if not site:
+            raise ValueError("Project kelanjutan tidak ditemukan dalam tenant.")
+        period = _roster_matrix_period(dict(site), legacy_period_start=request_payload["date_from"])
+        if (request_payload["date_from"], request_payload["date_to"]) != (period["date_from"], period["date_to"]):
+            raise ValueError("Kelanjutan roster harus mencakup tepat satu periode gaji Project.")
     template = conn.execute(
         "SELECT * FROM shift_rotation_templates WHERE id = ?",
         (request_payload["template_id"],),
@@ -92995,6 +93006,63 @@ def admin_bp() -> Blueprint:
         except ValueError as err:
             flash(str(err))
         return redirect(_roster_workspace_return_url(user, roster_tab="rotation", rotation_view="crews"))
+
+    @bp.route("/rosters/rotations/continue/generate", methods=["POST"])
+    def roster_continuation_generate():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        site_raw = (request.form.get("site_id") or "").strip()
+        month = (request.form.get("month") or "").strip()
+        try:
+            site_id = _shift_rotation_positive_int(site_raw, "Project")
+            site = next((dict(item) for item in _list_sites_for_user_scope(
+                user, client_scope=_client_admin_client_id(user))
+                if int(item.get("id") or 0) == site_id), None)
+            if not site or int(site.get("tenant_id") or 0) != int(_resolve_tenant_id_for_user(user) or 0):
+                raise ValueError("Project tidak ditemukan atau berada di luar akses Anda.")
+            if user.role == "client_admin":
+                _require_client_admin_site(user, site_id)
+            if not _normalize_period_input(month):
+                raise ValueError("Bulan periode Project tidak valid.")
+            current = _roster_matrix_period(site, month)
+            next_start = (date.fromisoformat(current["date_to"]) + timedelta(days=1)).isoformat()
+            period = _roster_matrix_period(site, legacy_period_start=next_start)
+            if request.form.get("cycles_json"):
+                try:
+                    cycles = json.loads(request.form["cycles_json"])
+                except (ValueError, TypeError) as exc:
+                    raise ValueError("Pilihan pola tidak valid. Muat ulang halaman.") from exc
+                if not isinstance(cycles, list):
+                    raise ValueError("Pilihan pola tidak valid.")
+                cycles = [{"template_id": item.get("template_id"), "crew_ids": item.get("crew_ids"),
+                           "date_from": period["date_from"], "date_to": period["date_to"]}
+                          if isinstance(item, dict) else item for item in cycles]
+                preview = _shift_rotation_create_bulk_dry_run({"site_id": site_id, "cycles": cycles}, user)
+                if preview["status"] != "dry_run_completed":
+                    issues = preview.get("bulk_validation_errors") or []
+                    errors = [row for batch in preview["batches"] for row in batch["preview"]["rows"] if row["action"] == "error"]
+                    raise ValueError((issues or errors or [{"message": "Periksa Assignment dan anggota regu."}])[0]["message"])
+                result = _shift_rotation_apply_bulk_batches(
+                    [item["batch_key"] for item in preview["batches"]],
+                    [item["source_checksum"] for item in preview["batches"]], user, site_id=site_id)
+            else:
+                payload = {"site_id": site_id, "template_id": request.form.get("template_id"),
+                           "crew_ids": request.form.getlist("crew_ids"), "continuation": "1",
+                           "date_from": period["date_from"], "date_to": period["date_to"]}
+                preview = _shift_rotation_create_dry_run(payload, user)
+                if preview["status"] != "dry_run_completed":
+                    error = next((row["message"] for row in preview["rows"] if row["action"] == "error"), "Periksa Assignment dan anggota regu.")
+                    raise ValueError(error)
+                result = _shift_rotation_apply_batch(preview["batch_key"], preview["source_checksum"], user)
+            summary = result.get("summary") or {}
+            retained = sum(int(summary.get(key) or 0) for key in ("unchanged", "existing_preserved", "locked_preserved"))
+            flash(f"Roster berhasil dibuat: {result['processed']} baru, {retained} roster existing dipertahankan.")
+            return redirect(_roster_workspace_return_url(user, roster_page="matrix", roster_tab="rotation",
+                site_id=site_id, matrix_date=period["date_from"]))
+        except ValueError as err:
+            flash(str(err))
+        return redirect(_roster_workspace_return_url(user, roster_page="add", roster_tab="rotation",
+            rotation_view="continue", site_id=site_raw, month=month))
 
     @bp.route("/rosters/rotations/preview", methods=["POST"])
     def roster_rotation_preview():

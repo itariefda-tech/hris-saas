@@ -14,30 +14,22 @@
       let message = '';
 
       if (forms.length < 2) {
-        message = 'Preview semua siklus memerlukan sedikitnya dua pola aktif.';
+        message = 'Generate semua siklus memerlukan sedikitnya dua pola aktif.';
       }
 
       forms.forEach((form) => {
         const templateId = form.querySelector('[name="template_id"]')?.value || '';
-        const dateFrom = form.querySelector('[name="date_from"]')?.value || '';
-        const dateTo = form.querySelector('[name="date_to"]')?.value || '';
         const crewIds = Array.from(form.querySelectorAll('[name="crew_ids"]:checked'))
           .map((input) => input.value);
 
-        if (!templateId || !dateFrom || !dateTo) {
-          message = 'Lengkapi tanggal dan pola pada setiap siklus terlebih dahulu.';
+        if (!templateId) {
+          message = 'Pola siklus tidak valid. Muat ulang halaman.';
         } else if (!crewIds.length) {
-          message = 'Pilih minimal satu regu pada setiap siklus untuk Preview Semua Siklus.';
+          message = 'Pilih minimal satu regu pada setiap siklus.';
         }
 
-        cycles.push({ template_id: templateId, crew_ids: crewIds, date_from: dateFrom, date_to: dateTo });
+        cycles.push({ template_id: templateId, crew_ids: crewIds });
       });
-
-      if (!message && cycles.some((cycle) =>
-        cycle.date_from !== cycles[0].date_from || cycle.date_to !== cycles[0].date_to
-      )) {
-        message = 'Samakan tanggal mulai dan selesai pada semua siklus untuk membuat preview bulk.';
-      }
 
       if (message) {
         event.preventDefault();
@@ -56,7 +48,7 @@
       if (cyclesField) cyclesField.value = JSON.stringify(cycles);
       if (submitButton) {
         submitButton.disabled = true;
-        submitButton.textContent = 'Menyiapkan Preview…';
+        submitButton.textContent = 'Membuat Roster…';
       }
     });
   }

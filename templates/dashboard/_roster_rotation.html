@@ -188,7 +188,7 @@
   </div>
 
   {% endif %}
-  {% if rotation.selected_batch %}
+  {% if rotation.selected_batch and not roster_continuation %}
     {% set batch = rotation.selected_batch %}{% set preview = batch.preview %}
     <section class="card rotation-card" data-rotation-preview data-batch-key="{{ batch.batch_key }}">
       <div class="rotation-card-head"><div><h3>Preview Generate Roster</h3></div><span class="badge {% if batch.status == 'dry_run_completed' %}success{% elif batch.status == 'applied' %}info{% else %}warning{% endif %}">{% if batch.status == 'dry_run_completed' %}Preview Siap{% elif batch.status == 'applied' %}Diterapkan{% else %}Terkendala{% endif %}</span></div>

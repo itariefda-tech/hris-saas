@@ -213,22 +213,19 @@ Project/periode hasil.
 
 **Lanjutkan Roster** tersedia dari Matriks, Tabel, dan Add Roster untuk Project
 terpilih. Semua tombol menuju satu flow authoring di Add Roster → Roster Group.
-Operator memilih regu pada pola aktif yang tersimpan, menentukan tanggal (maksimal
-31 hari), melakukan Preview Kelanjutan, kemudian Apply Preview. Default tanggal
-adalah periode gaji berikutnya berdasarkan `sites.payroll_cutoff_scheme`; periode
-16 September–15 Oktober menghasilkan default 16 Oktober–15 November. Tanggal
-authoring tetap dapat diubah secara independen.
+Operator memilih regu pada pola aktif dan menekan Generate Roster. Server menentukan
+tepat satu periode gaji berikutnya berdasarkan `sites.payroll_cutoff_scheme` dan
+periode Project terpilih; tanggal tidak dapat diedit. Periode 16 September–15 Oktober
+menghasilkan 16 Oktober–15 November.
 
 Kelanjutan memakai generator Rotation existing: posisi siklus dihitung dari
 `template.effective_from`, tanggal target, dan `crew.phase_offset_days`, bukan
-dari tanggal awal batch baru. Preview menampilkan posisi pola sehari sebelum
-tanggal mulai dan posisi awal kelanjutan per regu, termasuk nomor hari dalam
-Shift berulang. Contoh Pagi hari ke-1 diteruskan menjadi Pagi hari ke-2.
+dari tanggal awal batch baru. Contoh Pagi hari ke-1 diteruskan menjadi Pagi hari ke-2.
 Perubahan insidental pada roster tidak menggeser siklus tersimpan. Roster Harian
 tanpa pola Group tidak digunakan untuk menebak siklus.
 
 Request kelanjutan mengikat `continuation_site_id` ke pola Project canonical dan
-mewajibkan pilihan regu. Preview/batch/checksum, validasi Assignment/Membership,
+mewajibkan pilihan regu. Perencanaan batch/checksum internal, validasi Assignment/Membership,
 tenant/Client scope, dan writer `employee_rosters` existing tetap digunakan.
 Roster yang sudah ada, termasuk locked, dipertahankan; Apply merevalidasi sumber,
 bersifat atomik dan idempotent. Setelah Apply, matriks membuka periode yang
@@ -236,12 +233,10 @@ mencakup tanggal awal hasil. Tidak ada schema, Shift, Crew, atau pola baru yang
 dibuat oleh flow kelanjutan.
 
 Jika satu Project memiliki dua atau lebih pola Rotation aktif dengan Crew aktif,
-operator dapat membuat **Preview Semua Siklus** memakai regu yang dicentang pada
-setiap pola. Semua pola harus memakai rentang tanggal yang sama. Preview memblokir
-Employee/tanggal yang muncul pada lebih dari satu pola; Apply hanya tersedia jika
-semua pola lolos validasi. **Terapkan Semua Siklus** memvalidasi ulang seluruh
-checksum dan menerapkan semua batch dalam satu transaksi SQLite. Batch anggota
-preview bulk tidak dapat diterapkan terpisah melalui Apply Rotation biasa.
+**Generate Semua Siklus** memakai regu yang dicentang pada setiap pola untuk satu
+periode yang sama. Employee/tanggal yang muncul pada lebih dari satu pola diblokir;
+seluruh checksum divalidasi kembali dan seluruh batch diterapkan dalam satu transaksi.
+Batch anggota bulk tidak dapat diterapkan terpisah melalui Apply Rotation biasa.
 Seluruh hasil tetap ditulis ke `employee_rosters`; tidak ada owner jadwal kedua
 atau schema tambahan.
 

@@ -72,7 +72,10 @@ html[data-theme="light"] .roster-continuation {
   border-color: rgba(226,232,240,.95);
   box-shadow: 0 3px 12px rgba(148,163,184,.1), 0 1px 2px rgba(148,163,184,.05);
 }
-.roster-continuation-form + .roster-continuation-form { margin-top: 20px; border-top: 1px solid var(--border); }
+.roster-continuation-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin-top:18px; }
+.roster-continuation-form { min-width:0; padding:18px 20px; border:1px solid var(--border); border-radius:16px; background:var(--panel); }
+.roster-continuation-form h4 { margin:0 0 8px; overflow-wrap:anywhere; }
+.roster-continuation-period { margin:16px 0 6px; }
 .roster-continuation-crews { display: flex; flex-wrap: wrap; gap: 16px; border: 0; padding: 0; margin: 16px 0; }
 .roster-continuation-crews legend { margin-bottom: 8px; font-weight: 750; }
 .roster-continuation-crews label { display: flex; align-items: center; gap: 6px; }
@@ -94,6 +97,7 @@ html[data-theme="light"] .roster-continuation {
 .roster-continuation-bulk-preview > form { margin-top: 14px; }
 .roster-continuation-bulk-preview .alert ul { margin: 8px 0 0; padding-left: 20px; }
 @media (max-width: 600px) {
+  .roster-continuation-grid { grid-template-columns:minmax(0,1fr); }
   .roster-continuation .project-filter > * { width: 100%; }
   .roster-continuation { padding: 16px; }
   .roster-continuation-bulk-form { align-items: stretch; padding: 12px; }

@@ -1,93 +1,42 @@
 <section class="card rotation-card roster-continuation" aria-labelledby="rosterContinueTitle">
   <div class="section-head"><div><h3 id="rosterContinueTitle">Lanjutkan Roster</h3>
-    <p>Gunakan pola dan posisi regu yang sudah tersimpan. Tanggal mulai tidak mengulang siklus dari awal.</p>
+    <p>Gunakan pola dan posisi regu yang tersimpan untuk periode gaji berikutnya.</p>
   </div></div>
-  <p class="muted">Tanggal awal diisi dari periode berikutnya pada Project ini dan dapat disesuaikan. Preview wajib sebelum diterapkan; roster yang sudah ada tetap dipertahankan.</p>
+  <p class="roster-continuation-period"><strong>Periode berikutnya:</strong> {{ continuation_date_from|ddmmyyyy }} – {{ continuation_date_to|ddmmyyyy }}</p>
+  <p class="muted">Siklus berlanjut sesuai pola. Roster yang sudah ada tetap dipertahankan.</p>
   {% if continuation_templates_with_crews|length > 1 and continuation_templates_with_crews|length <= 50 %}
-  <form method="post" action="{{ url_for('admin.roster_rotation_bulk_preview') }}" class="roster-continuation-bulk-form" data-roster-continuation-bulk-form>
+  <form method="post" action="{{ url_for('admin.roster_continuation_generate') }}" class="roster-continuation-bulk-form" data-roster-continuation-bulk-form>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <input type="hidden" name="site_id" value="{{ filters.site_id }}" />
     <input type="hidden" name="month" value="{{ matrix_month_key }}" />
     <input type="hidden" name="cycles_json" value="" data-roster-continuation-cycles />
-    <div class="roster-continuation-bulk-copy">
-      <strong>Preview semua siklus ({{ continuation_templates_with_crews|length }} pola)</strong>
-      <span class="muted">Menggunakan regu yang dicentang pada tiap pola. Tanggal periode harus sama untuk semua siklus.</span>
-    </div>
-    <button class="btn primary" type="submit">Preview Semua Siklus</button>
+    <div class="roster-continuation-bulk-copy"><strong>Semua siklus ({{ continuation_templates_with_crews|length }} pola)</strong><span class="muted">Gunakan regu yang dipilih pada setiap pola.</span></div>
+    <button class="btn primary" type="submit">Generate Semua Siklus</button>
     <p class="alert error" role="alert" tabindex="-1" data-roster-continuation-bulk-error hidden></p>
   </form>
   {% elif continuation_templates_with_crews|length > 50 %}
-  <p class="alert info" role="status">Pilih preview per pola; Preview Semua Siklus dibatasi maksimal 50 pola sekali proses.</p>
+  <p class="alert info" role="status">Generate setiap pola secara terpisah untuk Project dengan lebih dari 50 pola.</p>
   {% endif %}
+  <div class="roster-continuation-grid">
   {% for pattern in continuation_templates %}
   {% set crews = rotation.existing_active_crews|selectattr('template_id', 'equalto', pattern.id)|list %}
   {% if crews %}
-  {% set saved_state = namespace(request=none) %}
-  {% if rotation.selected_batch and rotation.selected_batch.request.template_id == pattern.id %}{% set saved_state.request = rotation.selected_batch.request %}{% endif %}
-  {% for bulk_item in rotation.selected_bulk_batches %}{% if bulk_item.request.template_id == pattern.id %}{% set saved_state.request = bulk_item.request %}{% endif %}{% endfor %}
-  {% set saved = saved_state.request %}
-  <form method="post" action="{{ url_for('admin.roster_rotation_preview') }}" class="roster-continuation-form" data-roster-continuation-form>
+  <form method="post" action="{{ url_for('admin.roster_continuation_generate') }}" class="roster-continuation-form" data-roster-continuation-form>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-    <input type="hidden" name="continuation" value="1" />
     <input type="hidden" name="template_id" value="{{ pattern.id }}" />
     <input type="hidden" name="site_id" value="{{ filters.site_id }}" />
     <input type="hidden" name="month" value="{{ matrix_month_key }}" />
     <h4>{{ pattern.name }} · v{{ pattern.version }}</h4>
     <p class="muted">Siklus {{ pattern.cycle_length_days }} hari · tanggal acuan {{ pattern.effective_from|ddmmyyyy }} · {{ pattern.work_mode_name or 'Work Mode pola' }}</p>
     <fieldset class="roster-continuation-crews"><legend>Pilih regu</legend>
-      {% for crew in crews %}<label><input type="checkbox" name="crew_ids" value="{{ crew.id }}"{% if not saved or crew.id in saved.crew_ids %} checked{% endif %} /> {{ crew.name }}</label>{% endfor %}
+      {% for crew in crews %}<label><input type="checkbox" name="crew_ids" value="{{ crew.id }}" checked /> {{ crew.name }}</label>{% endfor %}
     </fieldset>
-    <div class="project-filter">
-      <div class="form-row"><label for="continue-from-{{ pattern.id }}">Tanggal Mulai</label><input class="input" type="date" id="continue-from-{{ pattern.id }}" name="date_from" value="{{ saved.date_from if saved else continuation_date_from }}" min="{{ pattern.effective_from }}" required /></div>
-      <div class="form-row"><label for="continue-to-{{ pattern.id }}">Tanggal Selesai</label><input class="input" type="date" id="continue-to-{{ pattern.id }}" name="date_to" value="{{ saved.date_to if saved else continuation_date_to }}" min="{{ pattern.effective_from }}"{% if pattern.effective_to %} max="{{ pattern.effective_to }}"{% endif %} required /></div>
-      <button class="btn primary" type="submit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg>Preview Kelanjutan</button>
-    </div>
-    <p class="muted">Maksimal 31 hari per preview. Keanggotaan dan Assignment harus berlaku pada tanggal hasil.</p>
+    <button class="btn primary" type="submit">Generate Roster</button>
   </form>
   {% endif %}
   {% else %}
   <p class="alert info" role="status">Belum ada pola Group aktif pada Project ini. Pilih Project yang memiliki pola dan regu tersimpan.</p>
   {% endfor %}
+  </div>
   {% if continuation_templates and not rotation.existing_active_crews %}<p class="alert info" role="status">Belum ada regu aktif yang dapat dilanjutkan pada Project ini.</p>{% endif %}
-  {% if rotation.selected_bulk_batch_error %}<p class="alert error" role="alert">{{ rotation.selected_bulk_batch_error }}</p>{% endif %}
-  {% if rotation.selected_bulk_batches %}
-  {% set bulk_summary = rotation.selected_bulk_summary %}
-  <section class="card roster-continuation-bulk-preview" aria-labelledby="rosterContinuationBulkPreviewTitle" data-roster-continuation-bulk-preview>
-    <div class="section-head">
-      <div><h3 id="rosterContinuationBulkPreviewTitle">Preview Semua Siklus</h3><p class="muted">{{ rotation.selected_bulk_batches|length }} pola · {{ rotation.selected_bulk_batches[0].request.date_from|ddmmyyyy }}–{{ rotation.selected_bulk_batches[0].request.date_to|ddmmyyyy }}</p></div>
-      <span class="badge {% if rotation.selected_bulk_status == 'dry_run_completed' %}success{% elif rotation.selected_bulk_status == 'applied' %}info{% else %}warning{% endif %}">{% if rotation.selected_bulk_status == 'dry_run_completed' %}Preview Siap{% elif rotation.selected_bulk_status == 'applied' %}Diterapkan{% else %}Terkendala{% endif %}</span>
-    </div>
-    <div class="rotation-summary-grid" aria-live="polite">
-      <div><strong>{{ bulk_summary.candidate_count }}</strong><span>Candidate</span></div><div><strong>{{ bulk_summary.would_create }}</strong><span>Akan dibuat</span></div><div><strong>{{ bulk_summary.unchanged + bulk_summary.existing_preserved + bulk_summary.locked_preserved }}</strong><span>Dipertahankan</span></div><div><strong>{{ bulk_summary.error }}</strong><span>Error</span></div>
-    </div>
-    {% if rotation.selected_bulk_validation_errors %}
-    <div class="alert error" role="alert"><strong>Employee tidak boleh masuk ke lebih dari satu siklus pada tanggal yang sama:</strong><ul>{% for issue in rotation.selected_bulk_validation_errors[:10] %}<li>{{ issue.message }}</li>{% endfor %}</ul></div>
-    {% endif %}
-    {% for bulk_item in rotation.selected_bulk_batches %}
-    {% set preview = bulk_item.preview %}
-    {% set pattern = preview.source_state.template %}
-    <details class="roster-continuation-bulk-cycle" open>
-      <summary>{{ pattern.name }} · siklus {{ pattern.cycle_length_days }} hari</summary>
-      <p class="muted">{{ preview.summary.would_create }} akan dibuat · {{ preview.summary.error }} error · {{ preview.continuation|length }} regu</p>
-      {% if preview.continuation %}
-      <div class="table-wrap"><table class="table" aria-label="Posisi kelanjutan {{ pattern.name }}"><thead><tr><th>Regu</th><th>Posisi sebelumnya</th><th>Posisi awal berikutnya</th></tr></thead><tbody>{% for item in preview.continuation %}<tr><td>{{ item.crew_name }}</td><td>{{ item.previous_date|ddmmyyyy }}<br>{{ item.previous_position }}</td><td>{{ item.next_date|ddmmyyyy }}<br>{{ item.next_position }}</td></tr>{% endfor %}</tbody></table></div>
-      {% endif %}
-      <div class="table-wrap"><table class="table table-wide" aria-label="Preview roster {{ pattern.name }}"><thead><tr><th>Employee</th><th>Regu</th><th>Tanggal</th><th>Shift</th><th>Hasil</th></tr></thead><tbody>{% for row in preview.rows[:100] %}<tr><td>{{ row.employee_name }}</td><td>{{ row.crew_name or '-' }}</td><td>{{ row.roster_date|ddmmyyyy }}</td><td>{{ row.shift_name or '-' }}</td><td>{{ row.action }}{% if row.message %}<br><span class="muted">{{ row.message }}</span>{% endif %}</td></tr>{% else %}<tr><td colspan="5" class="muted">Tidak ada candidate pada pola ini.</td></tr>{% endfor %}</tbody></table></div>
-      {% if preview.rows|length > 100 %}<p class="muted">Menampilkan 100 dari {{ preview.rows|length }} hasil pola ini.</p>{% endif %}
-    </details>
-    {% endfor %}
-    {% if rotation.selected_bulk_status == 'dry_run_completed' %}
-    <div class="alert info" role="status">Semua siklus sudah lolos validasi. Existing dan roster locked tetap dipertahankan; Apply akan menerapkan seluruh siklus dalam satu transaksi.</div>
-    <form method="post" action="{{ url_for('admin.roster_rotation_bulk_apply') }}" data-roster-continuation-bulk-apply data-confirm="Terapkan semua {{ rotation.selected_bulk_batches|length }} siklus menjadi roster? Seluruh siklus diproses dalam satu transaksi.">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><input type="hidden" name="site_id" value="{{ rotation.selected_bulk_batches[0].request.continuation_site_id }}" /><input type="hidden" name="month" value="{{ rotation.selected_bulk_batches[0].request.date_from[:7] }}" />
-      {% for bulk_item in rotation.selected_bulk_batches %}<input type="hidden" name="batch_key" value="{{ bulk_item.batch_key }}" /><input type="hidden" name="source_checksum" value="{{ bulk_item.source_checksum }}" />{% endfor %}
-      <button class="btn primary" type="submit">Terapkan Semua Siklus</button>
-    </form>
-    {% elif rotation.selected_bulk_status == 'applied' %}
-    <div class="alert success" role="status">Semua siklus sudah diterapkan: {{ rotation.selected_bulk_processed }} roster. Membuka preview ulang tidak menggandakan roster.</div>
-    {% else %}
-    <div class="alert error" role="alert">Semua siklus belum dapat diterapkan. Perbaiki error atau konflik di atas, lalu buat preview semua siklus yang baru.</div>
-    {% endif %}
-  </section>
-  {% endif %}
 </section>

@@ -1,9 +1,7 @@
 """Continuation uses canonical rotation batches on disposable SQLite fixtures."""
 import json
-from urllib.parse import parse_qs, urlparse
 
 import pytest
-from werkzeug.datastructures import MultiDict
 
 import app as presensi
 from tests.test_shift_employee_canonical_r1b import r1b_db
@@ -143,7 +141,7 @@ def test_existing_and_locked_rows_are_preserved_and_stale_preview_rejected(r1b_d
     assert preview["summary"]["locked_preserved"] == 1
     assert presensi._shift_rotation_apply_batch(preview["batch_key"], preview["source_checksum"], _actor_a())["processed"] == 0
     assert _rows() == before
-    stale = presensi._shift_rotation_create_dry_run(dict(payload, date_from="2026-11-16", date_to="2026-11-20"), _actor_a())
+    stale = presensi._shift_rotation_create_dry_run(dict(payload, date_from="2026-11-16", date_to="2026-12-15"), _actor_a())
     with presensi._db_connect() as conn:
         conn.execute("UPDATE shift_crew_memberships SET effective_to='2026-11-18'")
     with pytest.raises(ValueError, match="berubah"):
@@ -185,39 +183,26 @@ def test_each_crew_phase_survives_year_and_leap_day_boundaries(r1b_db):
             assert result["summary"]["error"] == 0
 
 
-def test_links_preview_apply_and_reload_use_next_payroll_period(r1b_db):
-    payload = _setup()
-    _enable_http_actor()
-    app = _flask_app()
-    with app.test_client() as client:
+def test_links_generate_and_reload_use_next_payroll_period(r1b_db):
+    payload = _setup(); _enable_http_actor()
+    with _flask_app().test_client() as client:
         _login(client)
         for path in ("", "/table", "/add"):
             html = client.get(f"/dashboard/admin/rosters{path}?site_id=91200&month=2026-10").get_data(as_text=True)
             assert 'data-roster-continue-link' in html
-            assert 'rotation_view=continue' in html
-        response = client.get("/dashboard/admin/rosters/add?roster_tab=rotation&rotation_view=continue&site_id=91200&month=2026-10")
-        html = response.get_data(as_text=True)
-        assert response.status_code == 200
-        assert "Preview Semua Siklus" not in html
-        assert 'value="2026-10-16"' in html and 'value="2026-11-15"' in html
-        assert 'data-roster-group-setup' not in html
-        form = dict(payload, csrf_token="csrf-rcr3a", month="2026-10", return_roster_page="add")
-        assert client.post("/dashboard/admin/rosters/rotations/preview", data=payload).status_code == 403
-        preview_response = client.post("/dashboard/admin/rosters/rotations/preview", data=form)
-        location = preview_response.headers["Location"]
-        assert "rotation_view=continue" in location
-        html = client.get(location).get_data(as_text=True)
-        assert 'aria-label="Kelanjutan posisi siklus"' in html
-        assert "hari ke-2" in html
-        batch_key = parse_qs(urlparse(location).query)["batch_key"][0]
-        batch = presensi._shift_rotation_get_batch(batch_key, _actor_a())
-        applied = client.post("/dashboard/admin/rosters/rotations/apply", data=dict(
-            csrf_token="csrf-rcr3a", batch_key=batch_key, source_checksum=batch["source_checksum"],
-            site_id=91200, return_roster_page="add", month="2026-10"))
-        assert "/rosters?" in applied.headers["Location"]
-        assert "month=2026-11" in applied.headers["Location"]
-        assert client.get(applied.headers["Location"]).status_code == 200
-        assert len(_rows()) == 31
+        page = client.get("/dashboard/admin/rosters/add?roster_tab=rotation&rotation_view=continue&site_id=91200&month=2026-10")
+        html = page.get_data(as_text=True)
+        assert page.status_code == 200 and '16-10-2026' in html and '15-11-2026' in html
+        assert 'Preview Kelanjutan' not in html and 'name="date_from"' not in html
+        data = dict(payload, csrf_token="csrf-rcr3a", month="2026-10", date_from="2027-01-01", date_to="2027-01-05")
+        assert client.post('/dashboard/admin/rosters/rotations/continue/generate', data=payload).status_code == 403
+        result = client.post('/dashboard/admin/rosters/rotations/continue/generate', data=data)
+        assert result.status_code == 302 and 'month=2026-11' in result.location
+        rows = _rows()
+        assert len(rows) == 31 and rows[0]['roster_date'] == '2026-10-16' and rows[-1]['roster_date'] == '2026-11-15'
+        assert client.get(result.location).status_code == 200
+        client.post('/dashboard/admin/rosters/rotations/continue/generate', data=data)
+        assert _rows() == rows
 
 
 def test_multiple_cycles_preview_and_apply_as_one_atomic_bulk(r1b_db):
@@ -303,136 +288,118 @@ def test_bulk_apply_rejects_stale_source_before_writing_any_cycle(r1b_db):
     assert _rows() == []
 
 
-def test_bulk_continuation_route_shows_all_preview_and_applies_all(r1b_db):
-    payload = _bulk_payload()
-    _enable_http_actor()
-    flask_app = _flask_app()
-    with flask_app.test_client() as client:
+def test_bulk_continuation_route_generates_all_cycles(r1b_db):
+    payload = _bulk_payload(); _enable_http_actor()
+    with _flask_app().test_client() as client:
         _login(client)
-        continuation_page = client.get(
-            "/dashboard/admin/rosters/add?roster_tab=rotation&rotation_view=continue&site_id=91200&month=2026-10"
-        )
-        assert continuation_page.status_code == 200
-        html = continuation_page.get_data(as_text=True)
-        assert "Preview Semua Siklus" in html
-        assert html.count('data-roster-continuation-form') == 2
-        response = client.post(
-            "/dashboard/admin/rosters/rotations/preview-bulk",
-            data={
-                "csrf_token": "csrf-rcr3a", "site_id": "91200", "month": "2026-10",
-                "cycles_json": json.dumps(payload["cycles"]),
-            },
-        )
-        location = response.headers["Location"]
-        assert response.status_code == 302
-        assert "bulk_batch_keys=" in location
-        html = client.get(location).get_data(as_text=True)
-        assert "Preview Semua Siklus" in html
-        assert "Terapkan Semua Siklus" in html
-        keys = parse_qs(urlparse(location).query)["bulk_batch_keys"][0].split(",")
-        batches = [presensi._shift_rotation_get_batch(key, _actor_a()) for key in keys]
-        form_items = [
-            ("csrf_token", "csrf-rcr3a"), ("site_id", "91200"), ("month", "2026-10"),
-            *[("batch_key", item["batch_key"]) for item in batches],
-            *[("source_checksum", item["source_checksum"]) for item in batches],
-        ]
-        applied = client.post(
-            "/dashboard/admin/rosters/rotations/apply-bulk",
-            data=MultiDict(form_items),
-        )
-        assert applied.status_code == 302
-        assert "month=2026-11" in applied.headers["Location"]
-        assert client.get(applied.headers["Location"]).status_code == 200
+        html = client.get('/dashboard/admin/rosters/add?roster_tab=rotation&rotation_view=continue&site_id=91200&month=2026-10').get_data(as_text=True)
+        assert 'Generate Semua Siklus' in html and html.count('data-roster-continuation-form') == 2
+        assert 'Preview Semua Siklus' not in html and 'name="date_from"' not in html
+        response = client.post('/dashboard/admin/rosters/rotations/continue/generate', data={
+            'csrf_token': 'csrf-rcr3a', 'site_id': '91200', 'month': '2026-10', 'cycles_json': json.dumps(payload['cycles'])})
+        assert response.status_code == 302 and 'month=2026-11' in response.location
         assert len(_rows()) == 62
 
 
+@pytest.mark.parametrize('scheme,month,start,end,count', [
+    ('MONTH_END', '2027-01', '2027-02-01', '2027-02-28', 28),
+    ('MONTH_END', '2028-01', '2028-02-01', '2028-02-29', 29),
+    ('MONTH_END', '2027-03', '2027-04-01', '2027-04-30', 30),
+    ('MID_MONTH', '2027-02', '2027-02-16', '2027-03-15', 28),
+    ('MID_MONTH', '2026-10', '2026-10-16', '2026-11-15', 31),
+])
+def test_direct_generate_derives_one_project_payroll_period(r1b_db, scheme, month, start, end, count):
+    payload = _setup(); _enable_http_actor()
+    with presensi._db_connect() as conn:
+        conn.execute('UPDATE sites SET payroll_cutoff_scheme=? WHERE id=91200', (scheme,))
+    with _flask_app().test_client() as client:
+        _login(client)
+        response = client.post('/dashboard/admin/rosters/rotations/continue/generate', data={
+            'csrf_token': 'csrf-rcr3a', 'site_id': 91200, 'month': month,
+            'template_id': payload['template_id'], 'crew_ids': payload['crew_ids'],
+            'date_from': '2026-09-16', 'date_to': '2026-09-16'})
+        assert response.status_code == 302
+    rows = _rows()
+    assert len(rows) == count and rows[0]['roster_date'] == start and rows[-1]['roster_date'] == end
+
+
+def test_direct_bulk_conflict_and_scope_cannot_write(r1b_db):
+    payload = _bulk_payload(shared_employee=True); _enable_http_actor()
+    with _flask_app().test_client() as client:
+        _login(client)
+        data = {'csrf_token': 'csrf-rcr3a', 'site_id': '91200', 'month': '2026-10', 'cycles_json': json.dumps(payload['cycles'])}
+        response = client.post('/dashboard/admin/rosters/rotations/continue/generate', data=data, follow_redirects=True)
+        assert 'lebih dari satu pola' in response.get_data(as_text=True)
+        assert _rows() == []
+        data['site_id'] = '92200'
+        client.post('/dashboard/admin/rosters/rotations/continue/generate', data=data)
+        assert _rows() == []
+
+
+def test_legacy_continuation_api_rejects_partial_payroll_period(r1b_db):
+    payload = _setup(); _enable_http_actor()
+    with _flask_app().test_client() as client:
+        _login(client)
+        data = dict(payload, csrf_token='csrf-rcr3a', month='2026-10', date_to='2026-10-20')
+        response = client.post('/dashboard/admin/rosters/rotations/preview', data=data, follow_redirects=True)
+        assert 'tepat satu periode gaji Project' in response.get_data(as_text=True)
+    assert _rows() == []
+
+
 @pytest.mark.skipif(sync_playwright is None, reason="Playwright unavailable")
-def test_browser_continuation_preview_apply_mobile_and_themes(r1b_db, tmp_path):
-    _setup()
-    _enable_http_actor()
-    presensi._create_user(name="Continuation HR", email="continue.hr@test.local", role="hr_superadmin",
-                          password="secret123", tenant_id=91000, tier="enterprise")
-    server = _ServerThread(_flask_app(), _free_port())
-    server.start()
-    base = f"http://127.0.0.1:{server.server.server_port}"
+def test_browser_single_pattern_generates_directly(r1b_db):
+    _setup(); _enable_http_actor()
+    presensi._create_user(name='Single HR', email='continue.single@test.local', role='hr_superadmin',
+                          password='secret123', tenant_id=91000, tier='enterprise')
+    server = _ServerThread(_flask_app(), _free_port()); server.start()
+    base = f'http://127.0.0.1:{server.server.server_port}'
     try:
         with sync_playwright() as pw:
             browser = _launch_chromium(pw)
-            context = browser.new_context(base_url=base, viewport={"width":1440,"height":950})
-            buffer_roster_documents(context)
-            _login_browser_context(context, base, "continue.hr@test.local")
+            context = browser.new_context(base_url=base, viewport={'width':390,'height':844})
+            buffer_roster_documents(context); _login_browser_context(context, base, 'continue.single@test.local')
             page = context.new_page()
-            errors = []
-            page.on("pageerror", lambda error: errors.append(str(error)))
-            page.goto("/dashboard/admin/rosters?site_id=91200&month=2026-10", wait_until="networkidle")
-            page.locator('[data-roster-continue-link]').click()
-            page.wait_for_url("**rotation_view=continue*", wait_until="networkidle")
-            form = page.locator('[data-roster-continuation-form]')
-            assert form.locator('[name=date_from]').input_value() == "2026-10-16"
-            assert form.locator('[name=date_to]').input_value() == "2026-11-15"
-            for width in (1440,390):
-                page.set_viewport_size({"width":width,"height":950})
-                for theme in ("light","dark"):
-                    page.evaluate("theme => document.documentElement.dataset.theme=theme", theme)
-                    box = form.bounding_box()
-                    assert box["x"] >= 0 and box["x"] + box["width"] <= width
-                    for field in form.locator('input[type=date],button[type=submit]').all():
-                        rect = field.bounding_box()
-                        assert rect["width"] > 100 and rect["x"] + rect["width"] <= width
-                    page.screenshot(path=str(tmp_path / f"continue-{width}-{theme}.png"), full_page=True)
-            form.get_by_role('button', name="Preview Kelanjutan").click()
-            page.wait_for_url("**batch_key=*", wait_until="networkidle")
-            assert page.locator('[aria-label="Kelanjutan posisi siklus"]').is_visible()
-            assert "hari ke-2" in page.locator('[aria-label="Kelanjutan posisi siklus"]').inner_text()
-            assert _rows() == []
-            page.on("dialog", lambda dialog: dialog.accept())
-            page.locator('[data-rotation-apply] button').click()
-            page.wait_for_url("**month=2026-11*", wait_until="networkidle")
-            page.reload(wait_until="networkidle")
+            page.goto('/dashboard/admin/rosters/add?roster_tab=rotation&rotation_view=continue&site_id=91200&month=2026-10', wait_until='networkidle')
+            page.get_by_role('button', name='Generate Roster', exact=True).click()
+            page.wait_for_url('**month=2026-11*', wait_until='networkidle')
+            page.reload(wait_until='networkidle')
             assert len(_rows()) == 31
-            assert not errors
             browser.close()
     finally:
         server.stop()
 
 
 @pytest.mark.skipif(sync_playwright is None, reason="Playwright unavailable")
-def test_browser_bulk_continuation_preview_and_apply_all_cycles(r1b_db):
-    _bulk_payload()
-    _enable_http_actor()
-    presensi._create_user(name="Continuation HR", email="continue.bulk@test.local", role="hr_superadmin",
+def test_browser_continuation_generate_mobile_and_themes(r1b_db):
+    _bulk_payload(); _enable_http_actor()
+    presensi._create_user(name="Continuation HR", email="continue.direct@test.local", role="hr_superadmin",
                           password="secret123", tenant_id=91000, tier="enterprise")
-    server = _ServerThread(_flask_app(), _free_port())
-    server.start()
+    server = _ServerThread(_flask_app(), _free_port()); server.start()
     base = f"http://127.0.0.1:{server.server.server_port}"
     try:
         with sync_playwright() as pw:
             browser = _launch_chromium(pw)
             context = browser.new_context(base_url=base, viewport={"width":1440,"height":950})
-            buffer_roster_documents(context)
-            _login_browser_context(context, base, "continue.bulk@test.local")
-            page = context.new_page()
-            page_errors = []
-            page.on("pageerror", lambda error: page_errors.append(str(error)))
-            page.goto(
-                "/dashboard/admin/rosters/add?roster_tab=rotation&rotation_view=continue&site_id=91200&month=2026-10",
-                wait_until="networkidle",
-            )
-            bulk_button = page.get_by_role("button", name="Preview Semua Siklus")
-            assert bulk_button.is_visible()
+            buffer_roster_documents(context); _login_browser_context(context, base, "continue.direct@test.local")
+            page = context.new_page(); errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto('/dashboard/admin/rosters/add?roster_tab=rotation&rotation_view=continue&site_id=91200&month=2026-10', wait_until='networkidle')
+            forms = page.locator('[data-roster-continuation-form]')
+            assert forms.count() == 2
+            assert forms.nth(0).bounding_box()['y'] == forms.nth(1).bounding_box()['y']
+            assert page.locator('.roster-continuation input[type=date]').count() == 0
+            assert page.get_by_role('button', name='Preview', exact=False).count() == 0
             for width in (1440, 390):
-                page.set_viewport_size({"width": width, "height": 950})
-                rect = bulk_button.bounding_box()
-                assert rect["x"] >= 0 and rect["x"] + rect["width"] <= width
-            bulk_button.click()
-            page.wait_for_url("**bulk_batch_keys=*", wait_until="networkidle")
-            apply_all = page.get_by_role("button", name="Terapkan Semua Siklus")
-            assert apply_all.is_visible()
-            page.on("dialog", lambda dialog: dialog.accept())
-            apply_all.click()
-            page.wait_for_url("**month=2026-11*", wait_until="networkidle")
-            assert len(_rows()) == 62
-            assert not page_errors
+                page.set_viewport_size({"width":width,"height":950})
+                for theme in ("light", "dark"):
+                    page.evaluate("theme => document.documentElement.dataset.theme=theme", theme)
+                    for form in forms.all():
+                        rect = form.bounding_box()
+                        assert rect['x'] >= 0 and rect['x'] + rect['width'] <= width + 1
+            page.get_by_role('button', name='Generate Semua Siklus').click()
+            page.wait_for_url('**month=2026-11*', wait_until='networkidle')
+            page.reload(wait_until='networkidle')
+            assert len(_rows()) == 62 and not errors
             browser.close()
     finally:
         server.stop()
