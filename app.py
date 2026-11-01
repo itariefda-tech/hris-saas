@@ -97886,6 +97886,33 @@ def admin_bp() -> Blueprint:
             if reprimand_filters["status"] in {"DRAFT", "ISSUED"}:
                 reprimand_clauses.append("r.status = ?")
                 reprimand_params.append(reprimand_filters["status"])
+            if filters.get("site_id") and str(filters["site_id"]).strip().isdigit():
+                site_filter_val = int(filters["site_id"])
+                reprimand_clauses.append(
+                    """
+                    (
+                        EXISTS (
+                            SELECT 1 FROM assignments sa
+                            WHERE sa.site_id = ?
+                              AND sa.employee_id = r.employee_id
+                              AND sa.tenant_id = r.tenant_id
+                              AND upper(COALESCE(sa.status, '')) = 'ACTIVE'
+                              AND sa.archived_at IS NULL
+                        )
+                        OR (
+                            NOT EXISTS (
+                                SELECT 1 FROM assignments sa2
+                                WHERE sa2.employee_id = r.employee_id
+                                  AND sa2.tenant_id = r.tenant_id
+                                  AND upper(COALESCE(sa2.status, '')) = 'ACTIVE'
+                                  AND sa2.archived_at IS NULL
+                            )
+                            AND (COALESCE(e.site_id, e.branch_id) = ?)
+                        )
+                    )
+                    """
+                )
+                reprimand_params.extend([site_filter_val, site_filter_val])
             reprimands = [
                 dict(row)
                 for row in conn.execute(
@@ -97901,10 +97928,14 @@ def admin_bp() -> Blueprint:
                     tuple(reprimand_params),
                 ).fetchall()
             ]
+            selected_site_id = filters.get("site_id") or request.args.get("site_id")
+            emp_directory_filters = {"sort": "name", "direction": "asc"}
+            if selected_site_id and str(selected_site_id).strip():
+                emp_directory_filters["site_id"] = str(selected_site_id).strip()
             employees_result = EmployeeDirectoryService(conn).search(
                 actor,
                 tenant_id=tenant_id,
-                filters={"sort": "name", "direction": "asc"},
+                filters=emp_directory_filters,
                 page=1,
                 per_page=200,
                 export_all=True,
@@ -98012,6 +98043,7 @@ def admin_bp() -> Blueprint:
             return denied
         form = request.form
         tenant_id = _resolve_tenant_id_for_user(user)
+        site_id_redirect = form.get("site_id") or request.args.get("site_id")
         try:
             employee_id = int(form.get("employee_id") or 0)
         except (TypeError, ValueError):
@@ -98029,19 +98061,19 @@ def admin_bp() -> Blueprint:
         notes = str(form.get("notes") or "").strip() or None
         if reprimand_type not in {"SP1", "SP2", "SP3", "INITIAL_FINAL_WARNING"}:
             flash("Jenis surat peringatan tidak valid.")
-            return redirect(url_for("admin.employees_movement_status_page", movement_section="reprimand"))
+            return redirect(url_for("admin.employees_movement_status_page", movement_section="reprimand", site_id=site_id_redirect or None))
         if not employee_id or not incident_date or not issue_date:
             flash("Employee, tanggal kejadian, dan tanggal surat wajib diisi.")
-            return redirect(url_for("admin.employees_movement_status_page", movement_section="reprimand"))
+            return redirect(url_for("admin.employees_movement_status_page", movement_section="reprimand", site_id=site_id_redirect or None))
         if effective_until_raw and not effective_until:
             flash("Tanggal berlaku sampai tidak valid.")
-            return redirect(url_for("admin.employees_movement_status_page", movement_section="reprimand"))
+            return redirect(url_for("admin.employees_movement_status_page", movement_section="reprimand", site_id=site_id_redirect or None))
         if effective_until and effective_until < issue_date:
             flash("Tanggal berlaku sampai tidak boleh sebelum tanggal surat.")
-            return redirect(url_for("admin.employees_movement_status_page", movement_section="reprimand"))
+            return redirect(url_for("admin.employees_movement_status_page", movement_section="reprimand", site_id=site_id_redirect or None))
         if not violation_summary or not corrective_action or not issuer_name or not issuer_title:
             flash("Pelanggaran, tindakan perbaikan, dan penandatangan wajib diisi.")
-            return redirect(url_for("admin.employees_movement_status_page", movement_section="reprimand"))
+            return redirect(url_for("admin.employees_movement_status_page", movement_section="reprimand", site_id=site_id_redirect or None))
         if status not in {"DRAFT", "ISSUED"}:
             status = "DRAFT"
         conn = _db_connect()
@@ -98092,7 +98124,8 @@ def admin_bp() -> Blueprint:
             flash(f"Surat peringatan gagal disimpan: {exc}")
         finally:
             conn.close()
-        return redirect(url_for("admin.employees_movement_status_page", movement_section="reprimand"))
+        site_id_redirect = form.get("site_id") or request.args.get("site_id")
+        return redirect(url_for("admin.employees_movement_status_page", movement_section="reprimand", site_id=site_id_redirect or None))
 
     def _employee_rehire_response(
         service_call,
@@ -100392,7 +100425,8 @@ def admin_bp() -> Blueprint:
             severity="high",
         )
         flash(f"Employee Exit berhasil diproses. Status menjadi {resignation.get('exit_status')} dan login employee dinonaktifkan.")
-        return redirect(url_for("admin.employees_movement_status_page", movement_section="exit"))
+        site_id_redirect = request.form.get("site_id") or request.args.get("site_id")
+        return redirect(url_for("admin.employees_movement_status_page", movement_section="exit", site_id=site_id_redirect or None))
 
     @bp.route("/employees/<int:employee_id>/delete", methods=["POST"])
     def employees_delete(employee_id: int):

@@ -1750,7 +1750,8 @@ html[data-theme="light"] .resignation-info-btn:hover {
 }
 
 .resignation-info-panel {
-  width: min(100%, 540px) !important;
+  width: min(100%, 520px) !important;
+  max-width: 520px !important;
   border: 1px solid rgba(244, 63, 94, 0.35) !important;
   border-radius: 18px !important;
   overflow: hidden !important;
@@ -1779,23 +1780,29 @@ html[data-theme="light"] .resignation-info-panel .movement-modal-header--rose h3
   color: #be123c !important;
 }
 
+.resignation-info-panel .movement-modal-body,
 .resignation-info-body {
+  display: block !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
   padding: 20px !important;
 }
 
 .resignation-info-callout {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 18px 20px;
-  border-radius: 12px;
-  background: rgba(244, 63, 94, 0.08);
-  border: 1px solid rgba(244, 63, 94, 0.25);
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  padding: 18px 20px !important;
+  border-radius: 14px !important;
+  background: rgba(244, 63, 94, 0.08) !important;
+  border: 1px solid rgba(244, 63, 94, 0.25) !important;
 }
 
 html[data-theme="light"] .resignation-info-callout {
-  background: #fff1f2;
-  border-color: #fecdd3;
+  background: #fff1f2 !important;
+  border-color: #fecdd3 !important;
 }
 
 .resignation-info-lead {

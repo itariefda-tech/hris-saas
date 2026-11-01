@@ -194,19 +194,31 @@ class EmployeeCore7Repository:
         if filters.get("site_id"):
             clauses.append(
                 """
-                EXISTS (
-                    SELECT 1 FROM assignments site_filter
-                    WHERE site_filter.site_id = ?
-                      AND site_filter.employee_id = e.id
-                      AND site_filter.tenant_id = COALESCE(ee.tenant_id, e.tenant_id)
-                      AND upper(COALESCE(site_filter.status, '')) = 'ACTIVE'
-                      AND site_filter.archived_at IS NULL
-                      AND date(site_filter.start_date) <= date('now')
-                      AND (site_filter.end_date IS NULL OR trim(site_filter.end_date) = '' OR date(site_filter.end_date) >= date('now'))
+                (
+                    EXISTS (
+                        SELECT 1 FROM assignments site_filter
+                        WHERE site_filter.site_id = ?
+                          AND site_filter.employee_id = e.id
+                          AND site_filter.tenant_id = COALESCE(ee.tenant_id, e.tenant_id)
+                          AND upper(COALESCE(site_filter.status, '')) = 'ACTIVE'
+                          AND site_filter.archived_at IS NULL
+                          AND (site_filter.start_date IS NULL OR trim(site_filter.start_date) = '' OR date(site_filter.start_date) <= date('now'))
+                          AND (site_filter.end_date IS NULL OR trim(site_filter.end_date) = '' OR date(site_filter.end_date) >= date('now'))
+                    )
+                    OR (
+                        NOT EXISTS (
+                            SELECT 1 FROM assignments any_active_asgn
+                            WHERE any_active_asgn.employee_id = e.id
+                              AND any_active_asgn.tenant_id = COALESCE(ee.tenant_id, e.tenant_id)
+                              AND upper(COALESCE(any_active_asgn.status, '')) = 'ACTIVE'
+                              AND any_active_asgn.archived_at IS NULL
+                        )
+                        AND (COALESCE(e.site_id, e.branch_id) = ?)
+                    )
                 )
                 """
             )
-            params.append(int(filters["site_id"]))
+            params.extend([int(filters["site_id"]), int(filters["site_id"])])
         if filters.get("join_from"):
             clauses.append("date(COALESCE(ee.join_date,e.created_at)) >= date(?)")
             params.append(filters["join_from"])

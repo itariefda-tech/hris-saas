@@ -125,5 +125,79 @@ def test_resignation_perhatian_modal_and_header_button():
     assert '.resignation-info-btn' in css
     assert '.resignation-info-panel' in css
     assert '.resignation-info-callout' in css
+    # Requirement 1: modal card isi penjelasan autofit full width
+    assert '.resignation-info-panel .movement-modal-body' in css
+    assert 'display: block !important;' in css
+    assert 'width: 100% !important;' in css
+
+
+def test_employee_selects_show_only_name_without_nip():
+    template = (ROOT / "templates" / "dashboard" / "employees" / "movement_status.html").read_text(encoding="utf-8")
+    reprimand = (ROOT / "templates" / "dashboard" / "employees" / "_reprimand_panel.html").read_text(encoding="utf-8")
+
+    # Requirement 2: Employee exit, list movement, and reprimand do not show NIP
+    # Employee Exit:
+    exit_snippet = template.split('data-resignation-employee')[1].split('</select>')[0]
+    assert 'employee.directory_employee_number' not in exit_snippet
+    assert '>{{ employee_name }}</option>' in exit_snippet
+
+    # List movement:
+    list_snippet = template.split('data-movement-filter-form')[1].split('</select>')[0]
+    assert 'employee.directory_employee_number' not in list_snippet
+    assert '>{{ option_name }}</option>' in list_snippet
+
+    # Reprimand:
+    rep_snippet = reprimand.split('class="reprimand-form"')[1].split('</select>')[0]
+    assert 'employee.directory_employee_number' not in rep_snippet
+    assert '>{{ employee.directory_full_name or employee.full_name or employee.name or \'-\' }}</option>' in rep_snippet
+
+
+def test_shared_project_filter_scopes_employee_lists_on_movement_page(movement_phase4_db):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    # Insert client, sites, and two employees with assignments
+    conn = presensi._db_connect()
+    try:
+        conn.execute("INSERT OR REPLACE INTO clients(id, tenant_id, name, address, office_email, office_phone, pic_name, pic_title, pic_phone, is_active) "
+                     "VALUES(4401, 1, 'Client One', 'Jl Test', 'c1@test.local', '021', 'PIC', 'Manager', '081', 1)")
+        conn.execute("INSERT OR REPLACE INTO sites(id, tenant_id, client_id, name, address, is_active, created_at) VALUES(5501, 1, 4401, 'Site Alpha', 'Addr A', 1, CURRENT_TIMESTAMP)")
+        conn.execute("INSERT OR REPLACE INTO sites(id, tenant_id, client_id, name, address, is_active, created_at) VALUES(5502, 1, 4401, 'Site Beta', 'Addr B', 1, CURRENT_TIMESTAMP)")
+        conn.execute("INSERT OR IGNORE INTO employees(id, tenant_id, nik, employee_number, name, full_name, email, no_hp, address, gender, status_nikah, is_active) "
+                     "VALUES(9501, 1, 'NIK-501', 'EMP-501', 'Employee Alpha', 'Employee Alpha', 'alpha@test.local', '08501', 'Addr', 'male', 'single', 1)")
+        conn.execute("INSERT OR IGNORE INTO employees(id, tenant_id, nik, employee_number, name, full_name, email, no_hp, address, gender, status_nikah, is_active) "
+                     "VALUES(9502, 1, 'NIK-502', 'EMP-502', 'Employee Beta', 'Employee Beta', 'beta@test.local', '08502', 'Addr', 'male', 'single', 1)")
+        conn.execute("INSERT OR REPLACE INTO assignments(employee_id, employee_user_id, tenant_id, client_id, site_id, job_title, start_date, status) "
+                     "VALUES(9501, 941, 1, 4401, 5501, 'Guard Alpha', '2026-01-01', 'ACTIVE')")
+        conn.execute("INSERT OR REPLACE INTO assignments(employee_id, employee_user_id, tenant_id, client_id, site_id, job_title, start_date, status) "
+                     "VALUES(9502, 941, 1, 4401, 5502, 'Guard Beta', '2026-01-01', 'ACTIVE')")
+        conn.commit()
+    finally:
+        conn.close()
+
+    with flask_app.test_client() as client:
+        _session_user(client)
+
+        # 1. Unfiltered query: both employees appear
+        all_resp = client.get("/dashboard/admin/employees/movement-status")
+        assert all_resp.status_code == 200
+        all_html = all_resp.get_data(as_text=True)
+        assert 'Employee Alpha' in all_html
+        assert 'Employee Beta' in all_html
+
+        # 2. Filtered by Site Alpha: only Employee Alpha appears in employee selects
+        alpha_resp = client.get("/dashboard/admin/employees/movement-status?site_id=5501")
+        assert alpha_resp.status_code == 200
+        alpha_html = alpha_resp.get_data(as_text=True)
+        assert 'value="9501"' in alpha_html
+        assert 'value="9502"' not in alpha_html
+
+        # 3. Filtered by Site Beta: only Employee Beta appears in employee selects
+        beta_resp = client.get("/dashboard/admin/employees/movement-status?site_id=5502")
+        assert beta_resp.status_code == 200
+        beta_html = beta_resp.get_data(as_text=True)
+        assert 'value="9502"' in beta_html
+        assert 'value="9501"' not in beta_html
+
 
 

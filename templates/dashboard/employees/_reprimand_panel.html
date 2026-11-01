@@ -12,6 +12,7 @@
     <div class="reprimand-layout">
       <form class="reprimand-form" method="post" action="{{ url_for('admin.employees_reprimand_create') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        {% if movement_filters and movement_filters.get('site_id') %}<input type="hidden" name="site_id" value="{{ movement_filters.get('site_id') }}" />{% endif %}
         <div class="reprimand-form-head">
           <div>
             <strong>New Reprimand</strong>
@@ -20,7 +21,7 @@
           <span class="movement-badge is-draft">Employee Scope</span>
         </div>
         <div class="reprimand-form-grid">
-          <label class="form-row form-row--wide"><span>Employee</span><select class="input" name="employee_id" required><option value="">Pilih Employee</option>{% for employee in employees %}<option value="{{ employee.id }}" {% if selected_employee_id|string == employee.id|string %}selected{% endif %}>{{ employee.directory_employee_number or employee.employee_number or employee.nik or '-' }} · {{ employee.directory_full_name or employee.full_name or employee.name or '-' }}</option>{% endfor %}</select></label>
+          <label class="form-row form-row--wide"><span>Employee</span><select class="input" name="employee_id" required><option value="">Pilih Employee</option>{% for employee in employees %}<option value="{{ employee.id }}" {% if selected_employee_id|string == employee.id|string %}selected{% endif %}>{{ employee.directory_full_name or employee.full_name or employee.name or '-' }}</option>{% endfor %}</select></label>
           <label class="form-row"><span>Jenis Surat</span><select class="input" name="reprimand_type" required><option value="SP1">SP 1</option><option value="SP2">SP 2</option><option value="SP3">SP 3</option><option value="INITIAL_FINAL_WARNING">Surat Peringatan Awal dan Terakhir</option></select></label>
           <label class="form-row"><span>Status Dokumen</span><select class="input" name="status"><option value="DRAFT">Draft</option><option value="ISSUED">Issued / Diterbitkan</option></select></label>
           <label class="form-row"><span>Tanggal Kejadian</span><input class="input" type="date" name="incident_date" required /></label>

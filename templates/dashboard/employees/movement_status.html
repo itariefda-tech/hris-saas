@@ -175,6 +175,7 @@
       <div class="exec-card__body">
         <form class="resignation-form" method="post" data-resignation-form>
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          {% if movement_filters and movement_filters.get('site_id') %}<input type="hidden" name="site_id" value="{{ movement_filters.get('site_id') }}" />{% endif %}
           <div class="resignation-form-grid">
             <label class="form-row"><span>Employee</span>
               <select class="input" name="employee_id" data-resignation-employee required>
@@ -183,7 +184,7 @@
                 {% set employee_name = employee.directory_full_name or employee.full_name or employee.name or '-' %}
                 {% set employee_status = employee.directory_status or employee.employment_status or '' %}
                 {% if employee_status|lower not in ['inactive', 'resigned', 'terminated', 'retired', 'blacklisted'] %}
-                <option value="{{ employee.id }}" data-job-level="{{ employee.directory_job_level_name or employee.job_level_name or '-' }}" data-join-date="{{ employee.directory_join_date or employee.join_date or '' }}" {% if selected_employee_id|string == employee.id|string %}selected{% endif %}>{{ employee.directory_employee_number or employee.employee_number or employee.nik or '-' }} - {{ employee_name }}</option>
+                <option value="{{ employee.id }}" data-job-level="{{ employee.directory_job_level_name or employee.job_level_name or '-' }}" data-join-date="{{ employee.directory_join_date or employee.join_date or '' }}" {% if selected_employee_id|string == employee.id|string %}selected{% endif %}>{{ employee_name }}</option>
                 {% endif %}
                 {% endfor %}
               </select>
@@ -232,7 +233,7 @@
                 <option value="">All employee</option>
                 {% for employee in employees %}
                 {% set option_name = employee.directory_full_name or employee.full_name or employee.name or '-' %}
-                <option value="{{ employee.id }}" {% if selected_employee_id|string == employee.id|string %}selected{% endif %}>{{ employee.directory_employee_number or employee.employee_number or employee.nik or '-' }} - {{ option_name }}</option>
+                <option value="{{ employee.id }}" {% if selected_employee_id|string == employee.id|string %}selected{% endif %}>{{ option_name }}</option>
                 {% endfor %}
               </select>
             </label>
