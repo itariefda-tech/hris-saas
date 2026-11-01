@@ -167,6 +167,64 @@ def test_selected_month_owns_daily_create_and_edit_cancel_http(r1b_db):
         conn.close()
 
 
+def test_matrix_create_accepts_cross_month_date_and_keeps_matrix_on_error(r1b_db):
+    _enable_http_actor()
+    conn = presensi._db_connect()
+    conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=91200")
+    conn.commit()
+    conn.close()
+    app = _flask_app()
+    with app.test_client() as client:
+        _login(client)
+        with client.session_transaction() as session:
+            session['csrf_token'] = 'daily-csrf'
+        data = dict(_form(91500, csrf_token='daily-csrf', month='2026-10', roster_date='2026-09-20',
+                          matrix_month='2026-10', matrix_create='1', site_id='91200'))
+        response = client.post('/dashboard/admin/rosters/save', data=data)
+        assert response.status_code == 302
+        conn = presensi._db_connect()
+        assert conn.execute("SELECT COUNT(*) FROM employee_rosters WHERE roster_date='2026-09-20'").fetchone()[0] == 1
+        conn.close()
+        duplicate = client.post('/dashboard/admin/rosters/save', data=data)
+        assert duplicate.status_code == 302
+        assert '/rosters/add' not in duplicate.location
+        assert 'month=2026-10' in duplicate.location
+        outside = client.post('/dashboard/admin/rosters/save', data={**data, 'roster_date': '2026-09-10'})
+        assert outside.status_code == 302
+        conn = presensi._db_connect()
+        assert conn.execute('SELECT COUNT(*) FROM employee_rosters').fetchone()[0] == 1
+        conn.close()
+
+
+@pytest.mark.skipif(sync_playwright is None, reason='Playwright unavailable')
+def test_matrix_browser_create_cross_month_and_reload(r1b_db):
+    _enable_http_actor()
+    conn = presensi._db_connect()
+    conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=91200")
+    conn.commit(); conn.close()
+    presensi._create_user(name='Matrix HR', email='matrix.midperiod@test.local', role='hr_superadmin',
+                          password='secret123', tenant_id=91000, tier='enterprise')
+    port = _free_port(); server = _ServerThread(_flask_app(), port); server.start()
+    base = f'http://127.0.0.1:{port}'
+    try:
+        with sync_playwright() as playwright:
+            browser = _launch_chromium(playwright)
+            context = browser.new_context(base_url=base, viewport={'width': 1360, 'height': 960})
+            _login_browser_context(context, base, 'matrix.midperiod@test.local')
+            page = context.new_page()
+            page.goto('/dashboard/admin/rosters?site_id=91200&month=2026-10', wait_until='networkidle')
+            page.locator('[data-matrix-cell-create][data-roster-assignment-id="91600"][data-roster-date="2026-09-20"]').click()
+            page.locator('#roster-edit-shift').select_option('91500')
+            page.locator('#rosterEditForm button[type=submit]').click()
+            page.wait_for_load_state('networkidle')
+            assert 'month=2026-10' in page.url
+            page.reload(wait_until='networkidle')
+            assert page.locator('[data-matrix-cell-edit][data-roster-date="2026-09-20"]').count() == 1
+            browser.close()
+    finally:
+        server.stop()
+
+
 @pytest.mark.skipif(sync_playwright is None, reason='Playwright unavailable')
 def test_daily_browser_month_shift_save_reload_edit(r1b_db):
     _enable_http_actor()

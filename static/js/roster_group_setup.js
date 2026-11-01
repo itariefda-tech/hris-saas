@@ -198,14 +198,22 @@
     const list = card.querySelector('[data-member-list]');
     const kept = new Map(Array.from(list.querySelectorAll('[data-member]:checked')).map(box => [box.value, {start: box.closest('[data-member-row]').querySelector('[data-member-start]').value, end: box.closest('[data-member-row]').querySelector('[data-member-end]').value}]));
     list.replaceChildren();
-    const candidates = data.assignments.filter(a => a.site_id === Number(site.value) && start.value && a.start_date <= start.value && (!a.end_date || a.end_date >= start.value));
+    const periodEnd = (() => {
+      if (!start.value) return '';
+      const [year, month, day] = start.value.split('-').map(Number);
+      const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+      const end = new Date(Date.UTC(year, month, Math.min(day, lastDay) - 1));
+      return end.toISOString().slice(0, 10);
+    })();
+    const candidates = data.assignments.filter(a => a.site_id === Number(site.value) && start.value && a.start_date <= periodEnd && (!a.end_date || a.end_date >= start.value));
     for (const a of candidates) {
       const row = elem('div', '', 'rotation-setup-member'); row.dataset.memberRow = ''; row.dataset.search = (a.employee_name + ' ' + (a.employee_nik || '')).toLowerCase();
       const box = input('checkbox'); box.className=''; box.value=a.assignment_id; box.dataset.member=''; box.dataset.employeeId=a.employee_id; box.dataset.employeeName=a.employee_name;
       box.checked=kept.has(box.value);
-      const label = elem('label', '', 'rotation-setup-member-label'); label.append(box, elem('span', a.employee_name)); row.append(label);
-      const from = input('date', kept.get(box.value)?.start); from.dataset.memberStart=''; from.min=start.value;
-      const to = input('date', kept.get(box.value)?.end); to.dataset.memberEnd=''; to.min=start.value;
+      const memberStart = a.start_date > start.value ? a.start_date : start.value;
+      const label = elem('label', '', 'rotation-setup-member-label'); label.append(box, elem('span', a.employee_name + (memberStart > start.value ? ' · mulai ' + memberStart : ''))); row.append(label);
+      const from = input('date', memberStart); from.dataset.memberStart=''; from.min=start.value;
+      const to = input('date', a.end_date || ''); to.dataset.memberEnd=''; to.min=memberStart;
       from.hidden = true; to.hidden = true; row.append(from, to);
       box.addEventListener('change', () => { updateLeader(card); syncMemberCrossSelection(); }); list.append(row);
     }

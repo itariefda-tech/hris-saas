@@ -2814,6 +2814,8 @@
       <form class="roster-edit-form-grid" id="rosterEditForm" method="post">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <input type="hidden" name="month" value="{{ month_key }}" />
+        <input type="hidden" name="matrix_month" value="{{ matrix_month_key }}" />
+        <input type="hidden" name="matrix_create" value="" />
         <input type="hidden" name="expected_updated_at" id="roster-edit-updated-at" />
         <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
         <input type="hidden" name="return_roster_tab" value="{{ roster_tab }}" />
@@ -4195,6 +4197,7 @@
     fields.assignment.addEventListener("change", syncEditShifts);
     document.querySelectorAll("[data-roster-edit], [data-matrix-cell-edit]").forEach((button) => {
       button.addEventListener("click", () => {
+        form.elements.matrix_create.value = "";
         form.action = button.dataset.rosterEditUrl || "";
         const titleEl = document.getElementById("rosterEditModalTitle");
         if (titleEl) titleEl.textContent = "Edit Roster Harian";
@@ -4215,6 +4218,7 @@
     });
     document.querySelectorAll("[data-matrix-cell-create]").forEach((button) => {
       button.addEventListener("click", () => {
+        form.elements.matrix_create.value = "1";
         form.action = "{{ url_for('admin.rosters_save') }}";
         const titleEl = document.getElementById("rosterEditModalTitle");
         if (titleEl) titleEl.textContent = "Tambah Roster Harian";

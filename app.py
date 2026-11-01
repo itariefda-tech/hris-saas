@@ -92232,10 +92232,25 @@ def admin_bp() -> Blueprint:
         create_form["status"] = "scheduled"
         payload, error = _roster_payload_from_form(create_form, user)
         month_key = (request.form.get("month") or _today_key()[:7]).strip()
-        if not error and str((payload or {}).get("roster_date") or "")[:7] != month_key:
+        matrix_create = request.form.get("matrix_create") == "1"
+        if not error and matrix_create:
+            matrix_site = _get_site_by_id((payload or {}).get("site_id"))
+            if not matrix_site or int(matrix_site["tenant_id"] or 0) != int(_resolve_tenant_id_for_user(user) or 0):
+                error = "Project roster tidak ditemukan."
+            else:
+                try:
+                    period = _roster_matrix_period(dict(matrix_site), request.form.get("matrix_month"))
+                    if not period["date_from"] <= payload["roster_date"] <= period["date_to"]:
+                        error = "Tanggal roster harus berada dalam periode matriks."
+                except ValueError as exc:
+                    error = str(exc)
+        if not error and not matrix_create and str((payload or {}).get("roster_date") or "")[:7] != month_key:
             error = "Tanggal roster harus sesuai bulan yang dipilih."
         if error:
             flash(error)
+            if matrix_create:
+                return redirect(_roster_workspace_return_url(user, roster_page="matrix", roster_tab=return_tab,
+                    month=request.form.get("matrix_month") or month_key, site_id=request.form.get("site_id") or ""))
             return redirect(_roster_workspace_return_url(user, roster_page="add", roster_tab="daily", month=month_key,
                 site_id=(request.form.get("site_filter_id") or "").strip(),
             ))
@@ -92248,6 +92263,9 @@ def admin_bp() -> Blueprint:
             flash("Roster harian berhasil disimpan.")
         except ValueError as err:
             flash(str(err))
+            if matrix_create:
+                return redirect(_roster_workspace_return_url(user, roster_page="matrix", roster_tab=return_tab,
+                    month=request.form.get("matrix_month") or month_key, site_id=request.form.get("site_id") or ""))
             return redirect(_roster_workspace_return_url(user, roster_page="add", roster_tab="daily", month=month_key,
                 site_id=(request.form.get("site_filter_id") or "").strip(),
             ))

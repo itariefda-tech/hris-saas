@@ -536,6 +536,12 @@ Owner tetap ditolak dari route Roster tenant. Check-in fisik belum tersedia.
 
 Rotation/Crew is a deterministic planning tool: template and effective membership produce preview/checksum/batch output, which applies into the canonical roster with existing-data precedence and tenant/site scope. It cannot become a second schedule authority.
 
+Roster Group setup includes active Assignments overlapping its initial output period,
+including employees whose Assignment begins after the Group start. Membership starts
+no earlier than the Assignment, ends with its end date when present, and the preview
+shows the effective membership dates. Matrix quick creation accepts dates across the
+selected Site period and returns to that matrix when validation fails.
+
 Roster Group membutuhkan schema RCR-1 melalui `shift-rotation-schema-migrate`;
 child Perubahan Terjadwal juga membutuhkan `shift-scheduled-change-schema-migrate`.
 Keduanya merupakan migration eksplisit dengan preflight/checksum, bukan schema

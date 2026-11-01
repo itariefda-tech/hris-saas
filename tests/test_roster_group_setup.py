@@ -77,6 +77,62 @@ def test_setup_allows_crew_without_leader(r1b_db):
         conn.close()
 
 
+def test_setup_generates_only_from_later_assignment_start(r1b_db):
+    _apply_schema()
+    conn = presensi._db_connect()
+    conn.execute("UPDATE assignments SET start_date='2026-09-04' WHERE id=91600")
+    conn.commit()
+    conn.close()
+    p = payload()
+    p['crews'][0]['members'][0]['effective_from'] = '2026-09-04'
+    preview = run(p)
+    assert preview['roster_preview']['summary']['would_create'] == 5
+    run(p, save=True, token=preview['preview_token'])
+    conn = presensi._db_connect()
+    assert conn.execute('SELECT MIN(roster_date), MAX(roster_date), COUNT(*) FROM employee_rosters').fetchone()[:] == ('2026-09-04', '2026-09-08', 5)
+    conn.close()
+
+
+@pytest.mark.skipif(sync_playwright is None, reason='Playwright unavailable')
+def test_setup_browser_includes_employee_starting_during_period(r1b_db):
+    _apply_schema(); _enable_http_actor()
+    conn = presensi._db_connect()
+    conn.execute("UPDATE assignments SET start_date='2026-09-04', end_date='2026-09-08' WHERE id=91600")
+    conn.commit(); conn.close()
+    presensi._create_user(name='Group HR', email='group.midperiod@test.local', role='hr_superadmin',
+                          password='secret123', tenant_id=91000, tier='enterprise')
+    port = _free_port(); server = _ServerThread(_app(), port); server.start()
+    base = f'http://127.0.0.1:{port}'
+    try:
+        with sync_playwright() as playwright:
+            browser = _launch_chromium(playwright)
+            context = browser.new_context(base_url=base)
+            _login_browser_context(context, base, 'group.midperiod@test.local')
+            page = context.new_page()
+            page.goto('/dashboard/admin/rosters/add?roster_tab=rotation&site_id=91200', wait_until='networkidle')
+            form = page.locator('[data-roster-group-setup]')
+            form.locator('#setup-start').fill('2026-09-01')
+            form.locator('[data-existing-shift]').first.select_option('91500')
+            form.locator('[data-phase]').first.select_option('0')
+            member = form.locator('[data-member][data-employee-id="91300"]')
+            assert member.count() == 1
+            assert '2026-09-04' in member.locator('..').inner_text()
+            member.check()
+            row = member.locator('xpath=ancestor::*[@data-member-row]')
+            assert row.locator('[data-member-start]').input_value() == '2026-09-04'
+            assert row.locator('[data-member-end]').input_value() == '2026-09-08'
+            form.get_by_role('button', name='Preview', exact=True).click()
+            form.locator('[data-setup-result]').wait_for(state='visible')
+            form.get_by_role('button', name='Konfirmasi & Terapkan Roster').click()
+            page.wait_for_url('**/rosters?**', wait_until='networkidle')
+            conn = presensi._db_connect()
+            assert tuple(conn.execute('SELECT MIN(roster_date), MAX(roster_date), COUNT(*) FROM employee_rosters').fetchone()) == ('2026-09-04', '2026-09-08', 5)
+            conn.close()
+            browser.close()
+    finally:
+        server.stop()
+
+
 def test_setup_creates_site_shifts_from_compact_entries(r1b_db):
     _apply_schema()
     p = payload()
