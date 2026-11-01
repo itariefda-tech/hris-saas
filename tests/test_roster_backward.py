@@ -137,6 +137,28 @@ def test_backward_rejects_stale_project_payroll_period(r1b_db):
     assert _rows() == before
 
 
+@pytest.mark.parametrize('month,reference_date,expected_start,expected_end,count', [
+    ('2027-01', '2027-01-31', '2026-12-01', '2026-12-31', 31),
+    ('2028-03', '2028-03-31', '2028-02-01', '2028-02-29', 29),
+])
+def test_backward_period_boundaries(r1b_db, month, reference_date, expected_start, expected_end, count):
+    from services.roster_backward import generate
+    payload = _setup()
+    with presensi._db_connect() as conn:
+        conn.execute("UPDATE sites SET payroll_cutoff_scheme='MONTH_END' WHERE id=91200")
+    preview = presensi._shift_rotation_create_dry_run({
+        'template_id': payload['template_id'], 'crew_ids': payload['crew_ids'],
+        'date_from': reference_date, 'date_to': reference_date, 'work_mode_policy_id': 1}, _actor_a())
+    presensi._shift_rotation_apply_batch(preview['batch_key'], preview['source_checksum'], _actor_a())
+    result = generate(presensi, _actor_a(), dict(presensi._get_site_by_id(91200)), month,
+                      [{'template_id': payload['template_id'], 'crew_ids': payload['crew_ids']}],
+                      expected_from=expected_start, expected_to=expected_end)
+    assert result['created'] == count
+    with presensi._db_connect() as conn:
+        assert tuple(conn.execute('SELECT MIN(roster_date),MAX(roster_date),COUNT(*) FROM employee_rosters WHERE roster_date BETWEEN ? AND ?',
+                                  (expected_start, expected_end)).fetchone()) == (expected_start, expected_end, count)
+
+
 @pytest.mark.parametrize('blocker', ['attendance', 'timesheet', 'publication', 'payroll'])
 def test_backward_blocks_consumed_or_published_dates_without_partial_write(r1b_db, blocker):
     payload = _setup(); _enable_http_actor()
