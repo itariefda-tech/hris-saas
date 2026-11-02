@@ -555,6 +555,7 @@ def test_permission_feature_unprepared_scope_and_missing_storage_fail_closed(pmr
     response=api(fixture)
     assert response.status_code==200 and response.get_json()['data']['storage_available'] is False
     assert response.get_json()['data']['can_save'] is False
+    fixture[0].config['PAYROLL_COMPENSATION_ENABLED']='1'
     missing = api(fixture,'POST',{},'missing-schema-key')
     assert missing.status_code == 503
     assert missing.get_json()['reason'] == 'SETUP_MIGRATION_REQUIRED'
