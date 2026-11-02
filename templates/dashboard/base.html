@@ -42,9 +42,7 @@
     <aside class="sidebar">
       <div class="brand">
         <div class="brand-mark">
-          <div class="dot" aria-hidden="true"></div>
-          <div class="brand-title">{{ hris_brand_title or "HRIS PRO" }}</div>
-          <span class="brand-badge-modern" aria-hidden="true">PLUS</span>
+          <img class="brand-logo" src="{{ url_for('static', filename='img/ONE-HR HRIS Pro Plus Logo.png') }}" alt="ONE-HR HRIS Pro Plus" />
         </div>
         <button class="btn secondary collapse-btn" type="button" id="btnToggleSidebar" aria-label="Toggle sidebar" title="Toggle sidebar" aria-controls="dashboardNavigation" aria-expanded="{% if active == 'projects' or project_context %}false{% else %}true{% endif %}">
           <span class="sr-only">Toggle sidebar</span>
