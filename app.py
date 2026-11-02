@@ -10281,14 +10281,16 @@ def create_app() -> Flask:
         period = _payroll_project_period(user, raw_period, selected_site=project)
         conn = _db_connect()
         try:
-            member = conn.execute('''SELECT 1 FROM employees e WHERE e.id=? AND e.tenant_id=? AND EXISTS (
-                SELECT 1 FROM assignments a JOIN sites s ON s.id=a.site_id AND s.tenant_id=a.tenant_id
-                WHERE a.tenant_id=e.tenant_id AND a.employee_id=e.id AND a.site_id=?
+            assignments = conn.execute('''SELECT a.position_id FROM assignments a
+                JOIN employees e ON e.id=a.employee_id AND e.tenant_id=a.tenant_id
+                JOIN sites s ON s.id=a.site_id AND s.tenant_id=a.tenant_id
+                WHERE e.id=? AND e.tenant_id=? AND a.site_id=?
                   AND upper(a.status) IN ('ACTIVE','ENDED') AND a.start_date<=?
-                  AND (a.end_date IS NULL OR a.end_date='' OR a.end_date>=?))''',
-                (int(employee_raw), tenant_id, project["id"], period["period_end"], period["period_start"])).fetchone()
-            if not member:
+                  AND (a.end_date IS NULL OR a.end_date='' OR a.end_date>=?)''',
+                (int(employee_raw), tenant_id, project["id"], period["period_end"], period["period_start"])).fetchall()
+            if not assignments:
                 return jsonify(ok=False, reason="EMPLOYEE_SCOPE_DENIED"), 404
+            position_id = assignments[0]["position_id"] if len(assignments) == 1 else None
             actor = {"user_id": user.id, "tenant_id": tenant_id, "role": user.role,
                 "permissions": {key for key in ("view_payroll", "manage_payroll") if _tenant_user_has_permission(user, key)},
                 "client_id": getattr(user, "client_id", None), "site_id": getattr(user, "site_id", None)}
@@ -10312,7 +10314,8 @@ def create_app() -> Flask:
                               for line in service.lines(row["id"])]}
             response = jsonify(ok=True, data={"site_id": project["id"], "employee_id": int(employee_raw),
                 "period": raw_period, "effective_from": period["period_start"],
-                "effective_to": period["period_end"], "can_save": _tenant_user_has_permission(user, "manage_payroll"),
+                "effective_to": period["period_end"], "position_id": position_id,
+                "can_save": _tenant_user_has_permission(user, "manage_payroll"),
                 "rate": rate})
             response.headers["Cache-Control"] = "no-store"
             return response

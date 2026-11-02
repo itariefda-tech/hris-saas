@@ -84,6 +84,51 @@ def policy_payload(expected=0):
         components=empty_policy_components(),reason='Review observed Project policy.')
 
 
+def test_v8_policy_evidence_is_versioned_without_approval(configured_setup):
+    fixture, _, conn, _, _, _ = configured_setup
+    conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300 AND tenant_id=50100")
+    conn.commit()
+    payload = policy_payload()
+    payload['project_policy']['daily_treatment'] = 'ATTENDANCE_DUTY_BASED'
+    payload['project_policy']['evidence'] = {
+        rule: {'classification': 'UNRESOLVED', 'reference': '', 'source_version': ''}
+        for rule in ('project_schedule', 'corp_rate', 'daily', 'external_overtime')
+    }
+    payload['project_policy']['evidence']['daily'] = {
+        'classification': 'DESIGN_DEFAULT', 'reference': '41_Engine_Master!ENG-07',
+        'source_version': 'Payroll v8',
+    }
+    saved = policy_api(fixture, 'POST', payload, 'v8-evidence-save-001')
+    assert saved.status_code == 200, saved.get_json()
+    data = saved.get_json()['data']
+    assert data['state'] == 'DRAFT' and data['can_calculate_payroll'] is False
+    assert data['project_policy']['evidence']['daily']['classification'] == 'DESIGN_DEFAULT'
+    loaded = policy_api(fixture).get_json()['data']
+    assert loaded['project_policy']['evidence'] == data['project_policy']['evidence']
+    assert conn.execute("SELECT state FROM payroll_setup_configuration_revisions WHERE id=?", (data['saved']['id'],)).fetchone()[0] == 'DRAFT'
+
+    bad = deepcopy(payload)
+    bad['expected_version'] = 1
+    bad['project_policy']['evidence']['daily']['reference'] = ''
+    rejected = policy_api(fixture, 'POST', bad, 'v8-evidence-save-002')
+    assert rejected.status_code == 422
+    assert rejected.get_json()['reason'] == 'SETUP_INVALID_POLICY_EVIDENCE'
+    assert conn.execute('SELECT COUNT(*) FROM payroll_setup_configuration_revisions').fetchone()[0] == 1
+
+    employee_default = policy_api(fixture, employee_id=50500).get_json()['data']
+    assert employee_default['effective_scope'] == 'project'
+    assert employee_default['project_policy']['evidence']['daily']['classification'] == 'DESIGN_DEFAULT'
+    employee_payload = deepcopy(payload)
+    employee_payload['expected_project_version'] = 1
+    employee_payload['project_policy']['evidence']['daily']['reference'] = 'Employee contract review of v8 design'
+    employee_saved = policy_api(fixture, 'POST', employee_payload, 'v8-employee-evidence-001', employee_id=50500)
+    assert employee_saved.status_code == 200, employee_saved.get_json()
+    employee_loaded = policy_api(fixture, employee_id=50500).get_json()['data']
+    assert employee_loaded['effective_scope'] == 'employee'
+    assert employee_loaded['project_policy']['evidence']['daily']['reference'] == 'Employee contract review of v8 design'
+    assert loaded['project_policy']['evidence']['daily']['reference'] == '41_Engine_Master!ENG-07'
+
+
 def policy_api(fixture,method='GET',body=None,key='',site=50300,employee_id=None):
     application,actor,_,_=fixture
     if employee_id is not None and body is not None and 'expected_project_version' not in body:

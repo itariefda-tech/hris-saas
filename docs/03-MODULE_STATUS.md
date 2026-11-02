@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: repository
 owner: platform
-last_verified: 2026-10-04
+last_verified: 2026-11-02
 verified_against_commit: worktree
 supersedes:
   - docs/07-EVIDENCE/regression-reports/progress_updated_moudul_HRIS_Enterprise_outsource.md
@@ -40,7 +40,7 @@ before starting this code. Local copy/drop rehearsals do not certify live migrat
 | Attendance | FUNCTIONAL — MANUAL DEVICE UAT PENDING | [attendance.md](05-MODULES/attendance.md) | Roster readiness → events → calculations is certified; physical GPS/camera/QR remains manual. |
 | Leave | FUNCTIONAL | [leave.md](05-MODULES/leave.md) | Request lifecycle, canonical approval state, Attendance effect, and paid/unpaid Payroll effect are certified. |
 | Timesheet & Overtime | FUNCTIONAL | [timesheet-overtime.md](05-MODULES/timesheet-overtime.md) | Generate/review/approve/lock, Overtime approval/calculation/period lock, and Payroll consumption are certified. |
-| Payroll | FUNCTIONAL — OPERATOR/POLICY ACCEPTANCE PENDING | [payroll.md](05-MODULES/payroll.md) | Existing locked Timesheet/Overtime authority remains. Setup Payroll exposes Policy and Review & Riwayat; the shared Policy form saves either Project-period or selected Employee-period DRAFT revisions. Project scope exposes Position-based `SITE_POSITION_RATE` drafts through Compensation, including Overtime Rate per Jam and per Duty. Existing Payroll's Employee form persists FIX OT, THR, Less Salary, and Overtime Rate per Duty as `EMPLOYEE_RATE` drafts; these remain separate from Saved Profile and Generate. Less Salary is Employee-only. The broader Setup Employee earning editor remains hidden, and Compensation retains draft rate ownership. Employee policy schema has a separate additive migration and requires explicit installation on each runtime. Position is the Project default rate key and Employee assignment/allowance context; individual Employee BASE may differ. Employee schema upgrade passed VPS backup/rehearsal and row-preservation gates; authenticated operator acceptance remains pending. September 2026 is explicit; source blanks inactive by owner decision. Treatment acceptance, individual rate approval, statutory and GMI run remain pending. |
+| Payroll | FUNCTIONAL — OPERATOR/POLICY ACCEPTANCE PENDING | [payroll.md](05-MODULES/payroll.md) | Existing Payroll uses locked Timesheet/Overtime and Saved Profile. Setup Payroll Policy saves Project/Employee DRAFT revisions with per-rule v8 evidence class, reference and source version; BPJS/PPh21 draft is not used by Generate. The Existing panel provides workbook-independent Employee Compensation DRAFT for BASE/earnings, explicit Position BASE template and submission through the existing approval lifecycle. Draft rates do not change Generate. Five-Site policy/rate approval, statutory validation, GMI reference engine/reconciliation, run and operator acceptance remain open. |
 | PKWT | PARTIAL | [pkwt.md](05-MODULES/pkwt.md) | Exact Employee identity and period containment exist; target-environment operation remains. |
 | Reporting | PARTIAL | [reporting.md](05-MODULES/reporting.md) | Read-only projections/exports exist; each report still requires parity with its domain owner. |
 | Patrol Ops | PARTIAL / ADD-ON | [patrol-ops.md](05-MODULES/patrol-ops.md) | Optional guarded add-on exists; production evidence remains explicit. |

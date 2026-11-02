@@ -67,6 +67,17 @@
 
     'cap_mode','maximum_base','risk_class','rule_reference'];
 
+  const evidenceRows = [...form.querySelectorAll('[data-policy-evidence-rule]')];
+  const readEvidence = () => Object.fromEntries(evidenceRows.map(row => [row.dataset.policyEvidenceRule,
+    Object.fromEntries([...row.querySelectorAll('[data-policy-evidence-field]')]
+      .map(input => [input.dataset.policyEvidenceField, input.value.trim()]))]));
+  const renderEvidence = evidence => evidenceRows.forEach(row => {
+    const item = evidence?.[row.dataset.policyEvidenceRule] || {};
+    row.querySelectorAll('[data-policy-evidence-field]').forEach(input => {
+      input.value = item[input.dataset.policyEvidenceField] || (input.dataset.policyEvidenceField === 'classification' ? 'UNRESOLVED' : '');
+    });
+  });
+
   let current = null;
 
   let generation = 0;
@@ -360,6 +371,8 @@
     }
 
     for (const key of policyFields) form.elements[key].value = data.project_policy[key] || '';
+
+    renderEvidence(data.project_policy.evidence);
 
     for (const key of settingsFields) form.elements[key].value = data.settings[key] || '';
 
@@ -662,7 +675,8 @@
 
       period, expected_version: current.saved?.version_no || 0,
 
-      project_policy: Object.fromEntries(policyFields.map(key => [key, form.elements[key].value.trim()])),
+      project_policy: {...Object.fromEntries(policyFields.map(key => [key, form.elements[key].value.trim()])),
+        evidence: readEvidence()},
 
       payroll_calculation_scheme: calculationScheme?.value || 'PRORATED_ATTENDANCE',
 

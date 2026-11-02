@@ -130,6 +130,13 @@
 
         </div>
 
+        <div class="form-row" data-employee-component="BASE_COMPENSATION" data-compensation-draft-field hidden>
+          <label class="label" for="payrollBaseCompensationEmployee">Base Salary · Compensation Draft</label>
+          <input type="number" id="payrollBaseCompensationEmployee" class="input" min="0" step="any" placeholder="Nominal kontrak Employee" disabled>
+          <button type="button" class="btn secondary sm" id="btnUsePositionBaseTemplate" disabled>Ambil default Jabatan</button>
+          <small class="field-hint" id="employeeBaseTemplateStatus">Nilai kontrak individual; tidak mengubah Saved Profile atau Generate Existing.</small>
+        </div>
+
         <div class="form-row" id="pdProjectRatesCard" data-project-component="BASE"
 
             data-project-rates-endpoint="{{ url_for('payroll_compensation_project_rates') }}">
@@ -188,11 +195,11 @@
 
         <!-- 4. Tunjangan Harian (Daily) -->
 
-        <div class="form-row" id="pdEmployeeDailyAllowanceRow" data-employee-component="DAILY_ALLOWANCE" hidden>
+        <div class="form-row" id="pdEmployeeDailyAllowanceRow" data-employee-component="DAILY_ALLOWANCE" data-compensation-draft-field hidden>
 
           <label class="label" for="payrollDailyAllowanceEmployee">Tunjangan Harian (Daily)</label>
 
-          <input type="number" id="payrollDailyAllowanceEmployee" class="input" placeholder="0" min="0" data-payroll-allowance="makan" disabled>
+          <input type="number" id="payrollDailyAllowanceEmployee" class="input" placeholder="0" min="0" step="any" disabled>
 
         </div>
 
@@ -208,11 +215,11 @@
 
         <!-- 5. Tunjangan Shift -->
 
-        <div class="form-row" id="pdEmployeeShiftAllowanceRow" data-employee-component="SHIFT_ALLOWANCE" hidden>
+        <div class="form-row" id="pdEmployeeShiftAllowanceRow" data-employee-component="SHIFT_ALLOWANCE" data-compensation-draft-field hidden>
 
           <label class="label" for="payrollShiftAllowanceEmployee">Tunjangan Shift</label>
 
-          <input type="number" id="payrollShiftAllowanceEmployee" class="input" placeholder="0" min="0" data-payroll-allowance="tetap" disabled>
+          <input type="number" id="payrollShiftAllowanceEmployee" class="input" placeholder="0" min="0" step="any" disabled>
 
         </div>
 
@@ -228,11 +235,11 @@
 
         <!-- 6. Transport -->
 
-        <div class="form-row" id="pdEmployeeTransportRow" data-employee-component="TRANSPORT" hidden>
+        <div class="form-row" id="pdEmployeeTransportRow" data-employee-component="TRANSPORT" data-compensation-draft-field hidden>
 
           <label class="label" for="payrollTransportEmployee">Transport</label>
 
-          <input type="number" id="payrollTransportEmployee" class="input" placeholder="0" min="0" data-payroll-allowance="transport" disabled>
+          <input type="number" id="payrollTransportEmployee" class="input" placeholder="0" min="0" step="any" disabled>
 
         </div>
 
@@ -248,11 +255,11 @@
 
         <!-- 7. Lain-lain -->
 
-        <div class="form-row" id="pdEmployeeOtherRow" data-employee-component="OTHER" hidden>
+        <div class="form-row" id="pdEmployeeOtherRow" data-employee-component="OTHER" data-compensation-draft-field hidden>
 
           <label class="label" for="payrollOtherEmployee">Lain-lain</label>
 
-          <input type="number" id="payrollOtherEmployee" class="input" placeholder="0" min="0" data-payroll-allowance="custom" disabled>
+          <input type="number" id="payrollOtherEmployee" class="input" placeholder="0" min="0" step="any" disabled>
 
         </div>
 
@@ -503,6 +510,7 @@
           <button type="button" class="btn secondary" id="btnLoadSavedPayrollProfile">Load Saved</button>
 
           <button type="button" class="btn secondary" id="btnSaveEmployeeEarningDraft" hidden disabled>Simpan Compensation Draft</button>
+          <button type="button" class="btn secondary" id="btnSubmitEmployeeEarningDraft" hidden disabled>Ajukan Compensation</button>
 
           <button type="button" class="btn secondary" id="btnRetryEmployeeEarningDraft" hidden>Ulangi Load Earning</button>
 

@@ -31,6 +31,9 @@ PROJECT_POLICY_FIELDS = {'project_schedule_days', 'project_schedule_status', 'co
                          'corp_rate_status', 'daily_treatment', 'daily_status',
                          'external_overtime_treatment', 'external_overtime_status', 'source_reference'}
 POLICY_STATUSES = {'UNRESOLVED', 'OBSERVED_PATTERN', 'USER_CONFIRMED'}
+POLICY_EVIDENCE_RULES = ('project_schedule', 'corp_rate', 'daily', 'external_overtime')
+POLICY_EVIDENCE_CLASSES = {'UNRESOLVED', 'SOURCE_CONFIRMED', 'SOURCE_RECONCILED',
+                           'DESIGN_DEFAULT', 'COMPLIANCE_UNVERIFIED'}
 PAYROLL_CALCULATION_SCHEMES = {'PRORATED_ATTENDANCE', 'FULL_MONTHLY_DEDUCTION'}
 
 
@@ -39,7 +42,18 @@ def project_policy_defaults():
                 corp_rate_formula='UNRESOLVED', corp_rate_status='UNRESOLVED',
                 daily_treatment='UNRESOLVED', daily_status='UNRESOLVED',
                 external_overtime_treatment='UNRESOLVED', external_overtime_status='UNRESOLVED',
-                source_reference='')
+                source_reference='', evidence=policy_evidence_defaults())
+
+
+def policy_evidence_defaults():
+    return {rule: {'classification': 'UNRESOLVED', 'reference': '', 'source_version': ''}
+            for rule in POLICY_EVIDENCE_RULES}
+
+
+def policy_with_evidence(policy):
+    result = {**project_policy_defaults(), **(policy or {})}
+    result['evidence'] = {**policy_evidence_defaults(), **(result.get('evidence') or {})}
+    return result
 
 
 def empty_policy_settings(period, dates=None):
@@ -249,7 +263,7 @@ class SetupConfigurationService:
         site = self.conn.execute('SELECT payroll_calculation_scheme FROM sites WHERE id=? AND tenant_id=?',
                                  (self.site_id, self.tenant_id)).fetchone()
         return dict(period=period, saved=saved, settings=settings,
-                    project_policy={**project_policy_defaults(), **settings.get('project_policy', {})},
+                    project_policy=policy_with_evidence(settings.get('project_policy')),
                     payroll_calculation_scheme=site['payroll_calculation_scheme'] if site else 'PRORATED_ATTENDANCE',
                     components=effective['components'] if effective else empty_policy_components(),
                     effective_scope='employee' if saved and employee_id is not None else 'project',
@@ -291,8 +305,26 @@ class SetupConfigurationService:
         if not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 1000:
             raise SetupConfigurationError('SETUP_REASON_REQUIRED')
         policy = payload['project_policy']
-        if not isinstance(policy, dict) or set(policy) != PROJECT_POLICY_FIELDS or any(not isinstance(v, str) or len(v) > 500 for v in policy.values()):
+        if not isinstance(policy, dict) or set(policy) not in (PROJECT_POLICY_FIELDS, PROJECT_POLICY_FIELDS | {'evidence'}) or any(
+                not isinstance(v, str) or len(v) > 500 for k, v in policy.items() if k != 'evidence'):
             raise SetupConfigurationError('SETUP_INVALID_PROJECT_POLICY')
+        evidence = policy.get('evidence', policy_evidence_defaults())
+        if not isinstance(evidence, dict) or set(evidence) != set(POLICY_EVIDENCE_RULES):
+            raise SetupConfigurationError('SETUP_INVALID_POLICY_EVIDENCE')
+        for item in evidence.values():
+            if not isinstance(item, dict) or set(item) != {'classification', 'reference', 'source_version'} or any(
+                    not isinstance(value, str) or len(value) > 500 for value in item.values()):
+                raise SetupConfigurationError('SETUP_INVALID_POLICY_EVIDENCE')
+            if item['classification'] not in POLICY_EVIDENCE_CLASSES or (
+                    item['classification'] != 'UNRESOLVED' and
+                    (not item['reference'].strip() or not item['source_version'].strip())):
+                raise SetupConfigurationError('SETUP_INVALID_POLICY_EVIDENCE')
+        evidence_values = {'project_schedule': 'project_schedule_days', 'corp_rate': 'corp_rate_formula',
+                           'daily': 'daily_treatment', 'external_overtime': 'external_overtime_treatment'}
+        for rule, value_key in evidence_values.items():
+            if evidence[rule]['classification'] != 'UNRESOLVED' and policy[value_key] in ('', 'UNRESOLVED'):
+                raise SetupConfigurationError('SETUP_POLICY_EVIDENCE_VALUE_REQUIRED')
+        policy = {**policy, 'evidence': evidence}
         for key in ('project_schedule_status', 'corp_rate_status', 'daily_status', 'external_overtime_status'):
             if policy[key] not in POLICY_STATUSES: raise SetupConfigurationError('SETUP_INVALID_PROJECT_POLICY')
         if policy['corp_rate_formula'] not in ('UNRESOLVED', 'BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE') or policy['daily_treatment'] not in ('UNRESOLVED', 'ATTENDANCE_DUTY_BASED') or policy['external_overtime_treatment'] not in ('UNRESOLVED', 'SEPARATE_EARNING'):
@@ -467,7 +499,7 @@ class SetupConfigurationService:
                     WHERE tenant_id=? AND configuration_revision_id=?''', (int(tenant_id), saved['id'])).fetchone()[0]
                     if scope == 'PROJECT' else 0,
                 'settings': {key: settings[key] for key in ('pay_date','rounding','absence_method','tax_method','tax_rule_reference','bpjs_rule_reference')},
-                'project_policy': {**project_policy_defaults(), **settings.get('project_policy', {})},
+                'project_policy': policy_with_evidence(settings.get('project_policy')),
                 'project_policy_open_count': sum(
                     not settings.get('project_policy', {}).get(key) or
                     settings.get('project_policy', {}).get(key) != 'USER_CONFIRMED'
@@ -551,7 +583,7 @@ class SetupConfigurationService:
         pending = []
         if not data['source_current']: pending.append('Sumber tarif berubah; tinjau dan simpan versi baru.')
         settings = data['settings']
-        project_policy = {**project_policy_defaults(), **settings.get('project_policy', {})}
+        project_policy = policy_with_evidence(settings.get('project_policy'))
         for value_key, status_key, label in (
             ('project_schedule_days', 'project_schedule_status', 'Project Schedule'),
             ('corp_rate_formula', 'corp_rate_status', 'formula Corp Rate'),
@@ -559,6 +591,9 @@ class SetupConfigurationService:
             ('external_overtime_treatment', 'external_overtime_status', 'treatment lembur eksternal')):
             if not project_policy[value_key] or project_policy[value_key] == 'UNRESOLVED' or project_policy[status_key] != 'USER_CONFIRMED':
                 pending.append('Verifikasi policy ' + label + ' untuk Project dan periode ini.')
+        for rule, evidence in project_policy['evidence'].items():
+            if evidence['classification'] in ('UNRESOLVED', 'COMPLIANCE_UNVERIFIED', 'DESIGN_DEFAULT'):
+                pending.append('Bukti policy ' + rule + ' masih memerlukan review atau keputusan owner.')
         for key, label in (('pay_date','tanggal pembayaran'), ('rounding','pembulatan'), ('absence_method','perlakuan absen'),
                            ('tax_method','metode PPh21'), ('tax_rule_reference','referensi aturan PPh21'), ('bpjs_rule_reference','referensi aturan BPJS')):
             if settings[key] in ('', 'UNRESOLVED'): pending.append('Lengkapi ' + label + '.')

@@ -216,6 +216,75 @@ def test_employee_existing_earning_fields_save_compensation_draft(configured_set
     assert page.locator('#payrollOvertimeDutyRateEmployee').input_value()=='75000'
 
 
+def test_v8_employee_base_is_manual_or_explicit_position_template(configured_setup, workspace_browser):
+    fixture, source, conn, position_id, _, _ = configured_setup
+    conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300 AND tenant_id=50100")
+    conn.execute('UPDATE assignments SET position_id=? WHERE tenant_id=50100 AND employee_id=50501', (position_id,))
+    conn.commit()
+    baseline = rate_draft(fixture, source, conn, position_id, key='v8-position-baseline')
+    page, _, _, _ = workspace_browser
+    page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period=2026-07', wait_until='networkidle')
+    page.locator('[data-pd-setup-scope="employee"]').check()
+    page.locator('#pdScopeEmployeeSelect').select_option('50500')
+    base = page.locator('#payrollBaseCompensationEmployee')
+    base.wait_for(state='visible')
+    assert base.input_value() == ''
+    base.fill('4100000')
+    page.locator('#payrollDailyAllowanceEmployee').fill('300000')
+    with page.expect_response(lambda response: '/api/payroll/compensation' in response.url and response.request.method == 'POST') as first:
+        page.locator('#btnSaveEmployeeEarningDraft').click()
+    assert first.value.status == 200, first.value.text()
+    first_id = first.value.json()['data']['revision_id']
+
+    page.locator('#pdScopeEmployeeSelect').select_option('50501')
+    second_base = page.locator('#payrollBaseCompensationEmployee')
+    assert second_base.input_value() == ''
+    with page.expect_response(lambda response: '/api/payroll/compensation/project-rates?' in response.url) as default_rate:
+        page.locator('#btnUsePositionBaseTemplate').click()
+    assert default_rate.value.status == 200, default_rate.value.text()
+    page.wait_for_function("document.querySelector('#payrollBaseCompensationEmployee').value === '3500000'")
+    assert second_base.input_value() == '3500000'
+    with page.expect_response(lambda response: '/api/payroll/compensation' in response.url and response.request.method == 'POST') as second:
+        page.locator('#btnSaveEmployeeEarningDraft').click()
+    assert second.value.status == 200, second.value.text()
+    second_id = second.value.json()['data']['revision_id']
+    assert first_id != second_id
+    assert conn.execute("SELECT value_decimal FROM payroll_compensation_lines WHERE revision_id=? AND component_code='BASE'", (first_id,)).fetchone()[0] == '4100000'
+    assert conn.execute("SELECT value_decimal FROM payroll_compensation_lines WHERE revision_id=? AND component_code='BASE'", (second_id,)).fetchone()[0] == '3500000'
+    manifest = conn.execute('SELECT source_manifest_json FROM payroll_compensation_revisions WHERE id=?', (second_id,)).fetchone()[0]
+    assert str(baseline['revision_id']) in manifest and 'EXPLICIT_POSITION_BASE_TEMPLATE' in manifest
+    page.reload(wait_until='networkidle')
+    page.locator('[data-pd-setup-scope="employee"]').check()
+    with page.expect_response(lambda response: '/api/payroll/compensation/employee-rate?' in response.url and 'employee_id=50501' in response.url):
+        page.locator('#pdScopeEmployeeSelect').select_option('50501')
+    page.wait_for_function("document.querySelector('#payrollBaseCompensationEmployee').value === '3500000'")
+    assert page.locator('#payrollBaseCompensationEmployee').input_value() == '3500000'
+
+
+def test_v8_policy_evidence_form_saves_and_reloads_without_approval(configured_setup, workspace_browser):
+    _, _, conn, _, _, _ = configured_setup
+    conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300 AND tenant_id=50100")
+    conn.commit()
+    page, _, _, _ = workspace_browser
+    page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period=2026-07', wait_until='networkidle')
+    page.locator('#pdProjectPolicyForm').wait_for(state='visible')
+    page.locator('#pdPolicySchedule').fill('21')
+    evidence = page.locator('[data-policy-evidence-rule="project_schedule"]')
+    page.locator('#pdPolicyEvidenceCard summary').click()
+    evidence.locator('[data-policy-evidence-field="classification"]').select_option('SOURCE_RECONCILED')
+    evidence.locator('[data-policy-evidence-field="reference"]').fill('29_Rekonsiliasi_5P!Project Schedule')
+    evidence.locator('[data-policy-evidence-field="source_version"]').fill('Payroll v8')
+    with page.expect_response(lambda response: '/api/payroll/setup/policy?' in response.url and response.request.method == 'POST') as saved:
+        page.locator('#pdPolicySave').click()
+    assert saved.value.status == 200, saved.value.text()
+    assert saved.value.json()['data']['state'] == 'DRAFT'
+    assert saved.value.json()['data']['can_calculate_payroll'] is False
+    page.reload(wait_until='networkidle')
+    page.locator('#pdProjectPolicyForm').wait_for(state='visible')
+    assert page.locator('[data-policy-evidence-rule="project_schedule"] [data-policy-evidence-field="classification"]').input_value() == 'SOURCE_RECONCILED'
+    assert page.locator('[data-policy-evidence-rule="project_schedule"] [data-policy-evidence-field="reference"]').input_value() == '29_Rekonsiliasi_5P!Project Schedule'
+
+
 
 
 

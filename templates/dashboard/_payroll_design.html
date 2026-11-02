@@ -362,7 +362,7 @@
 
           <input id="pdPolicyDailyStatus" name="daily_status" type="hidden" value="UNRESOLVED">
 
-          <input id="pdPolicyDaily" name="daily_treatment" type="hidden" value="UNRESOLVED">
+          <div class="form-row"><label class="label" for="pdPolicyDaily">Treatment Daily · bukti v8</label><select class="input" id="pdPolicyDaily" name="daily_treatment"><option value="UNRESOLVED">Belum ditetapkan</option><option value="ATTENDANCE_DUTY_BASED">Berbasis hari duty eligible · default desain</option></select></div>
 
           <input id="pdPolicyExternalOtStatus" name="external_overtime_status" type="hidden" value="UNRESOLVED">
 
@@ -404,6 +404,34 @@
           </ul>
 
         </section>
+
+        <details class="pd-sub-card" id="pdPolicyEvidenceCard" style="margin-top:16px;">
+          <summary class="pd-sub-card__header pd-sub-card__header--blue">Bukti policy v8 per aturan</summary>
+          <div class="pd-sub-card__body">
+            <p class="field-hint">Kelas bukti menjelaskan asal aturan, bukan status APPROVED. Isi rujukan sel dan versi sumber untuk setiap aturan yang telah ditelaah.</p>
+            <div class="pd-table-wrap pd-policy-matrix-wrap" tabindex="0" aria-label="Bukti aturan policy Payroll v8">
+              <table class="pd-policy-matrix">
+                <thead><tr><th>Aturan</th><th>Kelas bukti</th><th>Rujukan sumber</th><th>Versi sumber</th></tr></thead>
+                <tbody>
+                  {% for rule, label in [('project_schedule', 'Project Schedule'), ('corp_rate', 'Corp Rate'), ('daily', 'Daily'), ('external_overtime', 'Lembur eksternal')] %}
+                  <tr data-policy-evidence-rule="{{ rule }}">
+                    <td>{{ label }}</td>
+                    <td><select class="input" data-policy-evidence-field="classification" aria-label="Kelas bukti {{ label }}">
+                      <option value="UNRESOLVED">Belum ditetapkan</option>
+                      <option value="SOURCE_CONFIRMED">Dikonfirmasi sumber</option>
+                      <option value="SOURCE_RECONCILED">Direkonsiliasi sumber</option>
+                      <option value="DESIGN_DEFAULT">Default desain</option>
+                      <option value="COMPLIANCE_UNVERIFIED">Compliance belum diverifikasi</option>
+                    </select></td>
+                    <td><input class="input" type="text" maxlength="500" data-policy-evidence-field="reference" aria-label="Rujukan {{ label }}" placeholder="Sheet!sel atau dokumen keputusan"></td>
+                    <td><input class="input" type="text" maxlength="500" data-policy-evidence-field="source_version" aria-label="Versi sumber {{ label }}" placeholder="Contoh: workbook v8"></td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </details>
 
         <details class="pd-sub-card pd-policy-bpjs-card" style="margin-top:16px;">
 
@@ -625,9 +653,9 @@
 
 <script src="{{ url_for('static', filename='js/payroll_setup_scope.js', v='20261030-project-policy-scope') }}" defer></script>
 
-<script src="{{ url_for('static', filename='js/payroll_project_policy.js', v='20261031-project-policy-save-setup') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_project_policy.js', v='20261102-v8-evidence') }}" defer></script>
 
 <script src="{{ url_for('static', filename='js/payroll_project_rates.js', v='20261031-project-position-badge') }}" defer></script>
 
-<script src="{{ url_for('static', filename='js/payroll_employee_earning.js', v='20261031-employee-overtime-duty-visible') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_employee_earning.js', v='20261102-employee-compensation-v8') }}" defer></script>
 

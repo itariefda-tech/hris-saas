@@ -1968,11 +1968,19 @@
 
 
 
+  let lastAcceptedCompensationPeriod = periodInput.value;
+
   periodInput.addEventListener('change', () => {
 
 
 
     const requestedPeriod = periodInput.value;
+
+    if (!window.dispatchEvent(new CustomEvent('payroll-compensation-period-change',
+      {detail: {period: requestedPeriod}, cancelable: true}))) {
+      periodInput.value = lastAcceptedCompensationPeriod;
+      return;
+    }
 
 
 
@@ -1988,7 +1996,12 @@
 
 
 
-    if (periodInput.value !== requestedPeriod) return;
+    if (periodInput.value !== requestedPeriod) {
+      lastAcceptedCompensationPeriod = periodInput.value;
+      return;
+    }
+
+    lastAcceptedCompensationPeriod = requestedPeriod;
 
 
 
@@ -2009,6 +2022,8 @@
 
 
     periodInput.value = event.detail.period;
+
+    lastAcceptedCompensationPeriod = periodInput.value;
 
 
 

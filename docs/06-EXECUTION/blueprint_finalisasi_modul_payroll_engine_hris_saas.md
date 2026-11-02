@@ -3,7 +3,7 @@ title: Blueprint Finalisasi Modul Setup Payroll Engine HRIS SaaS - GMI UAT
 document_type: reference
 status: ACTIVE
 module: payroll
-last_verified: 2026-10-24
+last_verified: 2026-11-02
 verified_against_commit: worktree
 supersedes: []
 code_references: []
@@ -42,10 +42,12 @@ masing-masing pada toleransi analisis Rp0,000001. Ini mencakup dua baris exclude
 untuk pemeriksaan aritmetika saja; UAT aktif tetap 84. Angka tersebut bukan hasil
 engine aplikasi atau pengesahan statutory. Detail: [review baseline v8](../07-EVIDENCE/payroll-v8-baseline-review-2026-10-24.md).
 
-Gap kode saat ini: `calculate_pmr_corp_rate` masih hanya menerima PMR Bitung;
-policy memakai status UNRESOLVED/OBSERVED_PATTERN/USER_CONFIRMED tanpa kelas keputusan
-desain; form Employee masih bergantung extract workbook. Default lintas lima Project,
-Daily prorata, integrasi ledger dan engine reconciliation masih target implementasi.
+Gap kode saat ini: `calculate_pmr_corp_rate` masih hanya menerima PMR Bitung.
+Form Compensation Employee dapat membuat draft BASE/earning tanpa workbook, dan
+Policy menyimpan kelas bukti v8 per aturan di revisi DRAFT. Endpoint Setup legacy
+masih memakai extract private; approval rate, keputusan policy aktual lima Site,
+default lintas lima Site, Daily prorata, integrasi ledger dan engine reconciliation
+masih target berikutnya. BPJS/PPh21 draft belum menjadi parameter Generate Existing.
 Authority runtime tetap [Payroll canonical](../05-MODULES/payroll.md) dan ADR-005.
 
 ## 1. Tujuan, Prioritas, dan Batas Proyek

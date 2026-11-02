@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: payroll
 owner: payroll
-last_verified: 2026-10-30
+last_verified: 2026-11-02
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/attendance-payroll/CANONICAL_ATTENDANCE_PAYROLL_CONTRACT.md
@@ -28,6 +28,7 @@ code_references:
   - static/js/payroll_setup_configuration.js
   - static/js/payroll_setup_scope.js
   - static/js/payroll_project_policy.js
+  - static/js/payroll_employee_earning.js
   - tests/test_payroll_setup_configuration.py
   - services/payroll_gmi_source_mapping.py
   - tests/test_payroll_gmi_source_mapping.py
@@ -49,15 +50,27 @@ Payroll owns payroll records, employee payroll profiles as calculation inputs, g
 Software status is `FUNCTIONAL — OPERATOR/POLICY ACCEPTANCE PENDING`: representative normal, Leave, and Overtime cycles use only approved/locked canonical upstream authority. Production cutover, target-policy approval, and operational rollback evidence remain separate.
 
 Payroll Management menampilkan satu tampilan Policy tanpa sakelar UAT/pratinjau.
-Kolom locator sumber dan label spreadsheet tidak ditampilkan; ekspor Records
-tetap CSV. Field `project_schedule_status` dipertahankan tersembunyi untuk
+Locator spreadsheet legacy tidak ditampilkan sebagai tarif otomatis; form bukti
+policy v8 menampilkan rujukan dan versi sumber per aturan. Ekspor Records tetap CSV. Field `project_schedule_status` dipertahankan tersembunyi untuk
 kontrak draft policy yang tersimpan, termasuk revisi lama. Perubahan tampilan
 ini tidak mengaktifkan engine GMI atau mengubah status persetujuan kebijakan.
-Setup Employee lama masih memerlukan katalog tarif yang diekstrak dari sumber
-privat. Ketergantungan tersebut harus diselesaikan melalui lifecycle sumber
-Compensation sebelum cutover produksi, tanpa menganggap sumber itu sebagai
-otoritas kalkulasi resmi.
-
+
+Endpoint Setup Employee legacy masih memerlukan extract sumber private. Form
+Compensation Employee pada panel Existing kini dapat menyimpan draft `EMPLOYEE_RATE`
+untuk BASE dan komponen earning tanpa workbook. Default BASE Jabatan hanya disalin
+setelah pilihan eksplisit; revisi asal dicatat pada manifest. Field Saved Profile
+tetap terpisah dan Generate Existing tidak membaca draft ini. Submit memakai
+lifecycle Compensation dan tetap memerlukan approver berwenang; tidak ada
+persetujuan otomatis.
+
+Policy Project/Employee menyimpan kelas bukti v8, rujukan, dan versi sumber per
+aturan di revisi DRAFT yang sama. Kelas `DESIGN_DEFAULT` bukan `USER_CONFIRMED`
+atau approval. Revisi lama dibaca dengan bukti `UNRESOLVED`; BPJS/PPh21 draft
+belum menjadi parameter Generate. Checkpoint dan batas verifikasi berada pada
+[evidence V8-04/05](../07-EVIDENCE/payroll-v8-04-05-form-policy-2026-11-02.md).
+
+
+
 ## Project operational source projection
 
 Project readiness adalah read model, bukan engine/otorisasi Payroll baru.
@@ -540,7 +553,7 @@ hak lihat Payroll serta Attendance. Ringkasan roster, check-in, dan Attendance
 final tetap dibedakan; angka observasi tidak menjadi input atau otorisasi Payroll.
 Perubahan periode membatalkan/mengganti pembacaan sebelumnya, dan respons lambat
 atau gagal tidak boleh mempertahankan ringkasan Employee lama. Tahap pengisian rate
-Employee dari form manual tetap berada pada roadmap Compensation V8-04.
+Pada checkpoint ini form manual rate Employee masih target V8-04; implementasi lokal 2 November dijelaskan di bagian awal dokumen.
 
 The shared Project filter remains visible above every parent tab. `site_id` survives
 tab changes, reload and contextual Project Workspace entry links. Changing Project
