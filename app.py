@@ -10596,6 +10596,7 @@ def create_app() -> Flask:
                 "payroll_cutoff_scheme": project.get("payroll_cutoff_scheme") or "MONTH_END"}
             data["scope"] = scope
             data["employee"] = employee
+            data["employee_finance_url"] = url_for('admin.employees_payroll_finance_detail', employee_id=employee_id) if employee_id else None
             data["can_save"] = bool(service.available() and _tenant_user_has_permission(user, "manage_payroll"))
             if employee_id is not None:
                 data["can_save"] = bool(service.employee_policy_available() and _tenant_user_has_permission(user, "manage_payroll"))
@@ -11242,15 +11243,15 @@ def create_app() -> Flask:
             potongan_telat_rate=late_rate,
             potongan_absen_rate=absent_rate,
             potongan_lain=potongan_lain,
-            tunjangan=tunjangan,
+            tunjangan=tunjangan if 'tunjangan' in source or 'allowances' in source else None,
             tax_status=tax_status_raw,
-            bpjs_enabled=_payroll_bool(source.get("bpjs_enabled")),
-            bpjs_kesehatan_enabled=_payroll_bool(source.get("bpjs_kesehatan_enabled"), True),
-            bpjs_tk_enabled=_payroll_bool(source.get("bpjs_tk_enabled"), True),
+            bpjs_enabled=_payroll_bool(source.get("bpjs_enabled")) if 'bpjs_enabled' in source else None,
+            bpjs_kesehatan_enabled=_payroll_bool(source.get("bpjs_kesehatan_enabled"), True) if 'bpjs_kesehatan_enabled' in source else None,
+            bpjs_tk_enabled=_payroll_bool(source.get("bpjs_tk_enabled"), True) if 'bpjs_tk_enabled' in source else None,
             overtime_rate=overtime_rate,
             overtime_duty_rate=overtime_duty_rate,
             thr_base_multiplier=thr_base_multiplier,
-            allowances=allowances,
+            allowances=allowances if 'allowances' in source else None,
             deductions=deductions,
         )
         if profile:
@@ -76150,6 +76151,34 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
             deductions = {**deductions, "loan": loan_deduction["amount"]}
     bpjs_enabled = bool(profile.get("bpjs_enabled"))
     advanced_config = dict(advanced_config) if isinstance(advanced_config, dict) else {}
+    # Official Payroll uses the saved, period-scoped Employee BPJS setup. Raw
+    # advanced overrides and old application rates cannot replace that snapshot.
+    advanced_config.pop("official_bpjs", None)
+    if canonical_authority and not target_site_id:
+        from services.payroll_bpjs import BpjsError, finance_membership
+        bpjs_conn = _db_connect()
+        try:
+            membership = finance_membership(bpjs_conn, resolved_tenant, target_emp_id)
+        finally:
+            bpjs_conn.close()
+        if bpjs_enabled or _payroll_bool(advanced_config.get('bpjs_enabled')) or any(
+                str(membership.get(key, '')).upper() == 'ACTIVE'
+                for key in ('bpjs_health_status','bpjs_employment_status')):
+            raise BpjsError('Pilih satu Project untuk menghitung BPJS resmi.')
+    if canonical_authority and target_emp_id and target_site_id and resolved_tenant:
+        from services.payroll_bpjs import resolve_for_payroll
+        bpjs_conn = _db_connect()
+        try:
+            bpjs_conn.execute('BEGIN')
+            official_bpjs = resolve_for_payroll(bpjs_conn, resolved_tenant, target_site_id,
+                target_emp_id, period, required=bpjs_enabled or _payroll_bool(advanced_config.get('bpjs_enabled')))
+        finally:
+            bpjs_conn.close()
+        if official_bpjs is not None:
+            advanced_config['official_bpjs'] = official_bpjs
+            bpjs_enabled = official_bpjs['enabled']
+        for key in ('bpjs_enabled','bpjs_kesehatan_enabled','bpjs_tk_enabled','bpjs_rates','bpjs_caps'):
+            advanced_config.pop(key, None)
     if canonical_authority:
         advanced_config.pop("overtime_hours", None)
         advanced_config.pop("overtime_multiplier", None)
@@ -76160,6 +76189,7 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
     tax_config = _payroll_tax_config()
     is_advanced = (
         bpjs_enabled
+        or isinstance(advanced_config.get('official_bpjs'), dict)
         or bool(tax_status)
         or _payroll_bool(advanced_config.get("is_thr_period"))
         or float(advanced_config.get("thr_amount") or 0) > 0
@@ -76183,10 +76213,10 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
             "tax_enabled": bool(tax_status),
             **tax_config,
             "bpjs_enabled": bpjs_enabled,
-            "bpjs_kesehatan_enabled": bool(profile.get("bpjs_kesehatan_enabled", True)),
-            "bpjs_tk_enabled": bool(profile.get("bpjs_tk_enabled", True)),
-            "bpjs_rates": _payroll_bpjs_rates(),
-            "bpjs_caps": _payroll_bpjs_caps(),
+            "bpjs_kesehatan_enabled": advanced_config.get('official_bpjs', {}).get('kesehatan_enabled', bool(profile.get("bpjs_kesehatan_enabled", True))),
+            "bpjs_tk_enabled": advanced_config.get('official_bpjs', {}).get('tk_enabled', bool(profile.get("bpjs_tk_enabled", True))),
+            "bpjs_rates": {} if 'official_bpjs' in advanced_config else _payroll_bpjs_rates(),
+            "bpjs_caps": {} if 'official_bpjs' in advanced_config else _payroll_bpjs_caps(),
             "overtime_rate": profile.get("overtime_rate") or 0,
             "thr_base_multiplier": profile.get("thr_base_multiplier") or 1,
             **advanced_config,

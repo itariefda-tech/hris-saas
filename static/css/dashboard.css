@@ -379,8 +379,8 @@ a:hover{ text-decoration:underline; }
 }
 .brand-logo{
   display:block;
-  width:120px;
-  height:85px;
+  width:84px;
+  height:60px;
   object-fit:cover;
   object-position:center;
   border-radius:8px;

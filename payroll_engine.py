@@ -82,6 +82,8 @@ def calculate_custom_deductions(config: dict[str, Any]) -> dict[str, Any]:
 
 
 def calculate_bpjs(config: dict[str, Any], gross_salary: float) -> dict[str, Any]:
+    if isinstance(config.get('official_bpjs'), dict):
+        return deepcopy(config['official_bpjs'])
     if not config.get("bpjs_enabled"):
         return {"enabled": False, "employee_total": 0.0, "company_total": 0.0, "items": {}}
     rates = config.get("bpjs_rates") if isinstance(config.get("bpjs_rates"), dict) else {}

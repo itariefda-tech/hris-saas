@@ -106,6 +106,10 @@ def test_project_rate_dropdown_contains_only_positions_used_by_selected_project(
 
 def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace_browser):
     page, _, pid, _ = workspace_browser
+    # Allowances are no longer mutable Saved Profile fields in the current
+    # Compensation form. Existing saved values must survive profile/generate.
+    p._upsert_payroll_profile_for_employee('stage5@test.local',
+        allowances={'tetap':700000},deductions={'loan':350000})
     page.goto("/dashboard/admin/payroll?site_id=50300&setup_period=2026-07&period=2026-07", wait_until="networkidle")
     # A cached template can lack the newly added optional feedback node. It must
     # not turn successful profile/Payroll persistence into a fake Generate failure.
@@ -163,7 +167,6 @@ def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace
     page.locator("#salaryBase").fill("6000000")
     page.locator("#potonganTelat").fill("0")
     page.locator("#potonganAbsen").fill("0")
-    page.locator('[data-payroll-allowance="tetap"]').fill("700000")
     page.locator('[data-payroll-deduction="loan"]').fill("350000")
     page.locator("#payrollOvertimeRate").fill("90000")
     page.locator("#payrollTaxStatus").select_option("TK1")
@@ -217,7 +220,7 @@ def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace
     assert 'Log Saved' in page.locator('#payrollProfileSaveStatus').inner_text()
     assert page.locator("#salaryBase").input_value() == "6000000"
     assert page.locator("#potonganAbsen").input_value() == "0"
-    assert page.locator('[data-payroll-allowance="tetap"]').input_value() == "700000"
+    assert p._get_payroll_profile_for_employee('stage5@test.local')['allowances']['tetap'] == 700000
 
 
 def test_profile_switch_reset_error_retry_and_failed_save_do_not_generate(workspace_browser):
@@ -242,7 +245,8 @@ def test_profile_switch_reset_error_retry_and_failed_save_do_not_generate(worksp
     select_profile(page, "no-profile@test.local")
     assert page.locator('#payrollProfileSaveStatus').inner_text() == 'Belum tersimpan'
     assert page.locator("#salaryBase").input_value() == ""
-    assert page.locator('[data-payroll-allowance="tetap"]').input_value() == ""
+    assert p._get_payroll_profile_for_employee('no-profile@test.local') is None
+    assert page.locator('#payrollShiftAllowanceEmployee').input_value() == ''
     assert page.locator("#payrollThrAmount").input_value() == ""
     page.route("**/api/payroll/profile?*", lambda route: route.fulfill(status=403, json={"ok": False, "message": "Profil tidak dapat diakses."}))
     select_profile(page, "stage5@test.local", expected_status=403)

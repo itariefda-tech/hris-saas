@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: payroll
 owner: payroll
-last_verified: 2026-11-02
+last_verified: 2026-11-03
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/attendance-payroll/CANONICAL_ATTENDANCE_PAYROLL_CONTRACT.md
@@ -41,8 +41,57 @@ code_references:
   - templates/dashboard/admin_payroll.html
 ---
 
-# Payroll
-
+# Payroll
+
+## Setup BPJS resmi 2026 — Project dan Employee
+
+`services/payroll_bpjs.py` owns the PPU statutory rule version
+`ID_BPJS_PPU_2026_V1`. BPJS no longer uses v8 or PAYROLL 16–15 as a parameter,
+formula, membership or acceptance authority. The previous v8 evidence panel and
+editable BPJS rate matrix are removed from Setup. Existing stored evidence and
+legacy program JSON remain historical/compatibility data, never official BPJS inputs.
+
+Project defaults contain region, applicable 2026 minimum wage/decree reference,
+BPJS Ketenagakerjaan NPP and JKK risk class. Employee snapshots add reported monthly
+Health/TK wages, explicit participation per program, a reason for nonparticipation,
+and additional JKN family count with salary-deduction consent reference. Employee
+Finance remains the sole owner of membership numbers/status; Payroll reads masked
+identities for display and validates current ACTIVE status before calculation.
+
+Official rates are read-only: JKN 4% employer/1% Employee (minimum applicable wage,
+maximum Rp12m), JHT 3.7%/2%, JP 2%/1%, JKM employer 0.3%, JKK employer
+0.24/0.54/0.89/1.27/1.74% according to the selected registration risk. JP caps are
+Rp10,547,400 for Jan–Feb 2026 and Rp11,086,300 from March. Additional JKN family
+is 1% per registered extra person with consent; JKP adds no extra Payroll charge.
+The module supports regular PPU 2026 rates, not automatic sector-specific relief.
+
+The existing immutable Project/Employee setup revisions own persistence through
+`settings_json.bpjs_policy`; no migration or second configuration table is needed.
+Project defaults initialize an Employee form; saving creates an independent Employee
+snapshot. Changing Project defaults never silently changes saved Employee wages or
+membership. Incomplete setup can be saved and reports the missing inputs.
+
+Canonical Generate resolves the latest Employee setup for tenant + canonical Site +
+Employee + Payroll period, validates Finance, calculates with Decimal from reported
+monthly wages, and stores rule/configuration version, per-program base/rate/amounts
+and policy/masked Finance membership snapshots in `bpjs_json`. It ignores Attendance proration and legacy
+application-rate overrides for official BPJS. An enabled legacy BPJS profile or ACTIVE Employee Finance membership without
+official setup fails closed. Saved complete official Employee setup is consumed even
+if the legacy profile toggle is off. Payroll run status and all upstream time gates
+remain separate from BPJS setup completeness. PPh21 calculation is unchanged.
+
+Sources: [JKN Perpres 64/2020](https://peraturan.bpk.go.id/Download/127554/Perpres%20Nomor%2064%20Tahun%202020.pdf),
+[BPJSTK PPU rates](https://www.bpjsketenagakerjaan.go.id/penerima-upah.html),
+[JHT PP46/2015](https://www.bpjsketenagakerjaan.go.id/assets/uploads/peraturan/15122015_104556_PP%2046%20Tahun%202015.pdf),
+[JP PP45/2015](https://peraturan.bpk.go.id/Download/28931/PP%20Nomor%2045%20Tahun%202015.pdf),
+[JP 2026 letter mirror](https://494075.fs1.hubspotusercontent-na1.net/hubfs/494075/compliance-portal/notification-number-b1226022026.pdf),
+[JKN family guidance](https://web.bpjs-kesehatan.go.id/uploads/information/4bd28c6ea8f022040f6eb93cfcd6e723.pdf).
+UI reference: [Talenta Employee Payroll Info](https://help-center.talenta.co/hc/id/articles/11159908928793-Bagaimana-Cara-Mengelola-Informasi-Payroll-Karyawan-Employee-Payroll-Info),
+[Talenta BPJS component settings](https://help-center.talenta.co/hc/id/articles/11577189674009-Bagaimana-Cara-Mengelola-Pengaturan-Komponen-Gaji-dan-Tarifnya-Payroll-Component).
+
+Earlier BPJS setup descriptions below record previous checkpoints; the official
+2026 contract above supersedes their BPJS parameter and Generate boundaries.
+
 Payroll owns payroll records, employee payroll profiles as calculation inputs, generation/review/cutoff behavior, and exports. Its official time authority is approved/locked Timesheet plus approved Overtime/locked period derived from canonical Attendance calculations.
 
 `official_calculation_source` is `approved_timesheet_and_overtime`. Legacy attendance rows, raw events alone, or employee payroll-profile placeholders cannot authorize final calculation.
@@ -50,8 +99,7 @@ Payroll owns payroll records, employee payroll profiles as calculation inputs, g
 Software status is `FUNCTIONAL — OPERATOR/POLICY ACCEPTANCE PENDING`: representative normal, Leave, and Overtime cycles use only approved/locked canonical upstream authority. Production cutover, target-policy approval, and operational rollback evidence remain separate.
 
 Payroll Management menampilkan satu tampilan Policy tanpa sakelar UAT/pratinjau.
-Locator spreadsheet legacy tidak ditampilkan sebagai tarif otomatis; form bukti
-policy v8 menampilkan rujukan dan versi sumber per aturan. Ekspor Records tetap CSV. Field `project_schedule_status` dipertahankan tersembunyi untuk
+Locator spreadsheet legacy tidak ditampilkan sebagai tarif otomatis; setup BPJS kini memakai aturan resmi PPU 2026. Panel bukti v8 dihapus dari tampilan. Ekspor Records tetap CSV. Field `project_schedule_status` dipertahankan tersembunyi untuk
 kontrak draft policy yang tersimpan, termasuk revisi lama. Perubahan tampilan
 ini tidak mengaktifkan engine GMI atau mengubah status persetujuan kebijakan.
 
@@ -63,10 +111,9 @@ tetap terpisah dan Generate Existing tidak membaca draft ini. Submit memakai
 lifecycle Compensation dan tetap memerlukan approver berwenang; tidak ada
 persetujuan otomatis.
 
-Policy Project/Employee menyimpan kelas bukti v8, rujukan, dan versi sumber per
-aturan di revisi DRAFT yang sama. Kelas `DESIGN_DEFAULT` bukan `USER_CONFIRMED`
-atau approval. Revisi lama dibaca dengan bukti `UNRESOLVED`; BPJS/PPh21 draft
-belum menjadi parameter Generate. Checkpoint dan batas verifikasi berada pada
+Revisi Policy Project/Employee mempertahankan metadata bukti historis, sedangkan
+panel bukti v8 telah dihapus. BPJS mengikuti setup resmi 2026; PPh21 di Policy
+masih draft review. Checkpoint V8-04/05 tetap tercatat pada
 [evidence V8-04/05](../07-EVIDENCE/payroll-v8-04-05-form-policy-2026-11-02.md).
 
 

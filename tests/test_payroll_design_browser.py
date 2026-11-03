@@ -261,28 +261,71 @@ def test_v8_employee_base_is_manual_or_explicit_position_template(configured_set
     assert page.locator('#payrollBaseCompensationEmployee').input_value() == '3500000'
 
 
-def test_v8_policy_evidence_form_saves_and_reloads_without_approval(configured_setup, workspace_browser):
+def test_official_bpjs_project_employee_save_reload_and_mobile(configured_setup, workspace_browser):
+    from tests.test_payroll_bpjs import seed_finance
     _, _, conn, _, _, _ = configured_setup
     conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300 AND tenant_id=50100")
     conn.commit()
+    seed_finance(conn)
     page, _, _, _ = workspace_browser
     page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period=2026-07', wait_until='networkidle')
     page.locator('#pdProjectPolicyForm').wait_for(state='visible')
-    page.locator('#pdPolicySchedule').fill('21')
-    evidence = page.locator('[data-policy-evidence-rule="project_schedule"]')
-    page.locator('#pdPolicyEvidenceCard summary').click()
-    evidence.locator('[data-policy-evidence-field="classification"]').select_option('SOURCE_RECONCILED')
-    evidence.locator('[data-policy-evidence-field="reference"]').fill('29_Rekonsiliasi_5P!Project Schedule')
-    evidence.locator('[data-policy-evidence-field="source_version"]').fill('Payroll v8')
+    assert page.locator('#pdPolicyEvidenceCard, #pdPolicyBpjsPrograms').count() == 0
+    page.locator('#pdBpjsRegion').fill('Wilayah fixture')
+    page.locator('#pdBpjsMinimum').fill('5000000')
+    page.locator('#pdBpjsMinimumRef').fill('Keputusan fixture 2026')
+    page.locator('#pdBpjsNpp').fill('NPP-FIXTURE')
+    page.locator('#pdBpjsRisk').select_option('LOW')
     with page.expect_response(lambda response: '/api/payroll/setup/policy?' in response.url and response.request.method == 'POST') as saved:
         page.locator('#pdPolicySave').click()
     assert saved.value.status == 200, saved.value.text()
     assert saved.value.json()['data']['state'] == 'DRAFT'
     assert saved.value.json()['data']['can_calculate_payroll'] is False
+    assert saved.value.json()['data']['bpjs']['ready'] is True
+    page.wait_for_function("document.querySelector('#pdBpjsState').textContent === 'Default Project tersimpan'")
+    page.locator('[data-pd-setup-scope="employee"]').check()
+    with page.expect_response(lambda response: '/api/payroll/setup/policy?' in response.url and 'employee_id=50500' in response.url):
+        page.locator('#pdScopeEmployeeSelect').select_option('50500')
+    page.locator('#pdBpjsHealthWage').wait_for(state='visible')
+    assert page.locator('#pdBpjsHealthWage').input_value() == ''
+    assert page.locator('#pdBpjsRisk').input_value() == 'LOW'
+    assert '••••9999' in page.locator('#pdBpjsMembership').inner_text()
+    assert page.locator('#pdBpjsFinanceLink').get_attribute('href').endswith('/employees/50500/payroll-finance')
+    page.locator('#pdBpjsHealthWage').fill('15000000')
+    page.locator('#pdBpjsTkWage').fill('15000000')
+    for select in page.locator('[data-bpjs-participation]').all():
+        select.select_option('ACTIVE')
+    with page.expect_response(lambda response: '/api/payroll/setup/policy?' in response.url and response.request.method == 'POST') as employee_saved:
+        page.locator('#pdPolicySave').click()
+    assert employee_saved.value.status == 200, employee_saved.value.text()
+    assert employee_saved.value.json()['data']['bpjs']['calculation']['employee_total'] == 530863
+    page.wait_for_function("document.querySelector('#pdBpjsState').textContent === 'Siap dihitung'")
+    assert '530.863' in page.locator('#pdBpjsResult').inner_text()
     page.reload(wait_until='networkidle')
-    page.locator('#pdProjectPolicyForm').wait_for(state='visible')
-    assert page.locator('[data-policy-evidence-rule="project_schedule"] [data-policy-evidence-field="classification"]').input_value() == 'SOURCE_RECONCILED'
-    assert page.locator('[data-policy-evidence-rule="project_schedule"] [data-policy-evidence-field="reference"]').input_value() == '29_Rekonsiliasi_5P!Project Schedule'
+    page.locator('[data-pd-setup-scope="employee"]').check()
+    with page.expect_response(lambda response: '/api/payroll/setup/policy?' in response.url and 'employee_id=50500' in response.url):
+        page.locator('#pdScopeEmployeeSelect').select_option('50500')
+    page.wait_for_function("document.querySelector('#pdBpjsTkWage').value === '15000000'")
+    assert '530.863' in page.locator('#pdBpjsResult').inner_text()
+    artifacts=Path(p.__file__).parent / '.tmp-tests'
+    artifacts.mkdir(exist_ok=True)
+    page.wait_for_load_state('networkidle')
+    for close in page.locator('[data-notification-close]').all():
+        if close.is_visible(): close.click()
+    notifications=page.locator('[data-floating-notifications] .floating-notification')
+    if notifications.count(): notifications.last.wait_for(state='hidden')
+    page.locator('#pdBpjsSetup').screenshot(path=str(artifacts/'payroll-bpjs-2026-desktop.png'))
+    page.set_viewport_size({'width':390,'height':844})
+    page.evaluate("document.documentElement.setAttribute('data-theme','dark')")
+    page.locator('#pdBpjsSetup').screenshot(path=str(artifacts/'payroll-bpjs-2026-mobile.png'))
+    geometry=page.locator('#pdBpjsSetup').evaluate('''el => { const rows=[]; for(let p=el;p;p=p.parentElement) {const s=getComputedStyle(p);rows.push([p.id,p.className,p.getBoundingClientRect().width,s.display,s.gridTemplateColumns,s.minWidth]);} return rows; }''')
+    assert geometry[0][2] <= 390, geometry
+    assert page.locator('.bpjs-setup__table').first.evaluate('(el) => el.scrollWidth > el.clientWidth')
+    page.locator('#pdBpjsSetup').screenshot(path=str(artifacts/'payroll-bpjs-2026-mobile.png'))
+    with page.expect_response(lambda response: '/api/payroll/setup/policy?' in response.url and 'employee_id=50501' in response.url):
+        page.locator('#pdScopeEmployeeSelect').select_option('50501')
+    page.wait_for_function("document.querySelector('#pdBpjsTkWage').value === ''")
+    assert '530.863' not in page.locator('#pdBpjsResult').inner_text()
 
 
 
@@ -568,7 +611,7 @@ def test_site_period_policy_review_drafts_render_in_setup_payroll(configured_set
 
     page.locator('#pdReviewDraftRows summary').click()
 
-    assert 'BPJS JKK: parameter masih terbuka' in page.locator('#pdReviewDraftRows').inner_text()
+    assert 'BPJS resmi 2026 belum disimpan' in page.locator('#pdReviewDraftRows').inner_text()
 
     assert 'tidak digunakan untuk menghitung Payroll' in page.locator('#pdPolicyReview').inner_text()
 

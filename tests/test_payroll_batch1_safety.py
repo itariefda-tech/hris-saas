@@ -19,6 +19,7 @@ def payroll(tmp_path, monkeypatch):
     pid = p._create_payroll_record("stage5@test.local", "2026-07", 10_000_000, actor=actor)
     application = p.create_app()
     application.config["TESTING"] = True
+    application.config["PAYROLL_COMPENSATION_ENABLED"] = '0'
     monkeypatch.setattr(p, "_require_subscription_status", lambda *a, **k: None)
     monkeypatch.setattr(p, "_require_module_access", lambda *a, **k: None)
     monkeypatch.setattr(p, "_is_pro", lambda *a: True)

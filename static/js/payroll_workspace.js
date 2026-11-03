@@ -72,6 +72,7 @@
 
 
   let savedProfileSignature = null, savedProfileAt = '';
+  let loadedProfileAllowances = {};
 
 
 
@@ -440,7 +441,7 @@
 
 
 
-    const allowances = {};
+    const allowances = {...loadedProfileAllowances};
 
 
 
@@ -503,15 +504,15 @@
 
 
 
-      bpjs_enabled: Boolean(document.getElementById('payrollBpjsEnabled')?.checked),
+      ...(document.getElementById('payrollBpjsEnabled') ? {bpjs_enabled: Boolean(document.getElementById('payrollBpjsEnabled').checked)} : {}),
 
 
 
-      bpjs_kesehatan_enabled: Boolean(document.getElementById('payrollBpjsKesehatanEnabled')?.checked),
+      ...(document.getElementById('payrollBpjsKesehatanEnabled') ? {bpjs_kesehatan_enabled: Boolean(document.getElementById('payrollBpjsKesehatanEnabled').checked)} : {}),
 
 
 
-      bpjs_tk_enabled: Boolean(document.getElementById('payrollBpjsTkEnabled')?.checked),
+      ...(document.getElementById('payrollBpjsTkEnabled') ? {bpjs_tk_enabled: Boolean(document.getElementById('payrollBpjsTkEnabled').checked)} : {}),
 
 
 
@@ -524,7 +525,7 @@
 
 
 
-      allowances,
+      ...(document.querySelector('[data-payroll-allowance]') ? {allowances} : {}),
 
 
 
@@ -545,6 +546,7 @@
 
 
     profile = profile || {};
+    loadedProfileAllowances = {...(profile.allowances || {})};
 
 
 

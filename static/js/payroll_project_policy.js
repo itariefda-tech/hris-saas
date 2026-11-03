@@ -63,21 +63,6 @@
 
     'tax_rule_reference','bpjs_rule_reference'];
 
-  const bpjsFields = ['employer_rate_percent','employee_rate_percent','wage_basis','minimum_base',
-
-    'cap_mode','maximum_base','risk_class','rule_reference'];
-
-  const evidenceRows = [...form.querySelectorAll('[data-policy-evidence-rule]')];
-  const readEvidence = () => Object.fromEntries(evidenceRows.map(row => [row.dataset.policyEvidenceRule,
-    Object.fromEntries([...row.querySelectorAll('[data-policy-evidence-field]')]
-      .map(input => [input.dataset.policyEvidenceField, input.value.trim()]))]));
-  const renderEvidence = evidence => evidenceRows.forEach(row => {
-    const item = evidence?.[row.dataset.policyEvidenceRule] || {};
-    row.querySelectorAll('[data-policy-evidence-field]').forEach(input => {
-      input.value = item[input.dataset.policyEvidenceField] || (input.dataset.policyEvidenceField === 'classification' ? 'UNRESOLVED' : '');
-    });
-  });
-
   let current = null;
 
   let generation = 0;
@@ -268,81 +253,20 @@
 
 
 
-  function renderPrograms(programs) {
-
-    const body = root.querySelector('#pdPolicyBpjsPrograms'); body.replaceChildren();
-
-    programs.forEach(program => {
-
-      const row = element('tr'); row.append(element('td', program.program === 'HEALTH' ? 'Kesehatan' : program.program));
-
-      bpjsFields.forEach(field => {
-
-        const select = field === 'wage_basis' || field === 'cap_mode';
-
-        const input = element(select ? 'select' : 'input', null,
-
-          {class:'input', 'data-policy-program':program.program, 'data-policy-program-field':field,
-
-            'aria-label':`${program.program} ${field}`});
-
-        if (field === 'wage_basis') input.append(option('UNRESOLVED','Open'),option('EMPLOYEE_MEMBERSHIP_WAGE','Upah kepesertaan employee'),option('COMPONENT_RULE','Aturan basis komponen'));
-
-        else if (field === 'cap_mode') input.append(option('UNRESOLVED','Open'),option('NONE','Tanpa cap'),option('AMOUNT','Nominal cap'));
-
-        else if (['employer_rate_percent','employee_rate_percent','minimum_base','maximum_base'].includes(field)) {
-
-          input.type = 'number'; input.min = '0'; input.step = 'any';
-
-          input.max = field.includes('percent') ? '100' : '1000000000000';
-
-        } else { input.type = 'text'; input.maxLength = 500; }
-
-        input.value = program[field];
-
-        const cell = element('td'); cell.append(input); row.append(cell);
-
-      });
-
-      body.append(row);
-
-      const cap = row.querySelector('[data-policy-program-field="cap_mode"]');
-
-      const amount = row.querySelector('[data-policy-program-field="maximum_base"]');
-
-      const update = () => { amount.disabled = cap.value !== 'AMOUNT'; if (amount.disabled) amount.value = ''; };
-
-      cap.addEventListener('change', update); update();
-
-    });
-
-  }
-
-  function readPrograms() {
-
-    return [...root.querySelectorAll('#pdPolicyBpjsPrograms tr')].map(row => ({
-
-      program:row.querySelector('[data-policy-program]').dataset.policyProgram,
-
-      ...Object.fromEntries([...row.querySelectorAll('[data-policy-program-field]')]
-
-        .map(input => [input.dataset.policyProgramField, input.value.trim()]))}));
-
-  }
-
-  function renderComponents(catalogue, saved) {
+  function renderComponents(catalogue, saved, bpjsRuleVersion) {
     const body = document.getElementById('pdPolicyComponents');
     if (!body) return;
     body.replaceChildren();
     catalogue.forEach(item => {
-      const prior = saved.find(row => row.code === item.code) || {mode:'UNRESOLVED', reference:''};
-      const fixed = ['ACTUAL_OT','UNPAID_ABSENCE','WORKBOOK_TOTALS'].includes(item.code);
+      const prior = item.source === 'bpjs' ? {mode:'CANONICAL', reference:bpjsRuleVersion}
+        : saved.find(row => row.code === item.code) || {mode:'UNRESOLVED', reference:''};
+      const fixed = item.source === 'bpjs' || ['ACTUAL_OT','UNPAID_ABSENCE','WORKBOOK_TOTALS'].includes(item.code);
       const statutory = ['bpjs','tax'].includes(item.source);
       const mode = element('select', null, {class:'input','data-policy-component':item.code,'aria-label':`Penggunaan ${item.name}`});
       if (item.code === 'WORKBOOK_TOTALS') mode.append(option('REFERENCE','Referensi saja'));
       else {
         if (!fixed) mode.append(option('UNRESOLVED','Open'));
-        mode.append(option('CANONICAL','Sumber diusulkan / canonical'));
+        mode.append(option('CANONICAL',item.source === 'bpjs' ? 'Aturan BPJS resmi 2026' : 'Sumber diusulkan / canonical'));
         if (!fixed && !statutory) mode.append(option('INACTIVE','Tidak dipakai periode ini'));
       }
       mode.value = prior.mode; mode.disabled = fixed;
@@ -372,7 +296,7 @@
 
     for (const key of policyFields) form.elements[key].value = data.project_policy[key] || '';
 
-    renderEvidence(data.project_policy.evidence);
+
 
     for (const key of settingsFields) form.elements[key].value = data.settings[key] || '';
 
@@ -382,9 +306,9 @@
 
     renderPolicyNoteStates();
 
-    renderPrograms(data.settings.bpjs_programs);
+    window.PayrollBpjsSetup.render(data, scopeTarget);
 
-    renderComponents(data.component_catalogue, data.components);
+    renderComponents(data.component_catalogue, data.components, data.bpjs.rule_version);
 
     policyDraftFields.hidden = false;
 
@@ -676,13 +600,13 @@
       period, expected_version: current.saved?.version_no || 0,
 
       project_policy: {...Object.fromEntries(policyFields.map(key => [key, form.elements[key].value.trim()])),
-        evidence: readEvidence()},
+        evidence: current.project_policy.evidence},
 
       payroll_calculation_scheme: calculationScheme?.value || 'PRORATED_ATTENDANCE',
 
       settings: {...Object.fromEntries(settingsFields.map(key => [key, form.elements[key].value.trim()])),
 
-        bpjs_programs:readPrograms()},
+        bpjs_programs:current.settings.bpjs_programs, bpjs_policy:window.PayrollBpjsSetup.read()},
 
       components:readComponents(),
 
@@ -697,6 +621,7 @@
     const key = crypto.randomUUID();
 
     saving = true;
+    window.PayrollBpjsSetup.setBusy(true);
 
     contextPeriod.disabled = true;
 
@@ -721,6 +646,8 @@
       if (form.elements.period.value !== period) return;
 
       current = body.data;
+
+      window.PayrollBpjsSetup.render(current, target);
 
       if (calculationScheme && current.payroll_calculation_scheme) calculationScheme.value = current.payroll_calculation_scheme;
 
@@ -758,7 +685,7 @@
 
     }
 
-    finally { saving = false; contextPeriod.disabled = false; form.querySelector('#pdPolicySave').disabled = !current?.can_save; loadLatestButton.disabled = loading; }
+    finally { saving = false; window.PayrollBpjsSetup.setBusy(false); contextPeriod.disabled = false; form.querySelector('#pdPolicySave').disabled = !current?.can_save; loadLatestButton.disabled = loading; }
 
   });
 

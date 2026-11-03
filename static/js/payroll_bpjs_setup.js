@@ -1,0 +1,93 @@
+(() => {
+  'use strict';
+  const root = document.getElementById('pdBpjsSetup');
+  if (!root || root.dataset.initialized) return;
+  root.dataset.initialized = '1';
+  const fields = [...root.querySelectorAll('[data-bpjs-field]')];
+  const rupiah = value => new Intl.NumberFormat('id-ID', {style:'currency', currency:'IDR', maximumFractionDigits:2}).format(Number(value));
+  const percent = value => `${new Intl.NumberFormat('id-ID', {maximumFractionDigits:2}).format(Number(value))}%`;
+  let snapshot = null;
+  let employeeScope = false;
+  let canSave = false;
+  const node = (tag, text) => { const el = document.createElement(tag); if (text != null) el.textContent = text; return el; };
+  const statuses = () => Object.fromEntries([...root.querySelectorAll('[data-bpjs-participation]')].map(el => [el.dataset.bpjsParticipation, el.value]));
+  function conditionalFields() {
+    const inactive = Object.values(statuses()).includes('INACTIVE');
+    root.querySelector('#pdBpjsInactiveRow').hidden = !employeeScope || !inactive;
+    root.querySelector('#pdBpjsInactiveReason').required = employeeScope && inactive;
+    root.querySelector('#pdBpjsFamilyConsent').required = employeeScope && Number(root.querySelector('#pdBpjsFamily').value) > 0;
+  }
+  function changed() {
+    root.querySelector('#pdBpjsUnsaved').hidden = false;
+    root.querySelector('#pdBpjsState').textContent = 'Belum disimpan';
+    root.querySelector('#pdBpjsResult').replaceChildren();
+    conditionalFields();
+  }
+  root.addEventListener('input', changed);
+  root.addEventListener('change', changed);
+  window.PayrollBpjsSetup = {
+    render(data, target) {
+      snapshot = data.bpjs;
+      canSave = data.can_save;
+      employeeScope = target.scope === 'employee';
+      root.querySelector('#pdBpjsEmployeeFields').hidden = !employeeScope;
+      root.querySelector('[data-bpjs-employee-column]').hidden = !employeeScope;
+      root.querySelector('#pdBpjsScopeHint').textContent = employeeScope
+        ? 'Pengaturan untuk Employee dan periode terpilih. Nilai awal mengikuti Project; setelah disimpan, pengaturan berlaku khusus untuk Employee ini.'
+        : 'Project menyediakan default wilayah, upah minimum dan kelas risiko. Kepesertaan serta upah BPJS ditetapkan pada scope Employee.';
+      fields.forEach(el => { el.value = snapshot.policy[el.dataset.bpjsField]; el.disabled = !data.can_save; });
+      const membership = snapshot.membership || {};
+      root.querySelector('#pdBpjsMembership').textContent = `Kesehatan: ${membership.bpjs_health_number || 'nomor belum tersedia'} · ${membership.bpjs_health_status || 'status belum tersedia'} | Ketenagakerjaan: ${membership.bpjs_employment_number || 'nomor belum tersedia'} · ${membership.bpjs_employment_status || 'status belum tersedia'}`;
+      const link = root.querySelector('#pdBpjsFinanceLink');
+      if (data.employee_finance_url) link.href = data.employee_finance_url;
+      else link.removeAttribute('href');
+      const body = root.querySelector('#pdBpjsRules'); body.replaceChildren();
+      snapshot.programs.forEach(rule => {
+        const row = node('tr'); row.dataset.bpjsProgram = rule.program;
+        row.append(node('td', rule.label), node('td', rule.employer_rate ? percent(rule.employer_rate) : 'Pilih kelas risiko'),
+          node('td', percent(rule.employee_rate)), node('td', rule.cap ? `${rule.floor ? 'UMP/UMK s.d. ' : 'Maks. '}${rupiah(rule.cap)}` : 'Tanpa plafon'));
+        if (employeeScope) {
+          const select = node('select'); select.className = 'input';
+          select.dataset.bpjsParticipation = rule.program; select.setAttribute('aria-label', `Kepesertaan ${rule.label}`);
+          [['UNRESOLVED','Belum diverifikasi'],['ACTIVE','Aktif'],['INACTIVE','Tidak dihitung · beralasan']].forEach(([value,label]) => {
+            const option = node('option',label); option.value = value; select.append(option);
+          });
+          select.value = snapshot.policy.participation[rule.program]; select.disabled = !data.can_save;
+          const cell = node('td'); cell.append(select); row.append(cell);
+        }
+        body.append(row);
+      });
+      const result = root.querySelector('#pdBpjsResult'); result.replaceChildren();
+      root.querySelector('#pdBpjsState').textContent = snapshot.ready ? (employeeScope ? 'Siap dihitung' : 'Default Project tersimpan') : 'Perlu dilengkapi';
+      if (snapshot.pending.length) {
+        const list = node('ul'); snapshot.pending.forEach(text => list.append(node('li', text))); result.append(list);
+      }
+      if (snapshot.calculation) {
+        const calc = snapshot.calculation;
+        const total = node('div'); total.className = 'bpjs-total';
+        total.append(node('strong',`Potongan Employee: ${rupiah(calc.employee_total)}`), node('strong',`Beban perusahaan: ${rupiah(calc.company_total)}`));
+        const wrap = node('div'); wrap.className = 'project-table-wrap bpjs-setup__table';
+        wrap.tabIndex = 0; wrap.setAttribute('aria-label', 'Rincian hitung BPJS per program');
+        const table = node('table'); const head = node('thead'); const title = node('tr');
+        ['Program','Dasar upah','Employee','Perusahaan'].forEach(text => title.append(node('th',text))); head.append(title); table.append(head);
+        const values = node('tbody'); calc.programs.forEach(item => {
+          const row = node('tr'); row.append(node('td',item.label),node('td',rupiah(item.base)),node('td',rupiah(item.employee_amount)),node('td',rupiah(item.employer_amount))); values.append(row);
+        }); table.append(values); wrap.append(table);
+        result.append(total,wrap,node('p',`Hasil dari setup tersimpan untuk bulan iuran ${snapshot.period}. Generate memakai versi ini dan memeriksa kembali status Employee Finance.`));
+      }
+      const references = root.querySelector('#pdBpjsReferences'); references.replaceChildren();
+      snapshot.references.forEach(ref => { const item = node('li'); const link = node('a',ref.title); link.href = ref.url; link.target = '_blank'; link.rel = 'noopener'; item.append(link); references.append(item); });
+      root.querySelector('#pdBpjsUnsaved').hidden = true;
+      conditionalFields();
+    },
+    read() {
+      if (!snapshot.programs.length) return undefined;
+      return {...snapshot.policy,
+        ...Object.fromEntries(fields.map(el => [el.dataset.bpjsField, el.value.trim()])),
+        participation: employeeScope ? statuses() : snapshot.policy.participation};
+    },
+    setBusy(busy) {
+      root.querySelectorAll('input, select').forEach(el => { el.disabled = busy || !canSave; });
+    }
+  };
+})();

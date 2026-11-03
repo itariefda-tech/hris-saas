@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: repository
 owner: platform
-last_verified: 2026-11-02
+last_verified: 2026-11-03
 verified_against_commit: worktree
 supersedes:
   - docs/07-EVIDENCE/regression-reports/progress_updated_moudul_HRIS_Enterprise_outsource.md
@@ -40,7 +40,7 @@ before starting this code. Local copy/drop rehearsals do not certify live migrat
 | Attendance | FUNCTIONAL — MANUAL DEVICE UAT PENDING | [attendance.md](05-MODULES/attendance.md) | Roster readiness → events → calculations is certified; physical GPS/camera/QR remains manual. |
 | Leave | FUNCTIONAL | [leave.md](05-MODULES/leave.md) | Request lifecycle, canonical approval state, Attendance effect, and paid/unpaid Payroll effect are certified. |
 | Timesheet & Overtime | FUNCTIONAL | [timesheet-overtime.md](05-MODULES/timesheet-overtime.md) | Generate/review/approve/lock, Overtime approval/calculation/period lock, and Payroll consumption are certified. |
-| Payroll | FUNCTIONAL — OPERATOR/POLICY ACCEPTANCE PENDING | [payroll.md](05-MODULES/payroll.md) | Existing Payroll uses locked Timesheet/Overtime and Saved Profile. Setup Payroll Policy saves Project/Employee DRAFT revisions with per-rule v8 evidence class, reference and source version; BPJS/PPh21 draft is not used by Generate. The Existing panel provides workbook-independent Employee Compensation DRAFT for BASE/earnings, explicit Position BASE template and submission through the existing approval lifecycle. Draft rates do not change Generate. Five-Site policy/rate approval, statutory validation, GMI reference engine/reconciliation, run and operator acceptance remain open. |
+| Payroll | FUNCTIONAL — OPERATOR/POLICY ACCEPTANCE PENDING | [payroll.md](05-MODULES/payroll.md) | Existing Payroll preserves locked Timesheet/Overtime authority. Official PPU BPJS 2026 setup uses Project minimum wage/NPP/risk defaults and Employee reported wages/participation snapshots, validates Employee Finance and feeds Generate with versioned BPJS calculation. The v8 evidence UI and editable BPJS rate matrix are removed. Non-BPJS Compensation/policy, PPh21, GMI reconciliation and operator acceptance remain open. |
 | PKWT | PARTIAL | [pkwt.md](05-MODULES/pkwt.md) | Exact Employee identity and period containment exist; target-environment operation remains. |
 | Reporting | PARTIAL | [reporting.md](05-MODULES/reporting.md) | Read-only projections/exports exist; each report still requires parity with its domain owner. |
 | Patrol Ops | PARTIAL / ADD-ON | [patrol-ops.md](05-MODULES/patrol-ops.md) | Optional guarded add-on exists; production evidence remains explicit. |

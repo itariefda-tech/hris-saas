@@ -3,7 +3,7 @@ title: Blueprint Finalisasi Modul Setup Payroll Engine HRIS SaaS - GMI UAT
 document_type: reference
 status: ACTIVE
 module: payroll
-last_verified: 2026-11-02
+last_verified: 2026-11-03
 verified_against_commit: worktree
 supersedes: []
 code_references: []
@@ -11,7 +11,7 @@ code_references: []
 # Blueprint Finalisasi Modul Setup Payroll Engine HRIS SaaS — GMI UAT (Updated)
 
 **Dokumen arahan bisnis dan teknis untuk Codex · Repository: itariefda-tech/hris-saas**
-**Prioritas:** Payroll GMI untuk UAT; generalisasi dilakukan setelah UAT. Baseline sumber terbaru adalah workbook v8. Verifikasi aritmetika sumber, implementasi aplikasi, pengesahan policy, dan penerimaan UAT adalah checkpoint yang berbeda.
+**Prioritas:** Payroll GMI untuk UAT; generalisasi dilakukan setelah UAT. Baseline sumber non-BPJS terbaru adalah workbook v8; BPJS memakai aturan resmi PPU 2026. Verifikasi aritmetika sumber, implementasi aplikasi, pengesahan policy, dan penerimaan UAT adalah checkpoint yang berbeda.
 
 ---
 
@@ -47,7 +47,7 @@ Form Compensation Employee dapat membuat draft BASE/earning tanpa workbook, dan
 Policy menyimpan kelas bukti v8 per aturan di revisi DRAFT. Endpoint Setup legacy
 masih memakai extract private; approval rate, keputusan policy aktual lima Site,
 default lintas lima Site, Daily prorata, integrasi ledger dan engine reconciliation
-masih target berikutnya. BPJS/PPh21 draft belum menjadi parameter Generate Existing.
+masih target berikutnya. BPJS kini memakai setup resmi 2026; draft PPh21 belum menjadi parameter Generate Existing.
 Authority runtime tetap [Payroll canonical](../05-MODULES/payroll.md) dan ADR-005.
 
 ## 1. Tujuan, Prioritas, dan Batas Proyek
@@ -238,10 +238,20 @@ aktivasi komponen terkait/final run, tidak menahan pembangunan earnings/deductio
 ## 6. BPJS Kesehatan, Jamsostek, dan PPh 21
 
 ### BPJS & Jamsostek
-1. Pisahkan secara ketat *Employer Contribution* (Deduction 1) dan *Employee Deduction* (Deduction 2).
-2. Jika sumber berupa nominal, simpan nilai sumber sebagai input & hasil engine sebagai pembanding (jangan hitung ulang pakai persentase kecuali basis tarif dikonfirmasi).
-3. Mismatch payer/enrollment memicu review; nol tidak otomatis error atau diisi. Dua kasus excluded adalah arsip sumber, bukan antrean koreksi aktif atau contoh pengecualian sah.
-4. Laporkan terpisah per proyek: Karyawan aktif, total kontribusi perusahaan, total potongan, *exception*, dan selisih engine vs workbook.
+Keputusan owner 3 November 2026 menggantikan semua arahan BPJS berbasis workbook:
+gunakan aturan resmi pemerintah PPU 2026. V8/PAYROLL 16–15 bukan sumber parameter
+atau target penerimaan BPJS; nominal dan anomali sumber lama bersifat historis.
+
+1. Pisahkan kontribusi perusahaan dan potongan Employee per program.
+2. Project mengisi wilayah/upah minimum resmi, NPP dan kelas risiko JKK. Tarif dan
+   plafon ditentukan server menurut bulan iuran, bukan input bebas operator.
+3. Employee mengisi upah bulanan yang dilaporkan, status tiap program, alasan
+   pengecualian, keluarga tambahan JKN dan rujukan kuasa pemotongannya. Identitas
+   serta status BPJS tetap milik Employee Finance.
+4. Generate memakai snapshot BPJS Employee tersimpan yang lengkap; ulangi validasi
+   Finance saat Generate. Gunakan upah iuran tanpa prorata Attendance.
+5. Rekonsiliasi BPJS terhadap dasar kepesertaan dan tagihan resmi. Keringanan khusus
+   tidak otomatis berlaku. Approval run, PPh21 dan pembayaran tetap tahap terpisah.
 
 ### PPh 21 (Tahap Tersendiri)
 *   Pembahasan belum mengonfirmasi formula, basis pajak, PTKP, metode TER, dan *annualization*.

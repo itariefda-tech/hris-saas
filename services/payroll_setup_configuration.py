@@ -252,6 +252,7 @@ class SetupConfigurationService:
         return self._read(row) if row else None
 
     def policy_contract(self, period, employee_id=None):
+        from services.payroll_bpjs import defaults as bpjs_defaults, contract as bpjs_contract, finance_membership
         self._scope()
         project_default = self.latest(period) if employee_id is not None else None
         if employee_id is None:
@@ -260,6 +261,10 @@ class SetupConfigurationService:
             saved = self.latest_employee_policy(period, employee_id)
         effective = saved or project_default
         settings = effective['settings'] if effective else empty_policy_settings(period, self._policy_period_dates(period))
+        bpjs = bpjs_contract(settings.get('bpjs_policy') or bpjs_defaults(), settings['bpjs_period'],
+            employee=employee_id is not None,
+            finance=finance_membership(self.conn, self.tenant_id, employee_id) if employee_id is not None else None,
+            saved=bool(saved and saved['settings'].get('bpjs_policy')))
         site = self.conn.execute('SELECT payroll_calculation_scheme FROM sites WHERE id=? AND tenant_id=?',
                                  (self.site_id, self.tenant_id)).fetchone()
         return dict(period=period, saved=saved, settings=settings,
@@ -270,7 +275,7 @@ class SetupConfigurationService:
                     project_default_version=project_default['version_no'] if project_default else 0,
                     component_catalogue=[asdict(CATALOGUE[c]) for c in sorted(OTHER_CODES)],
                     storage_available=self.available(), state='DRAFT',
-                    can_calculate_payroll=False)
+                    can_calculate_payroll=False, bpjs=bpjs)
 
     def save_policy_draft(self, actor_id, payload, request_key, employee_id=None):
         """Append a Project- or Employee-scoped policy draft without writing rates."""
@@ -339,8 +344,16 @@ class SetupConfigurationService:
                 raise SetupConfigurationError('SETUP_CONFIRMATION_REFERENCE_REQUIRED')
         incoming = payload['settings']
         editable = {'pay_date','tax_period','bpjs_period','rounding','absence_method','tax_method','tax_rule_reference','bpjs_rule_reference','bpjs_programs'}
-        if not isinstance(incoming,dict) or set(incoming) != editable or any(not isinstance(v,str) or len(v)>500 for k,v in incoming.items() if k!='bpjs_programs'):
+        if not isinstance(incoming,dict) or set(incoming) not in (editable, editable | {'bpjs_policy'}) or any(not isinstance(v,str) or len(v)>500 for k,v in incoming.items() if k not in ('bpjs_programs','bpjs_policy')):
             raise SetupConfigurationError('SETUP_INVALID_SETTINGS')
+        if 'bpjs_policy' in incoming:
+            from services.payroll_bpjs import normalize, BpjsError, RULE_VERSION, rules
+            try:
+                incoming = {**incoming, 'bpjs_policy': normalize(incoming['bpjs_policy'], employee=employee_id is not None),
+                            'bpjs_rule_reference': RULE_VERSION}
+                rules(incoming['bpjs_period'], incoming['bpjs_policy']['jkk_risk'])
+            except BpjsError as exc:
+                raise SetupConfigurationError(str(exc)) from exc
         programs = incoming['bpjs_programs']
         if not isinstance(programs,list) or len(programs)!=len(PROGRAMS) or {p.get('program') for p in programs if isinstance(p,dict)} != set(PROGRAMS):
             raise SetupConfigurationError('SETUP_BPJS_PROGRAMS_INCOMPLETE')
@@ -377,6 +390,9 @@ class SetupConfigurationService:
             if row['code'] in ('ACTUAL_OT','UNPAID_ABSENCE'): modes={'CANONICAL'}
             if row['code']=='WORKBOOK_TOTALS': modes={'REFERENCE'}
             if row['mode'] not in modes: raise SetupConfigurationError('SETUP_INVALID_COMPONENT_TREATMENT')
+        if 'bpjs_policy' in incoming:
+            components = [{**row, 'mode':'CANONICAL', 'reference': incoming['bpjs_policy']['rule_version']}
+                          if CATALOGUE[row['code']].source == 'bpjs' else row for row in components]
         normalized = {'period':period,'expected_version':payload['expected_version'], 'settings':incoming,
                       'project_policy':policy, 'components':sorted(components,key=lambda row:row['code']), 'reason':reason.strip()}
         if calculation_scheme is not None:
@@ -449,6 +465,7 @@ class SetupConfigurationService:
     @staticmethod
     def list_review_drafts(conn, tenant_id, period, site_id=None):
         """Read Project and Employee policy drafts for a period and optional Site."""
+        from services.payroll_bpjs import contract as bpjs_contract, finance_membership
         period_dates(period)
         conn.row_factory = sqlite3.Row
         site_filter = ' AND r.site_id=?' if site_id is not None else ''
@@ -505,6 +522,10 @@ class SetupConfigurationService:
                     settings.get('project_policy', {}).get(key) != 'USER_CONFIRMED'
                     for key in ('project_schedule_status','corp_rate_status','daily_status','external_overtime_status')),
                 'bpjs_programs': programs, 'components': components,
+                'bpjs_official': bpjs_contract(settings['bpjs_policy'], settings['bpjs_period'],
+                    employee=employee_id is not None, saved=True,
+                    finance=finance_membership(conn, tenant_id, employee_id) if employee_id else None)
+                    if settings.get('bpjs_policy') else None,
                 'component_counts': {
                     'unresolved': sum(component['mode'] == 'UNRESOLVED' for component in components),
                     'canonical': sum(component['mode'] == 'CANONICAL' for component in components),
@@ -600,9 +621,11 @@ class SetupConfigurationService:
         for component in data['components']:
             if component['mode'] == 'UNRESOLVED' or (component['code'] in STATUTORY_CODES and not component['reference']):
                 pending.append('Lengkapi sumber/perlakuan ' + CATALOGUE[component['code']].name + '.')
-        for program in settings['bpjs_programs']:
-            if any(program[key] in ('','UNRESOLVED') for key in ('employer_rate_percent','employee_rate_percent','wage_basis','minimum_base','cap_mode','rule_reference')) or program['program']=='JKK' and not program['risk_class']:
-                pending.append('Lengkapi parameter applicable BPJS '+program['program']+'.')
+        if settings.get('bpjs_policy'):
+            from services.payroll_bpjs import contract as bpjs_contract
+            pending.extend(bpjs_contract(settings['bpjs_policy'], settings['bpjs_period'], saved=True)['pending'])
+        else:
+            pending.append('Simpan setup BPJS resmi 2026; matriks legacy bukan parameter perhitungan.')
         mapped = {r['employee_id']: r for r in data['rate_setups'] if r.get('employee_id')}
         if any(not r.get('employee_id') for r in data['rate_setups']):
             pending.append('Tarif Position lama disimpan sebagai riwayat; bukan penghasilan individual employee.')
@@ -787,6 +810,9 @@ class SetupConfigurationService:
             rate_setups.append(normalized['rate_setup']); rate_setups.sort(key=lambda r:(r.get('employee_id') or 0,r['rate_key']))
             if latest and 'project_policy' in latest['settings']:
                 settings = {**settings, 'project_policy': latest['settings']['project_policy']}
+            if latest and 'bpjs_policy' in latest['settings']:
+                # Source-rate compatibility saves do not own statutory BPJS.
+                settings.update({key: latest['settings'][key] for key in ('bpjs_policy','bpjs_period','bpjs_rule_reference')})
             cur = self.conn.execute('''INSERT INTO payroll_setup_configuration_revisions
               (tenant_id,site_id,period,version_no,previous_revision_id,source_fingerprint,settings_json,components_json,rate_setups_json,reason,created_by_user_id,created_at,request_key_hash,payload_hash)
               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)''', (self.tenant_id,self.site_id,payload['period'],payload['expected_version']+1,latest['id'] if latest else None,

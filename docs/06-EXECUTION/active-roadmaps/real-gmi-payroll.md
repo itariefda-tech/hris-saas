@@ -5,7 +5,7 @@ status: ACTIVE
 module: payroll
 concern: real-gmi-payroll
 owner: payroll
-last_verified: 2026-11-02
+last_verified: 2026-11-03
 verified_against_commit: worktree
 supersedes: []
 code_references:
@@ -49,6 +49,32 @@ code_references:
 
 # REAL GMI PAYROLL — EXECUTION ROADMAP
 
+## Keputusan aktif BPJS — 3 November 2026
+
+Owner menetapkan aturan pemerintah PPU 2026 sebagai satu-satunya acuan BPJS.
+Workbook v8 dan PAYROLL 16–15 tidak lagi menjadi sumber tarif, basis, plafon,
+kepesertaan, acceptance atau gate BPJS. Analisis BPJS workbook pada bagian historis
+di bawah hanya merekam kondisi sumber lama; tidak digunakan untuk pemasangan engine.
+
+Panel bukti v8 per aturan dan matriks parameter BPJS bebas telah diganti.
+Project menyimpan wilayah/UMP/UMK beserta keputusan resminya, NPP dan kelas risiko
+JKK. Employee menyimpan snapshot default Project, upah bulanan yang dilaporkan,
+kepesertaan lima program, alasan program tidak dihitung, serta keluarga tambahan
+JKN dan rujukan surat kuasa. Nomor/status BPJS dibaca dari Employee Finance.
+
+`services/payroll_bpjs.py` menentukan tarif pemerintah dan plafon menurut bulan iuran
+2026. Generate canonical memakai setup Employee tersimpan dan memeriksa kembali
+Finance; konfigurasi tidak lengkap memblokir penghitungan BPJS. Tarif app settings,
+matriks lama dan nominal workbook tidak menggantikan aturan tersebut. Upah iuran
+tidak diprorata mengikuti Attendance 16–15. BPJS tidak mengesahkan Compensation,
+policy non-BPJS, PPh21 atau Payroll run. Data operasional dan keringanan khusus
+tetap perlu verifikasi owner sebelum pemakaian nyata.
+
+Metadata bukti non-BPJS yang sudah tersimpan tetap ada dalam revisi; UI bukti yang
+dihapus tidak diperlukan untuk setup BPJS resmi. Tidak ada penghapusan data historis.
+
+Evidence engineering dan batas UAT: [BPJS resmi 2026](../../07-EVIDENCE/payroll-bpjs-official-setup-2026-11-03.md).
+
 ## Arah kerja aktif — form Setup Payroll dipertahankan, 2 November 2026
 
 **Mulai dari bagian ini.** Owner memilih mempertahankan bentuk form Setup Payroll
@@ -62,25 +88,18 @@ review. Jangan merombak form agar menyerupai mockup awal atau membuat writer bar
 | Surface sekarang | Yang sudah dapat dipakai | Batas yang harus terlihat saat melanjutkan |
 |---|---|---|
 | Filter Project + periode 16–15, scope Project/Employee | Memilih canonical `sites.id`, periode, lalu Employee dari Assignment Site/periode. | Pilihan Project dan tanggal harus terbawa sampai read, save, reload, dan kalkulasi referensi; jangan memakai ID legacy Project sebagai lokasi. |
-| Setup Payroll → Policy Payroll | Form Project dan Employee menyimpan revisi `DRAFT` berversi; Project Schedule, Corp Rate, absen, Daily, lembur eksternal, pay date, komponen, dan referensi sumber dapat ditinjau. Employee dapat mewarisi default Project untuk pengisian awal lalu menyimpan snapshot sendiri. | Draft dan catatan formula bukan approved policy atau input Generate Existing. Status bukti v8 harus dipisahkan dari approval. |
+| Setup Payroll → Policy Payroll | Form Project dan Employee menyimpan revisi `DRAFT` berversi; Project Schedule, Corp Rate, absen, Daily, lembur eksternal, pay date, komponen, dan referensi sumber dapat ditinjau. Employee dapat mewarisi default Project untuk pengisian awal lalu menyimpan snapshot sendiri. | Policy non-BPJS tetap DRAFT; BPJS mengikuti setup resmi 2026. Metadata bukti lama tidak menjadi approval. |
 | Setup Payroll → Review & Riwayat | Menampilkan draft Project/Employee, versi dan hal terbuka. | Register ini belum menjadi approval, run, atau hasil hitung. |
 | Compensation di panel Existing | Draft `SITE_POSITION_RATE` dan sebagian `EMPLOYEE_RATE` tersedia dengan ownership Compensation. | BASE Employee dan seluruh komponen kontrak belum selesai sebagai alur form-first tanpa workbook; draft tidak menjadi tarif approved atau input Generate secara otomatis. |
-| Sumber Data, profil Existing, dan Generate Existing | Readiness sumber serta alur Payroll existing tetap tersedia. | Generate Existing membaca profil dan konfigurasi aplikasi; ini belum run GMI v8 dan tidak membaca revisi Policy Project/Employee. Authority waktu tetap ADR-005. |
+| Sumber Data, profil Existing, dan Generate Existing | Readiness sumber serta alur Payroll existing tetap tersedia. | Generate Existing membaca Saved Profile dan snapshot BPJS resmi Employee; revisi policy non-BPJS belum menjadi tarif/run GMI v8. Authority waktu tetap ADR-005. |
 
-**Pengecualian perhitungan BPJS dan pajak:** field masa, metode, referensi, dan
-matriks program yang sudah ada di form boleh tetap dipakai untuk mencatat **draft
-dan bahan review**. Save/Load matriks BPJS telah diuji pada service, tetapi
-Generate Existing mengambil `bpjs_enabled` dari profil Employee serta
-`payroll_bpjs_rates`/`payroll_bpjs_caps` dari konfigurasi aplikasi. Engine existing
-menggunakan gross salary sebagai basis umum dan tidak membaca lima program dari
-revisi Policy. Pajak existing juga tidak membaca metode/referensi PPh21 pada draft
-Policy. Karena itu, perubahan field tersebut **tidak boleh ditampilkan atau
-ditafsirkan sebagai perubahan hitungan Generate**. Tarif, basis, cap, enrollment,
-kelas risiko, effective date, PTKP/YTD, metode pajak dan hasil final tetap perlu
-verifikasi applicable per Employee dan periode. Pisahkan employer cost dari
-employee deduction dan simpan nominal workbook sebagai pembanding, bukan
-mengubahnya diam-diam menjadi persentase. Dua baris BPJS Papertech yang dikecualikan
-dari 84 UAT aktif tetap ada dalam lineage sumber.
+**BPJS:** ikuti keputusan resmi 3 November di atas. Form BPJS baru dan snapshot
+Employee sudah menjadi jalur konfigurasi perhitungan resmi; parameter v8/legacy
+bukan acuan BPJS. Uji operasional dengan upah, NPP, wilayah, kelas risiko,
+kepesertaan serta tagihan yang disahkan owner.
+
+**PPh21:** metode/referensi di Policy masih bahan review; Generate belum membaca
+metode tersebut. PTKP/YTD, metode pajak dan hasil final tetap perlu verifikasi.
 
 ### Urutan pemasangan dari form sekarang
 
@@ -90,7 +109,7 @@ dari 84 UAT aktif tetap ada dalam lineage sumber.
    versi sumber, dan kelas bukti v8 untuk Project Schedule, Corp Rate, absen,
    Daily, dan lembur eksternal. Uji save/reload, beda BASE antar Employee satu
    jabatan, validasi scope, konflik versi, dan approval Compensation. Parameter
-   BPJS/PPh21 tetap draft review. **Exit:** input non-statutory dapat disimpan
+   BPJS memakai jalur resmi 2026; PPh21 tetap draft review. **Exit:** input non-statutory dapat disimpan
    dan dibaca ulang tanpa membuatnya payable atau approved diam-diam.
 2. **Batch B — reference engine dan snapshot lima Site (V8-06/07).** Bind versi
    policy yang terverifikasi ke snapshot read-only/review-required; hitung dengan
@@ -104,14 +123,14 @@ dari 84 UAT aktif tetap ada dalam lineage sumber.
    tampilkan source/engine/delta/reason per komponen serta employer cost terpisah.
    **Exit:** 84 sampel aktif memiliki status match/exception yang dapat ditelusuri;
    excluded tidak ikut angka UAT. Gap statutory ditandai, bukan diisi nol.
-4. **Batch D — BPJS dan PPh21 sebagai jalur verifikasi tersendiri.** Kumpulkan
-   keputusan applicable per program/per Employee dan masa 16–15, dasar upah,
-   enrollment, payer, cap/floor, risiko JKK, serta basis/metode/riwayat PPh21.
-   Validasi terhadap sumber v8, sumber legacy dan referensi resmi yang berlaku
-   pada periode tersebut; setujui policy sebelum binding versioned ke engine.
-   Uji kasus nol, batas cap, beda payer, pergantian periode, dan dua anomali
-   Papertech sebagai excluded. **Exit:** komponen BPJS dan pajak terhitung,
-   terpisah, dan direkonsiliasi; Formula Gate H/I baru dapat dinilai.
+4. **Batch D — verifikasi operasional BPJS resmi dan PPh21.** BPJS memakai
+   aturan pemerintah PPU 2026 melalui setup Project/Employee, bukan parameter atau
+   nominal v8/PAYROLL 16–15. Lengkapi dan verifikasi data aktual per program,
+   Employee, bulan iuran, upah dilaporkan, NPP, UMP/UMK, kelas risiko dan keluarga
+   tambahan. Rekonsiliasi terhadap tagihan resmi BPJS. Uji batas cap/floor,
+   pergantian Februari–Maret, kepesertaan dan snapshot Generate. PPh21 tetap
+   memerlukan verifikasi basis/metode/riwayat serta tahap binding tersendiri.
+   **Exit:** BPJS operasional diterima owner dan PPh21 diverifikasi sebelum net final.
 5. **Batch E — run, review, lock, laporan dan UAT (V8-10; fase J–O).** Gunakan
    approved Compensation, policy dan authority Timesheet/Overtime; bangun run,
    exception, approval, immutable lock, adjustment, register dan slip dari
@@ -163,7 +182,7 @@ Lihat [evidence V8-04/05](../../07-EVIDENCE/payroll-v8-04-05-form-policy-2026-11
 - [x] **V8-03 — Dokumen diselaraskan:** blueprint, roadmap dan pointer canonical diperbarui; Toro, default Corp Rate lima Project, Daily entitlement, payer/offset, hidden Loan, kit/Wagely dan batas rounding dicatat.
 - [x] **Checkpoint UI existing:** satu panel periode/nav, range badge, KPI redundan dihapus dan status ringkas dipasang. Skrip tidak lagi merujuk KPI; browser fokus 1 PASS pada sesi UI sebelumnya. Perubahan dokumen ini tidak menjalankan ulang browser.
 - [x] **V8-04 — Form-first Compensation Employee (engineering lokal):** input BASE dan komponen earning individual tersedia tanpa workbook; default BASE Jabatan hanya dipakai setelah aksi eksplisit dan direkam sebagai sumber. Draft berversi, scoped Site/Employee/periode, dapat disimpan/dibaca ulang dan diajukan melalui lifecycle Compensation. Dua Employee satu Jabatan dapat memiliki BASE berbeda. Rate nyata dan persetujuan approver belum diisi/dijalankan; Generate Existing tetap membaca Saved Profile, dan binding rate ke engine GMI adalah V8-06.
-- [x] **V8-05 — Metadata policy v8 (engineering lokal):** form Policy Project/Employee menyimpan revisi DRAFT dengan kelas bukti per aturan, rujukan dan versi sumber; data lama memperoleh default UNRESOLVED pada read. DESIGN_DEFAULT tidak berubah menjadi USER_CONFIRMED/APPROVED. Isi dan keputusan lima Site Mei, kelengkapan BPJS/PPh21, serta penerimaan operator tetap terbuka; BPJS/pajak tidak dipakai Generate Existing.
+- [x] **V8-05 — Metadata policy v8 (checkpoint 2 November; UI bukti dihapus 3 November):** revisi DRAFT mempertahankan metadata historis kelas bukti, rujukan dan versi sumber; data lama memperoleh default UNRESOLVED pada read. DESIGN_DEFAULT tidak berubah menjadi USER_CONFIRMED/APPROVED. Isi dan keputusan lima Site Mei, kelengkapan BPJS/PPh21, serta penerimaan operator tetap terbuka; BPJS mengikuti setup resmi 2026; draft pajak tidak dipakai Generate Existing.
 - [ ] **V8-06 — Reference engine lima Project:** versi aturan baru menggunakan policy revision dan divisor per Project; Corp Rate/absen/regular OT, Daily entitlement, gross/net normalized, payer offset dan hidden Loan. Runtime v1 masih PMR-only; jangan tandai lintas lima Project sudah implemented.
 - [ ] **V8-07 — Extract/snapshot refresh dan binding:** review private 86 source rows/84 aktif, matching Employee/Assignment bertanggal, mapping role, source fingerprint v8 dan policy revision. Buat revision baru; jangan menimpa snapshot/rate/source historical.
 - [ ] **V8-08 — Source item dan ledger:** approved external OT ber-source key/tanggal/overlap guard; Loan teridentifikasi, obligation kit/direct/payroll/hybrid, Wagely terpisah. Proposal entity workbook belum menjadi schema runtime.
@@ -1219,7 +1238,7 @@ benar-benar implemented/accepted. Centang fase hanya setelah exit criteria terpe
 [V8-04/05](../../07-EVIDENCE/payroll-v8-04-05-form-policy-2026-11-02.md).
 Pertahankan form Setup Payroll sekarang. Isi/approval rate Employee dan keputusan
 policy lima Site adalah checkpoint operasional terpisah; jangan menganggap fixture
-PASS sebagai penerimaan data nyata. Matriks BPJS dan field pajak tetap draft review.
+PASS sebagai penerimaan data nyata. BPJS mengikuti setup resmi 2026; field pajak tetap draft review.
 
 Kerjakan versi policy/snapshot baru,
 reference rules lima Site, refreshed source lineage dan engine-to-source reconciliation

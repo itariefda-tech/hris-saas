@@ -370,7 +370,6 @@
 
           <div class="form-row"><label class="label" for="pdPolicyTaxPeriod">Masa pajak</label><input class="input" id="pdPolicyTaxPeriod" name="tax_period" type="month" required></div>
 
-          <div class="form-row"><label class="label" for="pdPolicyBpjsPeriod">Bulan iuran BPJS</label><input class="input" id="pdPolicyBpjsPeriod" name="bpjs_period" type="month" required></div>
 
 
 
@@ -399,105 +398,12 @@
 
             <li class="pd-policy-notes__item"><div><strong>Referensi aturan PPh21</strong><p>PP 58/2023 jo PMK 168/2023: monthly TER except final period; final-period annual/part-year Pasal 17 reconciliation. Metode GROSS masih memerlukan persetujuan kebijakan; NET/gross-up memerlukan dasar kontrak. Per employee: identity, PTKP/category, taxable base and YTD required. PMK 105/2025 PPh21 DTP 2026 only after employer KLU and employee criteria verified.</p></div></li>
 
-            <li class="pd-policy-notes__item"><div><strong>Referensi aturan BPJS</strong><p>JKN Perpres 82/2018 jo 64/2020 jo 59/2024: 4% employer/1% worker, PPU base minimum applicable UMP/UMK and cap Rp12m. TK: PP 44/2015 jo PP 49/2023; JKP PP 37/2021 jo PP 6/2025 (0.36%=0.22% government+0.14% JKK recomposition; eligibility/enrollment required). JHT PP 46/2015 jo 60/2015; JP PP45/2015 and BPJSTK B/1226/022026 cap Rp11,086,300 from Mar 2026. Confirm member status, reported wage, risk class, Site minimum wage.</p></div></li>
 
           </ul>
 
         </section>
 
-        <details class="pd-sub-card" id="pdPolicyEvidenceCard" style="margin-top:16px;">
-          <summary class="pd-sub-card__header pd-sub-card__header--blue">Bukti policy v8 per aturan</summary>
-          <div class="pd-sub-card__body">
-            <p class="field-hint">Kelas bukti menjelaskan asal aturan, bukan status APPROVED. Isi rujukan sel dan versi sumber untuk setiap aturan yang telah ditelaah.</p>
-            <div class="pd-table-wrap pd-policy-matrix-wrap" tabindex="0" aria-label="Bukti aturan policy Payroll v8">
-              <table class="pd-policy-matrix">
-                <thead><tr><th>Aturan</th><th>Kelas bukti</th><th>Rujukan sumber</th><th>Versi sumber</th></tr></thead>
-                <tbody>
-                  {% for rule, label in [('project_schedule', 'Project Schedule'), ('corp_rate', 'Corp Rate'), ('daily', 'Daily'), ('external_overtime', 'Lembur eksternal')] %}
-                  <tr data-policy-evidence-rule="{{ rule }}">
-                    <td>{{ label }}</td>
-                    <td><select class="input" data-policy-evidence-field="classification" aria-label="Kelas bukti {{ label }}">
-                      <option value="UNRESOLVED">Belum ditetapkan</option>
-                      <option value="SOURCE_CONFIRMED">Dikonfirmasi sumber</option>
-                      <option value="SOURCE_RECONCILED">Direkonsiliasi sumber</option>
-                      <option value="DESIGN_DEFAULT">Default desain</option>
-                      <option value="COMPLIANCE_UNVERIFIED">Compliance belum diverifikasi</option>
-                    </select></td>
-                    <td><input class="input" type="text" maxlength="500" data-policy-evidence-field="reference" aria-label="Rujukan {{ label }}" placeholder="Sheet!sel atau dokumen keputusan"></td>
-                    <td><input class="input" type="text" maxlength="500" data-policy-evidence-field="source_version" aria-label="Versi sumber {{ label }}" placeholder="Contoh: workbook v8"></td>
-                  </tr>
-                  {% endfor %}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </details>
-
-        <details class="pd-sub-card pd-policy-bpjs-card" style="margin-top:16px;">
-
-          <summary class="pd-sub-card__header pd-sub-card__header--amber">
-
-            <span class="pd-sub-card__title-row">
-
-              <span class="pd-sub-card__icon-wrap pd-sub-card__icon-wrap--amber">
-
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-
-                </svg>
-
-              </span>
-
-              <span>Parameter program BPJS per periode</span>
-
-            </span>
-
-            <span class="exec-badge-pill exec-badge-pill--amber">BPJS Program</span>
-
-          </summary>
-
-          <div class="pd-sub-card__body">
-
-            <div class="pd-table-wrap pd-policy-matrix-wrap" tabindex="0" aria-label="Parameter BPJS policy Payroll">
-
-              <table class="pd-policy-matrix">
-
-                <thead>
-
-                  <tr>
-
-                    <th>Program</th>
-
-                    <th>Rate Project %</th>
-
-                    <th>Rate employee %</th>
-
-                    <th>Basis upah</th>
-
-                    <th>Batas bawah IDR</th>
-
-                    <th>Cap</th>
-
-                    <th>Batas atas IDR</th>
-
-                    <th>Kelas risiko</th>
-
-                    <th>Referensi aturan</th>
-
-                  </tr>
-
-                </thead>
-
-                <tbody id="pdPolicyBpjsPrograms"></tbody>
-
-              </table>
-
-            </div>
-
-          </div>
-
-        </details>
+        {% include 'dashboard/_payroll_bpjs_setup.html' %}
 
         <input id="pdPolicyReason" name="reason" type="hidden" value="Pembaruan policy payroll">
 
@@ -651,9 +557,11 @@
 
 </section>
 
-<script src="{{ url_for('static', filename='js/payroll_setup_scope.js', v='20261030-project-policy-scope') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_setup_scope.js', v='20261103-official-bpjs') }}" defer></script>
 
-<script src="{{ url_for('static', filename='js/payroll_project_policy.js', v='20261102-v8-evidence') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_bpjs_setup.js', v='20261103-official') }}" defer></script>
+
+<script src="{{ url_for('static', filename='js/payroll_project_policy.js', v='20261103-official-bpjs') }}" defer></script>
 
 <script src="{{ url_for('static', filename='js/payroll_project_rates.js', v='20261031-project-position-badge') }}" defer></script>
 

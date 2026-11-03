@@ -1534,7 +1534,8 @@
 
 
 
-      const value = draft.settings[key];
+      const value = key === 'bpjs_rule_reference'
+        ? (draft.bpjs_official ? 'Peraturan resmi BPJS PPU 2026' : '') : draft.settings[key];
 
 
 
@@ -1546,7 +1547,11 @@
 
 
 
-    (draft.bpjs_programs || []).forEach(program => list.append(element('li', `BPJS ${program.program}: ${program.status === 'OPEN' ? 'parameter masih terbuka' : 'siap ditinjau'}`)));
+    if (draft.bpjs_official) {
+      const bpjs = draft.bpjs_official;
+      list.append(element('li', `BPJS resmi 2026 · ${bpjs.period}: ${bpjs.ready ? 'setup lengkap' : 'perlu dilengkapi'}`));
+      bpjs.pending.forEach(message => list.append(element('li', message)));
+    } else list.append(element('li', 'BPJS resmi 2026 belum disimpan; parameter legacy tidak menjadi aturan hitung.'));
 
 
 
