@@ -12,17 +12,49 @@
     const grid=root.querySelector(group==='monthly'?'#pdTaxMonthlyAmounts':'#pdTaxAnnualAmounts');
     Object.entries(items).forEach(([key,text]) => {
       const row=node('div');row.className='form-row';const label=node('label',`${text} (Rp)`);label.className='label';label.htmlFor=`pdTax_${key}`;
-      const input=node('input');Object.assign(input,{id:`pdTax_${key}`,type:'number',min:'0',max:'1000000000000000',step:'0.01',value:'0',className:'input'});input.dataset.pphField=key;
+      const input=node('input');Object.assign(input,{id:`pdTax_${key}`,type:'number',min:'0',max:'1000000000000000',step:'0.01',value:'0',className:'input',placeholder:'Optional · kosong = Rp0 (nihil)'});input.dataset.pphField=key;
       row.append(label,input);grid.append(row);
     });
   });
   const fields=[...root.querySelectorAll('[data-pph-field]')];
-  let view=null, employee=false, canSave=false;
+  let view=null, employee=false, canSave=false, companyOption=null, projectName='';
   const rupiah = n => new Intl.NumberFormat('id-ID',{maximumFractionDigits:2}).format(Number(n));
   const category = code => ['TK0','TK1','K0'].includes(code)?'A':['TK2','TK3','K1','K2'].includes(code)?'B':code==='K3'?'C':'';
+
+  // Employer toggle (2 radio: COMPANY=company profile, MANUAL=project)
+  const employer = root.querySelector('#pdTaxEmployer');
+  const sourceCompanyRadio = root.querySelector('#pdTaxSourceCompany');
+  const sourceManualRadio = root.querySelector('#pdTaxSourceManual');
+  const companyLabel = root.querySelector('#pdTaxSourceCompanyLabel');
+  const projectLabel = root.querySelector('#pdTaxSourceProjectLabel');
+
+  function applyEmployerToggle() {
+    const isCompany = sourceCompanyRadio && sourceCompanyRadio.checked;
+    if (isCompany && companyOption) {
+      employer.value = companyOption.reference;
+      employer.readOnly = true;
+    } else if (!isCompany) {
+      // Project mode: pre-fill with project name if employer is currently the company reference
+      if (employer.value === (companyOption && companyOption.reference)) employer.value = projectName || '';
+      employer.readOnly = false;
+    }
+  }
+
+  if (sourceCompanyRadio) sourceCompanyRadio.addEventListener('change', () => { applyEmployerToggle(); changed(); });
+  if (sourceManualRadio) sourceManualRadio.addEventListener('change', () => { applyEmployerToggle(); changed(); });
+
   function conditions() {
-    root.querySelector('#pdTaxDailyRow').hidden=root.querySelector('#pdTaxClass').value!=='NONPERMANENT_DAILY';
-    root.querySelector('#pdTaxSubjectMonthsRow').hidden=root.querySelector('#pdTaxSubject').value!=='RESIDENT_PART_YEAR';
+    const regular=root.querySelector('#pdTaxClass').value==='REGULAR_EMPLOYEE';
+    const daily=root.querySelector('#pdTaxClass').value==='NONPERMANENT_DAILY';
+    const partial=root.querySelector('#pdTaxSubject').value==='RESIDENT_PART_YEAR';
+    const final=regular && (root.querySelector('#pdPolicyTaxPeriod').value.endsWith('-12') || root.querySelector('#pdTaxFinal').value!=='NONE');
+    root.querySelector('#pdTaxDailyRow').hidden=!daily;
+    root.querySelector('#pdTaxSubjectMonthsRow').hidden=!partial;
+    root.querySelector('#pdTaxPtkp').placeholder=daily?'Optional · tidak dipakai untuk harian':'Ambil PTKP dari Employee Finance';
+    root.querySelector('#pdTaxStart').placeholder=regular?'Wajib · bulan 1–12':'Optional · khusus pegawai tetap pajak';
+    root.querySelector('#pdTaxEmploymentMonths').placeholder=final?'Wajib · jumlah bulan bekerja':'Optional · wajib pada masa terakhir pegawai tetap';
+    root.querySelector('#pdTaxSubjectMonths').placeholder=final && partial?'Wajib · jumlah bulan subjektif':'Optional · untuk masa terakhir subjek sebagian tahun';
+    root.querySelector('#pdTaxYtdRef').placeholder=final?'Wajib · rekap saldo termasuk konfirmasi nihil':'Optional · wajib pada masa terakhir pegawai tetap';
     const c=category(root.querySelector('#pdTaxPtkp').value);
     root.querySelector('#pdTaxCategory').textContent=c?`Kategori TER ${c}`:'PTKP belum tersedia';
   }
@@ -49,10 +81,41 @@
   window.PayrollPph21Setup={
     render(data,target) {
       view=data.pph21; employee=target.scope==='employee';canSave=!!data.can_save;
+      companyOption=view?.employer_option || null;
+      projectName=(data.project && data.project.name) ? data.project.name.trim().toUpperCase() : '';
       if(!view) { root.hidden=true;return; } root.hidden=false;
       root.querySelector('#pdPph21Employee').hidden=!employee;
       root.querySelector('#pdPph21ScopeHint').textContent=employee?'Setup pajak untuk Employee dan masa terpilih. Hasil bulanan/tahunan tersedia pada rincian Generate; saldo kumulatif harus ditelaah satu pemberi kerja lintas Project.':'Project menyediakan default pemberi kerja dan metode. Klasifikasi, PTKP, penghasilan dan saldo pajak diisi khusus pada scope Employee.';
       fields.forEach(el=>{el.value=view.policy[el.dataset.pphField];el.disabled=!canSave;});
+
+      // Set up employer toggle labels and default
+      if (companyLabel) companyLabel.textContent = companyOption ? companyOption.label : 'Profil perusahaan';
+      if (projectLabel) projectLabel.textContent = projectName || 'Project terpilih';
+      if (sourceCompanyRadio) sourceCompanyRadio.disabled = !companyOption || !canSave;
+      if (sourceManualRadio) sourceManualRadio.disabled = !canSave;
+
+      // Determine which toggle is active from stored value
+      const storedRef = view.policy.employer_reference || '';
+      if (companyOption && storedRef === companyOption.reference) {
+        if (sourceCompanyRadio) sourceCompanyRadio.checked = true;
+        employer.readOnly = true;
+      } else if (storedRef) {
+        if (sourceManualRadio) sourceManualRadio.checked = true;
+        employer.readOnly = false;
+      } else {
+        // Default: company profile if available, else project
+        if (companyOption) {
+          if (sourceCompanyRadio) sourceCompanyRadio.checked = true;
+          employer.value = companyOption.reference;
+          employer.readOnly = true;
+        } else {
+          if (sourceManualRadio) sourceManualRadio.checked = true;
+          employer.value = projectName;
+          employer.readOnly = false;
+        }
+      }
+      employer.disabled = !canSave;
+
       root.querySelector('#pdTaxDaily').value=view.policy.daily_payments.map(row=>`${row.gross};${row.days}`).join('\n');
       const f=view.finance||{};
       root.querySelector('#pdTaxFinance').textContent=`Identitas pajak: ${f.tax_number||'belum tersedia'} · PTKP Finance: ${f.ptkp_status||'belum tersedia'}`;
@@ -69,10 +132,14 @@
     },
     read() {
       if(!view || !/^2026-/.test(root.querySelector('#pdPolicyTaxPeriod').value))return undefined;
-      if(!employee)return {...view.policy,...Object.fromEntries(fields.filter(el=>['employer_reference','facility'].includes(el.dataset.pphField)).map(el=>[el.dataset.pphField,el.value.trim()]))};
+      if(!employee)return {...view.policy,...Object.fromEntries(fields.filter(el=>['facility'].includes(el.dataset.pphField)).map(el=>[el.dataset.pphField,el.value.trim()])),employer_reference:employer.value.trim()};
       const daily=root.querySelector('#pdTaxDaily').value.trim();
-      return {...view.policy,...Object.fromEntries(fields.map(el=>[el.dataset.pphField,el.value.trim()])),daily_payments:daily?daily.split(/\r?\n/).filter(s=>s.trim()).map(line=>{const pair=line.split(';');return {gross:pair.length===2?pair[0].trim():'INVALID',days:pair[1]?.trim()||''};}):[]};
+      return {...view.policy,...Object.fromEntries(fields.map(el=>[el.dataset.pphField,el.value.trim()])),employer_reference:employer.value.trim(),daily_payments:daily?daily.split(/\r?\n/).filter(s=>s.trim()).map(line=>{const pair=line.split(';');return {gross:pair.length===2?pair[0].trim():'INVALID',days:pair[1]?.trim()||''};}):[]};
     },
-    setBusy(busy) {root.querySelectorAll('input,select,textarea,#pdTaxCopyFinance').forEach(el=>{el.disabled=busy||!canSave;});}
+    setBusy(busy) {
+      root.querySelectorAll('input,select,textarea,#pdTaxCopyFinance').forEach(el=>{el.disabled=busy||!canSave;});
+      if(sourceCompanyRadio) sourceCompanyRadio.disabled=busy||!canSave||!companyOption;
+      if(sourceManualRadio) sourceManualRadio.disabled=busy||!canSave;
+    }
   };
 })();

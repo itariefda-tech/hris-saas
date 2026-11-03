@@ -12,10 +12,22 @@
   const node = (tag, text) => { const el = document.createElement(tag); if (text != null) el.textContent = text; return el; };
   const statuses = () => Object.fromEntries([...root.querySelectorAll('[data-bpjs-participation]')].map(el => [el.dataset.bpjsParticipation, el.value]));
   function conditionalFields() {
-    const inactive = Object.values(statuses()).includes('INACTIVE');
+    const states = statuses();
+    const inactive = Object.values(states).includes('INACTIVE');
+    const healthInactive = employeeScope && states.HEALTH === 'INACTIVE';
+    const tkInactive = employeeScope && ['JKK','JKM','JHT','JP'].every(key=>states[key]==='INACTIVE');
+    const extra = Number(root.querySelector('#pdBpjsFamily').value) > 0;
     root.querySelector('#pdBpjsInactiveRow').hidden = !employeeScope || !inactive;
     root.querySelector('#pdBpjsInactiveReason').required = employeeScope && inactive;
-    root.querySelector('#pdBpjsFamilyConsent').required = employeeScope && Number(root.querySelector('#pdBpjsFamily').value) > 0;
+    root.querySelector('#pdBpjsFamilyConsent').required = employeeScope && extra;
+    root.querySelector('#pdBpjsFamilyConsent').placeholder=extra?'Wajib · rujukan surat kuasa pemotongan':'Optional · wajib jika ada keluarga tambahan';
+    root.querySelector('#pdBpjsHealthWage').placeholder=healthInactive?'Optional · Kesehatan tidak dihitung':'Wajib jika Kesehatan aktif';
+    root.querySelector('#pdBpjsTkWage').placeholder=tkInactive?'Optional · seluruh program TK tidak dihitung':'Wajib jika ada program TK aktif';
+    root.querySelector('#pdBpjsRegion').placeholder=healthInactive?'Optional · Kesehatan tidak dihitung':'Kabupaten/kota atau provinsi';
+    root.querySelector('#pdBpjsMinimum').placeholder=healthInactive?'Optional · Kesehatan tidak dihitung':'Sesuai keputusan wilayah';
+    root.querySelector('#pdBpjsMinimumRef').placeholder=healthInactive?'Optional · Kesehatan tidak dihitung':'Nomor keputusan gubernur / rujukan resmi';
+    root.querySelector('#pdBpjsNpp').placeholder=tkInactive?'Optional · seluruh program TK tidak dihitung':'Nomor pendaftaran perusahaan';
+    root.querySelector('#pdBpjsRisk option[value="UNRESOLVED"]').textContent=employeeScope && states.JKK==='INACTIVE'?'Optional · JKK tidak dihitung':'Pilih sesuai pendaftaran BPJS';
   }
   function changed() {
     root.querySelector('#pdBpjsUnsaved').hidden = false;

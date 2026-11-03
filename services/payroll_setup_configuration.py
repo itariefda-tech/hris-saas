@@ -278,10 +278,12 @@ class SetupConfigurationService:
                     can_calculate_payroll=False, bpjs=bpjs, pph21=self._pph21_contract(settings, employee_id, bool(saved)))
 
     def _pph21_contract(self, settings, employee_id=None, saved=False):
-        from services.payroll_pph21 import defaults, contract, finance_tax
-        return contract(settings.get('pph21_policy') or defaults(), settings['tax_period'], settings['tax_method'],
+        from services.payroll_pph21 import defaults, contract, finance_tax, employer_option
+        result = contract(settings.get('pph21_policy') or defaults(), settings['tax_period'], settings['tax_method'],
             employee=employee_id is not None, saved=bool(saved and settings.get('pph21_policy')),
             finance=finance_tax(self.conn, self.tenant_id, employee_id) if employee_id is not None else None)
+        result['employer_option'] = employer_option(self.conn, self.tenant_id)
+        return result
 
     def save_policy_draft(self, actor_id, payload, request_key, employee_id=None):
         """Append a Project- or Employee-scoped policy draft without writing rates."""

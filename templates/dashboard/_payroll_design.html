@@ -320,7 +320,7 @@
 
           <div class="form-row" id="payrollProjectCalculationSchemeRow">
             <label class="label" for="payrollProjectCalculationScheme">Metode Perhitungan Gaji · Policy Project</label>
-            <select id="payrollProjectCalculationScheme" name="payroll_calculation_scheme" form="pdProjectPolicyForm" class="input" disabled>
+            <select id="payrollProjectCalculationScheme" name="payroll_calculation_scheme" form="pdProjectPolicyForm" class="input">
               <option value="PRORATED_ATTENDANCE">Prorated berdasarkan kehadiran</option>
               <option value="FULL_MONTHLY_DEDUCTION">Gaji bulanan penuh dikurangi potongan</option>
             </select>
@@ -388,7 +388,7 @@
         </section>
 
         {% include 'dashboard/_payroll_bpjs_setup.html' %}
-        <link rel="stylesheet" href="{{ url_for('static', filename='css/payroll_pph21_setup.css', v='20261103') }}">
+        <link rel="stylesheet" href="{{ url_for('static', filename='css/payroll_pph21_setup.css', v='20261104-toggle') }}">
         {% include 'dashboard/_payroll_pph21_setup.html' %}
 
         <input id="pdPolicyReason" name="reason" type="hidden" value="Pembaruan policy payroll">
@@ -545,9 +545,9 @@
 
 <script src="{{ url_for('static', filename='js/payroll_setup_scope.js', v='20261103-official-tax') }}" defer></script>
 
-<script src="{{ url_for('static', filename='js/payroll_bpjs_setup.js', v='20261103-official') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_bpjs_setup.js', v='20261103-fields') }}" defer></script>
 
-<script src="{{ url_for('static', filename='js/payroll_pph21_setup.js', v='20261103') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_pph21_setup.js', v='20261104-toggle') }}" defer></script>
 <script src="{{ url_for('static', filename='js/payroll_project_policy.js', v='20261103-official-tax') }}" defer></script>
 
 <script src="{{ url_for('static', filename='js/payroll_project_rates.js', v='20261031-project-position-badge') }}" defer></script>

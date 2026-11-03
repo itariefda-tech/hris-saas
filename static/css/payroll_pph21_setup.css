@@ -1,3 +1,44 @@
+/* ── Employer source toggle (segmented 2-radio) ── */
+.pd-setup-scope { margin:0 0 8px; }
+.pd-segmented-control {
+  display: inline-flex;
+  gap: 0;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--panel) 80%, var(--border));
+}
+.pd-segmented-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 18px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s, color 0.15s;
+  border-right: 1.5px solid var(--border);
+}
+.pd-segmented-option:last-child { border-right: none; }
+.pd-segmented-option input[type="radio"] { display: none; }
+.pd-segmented-option:has(input:checked) {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  color: #fff;
+}
+.pd-segmented-option:hover:not(:has(input:checked)) {
+  background: color-mix(in srgb, var(--panel) 60%, var(--border));
+  color: var(--text);
+}
+.pd-segmented-option:has(input:disabled) { opacity: 0.45; cursor: not-allowed; }
+html[data-theme="light"] .pd-segmented-control {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+}
+html[data-theme="light"] .pd-segmented-option { border-color: #cbd5e1; }
+
+/* ── Tab nav ── */
 .pph21-tabs { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 16px; }
 .pph21-tabs button { padding:10px 14px; border:1px solid var(--border); border-radius:10px; background:color-mix(in srgb,var(--panel) 80%,var(--border)); color:var(--text); font-weight:750; cursor:pointer; }
 .pph21-tabs button[aria-selected="true"] { background:linear-gradient(135deg,#2563eb,#1d4ed8); color:#fff; }
@@ -7,4 +48,6 @@
 #pdPph21Pending ul { margin:0; padding-left:20px; color:var(--muted); font-size:13px; }
 #pdTaxRules details { margin:12px 0; }
 #pdTaxRules table { min-width:320px; }
+.payroll-field-unavailable { color:#ef4444; font-weight:850; }
+html[data-theme="light"] .payroll-field-unavailable { color:#dc2626; }
 html[data-theme="light"] .pph21-tabs button:not([aria-selected="true"]) { background:#f1f5f9; border-color:#cbd5e1; color:#1e293b; }

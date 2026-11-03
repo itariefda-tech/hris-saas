@@ -60,6 +60,8 @@ def normalize(policy, *, employee=False):
         if not isinstance(policy[key], str) or len(policy[key]) > 500:
             raise BpjsError('Field BPJS tidak valid.')
     result = deepcopy(policy)
+    if result['health_extra_dependents'] == '':
+        result['health_extra_dependents'] = '0'
     for key in ('minimum_wage', 'health_wage', 'tk_wage'):
         amount(result[key], optional=True)
     if result['minimum_wage'] and amount(result['minimum_wage']) > Decimal('12000000'):

@@ -78,6 +78,10 @@ def normalize(policy, *, employee=False):
     if policy['ptkp'] and policy['ptkp'] not in PTKP:
         raise Pph21Error('PTKP harus TK/0–TK/3 atau K/0–K/3; status lain memerlukan penelaahan.')
     for field in MONEY_FIELDS:
+        # Optional supplemental/balance amounts: blank means nihil, never unknown.
+        # Final-period balances still require reviewed evidence via ytd_reference.
+        if policy[field] == '':
+            policy[field] = '0'
         if not re.fullmatch(r'\d+(?:\.\d{1,2})?',policy[field]):
             raise Pph21Error('Nominal input PPh21 maksimal dua desimal: '+field)
         policy[field] = str(money(policy[field]))
@@ -96,6 +100,22 @@ def normalize(policy, *, employee=False):
         if any(policy[key]!=base[key] for key in EMPLOYEE_FIELDS):
             raise Pph21Error('Data pajak individual hanya diisi pada scope Employee.')
     return policy
+
+
+def employer_option(conn, tenant_id):
+    """Read the canonical tenant company label without creating a second master.
+
+    This is an explicit UI fill choice, not an automatic rewrite of saved employer
+    references: those references currently group finalized tax history.
+    """
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='company_profiles'").fetchone():
+        return None
+    row = conn.execute('SELECT legal_name, company_name FROM company_profiles WHERE tenant_id=?',
+                       (tenant_id,)).fetchone()
+    if not row:
+        return None
+    label = str(row['legal_name'] or row['company_name'] or '').strip()
+    return {'label': label, 'reference': ' '.join(label.split()).upper()} if label else None
 
 
 def month(period):
