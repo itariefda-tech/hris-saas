@@ -253,20 +253,21 @@
 
 
 
-  function renderComponents(catalogue, saved, bpjsRuleVersion) {
+  function renderComponents(catalogue, saved, bpjsRuleVersion, taxRuleVersion) {
     const body = document.getElementById('pdPolicyComponents');
     if (!body) return;
     body.replaceChildren();
     catalogue.forEach(item => {
       const prior = item.source === 'bpjs' ? {mode:'CANONICAL', reference:bpjsRuleVersion}
+        : item.source === 'tax' ? {mode:'CANONICAL', reference:taxRuleVersion}
         : saved.find(row => row.code === item.code) || {mode:'UNRESOLVED', reference:''};
-      const fixed = item.source === 'bpjs' || ['ACTUAL_OT','UNPAID_ABSENCE','WORKBOOK_TOTALS'].includes(item.code);
+      const fixed = ['bpjs','tax'].includes(item.source) || ['ACTUAL_OT','UNPAID_ABSENCE','WORKBOOK_TOTALS'].includes(item.code);
       const statutory = ['bpjs','tax'].includes(item.source);
       const mode = element('select', null, {class:'input','data-policy-component':item.code,'aria-label':`Penggunaan ${item.name}`});
       if (item.code === 'WORKBOOK_TOTALS') mode.append(option('REFERENCE','Referensi saja'));
       else {
         if (!fixed) mode.append(option('UNRESOLVED','Open'));
-        mode.append(option('CANONICAL',item.source === 'bpjs' ? 'Aturan BPJS resmi 2026' : 'Sumber diusulkan / canonical'));
+        mode.append(option('CANONICAL',item.source === 'bpjs' ? 'Aturan BPJS resmi 2026' : item.source === 'tax' ? 'Aturan PPh21 resmi 2026' : 'Sumber diusulkan / canonical'));
         if (!fixed && !statutory) mode.append(option('INACTIVE','Tidak dipakai periode ini'));
       }
       mode.value = prior.mode; mode.disabled = fixed;
@@ -300,15 +301,16 @@
 
     for (const key of settingsFields) form.elements[key].value = data.settings[key] || '';
 
-    if (!form.elements.tax_method.value) form.elements.tax_method.value = 'GROSS';
+    if (!form.elements.tax_method.value) form.elements.tax_method.value = 'UNRESOLVED';
 
     if (form.elements.reason) form.elements.reason.value = (form.elements.reason.type === 'hidden') ? (form.elements.reason.value || 'Pembaruan policy payroll') : '';
 
     renderPolicyNoteStates();
 
     window.PayrollBpjsSetup.render(data, scopeTarget);
+    window.PayrollPph21Setup.render(data, scopeTarget);
 
-    renderComponents(data.component_catalogue, data.components, data.bpjs.rule_version);
+    renderComponents(data.component_catalogue, data.components, data.bpjs.rule_version, data.pph21.rule_version);
 
     policyDraftFields.hidden = false;
 
@@ -606,7 +608,7 @@
 
       settings: {...Object.fromEntries(settingsFields.map(key => [key, form.elements[key].value.trim()])),
 
-        bpjs_programs:current.settings.bpjs_programs, bpjs_policy:window.PayrollBpjsSetup.read()},
+        bpjs_programs:current.settings.bpjs_programs, bpjs_policy:window.PayrollBpjsSetup.read(), pph21_policy:window.PayrollPph21Setup.read()},
 
       components:readComponents(),
 
@@ -622,6 +624,7 @@
 
     saving = true;
     window.PayrollBpjsSetup.setBusy(true);
+    window.PayrollPph21Setup.setBusy(true);
 
     contextPeriod.disabled = true;
 
@@ -648,6 +651,7 @@
       current = body.data;
 
       window.PayrollBpjsSetup.render(current, target);
+      window.PayrollPph21Setup.render(current, target);
 
       if (calculationScheme && current.payroll_calculation_scheme) calculationScheme.value = current.payroll_calculation_scheme;
 
@@ -685,7 +689,7 @@
 
     }
 
-    finally { saving = false; window.PayrollBpjsSetup.setBusy(false); contextPeriod.disabled = false; form.querySelector('#pdPolicySave').disabled = !current?.can_save; loadLatestButton.disabled = loading; }
+    finally { saving = false; window.PayrollBpjsSetup.setBusy(false); window.PayrollPph21Setup.setBusy(false); contextPeriod.disabled = false; form.querySelector('#pdPolicySave').disabled = !current?.can_save; loadLatestButton.disabled = loading; }
 
   });
 

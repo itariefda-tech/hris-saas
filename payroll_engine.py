@@ -118,6 +118,10 @@ def calculate_bpjs(config: dict[str, Any], gross_salary: float) -> dict[str, Any
 
 
 def calculate_tax_pph21(config: dict[str, Any], gross_salary: float, deductions_before_tax: float) -> dict[str, Any]:
+    if isinstance(config.get('official_pph21'), dict):
+        from services.payroll_pph21 import calculate
+        return calculate(config['official_pph21'], gross_salary, config.get('_calculated_bpjs', {}),
+                         attendance_absence=config.get('_actual_absence_deduction', 0))
     if not config.get("tax_enabled"):
         return {"enabled": False, "status": config.get("tax_status") or "", "monthly_tax": 0.0}
     override = config.get("monthly_tax_override")
@@ -232,7 +236,9 @@ def run_payroll_engine(employee: dict[str, Any], attendance_summary: dict[str, A
     thr = calculate_thr(config) if mode == PAYROLL_MODE_ADVANCED else calculate_thr({})
     overtime = calculate_overtime(config) if mode == PAYROLL_MODE_ADVANCED else calculate_overtime({})
     taxable_gross = basic["gross_salary"] + allowances["total"] + thr["amount"] + overtime["amount"]
-    tax = calculate_tax_pph21(config, taxable_gross, bpjs["employee_total"]) if mode == PAYROLL_MODE_ADVANCED else calculate_tax_pph21({}, taxable_gross, 0.0)
+    tax = calculate_tax_pph21({**config, '_calculated_bpjs': bpjs,
+        '_actual_absence_deduction': attendance_deductions['potongan_absen']}, taxable_gross, bpjs["employee_total"]) if mode == PAYROLL_MODE_ADVANCED else calculate_tax_pph21({}, taxable_gross, 0.0)
+    tax_allowance = float(tax.get('tax_allowance') or 0)
     total_deductions = (
         attendance_deductions["potongan_telat"]
         + attendance_deductions["potongan_absen"]
@@ -241,7 +247,7 @@ def run_payroll_engine(employee: dict[str, Any], attendance_summary: dict[str, A
     )
     net = calculate_net_salary(
         basic["gross_salary"],
-        allowances["total"],
+        allowances["total"] + tax_allowance,
         total_deductions,
         bpjs["employee_total"],
         tax["monthly_tax"],
@@ -278,6 +284,7 @@ def run_payroll_engine(employee: dict[str, Any], attendance_summary: dict[str, A
         },
         "bpjs": bpjs,
         "tax": tax,
+        "tax_allowance": tax_allowance,
         "thr": thr,
         "overtime": overtime,
         "gross": basic["gross_salary"],

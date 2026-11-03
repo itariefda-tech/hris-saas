@@ -275,7 +275,13 @@ class SetupConfigurationService:
                     project_default_version=project_default['version_no'] if project_default else 0,
                     component_catalogue=[asdict(CATALOGUE[c]) for c in sorted(OTHER_CODES)],
                     storage_available=self.available(), state='DRAFT',
-                    can_calculate_payroll=False, bpjs=bpjs)
+                    can_calculate_payroll=False, bpjs=bpjs, pph21=self._pph21_contract(settings, employee_id, bool(saved)))
+
+    def _pph21_contract(self, settings, employee_id=None, saved=False):
+        from services.payroll_pph21 import defaults, contract, finance_tax
+        return contract(settings.get('pph21_policy') or defaults(), settings['tax_period'], settings['tax_method'],
+            employee=employee_id is not None, saved=bool(saved and settings.get('pph21_policy')),
+            finance=finance_tax(self.conn, self.tenant_id, employee_id) if employee_id is not None else None)
 
     def save_policy_draft(self, actor_id, payload, request_key, employee_id=None):
         """Append a Project- or Employee-scoped policy draft without writing rates."""
@@ -344,7 +350,7 @@ class SetupConfigurationService:
                 raise SetupConfigurationError('SETUP_CONFIRMATION_REFERENCE_REQUIRED')
         incoming = payload['settings']
         editable = {'pay_date','tax_period','bpjs_period','rounding','absence_method','tax_method','tax_rule_reference','bpjs_rule_reference','bpjs_programs'}
-        if not isinstance(incoming,dict) or set(incoming) not in (editable, editable | {'bpjs_policy'}) or any(not isinstance(v,str) or len(v)>500 for k,v in incoming.items() if k not in ('bpjs_programs','bpjs_policy')):
+        if not isinstance(incoming,dict) or not editable <= set(incoming) <= editable | {'bpjs_policy','pph21_policy'} or any(not isinstance(v,str) or len(v)>500 for k,v in incoming.items() if k not in ('bpjs_programs','bpjs_policy','pph21_policy')):
             raise SetupConfigurationError('SETUP_INVALID_SETTINGS')
         if 'bpjs_policy' in incoming:
             from services.payroll_bpjs import normalize, BpjsError, RULE_VERSION, rules
@@ -353,6 +359,14 @@ class SetupConfigurationService:
                             'bpjs_rule_reference': RULE_VERSION}
                 rules(incoming['bpjs_period'], incoming['bpjs_policy']['jkk_risk'])
             except BpjsError as exc:
+                raise SetupConfigurationError(str(exc)) from exc
+        if 'pph21_policy' in incoming:
+            from services.payroll_pph21 import normalize as normalize_tax, Pph21Error, RULE_VERSION as TAX_VERSION, month
+            try:
+                incoming = {**incoming, 'pph21_policy': normalize_tax(incoming['pph21_policy'], employee=employee_id is not None),
+                            'tax_rule_reference': TAX_VERSION}
+                month(incoming['tax_period'])
+            except Pph21Error as exc:
                 raise SetupConfigurationError(str(exc)) from exc
         programs = incoming['bpjs_programs']
         if not isinstance(programs,list) or len(programs)!=len(PROGRAMS) or {p.get('program') for p in programs if isinstance(p,dict)} != set(PROGRAMS):
@@ -393,6 +407,9 @@ class SetupConfigurationService:
         if 'bpjs_policy' in incoming:
             components = [{**row, 'mode':'CANONICAL', 'reference': incoming['bpjs_policy']['rule_version']}
                           if CATALOGUE[row['code']].source == 'bpjs' else row for row in components]
+        if 'pph21_policy' in incoming:
+            components = [{**row, 'mode':'CANONICAL', 'reference': incoming['pph21_policy']['rule_version']}
+                          if CATALOGUE[row['code']].source == 'tax' else row for row in components]
         normalized = {'period':period,'expected_version':payload['expected_version'], 'settings':incoming,
                       'project_policy':policy, 'components':sorted(components,key=lambda row:row['code']), 'reason':reason.strip()}
         if calculation_scheme is not None:
@@ -522,6 +539,7 @@ class SetupConfigurationService:
                     settings.get('project_policy', {}).get(key) != 'USER_CONFIRMED'
                     for key in ('project_schedule_status','corp_rate_status','daily_status','external_overtime_status')),
                 'bpjs_programs': programs, 'components': components,
+                'pph21_official': service._pph21_contract(settings, employee_id, True),
                 'bpjs_official': bpjs_contract(settings['bpjs_policy'], settings['bpjs_period'],
                     employee=employee_id is not None, saved=True,
                     finance=finance_membership(conn, tenant_id, employee_id) if employee_id else None)
@@ -626,6 +644,7 @@ class SetupConfigurationService:
             pending.extend(bpjs_contract(settings['bpjs_policy'], settings['bpjs_period'], saved=True)['pending'])
         else:
             pending.append('Simpan setup BPJS resmi 2026; matriks legacy bukan parameter perhitungan.')
+        pending.extend(self._pph21_contract(settings, saved=True)['pending'])
         mapped = {r['employee_id']: r for r in data['rate_setups'] if r.get('employee_id')}
         if any(not r.get('employee_id') for r in data['rate_setups']):
             pending.append('Tarif Position lama disimpan sebagai riwayat; bukan penghasilan individual employee.')
@@ -813,6 +832,8 @@ class SetupConfigurationService:
             if latest and 'bpjs_policy' in latest['settings']:
                 # Source-rate compatibility saves do not own statutory BPJS.
                 settings.update({key: latest['settings'][key] for key in ('bpjs_policy','bpjs_period','bpjs_rule_reference')})
+            if latest and 'pph21_policy' in latest['settings']:
+                settings.update({key: latest['settings'][key] for key in ('pph21_policy','tax_period','tax_method','tax_rule_reference')})
             cur = self.conn.execute('''INSERT INTO payroll_setup_configuration_revisions
               (tenant_id,site_id,period,version_no,previous_revision_id,source_fingerprint,settings_json,components_json,rate_setups_json,reason,created_by_user_id,created_at,request_key_hash,payload_hash)
               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)''', (self.tenant_id,self.site_id,payload['period'],payload['expected_version']+1,latest['id'] if latest else None,

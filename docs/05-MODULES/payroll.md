@@ -43,6 +43,52 @@ code_references:
 
 # Payroll
 
+## PPh21 resmi 2026 — aturan, implementasi, dan verifikasi otomatis
+
+`services/payroll_pph21.py` owns `ID_PPH21_PP58_PMK168_2026_V1`.
+Canonical Generate resolves the saved Employee setup under tenant + canonical
+Site + Employee + Payroll period. It uses PP58/2023 monthly TER A/B/C and
+PMK168/2023 annual/final-period Pasal 17 reconciliation. Project supplies employer
+reference and Gross/Gross-up defaults; Employee supplies tax classification,
+Finance-aligned PTKP snapshot, validated NIK/NPWP status, subject-tax duration,
+taxable noncash/exempt annotations, qualified deductions and documented cumulative
+balances. No schema migration or second Finance/Compensation owner is introduced.
+Cash earnings continue to come from existing Payroll/Compensation inputs.
+
+A full-time PKWT employee with regular income is a regular employee for tax;
+outsourcing placement or a client change does not create a contractor or a new
+withholding employer. Nonpermanent monthly income uses TER even in December;
+nonmonthly payments use actual payment groups and daily averages (0% through
+Rp450,000; 0.5% through Rp2.5m; above that Pasal 17 on 50% daily average times days).
+The Employee classification is explicit, never inferred just from PKWT/Project.
+
+Monthly gross includes Payroll earnings/THR/OT plus employer JKK/JKM/Health
+premiums and declared taxable noncash benefits, minus documented exemptions and
+actual unpaid-absence salary reduction. Loans, fines and Employee Health premiums
+are not TER deductions. Employer JHT/JP are excluded. Annual qualified Employee
+JHT/JP/pension, religious contributions paid through the employer and job expense
+(5%, capped at Rp500k per actual employment month/Rp6m per year) reduce annual net.
+PKP is floored to thousands, then progressive 5/15/25/30/35% applies. Ordinary
+joining/leaving does not annualize income; partial subjective-tax obligation does.
+
+Annual and same-month opening balances are declared reconciliations, require source
+references and must cover the same legal employer across all Projects. Known
+finalized official Payroll snapshots provide a minimum consistency check; drafts
+and legacy estimates do not prove withholding. This is not an automatic tax ledger
+or a personal SPT aggregation of unrelated employers. Final negative tax is retained
+as an Employee refund. Gross-up adds a derived taxable cash allowance to net pay.
+
+Official Generate ignores manual tax overrides, mutable tax-rate application
+settings and legacy profile tax estimation. Incomplete setup, Finance PTKP mismatch,
+unsupported Net/foreign-subject/DTP cases block Generate. Finance is current-state;
+historical PTKP changes require review. Existing nonpersistable legacy preview
+helpers remain compatibility code, not canonical statutory calculation.
+
+User requested installation first and pytest in the next prompt. Compilation,
+JS syntax, template parsing and two statutory arithmetic examples are the present
+verification boundary; API/DB/browser/regression certification is pending.
+See [implementation checkpoint](../07-EVIDENCE/payroll-pph21-installation-2026-11-03.md).
+
 ## Setup BPJS resmi 2026 — Project dan Employee
 
 `services/payroll_bpjs.py` owns the PPU statutory rule version
@@ -78,7 +124,7 @@ and policy/masked Finance membership snapshots in `bpjs_json`. It ignores Attend
 application-rate overrides for official BPJS. An enabled legacy BPJS profile or ACTIVE Employee Finance membership without
 official setup fails closed. Saved complete official Employee setup is consumed even
 if the legacy profile toggle is off. Payroll run status and all upstream time gates
-remain separate from BPJS setup completeness. PPh21 calculation is unchanged.
+remain separate from BPJS setup completeness. PPh21 now follows the official contract above.
 
 Sources: [JKN Perpres 64/2020](https://peraturan.bpk.go.id/Download/127554/Perpres%20Nomor%2064%20Tahun%202020.pdf),
 [BPJSTK PPU rates](https://www.bpjsketenagakerjaan.go.id/penerima-upah.html),

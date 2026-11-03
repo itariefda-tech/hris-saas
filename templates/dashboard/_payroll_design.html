@@ -334,23 +334,7 @@
         <div class="pd-policy-draft-grid">
 
 
-          <div class="form-row">
 
-            <label class="label" for="pdPolicyTaxMethod">Metode PPh21</label>
-
-            <select id="pdPolicyTaxMethod" name="tax_method" class="input">
-
-              <option value="GROSS">Gross</option>
-
-              <option value="NET">Net</option>
-
-              <option value="GROSS_UP">Gross-up</option>
-
-              <option value="UNRESOLVED" hidden>Open / Belum ditetapkan</option>
-
-            </select>
-
-          </div>
 
 
 
@@ -368,7 +352,7 @@
 
           <div class="form-row"><label class="label" for="pdPolicyPayDate">Tanggal bayar terjadwal</label><input class="input" id="pdPolicyPayDate" name="pay_date" type="date"></div>
 
-          <div class="form-row"><label class="label" for="pdPolicyTaxPeriod">Masa pajak</label><input class="input" id="pdPolicyTaxPeriod" name="tax_period" type="month" required></div>
+
 
 
 
@@ -396,7 +380,7 @@
 
             <li class="pd-policy-notes__item" data-policy-note-status="absence"><div><strong>Perlakuan absen</strong><p>Hari absen eligible × Corp Rate.</p><button type="button" class="pd-policy-note-state" data-policy-custom-toggle="absence" data-state="off" aria-pressed="false" aria-label="Buka penyesuaian khusus Perlakuan absen"><span class="pd-policy-note-state__badge">OPEN</span><span class="pd-policy-note-state__status">OFF</span></button><div class="pd-policy-note-editor" data-policy-custom-editor="absence" hidden><input class="input" id="pdPolicyAbsence" name="absence_method" type="hidden" value="BASE_FIX_OT_DIVISOR"><input class="input" type="text" value="Belum ditetapkan" aria-label="Perlakuan absen khusus belum ditetapkan" readonly></div></div></li>
 
-            <li class="pd-policy-notes__item"><div><strong>Referensi aturan PPh21</strong><p>PP 58/2023 jo PMK 168/2023: monthly TER except final period; final-period annual/part-year Pasal 17 reconciliation. Metode GROSS masih memerlukan persetujuan kebijakan; NET/gross-up memerlukan dasar kontrak. Per employee: identity, PTKP/category, taxable base and YTD required. PMK 105/2025 PPh21 DTP 2026 only after employer KLU and employee criteria verified.</p></div></li>
+
 
 
           </ul>
@@ -404,6 +388,8 @@
         </section>
 
         {% include 'dashboard/_payroll_bpjs_setup.html' %}
+        <link rel="stylesheet" href="{{ url_for('static', filename='css/payroll_pph21_setup.css', v='20261103') }}">
+        {% include 'dashboard/_payroll_pph21_setup.html' %}
 
         <input id="pdPolicyReason" name="reason" type="hidden" value="Pembaruan policy payroll">
 
@@ -557,11 +543,12 @@
 
 </section>
 
-<script src="{{ url_for('static', filename='js/payroll_setup_scope.js', v='20261103-official-bpjs') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_setup_scope.js', v='20261103-official-tax') }}" defer></script>
 
 <script src="{{ url_for('static', filename='js/payroll_bpjs_setup.js', v='20261103-official') }}" defer></script>
 
-<script src="{{ url_for('static', filename='js/payroll_project_policy.js', v='20261103-official-bpjs') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_pph21_setup.js', v='20261103') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_project_policy.js', v='20261103-official-tax') }}" defer></script>
 
 <script src="{{ url_for('static', filename='js/payroll_project_rates.js', v='20261031-project-position-badge') }}" defer></script>
 

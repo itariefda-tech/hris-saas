@@ -726,7 +726,8 @@
 
 
 
-      document.getElementById(id).value = '';
+      const el = document.getElementById(id);
+      if (el) el.value = '';
 
 
 
@@ -1674,7 +1675,7 @@
 
 
 
-      const allowancesAndOt = Number(record.tunjangan || 0) + Number(breakdown.thr?.amount || 0) + Number(breakdown.overtime?.amount || 0);
+      const allowancesAndOt = Number(record.tunjangan || 0) + Number(breakdown.tax?.tax_allowance || 0) + Number(breakdown.thr?.amount || 0) + Number(breakdown.overtime?.amount || 0);
 
 
 
@@ -1990,7 +1991,7 @@
 
 
 
-      ['Tax Estimate', breakdown.tax?.monthly_tax || 0, true],
+      [breakdown.tax?.rule_version ? 'PPh21 masa ini / pengembalian (-)' : 'Tax Estimate (legacy)', breakdown.tax?.monthly_tax || 0, true],
 
 
 
@@ -2010,6 +2011,23 @@
 
 
 
+    if (breakdown.tax?.rule_version) {
+      const tax = breakdown.tax;
+      rows.push(['PPh21 — metode', `${tax.method} · ${tax.funding_method}`, false],
+        ['Masa pajak / kategori TER', `${tax.period} · ${tax.category || '-'}`, false],
+        ['Bruto pajak masa ini (akumulasi)', tax.gross_monthly_taxable_base, true],
+        ['Tunjangan PPh21 Gross-up', tax.tax_allowance || 0, true],
+        ['Premi perusahaan kena pajak', tax.employer_taxable_premiums, true],
+        ['Iuran Employee memenuhi syarat (pengurang tahunan)', tax.employee_eligible_pension, true]);
+      if (tax.ter_rate_percent != null) rows.push(['Tarif TER %', tax.ter_rate_percent, false]);
+      if (tax.method === 'PASAL17_FINAL') rows.push(
+        ['Tahunan — bruto', tax.annual_gross, true], ['Tahunan — biaya jabatan', tax.occupational_expense, true],
+        ['Tahunan — iuran pensiun/JHT/JP', tax.annual_pension, true], ['Tahunan — zakat wajib', tax.annual_donation, true],
+        ['Tahunan — neto aktual', tax.annual_net, true], ['Tahunan — neto disetahunkan', tax.annualized_net, true],
+        ['Tahunan — PTKP', tax.ptkp, true], ['Tahunan — PKP ribuan', tax.annual_taxable, true],
+        ['Tahunan — PPh21 terutang', tax.annual_tax, true], ['Tahunan — sudah dipotong', tax.previous_withholding, true],
+        ['Pengembalian PPh21 Employee', tax.refund, true]);
+    }
     root.innerHTML = '';
 
 
@@ -2142,7 +2160,7 @@
 
 
 
-    document.getElementById('calcAllowances').textContent = `Rp ${formatNumber(record.tunjangan || 0)}`;
+    document.getElementById('calcAllowances').textContent = `Rp ${formatNumber(Number(record.tunjangan || 0) + Number(payrollBreakdown(record).tax?.tax_allowance || 0))}`;
 
 
 
@@ -2402,7 +2420,7 @@
 
 
 
-    const headers = ['Employee', 'Period', 'Attendance Period', 'Pay Date', 'Schedule', 'Scheme', 'Official Source', 'Work Plan Review', 'Work Plan Review Approved', 'Work Plan Review Approved By', 'Cutover Ready', 'Review Reasons', 'Site', 'Workforce Scope', 'Client Scope Type', 'Site Scope Type', 'Base Salary', 'Gross Salary', 'Attendance Days', 'Late Days', 'Absent Days', 'Under Minimum Work Days', 'Leave Days', 'Work Plan Working Days', 'Work Plan Late Days', 'Work Plan Absent Days', 'Work Plan Under Minimum Days', 'Work Plan Off Days', 'Scheduled Work Days', 'Roster Source Days', 'Assignment Fallback Days', 'Mobile Work Days', 'Onsite Work Days', 'Work Plan Diff', 'Critical Diff Keys', 'Late Deduction', 'Absent Deduction', 'Under Minimum Deduction', 'Other Deduction', 'Allowance', 'BPJS Employee', 'BPJS Company', 'PPh21 Estimate', 'THR', 'Overtime', 'Net Salary', 'Status'];
+    const headers = ['Employee', 'Period', 'Attendance Period', 'Pay Date', 'Schedule', 'Scheme', 'Official Source', 'Work Plan Review', 'Work Plan Review Approved', 'Work Plan Review Approved By', 'Cutover Ready', 'Review Reasons', 'Site', 'Workforce Scope', 'Client Scope Type', 'Site Scope Type', 'Base Salary', 'Gross Salary', 'Attendance Days', 'Late Days', 'Absent Days', 'Under Minimum Work Days', 'Leave Days', 'Work Plan Working Days', 'Work Plan Late Days', 'Work Plan Absent Days', 'Work Plan Under Minimum Days', 'Work Plan Off Days', 'Scheduled Work Days', 'Roster Source Days', 'Assignment Fallback Days', 'Mobile Work Days', 'Onsite Work Days', 'Work Plan Diff', 'Critical Diff Keys', 'Late Deduction', 'Absent Deduction', 'Under Minimum Deduction', 'Other Deduction', 'Allowance', 'BPJS Employee', 'BPJS Company', 'PPh21 Estimate', 'THR', 'Overtime', 'Net Salary', 'Status', 'PPh21 Rule Version', 'Tax Period', 'Tax Method', 'TER Category', 'Taxable Gross', 'Tax Allowance', 'Annual Tax', 'Tax Refund'];
 
 
 
@@ -2490,7 +2508,10 @@
 
 
 
-        money(breakdown.overtime?.amount), record.total_gaji, record.status
+        money(breakdown.overtime?.amount), record.total_gaji, record.status,
+        breakdown.tax?.rule_version || '', breakdown.tax?.period || '', breakdown.tax?.method || '',
+        breakdown.tax?.category || '', breakdown.tax?.gross_monthly_taxable_base ?? '',
+        breakdown.tax?.tax_allowance_exact ?? '', breakdown.tax?.annual_tax ?? '', breakdown.tax?.refund ?? ''
 
 
 

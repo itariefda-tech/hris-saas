@@ -49,6 +49,27 @@ code_references:
 
 # REAL GMI PAYROLL — EXECUTION ROADMAP
 
+## Keputusan aktif PPh21 — 3 November 2026
+
+Owner meminta pemasangan mengikuti aturan resmi dan Kalkulator DJP; GMI hanya
+rujukan pembanding, tidak menggantikan aturan pajak. PPh21 bulanan dan tahunan
+terpisah dalam Setup Employee dan rincian hasil Generate. Service TER A/B/C,
+klasifikasi pegawai tetap pajak (termasuk PKWT penuh/teratur), pegawai tidak tetap
+bulanan/nonbulanan, Gross/Gross-up, bruto/pengurang, masa terakhir dan refund telah
+dipasang. Identitas/PTKP tetap milik Employee Finance; earning tetap milik jalur
+Payroll/Compensation existing. Default Project tidak menentukan status individu.
+
+Saldo kumulatif tahunan/satu masa harus direkonsiliasi satu pemberi kerja lintas
+Project, dengan rujukan dan jumlah bulan bekerja aktual. Snapshot Payroll resmi
+final menjadi pemeriksaan minimum saldo, bukan pengganti rekap pemberi kerja.
+Net lama, PPh26/treaty, pesangon final, dan fasilitas DTP yang belum diverifikasi
+tidak dihitung otomatis. Tidak ada tarif khusus hanya karena Client alih daya.
+
+**Status: IMPLEMENTED / VERIFICATION PENDING.** Sesuai instruksi owner, pytest,
+API/DB regression dan browser UAT ditunda ke prompt berikutnya. Pemeriksaan ringan
+hanya syntax/template serta dua contoh aritmetika PP58. Belum ada deployment atau
+pengesahan hasil payroll nyata. [Checkpoint dan daftar verifikasi berikutnya](../../07-EVIDENCE/payroll-pph21-installation-2026-11-03.md).
+
 ## Keputusan aktif BPJS — 3 November 2026
 
 Owner menetapkan aturan pemerintah PPU 2026 sebagai satu-satunya acuan BPJS.
@@ -98,8 +119,9 @@ Employee sudah menjadi jalur konfigurasi perhitungan resmi; parameter v8/legacy
 bukan acuan BPJS. Uji operasional dengan upah, NPP, wilayah, kelas risiko,
 kepesertaan serta tagihan yang disahkan owner.
 
-**PPh21:** metode/referensi di Policy masih bahan review; Generate belum membaca
-metode tersebut. PTKP/YTD, metode pajak dan hasil final tetap perlu verifikasi.
+**PPh21:** service resmi dan binding setup Employee ke Generate telah dipasang.
+Pytest/regresi/browser ditunda sesuai instruksi owner; PTKP, saldo kumulatif,
+klasifikasi komponen dan hasil operasional tetap memerlukan verifikasi.
 
 ### Urutan pemasangan dari form sekarang
 
@@ -109,7 +131,7 @@ metode tersebut. PTKP/YTD, metode pajak dan hasil final tetap perlu verifikasi.
    versi sumber, dan kelas bukti v8 untuk Project Schedule, Corp Rate, absen,
    Daily, dan lembur eksternal. Uji save/reload, beda BASE antar Employee satu
    jabatan, validasi scope, konflik versi, dan approval Compensation. Parameter
-   BPJS memakai jalur resmi 2026; PPh21 tetap draft review. **Exit:** input non-statutory dapat disimpan
+   BPJS dan PPh21 memakai jalur resmi 2026; verifikasi penuh PPh21 menunggu prompt berikutnya. **Exit:** input non-statutory dapat disimpan
    dan dibaca ulang tanpa membuatnya payable atau approved diam-diam.
 2. **Batch B — reference engine dan snapshot lima Site (V8-06/07).** Bind versi
    policy yang terverifikasi ke snapshot read-only/review-required; hitung dengan
@@ -128,8 +150,9 @@ metode tersebut. PTKP/YTD, metode pajak dan hasil final tetap perlu verifikasi.
    nominal v8/PAYROLL 16–15. Lengkapi dan verifikasi data aktual per program,
    Employee, bulan iuran, upah dilaporkan, NPP, UMP/UMK, kelas risiko dan keluarga
    tambahan. Rekonsiliasi terhadap tagihan resmi BPJS. Uji batas cap/floor,
-   pergantian Februari–Maret, kepesertaan dan snapshot Generate. PPh21 tetap
-   memerlukan verifikasi basis/metode/riwayat serta tahap binding tersendiri.
+   pergantian Februari–Maret, kepesertaan dan snapshot Generate. PPh21 telah
+   dipasang dan terikat ke Generate; lanjutkan pytest domain/batas TER, API/DB,
+   integrasi BPJS/gross-up/refund, browser dan parity Kalkulator DJP pada prompt berikutnya.
    **Exit:** BPJS operasional diterima owner dan PPh21 diverifikasi sebelum net final.
 5. **Batch E — run, review, lock, laporan dan UAT (V8-10; fase J–O).** Gunakan
    approved Compensation, policy dan authority Timesheet/Overtime; bangun run,

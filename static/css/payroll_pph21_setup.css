@@ -1,0 +1,10 @@
+.pph21-tabs { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 16px; }
+.pph21-tabs button { padding:10px 14px; border:1px solid var(--border); border-radius:10px; background:color-mix(in srgb,var(--panel) 80%,var(--border)); color:var(--text); font-weight:750; cursor:pointer; }
+.pph21-tabs button[aria-selected="true"] { background:linear-gradient(135deg,#2563eb,#1d4ed8); color:#fff; }
+.pph21-tabs button:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.pph21-setup .pph21-textarea { height:auto; min-height:130px; padding:10px; }
+.pph21-setup [role="tabpanel"] > .bpjs-setup__grid { margin:16px 0; }
+#pdPph21Pending ul { margin:0; padding-left:20px; color:var(--muted); font-size:13px; }
+#pdTaxRules details { margin:12px 0; }
+#pdTaxRules table { min-width:320px; }
+html[data-theme="light"] .pph21-tabs button:not([aria-selected="true"]) { background:#f1f5f9; border-color:#cbd5e1; color:#1e293b; }

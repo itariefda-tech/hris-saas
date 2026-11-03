@@ -1547,6 +1547,11 @@
 
 
 
+    if (draft.pph21_official) {
+      const tax = draft.pph21_official;
+      list.append(element('li', `PPh21 resmi · ${tax.period}: ${tax.ready ? 'setup lengkap' : 'perlu dilengkapi'}`));
+      tax.pending.forEach(message => list.append(element('li', message)));
+    }
     if (draft.bpjs_official) {
       const bpjs = draft.bpjs_official;
       list.append(element('li', `BPJS resmi 2026 · ${bpjs.period}: ${bpjs.ready ? 'setup lengkap' : 'perlu dilengkapi'}`));

@@ -47,7 +47,7 @@ Form Compensation Employee dapat membuat draft BASE/earning tanpa workbook, dan
 Policy menyimpan kelas bukti v8 per aturan di revisi DRAFT. Endpoint Setup legacy
 masih memakai extract private; approval rate, keputusan policy aktual lima Site,
 default lintas lima Site, Daily prorata, integrasi ledger dan engine reconciliation
-masih target berikutnya. BPJS kini memakai setup resmi 2026; draft PPh21 belum menjadi parameter Generate Existing.
+masih target berikutnya. BPJS dan PPh21 kini memakai setup resmi 2026; verifikasi lengkap PPh21 ditunda sesuai instruksi owner.
 Authority runtime tetap [Payroll canonical](../05-MODULES/payroll.md) dan ADR-005.
 
 ## 1. Tujuan, Prioritas, dan Batas Proyek
@@ -158,7 +158,7 @@ Buat katalog komponen *payroll* terpusat (konfigurabel per proyek, periode, jaba
 | **BPJS_HEALTH_EMPLOYEE** | Potongan karyawan (Deduction 2) | Mengurangi net salary. |
 | **JAMSOSTEK_EMPLOYER** | Kontribusi perusahaan (Deduction 1) | Biaya perusahaan, pisahkan dari potongan karyawan. |
 | **JAMSOSTEK_EMPLOYEE** | Potongan karyawan (Deduction 2) | Mengurangi net salary. |
-| **PPH21** | Potongan pajak karyawan | Tahap terpisah. Formula/perlakuan butuh validasi (belum disahkan). |
+| **PPH21** | Potongan pajak / refund dan tunjangan Gross-up | Service resmi TER/Pasal 17 terpasang; verifikasi penuh dan acceptance operasional menunggu. |
 | **ABSENCE_DEDUCTION** | Potongan ketidakhadiran | Dasar hitung dikonfigurasi (pola teramati: `Absen × Corp Rate`). |
 | **LOAN_DEDUCTION** | Potongan kewajiban karyawan | Kit hanya jika issue/agreement terbukti; Loan lain tetap LOAN_OTHER. Jangan menebak semua Loan sebagai kit. |
 | **WAGELY / SALARY_ADVANCE** | Potongan kasbon / tarik gaji awal | Hanya jika ada bukti transaksi sah. Pisahkan dari kit loan. |
@@ -253,12 +253,14 @@ atau target penerimaan BPJS; nominal dan anomali sumber lama bersifat historis.
 5. Rekonsiliasi BPJS terhadap dasar kepesertaan dan tagihan resmi. Keringanan khusus
    tidak otomatis berlaku. Approval run, PPh21 dan pembayaran tetap tahap terpisah.
 
-### PPh 21 (Tahap Tersendiri)
-*   Pembahasan belum mengonfirmasi formula, basis pajak, PTKP, metode TER, dan *annualization*.
-*   Maka: PPh 21 harus dikonfigurasi sebagai **tahap perhitungan tersendiri**.
-*   Pisahkan nilai sumber dari hitung engine.
-*   Jika belum lengkap, tandai perlunya *review*. Untuk UAT, pertahankan nilai nominal *workbook* sebagai pembanding sumber.
-*   Cocoknya total gaji (Net) **bukan** bukti bahwa perhitungan PPh 21 di engine benar. Harus divalidasi pihak berwenang GMI.
+### PPh21 resmi — pemasangan 3 November 2026
+
+*   PP58/2023 dan PMK168/2023 menjadi authority; [Kalkulator DJP](https://kalkulator.pajak.go.id/) menjadi pembanding bulanan/tahunan. GMI bukan sumber tarif/pengecualian pajak.
+*   TER A/B/C untuk masa bulanan; rekonsiliasi tahunan Pasal 17 pada masa terakhir pegawai tetap pajak. PKWT penuh/teratur termasuk pegawai tetap pajak; pindah Project tidak mereset tahun pajak pada pemberi kerja sama.
+*   Gross/Gross-up, premi perusahaan kena pajak, iuran Employee memenuhi syarat, natura/pengecualian, biaya jabatan, PTKP, kewajiban subjektif sebagian tahun, saldo satu masa/tahunan dan refund diatur melalui setup Employee tersimpan.
+*   Pegawai tidak tetap bulanan tetap TER; nonbulanan memakai setiap kelompok pembayaran aktual dan rata-rata harian. Net/PPh26/pesangon final/DTP belum terverifikasi diblokir, bukan ditebak.
+*   Binding ke canonical Generate dan snapshot `tax_json` terpasang. Pytest/API/DB/browser ditunda sesuai instruksi owner; belum boleh dinyatakan lolos regresi atau UAT nyata. [Checkpoint](../07-EVIDENCE/payroll-pph21-installation-2026-11-03.md).
+
 
 ---
 

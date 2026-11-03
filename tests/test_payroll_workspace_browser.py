@@ -189,7 +189,8 @@ def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace
     page.locator('#payrollIsThrPeriod').check()
     page.locator('#payrollTenureMonths').fill('6')
     page.locator('#payrollThrAmount').fill('1000')
-    page.locator('#payrollMonthlyTaxOverride').fill('2000')
+    if page.locator('#payrollMonthlyTaxOverride').count() > 0:
+        page.locator('#payrollMonthlyTaxOverride').fill('2000')
     with page.expect_response(lambda response: "/api/payroll/generate?" in response.url) as generated:
         page.locator('#btnGeneratePayroll').click()
     assert generated.value.status == 200, generated.value.text()
@@ -198,7 +199,8 @@ def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace
     assert posted[-1].post_data_json["is_thr_period"] is True
     assert posted[-1].post_data_json["tenure_months"] == 6
     assert posted[-1].post_data_json["thr_amount"] == 1000
-    assert posted[-1].post_data_json["monthly_tax_override"] == 2000
+    if "monthly_tax_override" in posted[-1].post_data_json:
+        assert posted[-1].post_data_json["monthly_tax_override"] == 2000
     record = generated.value.json()["data"]
     assert record["id"] == pid
     assert record["official_calculation_source"] == "approved_timesheet_and_overtime"
@@ -324,7 +326,7 @@ def test_export_filter_history_readonly_escaped_text_and_mobile(workspace_browse
     csv_rows = list(csv.reader(StringIO((tmp_path / "export.csv").read_text())))
     assert len(csv_rows) == 2
     assert csv_rows[1][0] == "'" + hostile_name
-    assert len(csv_rows[0]) == len(csv_rows[1]) == 47
+    assert len(csv_rows[0]) == len(csv_rows[1]) == 55
     page.locator("#payrollRows button").first.click(); page.locator("#payrollDetailModal.show").wait_for()
     assert "Legacy" in page.locator("#detailOfficialSource").inner_text()
     assert page.locator("#btnSavePayroll").is_disabled()

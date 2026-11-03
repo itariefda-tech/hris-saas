@@ -76154,6 +76154,32 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
     # Official Payroll uses the saved, period-scoped Employee BPJS setup. Raw
     # advanced overrides and old application rates cannot replace that snapshot.
     advanced_config.pop("official_bpjs", None)
+    advanced_config.pop("official_pph21", None)
+    if canonical_authority and not target_site_id:
+        from services.payroll_pph21 import Pph21Error, finance_tax
+        tax_conn = _db_connect()
+        try:
+            tax_finance = finance_tax(tax_conn, resolved_tenant, target_emp_id)
+        finally:
+            tax_conn.close()
+        if _payroll_bool(advanced_config.get('tax_enabled')) or any(
+                str(tax_finance.get(key, '')).upper() == 'ACTIVE'
+                for key in ('tax_status',)) or bool(tax_finance.get('ptkp_status')):
+            raise Pph21Error('Pilih satu Project untuk menghitung PPh21 resmi.')
+    if canonical_authority and target_emp_id and target_site_id and resolved_tenant:
+        from services.payroll_pph21 import resolve_for_payroll as resolve_pph21
+        tax_conn = _db_connect()
+        try:
+            tax_conn.execute('BEGIN')
+            official_pph21 = resolve_pph21(tax_conn, resolved_tenant, target_site_id,
+                target_emp_id, period, required=_payroll_bool(advanced_config.get('tax_enabled')))
+        finally:
+            tax_conn.close()
+        if official_pph21 is not None:
+            advanced_config['official_pph21'] = official_pph21
+            for key in ('monthly_tax_override','tax_enabled','tax_status','tax_brackets','ptkp',
+                        'occupational_expense_rate','occupational_expense_monthly_cap','round_pkp_thousand'):
+                advanced_config.pop(key, None)
     if canonical_authority and not target_site_id:
         from services.payroll_bpjs import BpjsError, finance_membership
         bpjs_conn = _db_connect()
@@ -76185,11 +76211,13 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
         advanced_config["overtime_amount"] = float(canonical_authority.get("approved_overtime_amount") or 0)
         advanced_config["overtime_hours"] = float(canonical_authority.get("approved_overtime_minutes") or 0) / 60.0
         advanced_config["overtime_multiplier"] = 1.0
-    tax_status = _normalize_tax_status(profile.get("tax_status") or "")
-    tax_config = _payroll_tax_config()
+    tax_status = (advanced_config['official_pph21']['policy_snapshot']['ptkp'] if 'official_pph21' in advanced_config
+                  else _normalize_tax_status(profile.get("tax_status") or ""))
+    tax_config = {} if 'official_pph21' in advanced_config else _payroll_tax_config()
     is_advanced = (
         bpjs_enabled
         or isinstance(advanced_config.get('official_bpjs'), dict)
+        or isinstance(advanced_config.get('official_pph21'), dict)
         or bool(tax_status)
         or _payroll_bool(advanced_config.get("is_thr_period"))
         or float(advanced_config.get("thr_amount") or 0) > 0

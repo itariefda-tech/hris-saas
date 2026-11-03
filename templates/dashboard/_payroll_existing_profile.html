@@ -421,7 +421,7 @@
         <!-- Sub Header Konfigurasi Profil & Parameter Periode -->
         <div class="pd-section-subheader" style="grid-column: 1 / -1; margin-top: 4px; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1.5px solid var(--border);">
           <span style="font-size: 13px; font-weight: 750; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text);">Konfigurasi Profil &amp; Parameter Periode</span>
-          <small class="field-hint" style="display:block;margin-top:6px;">THR Period, Tenure, THR Override, dan PPh21 Override hanya dikirim pada Generate ini; Saved Profile tidak menyimpannya.</small>
+          <small class="field-hint" style="display:block;margin-top:6px;">THR Period, Tenure dan THR Override hanya dikirim pada Generate ini. PPh21 dihitung dari Setup Payroll resmi tersimpan.</small>
         </div>
 
         <div class="form-row" id="payrollTaxStatusRow" data-employee-component="CONFIG" hidden>
@@ -463,10 +463,7 @@
           <input type="number" id="payrollThrAmount" class="input" min="0" step="1000" placeholder="Opsional" disabled>
         </div>
 
-        <div class="form-row payroll-generate-only-section" id="payrollMonthlyTaxOverrideRow" data-employee-component="CONFIG" hidden>
-          <label class="label" for="payrollMonthlyTaxOverride">PPh21 Override</label>
-          <input type="number" id="payrollMonthlyTaxOverride" class="input" min="0" step="1000" placeholder="Opsional" disabled>
-        </div>
+
 
         <!-- Hidden container for backward compatibility with scripts checking pdEmployeeGenerateSection -->
         <div id="pdEmployeeGenerateSection" hidden style="display:none;"></div>

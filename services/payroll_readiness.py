@@ -189,9 +189,33 @@ class PayrollReadinessService:
         normalize_tax = lambda value: str(value or "").upper().replace("/", "").replace(" ", "")
         tax_conflict = bool(profile.get("tax_status") and finance.get("ptkp_status") and normalize_tax(profile["tax_status"]) != normalize_tax(finance["ptkp_status"]))
         tax_present = finance.get("ptkp_status") and finance.get("tax_number")
-        add("tax", "WARNING" if tax_present and not tax_conflict else "BLOCKED",
-            "tax_source_conflict" if tax_conflict else "tax_authority_policy_pending" if tax_present else "tax_profile_incomplete",
-            "PTKP/identitas pajak dan penyatuan sumber Tax perlu diverifikasi.", "finance", finances, policies=("GMI-POL-10",))
+
+        from services.payroll_pph21 import resolve_for_payroll as resolve_pph21, Pph21Error
+        from services.payroll_setup_configuration import SetupConfigurationError
+        tax_site = site_id or (next(iter(sites)) if len(sites)==1 else None)
+        tax_ready = False
+        if tax_site and tax_present and not tax_conflict:
+            try:
+                tax_context = resolve_pph21(self.conn, tenant_id, tax_site, employee_id, period_end[:7])
+                if tax_context:
+                    facts['pph21'] = tax_context
+                    tax_ready = True
+            except (Pph21Error, SetupConfigurationError) as exc:
+                facts['pph21'] = {'pending': str(exc)}
+
+        if tax_conflict:
+            add("tax", "BLOCKED", "tax_source_conflict",
+                "PTKP pada Profil Payroll tidak sesuai dengan PTKP Employee Finance.", "finance", finances, policies=("GMI-POL-10",))
+        elif not tax_present:
+            add("tax", "BLOCKED", "tax_profile_incomplete",
+                "PTKP/identitas pajak dan penyatuan sumber Tax perlu diverifikasi.", "finance", finances, policies=("GMI-POL-10",))
+        elif tax_ready:
+            add("tax", "READY", "official_pph21_setup_complete",
+                "Setup PPh21 resmi lengkap; saldo dan sumber penghasilan tetap memerlukan review sebelum pembayaran.",
+                "payroll", policies=("GMI-POL-10",))
+        else:
+            add("tax", "WARNING", "tax_authority_policy_pending",
+                "Lengkapi atau sahkan setup PPh21 resmi untuk periode Payroll ini.", "finance", finances, policies=("GMI-POL-10",))
         bpjs_present = finance.get("bpjs_health_number") and finance.get("bpjs_employment_number")
         add("bpjs", "WARNING" if bpjs_present else "BLOCKED", "bpjs_program_policy_pending" if bpjs_present else "bpjs_membership_or_exemption_required",
             "Lengkapi kepesertaan atau dasar pengecualian, lalu sahkan kebijakan per program.", "finance", finances, policies=("GMI-POL-09",))

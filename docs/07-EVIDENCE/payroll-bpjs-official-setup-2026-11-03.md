@@ -54,10 +54,16 @@ the loaded profile cache and BPJS form state.
 
 ## Verification
 
+- Final cross-module regression: **152 PASS, 0 FAIL, 0 ERROR, 0 SKIP**
+  in 799.680 seconds, recorded in
+  `.tmp-tests/payroll-bpjs-2026-regression.xml`. Scope: official BPJS,
+  Setup configuration, Design browser, Compensation batch 2, batch 1 safety,
+  source DS5, Project scope and Workspace browser.
 - Focused final statutory/domain/API/persistence/Generate checks:
   `python -m pytest -q --tb=short --show-capture=no --junitxml=.tmp-tests/payroll-bpjs-2026-final-unit.xml tests/test_payroll_bpjs.py`:
-  **30 PASS, 0 FAIL, 0 SKIP**.
-- Additional fractional-wage precision regression: **1 PASS, 0 FAIL, 0 SKIP**;
+  **31 PASS, 0 FAIL, 0 SKIP** in 34.13 seconds, including the final snapshot
+  and fractional-wage precision checks.
+- Fractional-wage precision regression is included in those 31 checks;
   a reported wage of Rp5,010,377.25 retains JHT exact amounts Rp100,207.545
   Employee and Rp185,383.95825 employer before presentation formatting.
 - Targeted browser rerun of official BPJS save/reload/mobile, Saved Profile to
