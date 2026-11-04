@@ -21,7 +21,7 @@ def test_pkwt_template_renders_workspace_and_api_loader():
     template = environment.get_template("dashboard/admin_pkwt.html")
     html = template.render(
         user=type("User", (), {"email": "hr@example.test", "role": "hr_superadmin", "selfie_path": None, "must_change_password": False})(),
-        employees=[], assignments=[], permissions={"pkwt_view": True}, menu_visibility={},
+        employees=[], assignments=[], permissions={"pkwt_view": True, "pkwt_generate_document": True}, menu_visibility={},
         csrf_token="test", enabled_theme_options=[], current_theme="light",
     )
     assert "data-pkwt-root" in html
@@ -33,6 +33,11 @@ def test_pkwt_template_renders_workspace_and_api_loader():
     assert 'class="hr-settings-shell"' in html
     assert 'class="card hr-binder"' in html
     assert 'class="hr-binder-panel pkwt-shell"' in html
+    assert 'data-pkwt-can-generate="1"' in html
+    assert 'data-pkwt-col="action">Aksi</th>' in html
+    assert 'name="wage_amount" type="number"' in html
+    assert "headers['X-CSRF-Token']=csrfToken" in html
+    assert "meta[name=\"csrf-token\"]" in html
     assert 'aria-label="Assignment Workspace Tabs"' in html
     assert 'class="tab-btn hr-binder-tab active"' in html
     assert 'data-pkwt-panel="list"' in html and 'data-pkwt-panel="list" hidden' not in html
@@ -52,16 +57,27 @@ def test_pkwt_form_labels_use_the_standard_label_size():
     assert ".pkwt-field label{font-size:12px;color:var(--muted);font-weight:700}" in source
 
 
+def test_pkwt_create_api_sends_csrf_header_in_both_views():
+    for relative_path in (
+        "templates/dashboard/admin_pkwt.html",
+        "templates/dashboard/_pkwt_assignment_workspace.html",
+    ):
+        source = (ROOT / relative_path).read_text(encoding="utf-8")
+        assert "headers['X-CSRF-Token']=csrfToken" in source
+        assert "meta[name=\"csrf-token\"]" in source
+
+
 def test_pkwt_create_panel_uses_assignment_spacing_without_an_empty_status_gap():
     source = (ROOT / "templates/dashboard/_pkwt_assignment_workspace.html").read_text(encoding="utf-8")
 
     assert ".pkwt-shell{display:grid;gap:18px}" in source
     assert ".pkwt-shell>.pkwt-note:empty{display:none}" in source
-    assert ".pkwt-card{border:1px solid var(--border);border-radius:14px;padding:14px" in source
+    assert ".pkwt-card{border:1px solid color-mix(in srgb,var(--accent) 15%,var(--border));border-radius:16px;padding:20px 22px" in source
 
 
 def test_pkwt_list_uses_standard_two_label_columns():
     source = (ROOT / "templates/dashboard/admin_pkwt.html").read_text(encoding="utf-8")
+    export_js = (ROOT / "static/js/pkwt_pdf_export.js").read_text(encoding="utf-8")
 
     assert 'class="table pkwt-table"' in source
     assert source.count('class="pkwt-head-sub"') == 7
@@ -71,5 +87,10 @@ def test_pkwt_list_uses_standard_two_label_columns():
     assert "PKWT Ke-<span" in source and ">Nomor</span>" in source
     assert "Status<span" in source and ">Sisa</span>" in source
     assert "Keputusan<span" in source and ">Client</span>" in source
-    assert "Dokumen<span" in source and ">Aksi</span>" in source
-    assert 'colspan="7"' in source
+    assert "Dokumen<span" in source and ">Status</span>" in source
+    assert 'data-pkwt-col="action">Aksi</th>' in source
+    assert 'data-export-pdf=' in source and 'aria-label="Ekspor PDF PKWT' in source
+    assert "filename='js/pkwt_pdf_export.js'" in source
+    assert 'colspan="8"' in source
+    assert "X-CSRF-Token" in export_js
+    assert "document.pdf" in export_js

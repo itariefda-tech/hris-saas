@@ -208,3 +208,172 @@ def test_direct_pkwt_and_logistics_routes_render_unified_cockpit(client_with_sit
     html_pkwt = res_pkwt.get_data(as_text=True)
     assert 'id="assignmentProjectFilterForm"' in html_pkwt
     assert 'data-pkwt-root' in html_pkwt
+
+
+def test_pkwt_export_pdf_requires_manual_wage_and_serves_saved_pdf(
+    client_with_sites, monkeypatch, tmp_path
+):
+    from services import pkwt
+    import json
+
+    monkeypatch.setenv("PRESENSI_GENERATED_ROOT", str(tmp_path / "generated"))
+    monkeypatch.setattr(presensi, "_generated_storage_root", lambda: str(tmp_path / "generated"))
+    monkeypatch.setattr(
+        presensi,
+        "_effective_permissions_for",
+        lambda user: {
+            "manage_assignments": True,
+            "pkwt_view": True,
+            "pkwt_generate_document": True,
+            "logistics_view": True,
+        },
+    )
+    conn = presensi._db_connect()
+    try:
+        presensi._ensure_employee_core7_phase5_schema(conn)
+        conn.execute("UPDATE employees SET ktp_number='ID-SYNTH-001' WHERE id=1")
+        conn.execute("UPDATE assignments SET job_title='Security Officer' WHERE id=1001")
+        period = conn.execute(
+            "SELECT id FROM employee_employment_periods WHERE employee_id=1 AND deleted_at IS NULL LIMIT 1"
+        ).fetchone()
+        if period:
+            conn.execute(
+                "UPDATE employee_employment_periods SET start_date='2026-01-01', end_date=NULL, status='ACTIVE' WHERE id=?",
+                (period[0],),
+            )
+        else:
+            conn.execute(
+                """INSERT INTO employee_employment_periods
+                   (tenant_id,employee_id,period_number,start_date,status,source,created_at)
+                   VALUES (1,1,1,'2026-01-01','ACTIVE','TEST',CURRENT_TIMESTAMP)"""
+            )
+        contract = pkwt.create_contract(
+            conn,
+            {
+                "employee_id": 1,
+                "assignment_id": 1001,
+                "contract_number": "PKWT-SYNTH-001",
+                "agreement_date": "2026-08-26",
+                "start_date": "2026-08-27",
+                "end_date": "2026-11-30",
+            },
+            presensi._current_user(),
+        )
+        incomplete_contract = pkwt.create_contract(
+            conn,
+            {
+                "employee_id": 1,
+                "assignment_id": 1001,
+                "contract_number": "PKWT-SYNTH-INCOMPLETE-001",
+                "agreement_date": "2026-08-26",
+            },
+            presensi._current_user(),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    contract_id = contract["id"]
+    incomplete = client_with_sites.post(
+        f"/api/employment-contracts/{incomplete_contract['id']}/export-pdf",
+        json={"wage_amount": "5886853"},
+        headers={"X-CSRF-Token": "test-csrf"},
+    )
+    assert incomplete.status_code == 400, incomplete.get_data(as_text=True)
+    assert incomplete.json["code"] == "PKWT_DOCUMENT_DATA_INCOMPLETE"
+    assert incomplete.json["missing"] == ["Tanggal mulai PKWT", "Tanggal akhir PKWT"]
+    assert "Tanggal mulai PKWT" in incomplete.json["message"]
+
+    invalid = client_with_sites.post(
+        f"/api/employment-contracts/{contract_id}/export-pdf",
+        json={"wage_amount": "0"},
+        headers={"X-CSRF-Token": "test-csrf"},
+    )
+    assert invalid.status_code == 400, invalid.get_data(as_text=True)
+    assert invalid.json["code"] == "PKWT_WAGE_AMOUNT_INVALID"
+
+    response = client_with_sites.post(
+        f"/api/employment-contracts/{contract_id}/export-pdf",
+        json={"wage_amount": "5886853"},
+        headers={"X-CSRF-Token": "test-csrf"},
+    )
+    assert response.status_code == 200
+    assert response.mimetype == "application/pdf"
+    assert response.data.startswith(b"%PDF-")
+
+    conn = presensi._db_connect()
+    try:
+        saved = pkwt.get_contract(conn, contract_id)
+        snapshot = json.loads(saved["document_snapshot_json"])
+    finally:
+        conn.close()
+    assert saved["document_status"] == "GENERATED"
+    assert saved["document_path"].endswith(".pdf")
+    assert snapshot["wage_amount"] == 5_886_853
+
+    download = client_with_sites.get(
+        f"/api/employment-contracts/{contract_id}/document.pdf"
+    )
+    assert download.status_code == 200
+    assert download.mimetype == "application/pdf"
+    assert download.data.startswith(b"%PDF-")
+
+    wrong_site = client_with_sites.get(
+        f"/api/employment-contracts/{contract_id}/document.pdf?site_id=102"
+    )
+    assert wrong_site.status_code == 404
+
+    legacy_generate = client_with_sites.post(
+        f"/api/employment-contracts/{contract_id}/generate-document",
+        json={},
+        headers={"X-CSRF-Token": "test-csrf"},
+    )
+    assert legacy_generate.status_code == 201
+    assert legacy_generate.json["document_url"].endswith("/document")
+
+    conn = presensi._db_connect()
+    try:
+        conn.execute("UPDATE employee_contracts SET tenant_id=2 WHERE id=?", (contract_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    cross_tenant = client_with_sites.get(
+        f"/api/employment-contracts/{contract_id}/document.pdf"
+    )
+    assert cross_tenant.status_code == 404
+
+
+def test_pkwt_create_draft_passes_csrf_guard(client_with_sites, monkeypatch):
+    monkeypatch.setattr(
+        presensi,
+        "_effective_permissions_for",
+        lambda user: {
+            "manage_assignments": True,
+            "pkwt_view": True,
+            "pkwt_create": True,
+        },
+    )
+    payload = {
+        "employee_id": 1,
+        "assignment_id": 1001,
+        "contract_number": "PKWT-CSRF-SYNTH-001",
+        "agreement_date": "",
+        "start_date": "",
+        "end_date": "",
+    }
+
+    rejected = client_with_sites.post(
+        "/api/employment-contracts?project_site_id=101",
+        json=payload,
+    )
+    assert rejected.status_code == 403
+    assert rejected.json["code"] == "csrf_invalid"
+
+    created = client_with_sites.post(
+        "/api/employment-contracts?project_site_id=101",
+        json=payload,
+        headers={"X-CSRF-Token": "test-csrf"},
+    )
+    assert created.status_code == 201, created.get_data(as_text=True)
+    assert created.json["data"]["contract_number"] == "PKWT-CSRF-SYNTH-001"
+    assert created.json["data"]["contract_status"] == "DRAFT"

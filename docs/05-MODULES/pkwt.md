@@ -11,8 +11,11 @@ supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/hr/pkwt/PKWT_IMPLEMENTATION_ROADMAP.md
 code_references:
   - services/pkwt.py
+  - services/pkwt_pdf.py
+  - templates/documents/pkwt_2026_template.json
   - migrations/20260721_pkwt_domain.sql
   - tests/test_pkwt_domain.py
+  - tests/test_pkwt_pdf.py
 ---
 
 # PKWT
@@ -22,6 +25,16 @@ PKWT owns fixed-term employment contract data, validation, audit trail, document
 The PKWT create form and list are presented together in the `PKWT` parent binder inside
 the HR Management sidebar child `Assignment`. This navigation placement does not merge
 PKWT with Assignment at the domain or persistence layer.
+
+Daftar PKWT provides a separate `Aksi` column for PDF export. The PDF uses the
+approved 2026 contract wording packaged in
+`templates/documents/pkwt_2026_template.json`; Employee name, KTP, address, Assignment
+Site and Position, and PKWT number/dates come from their canonical owners. The operator
+enters the Rupiah wage for each export. It is validated as a positive whole amount,
+included in the generated PDF and its document snapshot, and does not create a second
+salary field on the PKWT record. The company representative is fixed as Alkahfi
+Leonardi, HR Manager. Generated PDFs use private generated-document storage and the
+export/download endpoints enforce PKWT permission plus tenant and selected Site scope.
 
 Project Workspace also exposes the same PKWT owner through the contextual route
 `/dashboard/admin/projects/<site_id>/pkwt` (with the existing workforce shortcut kept as
@@ -43,10 +56,12 @@ PKWT. `employee_contracts.employee_id` harus sama persis dengan
 `assignments.employee_id`; email dan `employee_user_id` tidak boleh menjadi fallback.
 Draft dapat disimpan sebelum tanggal lengkap, tetapi setelah `start_date` dan
 `end_date` terisi, seluruh rentang PKWT harus berada di dalam satu periode Assignment
-dan satu `employee_employment_periods` yang canonical. Aktivasi mengulang validasi
-identity, status Assignment, dan periode. Historical PKWT tetap terbaca setelah
-Assignment berakhir. User account tidak diperlukan untuk identitas legal PKWT dan
-tetap menjadi concern login/Attendance terpisah.
+dan, jika Employee memiliki riwayat, satu `employee_employment_periods` yang canonical.
+Jika belum ada baris Employment Period yang tidak dihapus, draft boleh menyimpan tanggal
+selama tetap berada dalam rentang Assignment agar dokumen dapat disiapkan. Aktivasi tetap
+memerlukan satu Employment Period yang memuat seluruh rentang PKWT. Historical PKWT tetap
+terbaca setelah Assignment berakhir. User account tidak diperlukan untuk identitas legal
+PKWT dan tetap menjadi concern login/Attendance terpisah.
 
 Contract tersebut ikut lulus combined Phase F regression/local UAT tanpa mengubah
 PKWT menjadi account-dependent atau melemahkan period containment.

@@ -32,7 +32,7 @@ from typing import Dict
 import qrcode
 import click
 
-from flask import Flask, jsonify, render_template, request, session, Blueprint, abort, redirect, url_for, flash, g, Response, has_app_context, has_request_context, send_from_directory, current_app
+from flask import Flask, jsonify, render_template, request, session, Blueprint, abort, redirect, url_for, flash, g, Response, has_app_context, has_request_context, send_from_directory, send_file, current_app
 from project_workspace import work_time as project_work_time_adapter
 from services.work_time_scope import contained_timesheet_sql, timesheet_is_contained
 from services.employee_capability_storage import require_canonical_storage
@@ -6773,9 +6773,15 @@ def create_app() -> Flask:
 
     def _pkwt_error_response(exc):
         from services.pkwt import PKWTError
+        from services.pkwt_pdf import PKWTPDFError
         if isinstance(exc, PKWTError):
             status = 404 if exc.code in {"EMPLOYEE_NOT_FOUND", "ASSIGNMENT_NOT_FOUND", "CONTRACT_NOT_FOUND"} else 409 if "ALREADY" in exc.code else 400
             return jsonify(ok=False, code=exc.code, message=exc.code, missing=exc.missing), status
+        if isinstance(exc, PKWTPDFError):
+            message = "Data untuk PDF belum lengkap."
+            if exc.missing:
+                message += " Lengkapi: " + ", ".join(exc.missing) + "."
+            return jsonify(ok=False, code=exc.code, message=message, missing=exc.missing), 400
         return jsonify(ok=False, code="PKWT_INTERNAL_ERROR", message=str(exc)), 500
 
     def _pkwt_project_context():
@@ -6807,6 +6813,33 @@ def create_app() -> Flask:
             or (row[1] is not None and int(row[1] or 0) != int(context.tenant_id))
             or int(row[2] or 0) != int(context.site_id)
             or int(row[3] or 0) != int(context.tenant_id)
+        ):
+            abort(404)
+
+    def _pkwt_assert_contract_tenant_scope(conn, contract_id, user, project_context=None):
+        tenant_id = project_context.tenant_id if project_context else _resolve_tenant_id_for_user(user)
+        if tenant_id is None:
+            abort(403)
+        expected_site_id = project_context.site_id if project_context else None
+        if expected_site_id is None and request.args.get("site_id"):
+            try:
+                expected_site_id = int(request.args.get("site_id"))
+            except (TypeError, ValueError):
+                abort(400)
+        row = conn.execute(
+            """SELECT ec.tenant_id, e.tenant_id, a.tenant_id, a.site_id
+               FROM employee_contracts ec
+               JOIN employees e ON e.id=ec.employee_id
+               JOIN assignments a ON a.id=ec.assignment_id
+               WHERE ec.id=? AND upper(ec.contract_type)='PKWT' AND ec.deleted_at IS NULL""",
+            (contract_id,),
+        ).fetchone()
+        if (
+            not row
+            or (row[0] is not None and int(row[0] or 0) != int(tenant_id))
+            or int(row[1] or 0) != int(tenant_id)
+            or int(row[2] or 0) != int(tenant_id)
+            or (expected_site_id is not None and int(row[3] or 0) != int(expected_site_id))
         ):
             abort(404)
 
@@ -6937,8 +6970,59 @@ def create_app() -> Flask:
         except Exception as exc: conn.rollback(); return _pkwt_error_response(exc)
         finally: conn.close()
 
-    @app.route("/api/employment-contracts/<int:contract_id>/generate-document", methods=["POST"])
+    @app.route("/api/employment-contracts/<int:contract_id>/export-pdf", methods=["POST"])
     def employment_contract_generate_document(contract_id: int):
+        from services import pkwt
+        from services.pkwt_pdf import PKWTPDFError, build_pkwt_pdf
+        user, denied=_pkwt_api_user("pkwt_generate_document")
+        if denied: return denied
+        body = _get_json()
+        if not isinstance(body, dict): body = {}
+        conn=_db_connect()
+        generated_path = None
+        try:
+            _ensure_employee_core7_phase5_schema(conn)
+            project_context = _pkwt_project_context()
+            _pkwt_assert_project_contract_scope(conn, contract_id, project_context)
+            _pkwt_assert_contract_tenant_scope(conn, contract_id, user, project_context)
+            current=pkwt.get_contract(conn,contract_id)
+            date_fields = (
+                ("Tanggal perjanjian", current.get("agreement_date")),
+                ("Tanggal mulai PKWT", current.get("start_date")),
+                ("Tanggal akhir PKWT", current.get("end_date")),
+            )
+            missing_dates = [label for label, value in date_fields if not str(value or "").strip()]
+            if missing_dates:
+                raise PKWTPDFError("PKWT_DOCUMENT_DATA_INCOMPLETE", missing=missing_dates)
+            context=pkwt.document_context(conn,contract_id)
+            pdf, snapshot = build_pkwt_pdf(context, body.get("wage_amount"))
+            folder=os.path.join(_generated_storage_root(),"pkwt"); os.makedirs(folder,exist_ok=True)
+            storage_name=f"pkwt-{contract_id}-{secrets.token_hex(8)}.pdf"
+            relative=f"generated_documents/pkwt/{storage_name}"
+            absolute=os.path.join(folder,storage_name)
+            generated_path=absolute
+            with open(absolute,"wb") as handle: handle.write(pdf)
+            data=pkwt.mark_document_generated(conn,contract_id,user,relative,snapshot); conn.commit()
+            filename=secure_filename(f"PKWT-{context['contract'].get('contract_number')}-{context['employee'].get('name')}.pdf") or f"PKWT-{contract_id}.pdf"
+            response=send_file(io.BytesIO(pdf),mimetype="application/pdf",as_attachment=True,download_name=filename)
+            response.headers["Cache-Control"]="private, no-store"
+            return response
+        except HTTPException:
+            conn.rollback()
+            if generated_path and os.path.isfile(generated_path):
+                try: os.remove(generated_path)
+                except OSError: pass
+            raise
+        except Exception as exc:
+            conn.rollback()
+            if generated_path and os.path.isfile(generated_path):
+                try: os.remove(generated_path)
+                except OSError: pass
+            return _pkwt_error_response(exc)
+        finally: conn.close()
+
+    @app.route("/api/employment-contracts/<int:contract_id>/generate-document", methods=["POST"])
+    def employment_contract_generate_legacy_document(contract_id: int):
         from services import pkwt
         user, denied=_pkwt_api_user("pkwt_generate_document")
         if denied: return denied
@@ -6947,6 +7031,7 @@ def create_app() -> Flask:
             _ensure_employee_core7_phase5_schema(conn)
             project_context = _pkwt_project_context()
             _pkwt_assert_project_contract_scope(conn, contract_id, project_context)
+            _pkwt_assert_contract_tenant_scope(conn, contract_id, user, project_context)
             context=pkwt.document_context(conn,contract_id)
             html=render_template("documents/pkwt_contract.html", **context)
             folder=os.path.join(_generated_storage_root(),"pkwt"); os.makedirs(folder,exist_ok=True)
@@ -6959,6 +7044,37 @@ def create_app() -> Flask:
         except Exception as exc: conn.rollback(); return _pkwt_error_response(exc)
         finally: conn.close()
 
+    @app.route("/api/employment-contracts/<int:contract_id>/document.pdf", methods=["GET"])
+    def employment_contract_pdf_document(contract_id: int):
+        from services import pkwt
+        user, denied=_pkwt_api_user("pkwt_view")
+        if denied: return denied
+        conn=_db_connect()
+        try:
+            project_context = _pkwt_project_context()
+            _pkwt_assert_project_contract_scope(conn, contract_id, project_context)
+            _pkwt_assert_contract_tenant_scope(conn, contract_id, user, project_context)
+            item=pkwt.get_contract(conn,contract_id)
+            stored_path=str(item.get("document_path") or "")
+            prefix="generated_documents/pkwt/"
+            if not stored_path.startswith(prefix) or not stored_path.lower().endswith(".pdf"):
+                return jsonify(ok=False,code="PKWT_PDF_NOT_FOUND"),404
+            storage_name=os.path.basename(stored_path)
+            absolute=os.path.abspath(os.path.join(_generated_storage_root(),"pkwt",storage_name))
+            folder=os.path.abspath(os.path.join(_generated_storage_root(),"pkwt"))
+            if os.path.commonpath((folder,absolute)) != folder or not os.path.isfile(absolute):
+                return jsonify(ok=False,code="PKWT_PDF_NOT_FOUND"),404
+            filename=secure_filename(f"PKWT-{item.get('contract_number')}-{item.get('employee',{}).get('name')}.pdf") or f"PKWT-{contract_id}.pdf"
+            response=send_file(absolute,mimetype="application/pdf",as_attachment=True,download_name=filename)
+            response.headers["Cache-Control"]="private, no-store"
+            return response
+        except HTTPException:
+            raise
+        except Exception as exc:
+            return _pkwt_error_response(exc)
+        finally:
+            conn.close()
+
     @app.route("/api/employment-contracts/<int:contract_id>/document", methods=["GET"])
     def employment_contract_document(contract_id: int):
         from services import pkwt
@@ -6968,6 +7084,7 @@ def create_app() -> Flask:
         try:
             project_context = _pkwt_project_context()
             _pkwt_assert_project_contract_scope(conn, contract_id, project_context)
+            _pkwt_assert_contract_tenant_scope(conn, contract_id, user, project_context)
             context=pkwt.document_context(conn,contract_id)
             return render_template("documents/pkwt_contract.html", **context)
         except HTTPException:

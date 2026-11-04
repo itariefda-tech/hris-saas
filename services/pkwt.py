@@ -177,6 +177,7 @@ def _validate_contract_period(
     assignment: dict,
     start_date: str | None,
     end_date: str | None,
+    require_employment_period: bool = False,
 ) -> None:
     """Freeze PKWT dates inside one Assignment and one employment period.
 
@@ -202,6 +203,15 @@ def _validate_contract_period(
         raise PKWTError("PKWT_EMPLOYMENT_PERIOD_REQUIRED")
     period_columns = _columns(conn, "employee_employment_periods")
     deleted_filter = "AND deleted_at IS NULL" if "deleted_at" in period_columns else ""
+    has_period = conn.execute(
+        f"""SELECT 1 FROM employee_employment_periods
+            WHERE employee_id = ? {deleted_filter} LIMIT 1""",
+        (employee_id,),
+    ).fetchone()
+    if not has_period:
+        if require_employment_period:
+            raise PKWTError("PKWT_EMPLOYMENT_PERIOD_REQUIRED")
+        return
     rows = conn.execute(
         f"""
         SELECT id, start_date, end_date, status
@@ -429,6 +439,7 @@ def activate(conn, contract_id: int, actor) -> dict:
         assignment=assignment,
         start_date=item.get("start_date"),
         end_date=item.get("end_date"),
+        require_employment_period=True,
     )
     duplicate = conn.execute("SELECT id FROM employee_contracts WHERE employee_id=? AND id!=? AND id!=COALESCE(?, -1) AND upper(contract_status) IN ('ACTIVE','EXPIRING') AND deleted_at IS NULL", (item["employee_id"], contract_id, item.get("renewed_from_contract_id"))).fetchone()
     if duplicate:

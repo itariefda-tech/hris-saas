@@ -251,6 +251,65 @@ def test_pkwt_period_must_be_contained_by_one_employment_period():
         )
 
 
+def test_pkwt_draft_period_is_allowed_when_employee_has_no_period_rows():
+    conn = _db()
+    conn.execute("DELETE FROM employee_employment_periods WHERE employee_id=1")
+
+    contract = pkwt.create_contract(
+        conn,
+        {
+            "employee_id": 1,
+            "assignment_id": 40,
+            "contract_number": "PKWT-NO-PERIOD-001",
+            "agreement_date": "2026-08-20",
+            "start_date": "2026-09-01",
+            "end_date": "2026-12-31",
+        },
+        ACTOR,
+    )
+
+    assert contract["contract_status"] == "DRAFT"
+    assert contract["start_date"] == "2026-09-01"
+    assert contract["end_date"] == "2026-12-31"
+
+
+def test_pkwt_draft_period_still_must_fit_assignment_when_employment_period_is_missing():
+    conn = _db()
+    conn.execute("DELETE FROM employee_employment_periods WHERE employee_id=1")
+
+    with pytest.raises(pkwt.PKWTError, match="PKWT_ASSIGNMENT_PERIOD_MISMATCH"):
+        pkwt.create_contract(
+            conn,
+            {
+                "employee_id": 1,
+                "assignment_id": 40,
+                "start_date": "2025-12-31",
+                "end_date": "2026-12-31",
+            },
+            ACTOR,
+        )
+
+
+def test_pkwt_activation_still_requires_employment_period():
+    conn = _db()
+    conn.execute("DELETE FROM employee_employment_periods WHERE employee_id=1")
+    draft = pkwt.create_contract(
+        conn,
+        {
+            "employee_id": 1,
+            "assignment_id": 40,
+            "contract_number": "PKWT-NO-PERIOD-ACTIVATE-001",
+            "agreement_date": "2026-08-20",
+            "start_date": "2026-09-01",
+            "end_date": "2026-12-31",
+        },
+        ACTOR,
+    )
+
+    with pytest.raises(pkwt.PKWTError, match="PKWT_EMPLOYMENT_PERIOD_REQUIRED"):
+        pkwt.activate(conn, draft["id"], ACTOR)
+
+
 def test_historical_pkwt_remains_readable_after_assignment_ends():
     conn = _db()
     created = pkwt.create_contract(
