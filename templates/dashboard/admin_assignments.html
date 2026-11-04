@@ -186,13 +186,13 @@
       </div>
     </fieldset>
     <div class="form-row">
-      <label class="label" for="assignment-site">{{ 'Project' if project_context else 'Site / Project' }} :</label>
+      <label class="label" for="assignment-site">Project :</label>
       <input type="hidden" name="site_id" value="{{ project_context.site_id if project_context else (assignment_filters.site_id or '') }}" id="assignment-site-hidden" data-assignment-site-input />
       <span class="input" id="assignment-site" data-project-fixed-site style="display:flex;align-items:center;background:color-mix(in srgb, var(--panel) 75%, var(--border));font-weight:700;">
         {% if project_context %}
           {{ project_context.site_name }}
         {% elif selected_site %}
-          {{ selected_site.name }}{% if selected_site.client_name and selected_site.client_name != selected_site.name %} ({{ selected_site.client_name }}){% endif %}
+          {{ selected_site.name }}
         {% elif assignment_filters.site_id %}
           Project #{{ assignment_filters.site_id }}
         {% else %}
@@ -435,13 +435,12 @@
   </nav>
   </div>
 </div>
-</div>
 {% elif assignment_tab == "pkwt" %}
 {% include "dashboard/_pkwt_assignment_workspace.html" %}
 {% elif assignment_tab == "logistics" %}
 {% include "dashboard/_logistics_assignment_workspace.html" %}
 {% endif %}
-</div>
+  </div>
 </div>
 {% if not project_context %}</div>{% endif %}
 {% if project_context %}</section>{% endif %}

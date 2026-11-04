@@ -60,15 +60,25 @@
   <section class="pkwt-panel" data-pkwt-panel="create">
     <article class="card exec-card pkwt-card tso-card">
       <header class="tso-card-head tso-card-head--amber exec-card__header exec-card__header--amber">
-        <div>
-          <h3 class="exec-card__title">Buat draft PKWT</h3>
-          <div class="muted exec-card__subtitle">Siapkan kontrak kerja waktu tertentu untuk Employee dengan Assignment aktif.</div>
+        <div class="exec-card__title-wrap" style="display:flex;align-items:center;gap:12px;">
+          <div class="exec-card__icon exec-card__icon--amber" style="width:36px;height:36px;border-radius:10px;background:rgba(245,158,11,0.18);display:flex;align-items:center;justify-content:center;color:#f59e0b;flex-shrink:0;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
+            </svg>
+          </div>
+          <div>
+            <h3 class="exec-card__title">Buat draft PKWT</h3>
+            <div class="muted exec-card__subtitle">Siapkan kontrak kerja waktu tertentu untuk Employee dengan Assignment aktif.</div>
+          </div>
         </div>
+        {% if selected_site %}
+        <span class="project-scope-chip" style="font-size:12px;font-weight:700;">{{ selected_site.name }}</span>
+        {% endif %}
       </header>
       <div class="exec-card__body">
         <form class="pkwt-form pkwt-create-form" data-pkwt-form>
           <div class="pkwt-field"><label>Employee</label><select class="input" name="employee_id" required><option value="">Pilih employee</option>{% for employee in employees %}<option value="{{ employee.id }}" data-email="{{ employee.email|lower }}">{{ employee.nik or employee.employee_number or '-' }} · {{ employee.name or employee.full_name }}</option>{% endfor %}</select></div>
-          <div class="pkwt-field"><label>Assignment aktif</label><select class="input" name="assignment_id" required><option value="">Pilih employee terlebih dahulu</option>{% for assignment in assignments if assignment.status == 'ACTIVE' %}<option value="{{ assignment.id }}" data-email="{{ assignment.employee_email|lower }}" hidden>{{ assignment.client_name or '-' }} · {{ assignment.job_title or '-' }} · {{ assignment.site_name or '-' }}</option>{% endfor %}</select></div>
+          <div class="pkwt-field"><label>Assignment aktif</label><select class="input" name="assignment_id" required><option value="">Pilih employee terlebih dahulu</option>{% for assignment in assignments if assignment.status == 'ACTIVE' %}<option value="{{ assignment.id }}" data-email="{{ assignment.employee_email|lower }}" data-employee-id="{{ assignment.employee_id or '' }}" hidden>{{ assignment.client_name or '-' }} · {{ assignment.job_title or '-' }} · {{ assignment.site_name or '-' }}</option>{% endfor %}</select></div>
           <div class="pkwt-fields"><div class="pkwt-field"><label>Tanggal perjanjian</label><input class="input" type="date" name="agreement_date"></div><div class="pkwt-field"><label>Nomor surat</label><input class="input" name="contract_number"></div><div class="pkwt-field"><label>Awal PKWT</label><input class="input" type="date" name="start_date"></div><div class="pkwt-field"><label>Akhir PKWT</label><input class="input" type="date" name="end_date"></div></div>
           <div class="pkwt-actions"><button class="btn primary" type="submit">Simpan Draft</button></div>
         </form>
@@ -78,10 +88,20 @@
   <section class="pkwt-panel" data-pkwt-panel="list">
     <article class="card exec-card pkwt-card tso-card">
       <header class="tso-card-head tso-card-head--purple exec-card__header exec-card__header--purple">
-        <div>
-          <h3 class="exec-card__title">Daftar PKWT</h3>
-          <div class="muted exec-card__subtitle">Register kontrak kerja, masa berlaku, sisa hari, dan status keputusan.</div>
+        <div class="exec-card__title-wrap" style="display:flex;align-items:center;gap:12px;">
+          <div class="exec-card__icon exec-card__icon--purple" style="width:36px;height:36px;border-radius:10px;background:rgba(139,92,246,0.18);display:flex;align-items:center;justify-content:center;color:#8b5cf6;flex-shrink:0;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M9 12h6m-6 4h6m2 5H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.5L18 8.5V19a2 2 0 0 1-2 2z"/>
+            </svg>
+          </div>
+          <div>
+            <h3 class="exec-card__title">Daftar PKWT</h3>
+            <div class="muted exec-card__subtitle">Register kontrak kerja, masa berlaku, sisa hari, dan status keputusan.</div>
+          </div>
         </div>
+        {% if selected_site %}
+        <span class="project-scope-chip" style="font-size:12px;font-weight:700;">{{ selected_site.name }}</span>
+        {% endif %}
       </header>
       <div class="exec-card__body">
         <div class="pkwt-filter-row">
@@ -157,7 +177,32 @@
   function show(item){if(!item)return;detail.innerHTML=`<header class="exec-card__header exec-card__header--blue" style="border-radius:14px 14px 0 0;margin:-20px -20px 16px -20px;"><div class="exec-card__title-wrap"><div class="exec-card__icon exec-card__icon--blue"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div><div><h3 class="exec-card__title">${esc(item.contract_number||'Draft PKWT')} · PKWT ke-${esc(item.contract_sequence)}</h3><p class="exec-card__subtitle">Status Kontrak: <span class="pkwt-badge ${esc(item.contract_status)}">${esc(item.contract_status)}</span> · Sisa ${item.days_remaining??'-'} hari</p></div></div><span class="exec-badge-pill exec-badge-pill--blue">${esc(item.decision_status||'Draft')}</span></header><div class="pkwt-detail-grid"><div><small>NIK / Nama</small>${esc(item.employee.nik)} · ${esc(item.employee.name)}</div><div><small>KTP</small>${esc(item.employee.id_card_number)}</div><div><small>Alamat</small>${esc(item.employee.address)}</div><div><small>Client</small>${esc(item.assignment.client)}</div><div><small>Site / Branch / Project</small>${esc(item.assignment.site)}</div><div><small>Jabatan</small>${esc(item.assignment.position)}</div><div><small>Periode</small>${esc(item.start_date)} — ${esc(item.end_date)}</div></div><div class="pkwt-actions">${item.contract_status==='DRAFT'?`<button class="btn primary" data-action="activate" data-id="${item.id}">Activate</button>`:''}${['ACTIVE','EXPIRING'].includes(item.contract_status)&&item.decision_status==='PENDING'?`<button class="btn secondary" data-action="renew" data-id="${item.id}">Perpanjang</button><button class="btn secondary" data-action="stop" data-id="${item.id}">Stop</button>`:''}<button class="btn secondary" data-action="document" data-id="${item.id}">Generate Surat</button>${item.document_status==='GENERATED'?`<a class="btn secondary" target="_blank" href="/api/employment-contracts/${item.id}/document">Buka Surat</a>`:''}</div>`}
   root.querySelectorAll('[data-pkwt-tab]').forEach(button=>button.addEventListener('click',()=>selectTab(button.dataset.pkwtTab)));
   root.querySelector('[data-pkwt-column-menu]').addEventListener('change',event=>{const input=event.target.closest('input[type="checkbox"]');if(!input||input.disabled)return;if(input.checked)activeColumns.add(input.value);else activeColumns.delete(input.value);applyColumns()});
-  root.querySelector('[name=employee_id]').addEventListener('change',event=>{const email=event.target.selectedOptions[0]?.dataset.email||'',select=root.querySelector('[name=assignment_id]');select.value='';[...select.options].forEach((option,index)=>{if(index)option.hidden=option.dataset.email!==email})});
+  root.querySelector('[name=employee_id]').addEventListener('change',event=>{
+    const selectedOpt=event.target.selectedOptions[0];
+    const email=(selectedOpt?.dataset.email||'').toLowerCase();
+    const empId=selectedOpt?String(selectedOpt.value):'';
+    const select=root.querySelector('[name=assignment_id]');
+    select.value='';
+    let firstMatchingValue='';
+    [...select.options].forEach((option,index)=>{
+      if(index){
+        const optEmail=(option.dataset.email||'').toLowerCase();
+        const optEmpId=option.dataset.employeeId||'';
+        const matches=Boolean(
+          (empId && optEmpId && empId===optEmpId) ||
+          (email && optEmail && email===optEmail)
+        );
+        option.hidden=!matches;
+        if(matches && !firstMatchingValue){
+          firstMatchingValue=option.value;
+        }
+      }
+    });
+    if(firstMatchingValue){
+      select.value=firstMatchingValue;
+      select.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+  });
   root.querySelector('[data-pkwt-form]').addEventListener('submit',async event=>{event.preventDefault();const data=Object.fromEntries(new FormData(event.currentTarget));data.employee_id=Number(data.employee_id);data.assignment_id=Number(data.assignment_id);try{await api('/api/employment-contracts',{method:'POST',body:JSON.stringify(data)});note.textContent='Draft PKWT tersimpan.';event.currentTarget.reset();await load();selectTab('list')}catch(error){note.textContent=error.message}});
   root.addEventListener('click',async event=>{const rowButton=event.target.closest('[data-detail]');if(rowButton){show(items.find(item=>item.id===Number(rowButton.dataset.detail)));return}const actionButton=event.target.closest('[data-action]');if(!actionButton)return;try{if(actionButton.dataset.action==='document')await api(`/api/employment-contracts/${actionButton.dataset.id}/generate-document`,{method:'POST',body:'{}'});else{const actionNote=['renew','stop'].includes(actionButton.dataset.action)?prompt('Catatan keputusan:')||'':'';await api(`/api/employment-contracts/${actionButton.dataset.id}/${actionButton.dataset.action}`,{method:'POST',body:JSON.stringify({note:actionNote})})}await load();show(items.find(item=>item.id===Number(actionButton.dataset.id)))}catch(error){note.textContent=error.message}});
   root.querySelector('[data-pkwt-refresh]').onclick=load;root.querySelector('[data-pkwt-filter]').onchange=load;let timer;root.querySelector('[data-pkwt-search]').oninput=()=>{clearTimeout(timer);timer=setTimeout(load,300)};applyColumns();selectTab('list');load();

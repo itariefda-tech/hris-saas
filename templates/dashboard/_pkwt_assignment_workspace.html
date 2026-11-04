@@ -1,5 +1,5 @@
 <style>
-  .pkwt-shell{display:grid;gap:18px}.pkwt-form,.pkwt-detail,.pkwt-panel{display:grid;gap:14px}.pkwt-shell>.pkwt-note:empty{display:none}.pkwt-panel[hidden],.pkwt-detail[hidden]{display:none}.pkwt-card{border:1px solid var(--border);border-radius:14px;padding:14px;background:var(--panel)}html[data-theme="light"] .pkwt-card{background:#ffffff}.pkwt-card h3{margin:0 0 10px}.pkwt-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.pkwt-create-form{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.pkwt-create-form .pkwt-fields{display:contents}.pkwt-create-form .pkwt-actions{grid-column:1 / -1}.pkwt-field{display:grid;gap:5px}.pkwt-field label{font-size:12px;color:var(--muted);font-weight:700}.pkwt-actions{display:flex;gap:8px;flex-wrap:wrap}.pkwt-filter-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:4px}.pkwt-filter-row .input{width:300px;min-width:300px;max-width:300px;flex:0 1 300px}.pkwt-filter-row .btn{flex:0 0 auto}.pkwt-column-manager{position:relative;margin-left:auto}.pkwt-column-manager summary{list-style:none}.pkwt-column-manager summary::-webkit-details-marker{display:none}.pkwt-column-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:20;display:grid;gap:8px;min-width:230px;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--panel);box-shadow:0 12px 28px rgba(15,23,42,.18)}.pkwt-column-menu label{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700}.pkwt-table-wrap{width:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}.pkwt-table{width:100%;min-width:860px;border-collapse:collapse;table-layout:auto}.pkwt-table th,.pkwt-table td{padding:10px 12px;border-bottom:1px solid var(--border);text-align:left;font-size:14px;line-height:1.4;white-space:nowrap;vertical-align:top}.pkwt-table th{font-weight:800}.pkwt-table [data-pkwt-col][hidden]{display:none}.pkwt-head-sub,.pkwt-cell-sub{display:block;margin-top:3px;color:var(--muted);font-size:12px;font-weight:600}.pkwt-cell-main{display:block;font-weight:700}.pkwt-cell-pair{min-width:110px}.pkwt-badge{display:inline-flex;padding:4px 8px;border-radius:999px;background:rgba(148,163,184,.17);font-weight:800}.pkwt-badge.EXPIRING{color:#f59e0b}.pkwt-badge.ACTIVE{color:#22c55e}.pkwt-badge.EXPIRED,.pkwt-badge.STOPPED{color:#ef4444}.pkwt-note{font-size:12px;color:var(--muted);min-height:20px}.pkwt-detail-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.pkwt-detail-grid div{padding:9px;border:1px solid var(--border);border-radius:9px;display:grid;gap:3px}.pkwt-detail-grid small{color:var(--muted)}@media(max-width:900px){.pkwt-create-form{grid-template-columns:repeat(2,minmax(0,1fr))}.pkwt-fields,.pkwt-detail-grid{grid-template-columns:1fr}.pkwt-column-manager{margin-left:0}}@media(max-width:600px){.pkwt-create-form{grid-template-columns:1fr}}
+  .pkwt-shell{display:grid;gap:18px}.pkwt-panel{display:grid;gap:18px;margin:0}.pkwt-form,.pkwt-detail{display:grid;gap:14px}.pkwt-shell>.pkwt-note:empty{display:none}.pkwt-panel[hidden],.pkwt-detail[hidden]{display:none}.pkwt-card{border:1px solid color-mix(in srgb,var(--accent) 15%,var(--border));border-radius:16px;padding:20px 22px;background:color-mix(in srgb,var(--panel) 92%,var(--accent) 4%);box-shadow:0 4px 16px rgba(0,0,0,.04);box-sizing:border-box;margin:0}html[data-theme="light"] .pkwt-card{background:linear-gradient(145deg,#ffffff 0%,#f8fafc 100%);border-color:rgba(226,232,240,.95);box-shadow:0 3px 12px rgba(148,163,184,.08),0 1px 2px rgba(148,163,184,.05)}.pkwt-card h3{margin:0}.pkwt-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.pkwt-create-form{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.pkwt-create-form .pkwt-fields{display:contents}.pkwt-create-form .pkwt-actions{grid-column:1 / -1}.pkwt-field{display:grid;gap:5px}.pkwt-field label{font-size:12px;color:var(--muted);font-weight:700}.pkwt-actions{display:flex;gap:8px;flex-wrap:wrap}.pkwt-filter-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:4px}.pkwt-filter-row .input{width:300px;min-width:300px;max-width:300px;flex:0 1 300px}.pkwt-filter-row .btn{flex:0 0 auto}.pkwt-column-manager{position:relative;margin-left:auto}.pkwt-column-manager summary{list-style:none}.pkwt-column-manager summary::-webkit-details-marker{display:none}.pkwt-column-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:20;display:grid;gap:8px;min-width:230px;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--panel);box-shadow:0 12px 28px rgba(15,23,42,.18)}.pkwt-column-menu label{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700}.pkwt-table-wrap{width:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}.pkwt-table{width:100%;min-width:860px;border-collapse:collapse;table-layout:auto}.pkwt-table th,.pkwt-table td{padding:10px 12px;border-bottom:1px solid var(--border);text-align:left;font-size:14px;line-height:1.4;white-space:nowrap;vertical-align:top}.pkwt-table th{font-weight:800}.pkwt-table [data-pkwt-col][hidden]{display:none}.pkwt-head-sub,.pkwt-cell-sub{display:block;margin-top:3px;color:var(--muted);font-size:12px;font-weight:600}.pkwt-cell-main{display:block;font-weight:700}.pkwt-cell-pair{min-width:110px}.pkwt-badge{display:inline-flex;padding:4px 8px;border-radius:999px;background:rgba(148,163,184,.17);font-weight:800}.pkwt-badge.EXPIRING{color:#f59e0b}.pkwt-badge.ACTIVE{color:#22c55e}.pkwt-badge.EXPIRED,.pkwt-badge.STOPPED{color:#ef4444}.pkwt-note{font-size:12px;color:var(--muted);min-height:20px}.pkwt-detail-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.pkwt-detail-grid div{padding:9px;border:1px solid var(--border);border-radius:9px;display:grid;gap:3px}.pkwt-detail-grid small{color:var(--muted)}@media(max-width:900px){.pkwt-create-form{grid-template-columns:repeat(2,minmax(0,1fr))}.pkwt-fields,.pkwt-detail-grid{grid-template-columns:1fr}.pkwt-column-manager{margin-left:0}}@media(max-width:600px){.pkwt-create-form{grid-template-columns:1fr}}
 </style>
 <div class="pkwt-shell{% if project_context or assignment_filters.site_id %} project-pkwt-workspace{% endif %}" data-pkwt-root data-project-site-id="{{ project_context.site_id if project_context else (assignment_filters.site_id or '') }}">
   {% if (project_context or assignment_filters.site_id) and pkwt_project_snapshot %}<div hidden data-project-pkwt-snapshot>{% for item in pkwt_project_snapshot %}{{ item.contract_status or 'Belum ada' }}{% if item.end_date %} {{ item.end_date|ddmmyyyy }}{% elif item.contract_end_date %} {{ item.contract_end_date|ddmmyyyy }}{% endif %}{% endfor %}</div>{% endif %}
@@ -20,28 +20,28 @@
   <div class="pkwt-note" data-pkwt-note aria-live="polite"></div>
   <section class="pkwt-panel" data-pkwt-panel="workspace">
     <article class="card exec-card pkwt-card tso-card{% if project_context or assignment_filters.site_id %} card{% endif %}">
-      {% if project_context %}
-      <header class="project-panel-heading">
-        <div><span class="project-panel-eyebrow">Contract Authoring</span><h3>Buat Draft PKWT</h3><p>Siapkan kontrak untuk Employee dengan Assignment aktif pada Project ini.</p></div>
-        <span class="project-scope-chip">{{ project_context.site_name }}</span>
-      </header>
-      {% elif assignment_filters.site_id and selected_site %}
-      <header class="project-panel-heading">
-        <div><span class="project-panel-eyebrow">Contract Authoring</span><h3>Buat Draft PKWT</h3><p>Siapkan kontrak untuk Employee dengan Assignment aktif pada Project ini.</p></div>
-        <span class="project-scope-chip">{{ selected_site.name }}</span>
-      </header>
-      {% else %}
       <header class="tso-card-head tso-card-head--amber exec-card__header exec-card__header--amber">
-        <div>
-          <h3 class="exec-card__title">Buat draft PKWT</h3>
-          <div class="muted exec-card__subtitle">Siapkan kontrak kerja waktu tertentu untuk Employee dengan Assignment aktif.</div>
+        <div class="exec-card__title-wrap" style="display:flex;align-items:center;gap:12px;">
+          <div class="exec-card__icon exec-card__icon--amber" style="width:36px;height:36px;border-radius:10px;background:rgba(245,158,11,0.18);display:flex;align-items:center;justify-content:center;color:#f59e0b;flex-shrink:0;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
+            </svg>
+          </div>
+          <div>
+            <h3 class="exec-card__title">Buat draft PKWT</h3>
+            <div class="muted exec-card__subtitle">Siapkan kontrak kerja waktu tertentu untuk Employee dengan Assignment aktif{% if project_context or selected_site %} pada Project ini{% endif %}.</div>
+          </div>
         </div>
+        {% if project_context %}
+        <span class="project-scope-chip" style="font-size:12px;font-weight:700;">{{ project_context.site_name }}</span>
+        {% elif selected_site %}
+        <span class="project-scope-chip" style="font-size:12px;font-weight:700;">{{ selected_site.name }}</span>
+        {% endif %}
       </header>
-      {% endif %}
       <div class="exec-card__body">
         <form class="pkwt-form pkwt-create-form" data-pkwt-form>
           <div class="pkwt-field"><label>Employee</label><select class="input" name="employee_id" required><option value="">Pilih employee</option>{% for employee in pkwt_employees|default([]) %}<option value="{{ employee.id }}" data-email="{{ employee.email|lower }}">{{ employee.nik or employee.employee_number or '-' }} · {{ employee.name or employee.full_name }}</option>{% endfor %}</select></div>
-          <div class="pkwt-field"><label>Assignment aktif</label><select class="input" name="assignment_id" required><option value="">Pilih employee terlebih dahulu</option>{% for assignment in pkwt_assignments|default([]) if assignment.status == 'ACTIVE' %}<option value="{{ assignment.id }}" data-email="{{ assignment.employee_email|lower }}" hidden>{{ assignment.client_name or '-' }} · {{ assignment.job_title or '-' }} · {{ assignment.site_name or '-' }}</option>{% endfor %}</select></div>
+          <div class="pkwt-field"><label>Assignment aktif</label><select class="input" name="assignment_id" required><option value="">Pilih employee terlebih dahulu</option>{% for assignment in pkwt_assignments|default([]) if assignment.status == 'ACTIVE' %}<option value="{{ assignment.id }}" data-email="{{ assignment.employee_email|lower }}" data-employee-id="{{ assignment.employee_id or '' }}" hidden>{{ assignment.client_name or '-' }} · {{ assignment.job_title or '-' }} · {{ assignment.site_name or '-' }}</option>{% endfor %}</select></div>
           <div class="pkwt-fields"><div class="pkwt-field"><label>Tanggal perjanjian</label><input class="input" type="date" name="agreement_date"></div><div class="pkwt-field"><label>Nomor surat</label><input class="input" name="contract_number"></div><div class="pkwt-field"><label>Awal PKWT</label><input class="input" type="date" name="start_date"></div><div class="pkwt-field"><label>Akhir PKWT</label><input class="input" type="date" name="end_date"></div></div>
           <div class="pkwt-actions"><button class="btn primary" type="submit">Simpan Draft</button></div>
         </form>
@@ -50,24 +50,24 @@
   </section>
   <section class="pkwt-panel" data-pkwt-panel="list">
     <article class="card exec-card pkwt-card tso-card{% if project_context or assignment_filters.site_id %} card project-table-card{% endif %}">
-      {% if project_context %}
-      <header class="project-panel-heading project-panel-heading--list">
-        <div><span class="project-panel-eyebrow">Contract Register</span><h3>Daftar PKWT</h3><p>Kontrak Employee yang terikat pada Assignment Project ini.</p></div>
-        <span class="project-scope-chip">{{ project_context.site_name }}</span>
-      </header>
-      {% elif assignment_filters.site_id and selected_site %}
-      <header class="project-panel-heading project-panel-heading--list">
-        <div><span class="project-panel-eyebrow">Contract Register</span><h3>Daftar PKWT</h3><p>Kontrak Employee yang terikat pada Assignment Project ini.</p></div>
-        <span class="project-scope-chip">{{ selected_site.name }}</span>
-      </header>
-      {% else %}
       <header class="tso-card-head tso-card-head--purple exec-card__header exec-card__header--purple">
-        <div>
-          <h3 class="exec-card__title">Daftar PKWT</h3>
-          <div class="muted exec-card__subtitle">Register kontrak kerja, masa berlaku, sisa hari, dan status keputusan.</div>
+        <div class="exec-card__title-wrap" style="display:flex;align-items:center;gap:12px;">
+          <div class="exec-card__icon exec-card__icon--purple" style="width:36px;height:36px;border-radius:10px;background:rgba(139,92,246,0.18);display:flex;align-items:center;justify-content:center;color:#8b5cf6;flex-shrink:0;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M9 12h6m-6 4h6m2 5H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.5L18 8.5V19a2 2 0 0 1-2 2z"/>
+            </svg>
+          </div>
+          <div>
+            <h3 class="exec-card__title">Daftar PKWT</h3>
+            <div class="muted exec-card__subtitle">Register kontrak kerja, masa berlaku, sisa hari, dan status keputusan{% if project_context or selected_site %} terikat Project ini{% endif %}.</div>
+          </div>
         </div>
+        {% if project_context %}
+        <span class="project-scope-chip" style="font-size:12px;font-weight:700;">{{ project_context.site_name }}</span>
+        {% elif selected_site %}
+        <span class="project-scope-chip" style="font-size:12px;font-weight:700;">{{ selected_site.name }}</span>
+        {% endif %}
       </header>
-      {% endif %}
       <div class="exec-card__body">
         <div class="pkwt-filter-row{% if project_context %} project-filter project-pkwt-filter project-filter-card{% endif %}">
           <input class="input" data-pkwt-search placeholder="{{ 'Cari NIK, nama, nomor surat...' if project_context else 'Cari NIK, nama, nomor surat, client, site, branch, atau project' }}">
@@ -136,7 +136,32 @@
   async function load(){const query=new URLSearchParams(),search=root.querySelector('[data-pkwt-search]').value.trim(),filter=root.querySelector('[data-pkwt-filter]').value;if(search)query.set('search',search);if(filter)query.set('status',filter);if(projectSiteId)query.set('site_id',projectSiteId);try{items=await api('/api/employment-contracts?'+query);render()}catch(error){note.textContent=error.message}}
   function show(item){if(!item)return;const documentUrl=scopedUrl(`/api/employment-contracts/${item.id}/document`);detail.hidden=false;detail.innerHTML=`<header class="exec-card__header exec-card__header--blue" style="border-radius:14px 14px 0 0;margin:-20px -20px 16px -20px;"><div class="exec-card__title-wrap"><div class="exec-card__icon exec-card__icon--blue"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div><div><h3 class="exec-card__title">${esc(item.contract_number||'Draft PKWT')} · PKWT ke-${esc(item.contract_sequence)}</h3><p class="exec-card__subtitle">Status Kontrak: <span class="pkwt-badge ${esc(item.contract_status)}">${esc(item.contract_status)}</span> · Sisa ${item.days_remaining??'-'} hari</p></div></div><span class="exec-badge-pill exec-badge-pill--blue">${esc(item.decision_status||'Draft')}</span></header><div class="pkwt-detail-grid"><div><small>NIK / Nama</small>${esc(item.employee.nik)} · ${esc(item.employee.name)}</div><div><small>KTP</small>${esc(item.employee.id_card_number)}</div><div><small>Alamat</small>${esc(item.employee.address)}</div><div><small>Client</small>${esc(item.assignment.client)}</div><div><small>Site / Branch / Project</small>${esc(item.assignment.site)}</div><div><small>Jabatan</small>${esc(item.assignment.position)}</div><div><small>Periode</small>${esc(item.start_date)} — ${esc(item.end_date)}</div></div><div class="pkwt-actions">${item.contract_status==='DRAFT'?`<button class="btn primary" data-action="activate" data-id="${item.id}">Activate</button>`:''}${['ACTIVE','EXPIRING'].includes(item.contract_status)&&item.decision_status==='PENDING'?`<button class="btn secondary" data-action="renew" data-id="${item.id}">Perpanjang</button><button class="btn secondary" data-action="stop" data-id="${item.id}">Stop</button>`:''}<button class="btn secondary" data-action="document" data-id="${item.id}">Generate Surat</button>${item.document_status==='GENERATED'?`<a class="btn secondary" target="_blank" href="${documentUrl}">Buka Surat</a>`:''}</div>`}
   root.querySelector('[data-pkwt-column-menu]').addEventListener('change',event=>{const input=event.target.closest('input[type="checkbox"]');if(!input||input.disabled)return;if(input.checked)activeColumns.add(input.value);else activeColumns.delete(input.value);applyColumns()});
-  root.querySelector('[name=employee_id]').addEventListener('change',event=>{const email=event.target.selectedOptions[0]?.dataset.email||'',select=root.querySelector('[name=assignment_id]');select.value='';[...select.options].forEach((option,index)=>{if(index)option.hidden=option.dataset.email!==email})});
+  root.querySelector('[name=employee_id]').addEventListener('change',event=>{
+    const selectedOpt=event.target.selectedOptions[0];
+    const email=(selectedOpt?.dataset.email||'').toLowerCase();
+    const empId=selectedOpt?String(selectedOpt.value):'';
+    const select=root.querySelector('[name=assignment_id]');
+    select.value='';
+    let firstMatchingValue='';
+    [...select.options].forEach((option,index)=>{
+      if(index){
+        const optEmail=(option.dataset.email||'').toLowerCase();
+        const optEmpId=option.dataset.employeeId||'';
+        const matches=Boolean(
+          (empId && optEmpId && empId===optEmpId) ||
+          (email && optEmail && email===optEmail)
+        );
+        option.hidden=!matches;
+        if(matches && !firstMatchingValue){
+          firstMatchingValue=option.value;
+        }
+      }
+    });
+    if(firstMatchingValue){
+      select.value=firstMatchingValue;
+      select.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+  });
   root.querySelector('[data-pkwt-form]').addEventListener('submit',async event=>{event.preventDefault();const data=Object.fromEntries(new FormData(event.currentTarget));data.employee_id=Number(data.employee_id);data.assignment_id=Number(data.assignment_id);try{await api('/api/employment-contracts',{method:'POST',body:JSON.stringify(data)});note.textContent='Draft PKWT tersimpan.';event.currentTarget.reset();await load()}catch(error){note.textContent=error.message}});
   root.addEventListener('click',async event=>{const rowButton=event.target.closest('[data-detail]');if(rowButton){show(items.find(item=>item.id===Number(rowButton.dataset.detail)));return}const actionButton=event.target.closest('[data-action]');if(!actionButton)return;try{if(actionButton.dataset.action==='document')await api(`/api/employment-contracts/${actionButton.dataset.id}/generate-document`,{method:'POST',body:'{}'});else{const actionNote=['renew','stop'].includes(actionButton.dataset.action)?prompt('Catatan keputusan:')||'':'';await api(`/api/employment-contracts/${actionButton.dataset.id}/${actionButton.dataset.action}`,{method:'POST',body:JSON.stringify({note:actionNote})})}await load();show(items.find(item=>item.id===Number(actionButton.dataset.id)))}catch(error){note.textContent=error.message}});
   root.querySelector('[data-pkwt-refresh]').onclick=load;root.querySelector('[data-pkwt-filter]').onchange=load;let timer;root.querySelector('[data-pkwt-search]').oninput=()=>{clearTimeout(timer);timer=setTimeout(load,300)};applyColumns();load();
