@@ -51,7 +51,12 @@
         <span class="hr-binder-tab__index">02</span><span class="hr-binder-tab__label">PKWT</span>
       </a>
     </nav>
-    <div class="hr-binder-panel pkwt-shell" data-pkwt-root>
+    <style>
+  .pkwt-shell { display: grid; gap: 18px; }
+  .pkwt-panel { display: grid; gap: 18px; margin: 0 !important; padding: 0 !important; }
+  .pkwt-card, .pkwt-panel > .pkwt-card, .pkwt-panel > .card { margin: 0 !important; padding: 20px 22px; border-radius: 16px; }
+</style>
+<div class="hr-binder-panel pkwt-shell" data-pkwt-root>
   <nav class="tabs hr-management-child-tabs hr-management-child-tabs--compact" aria-label="PKWT legacy view" hidden style="display:none !important;">
     <button class="tab-btn hr-management-child-tab active" type="button" data-pkwt-tab="list" aria-selected="true"><span>Daftar PKWT</span></button>
     <button class="tab-btn hr-management-child-tab" type="button" data-pkwt-tab="create" aria-selected="false"><span>Create PKWT</span></button>
