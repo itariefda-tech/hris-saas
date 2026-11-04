@@ -396,12 +396,38 @@ def _pkwt_duration_label(total_days: int) -> str:
 
 
 def _employee_pkwt_history(conn, employee_ids, *, tenant_id=None, site_id=None) -> dict[int, dict]:
-    """Return non-draft PKWT counts and unique calendar coverage within list scope."""
-    histories = {
-        int(employee_id): {"contract_count": 0, "duration_days": 0, "duration_label": "0 hari"}
-        for employee_id in employee_ids
-    }
-    ids = list(histories)
+    """Return PKWT count and unique coverage per canonical employment period."""
+    empty = {"contract_count": 0, "duration_days": 0, "duration_label": "0 hari"}
+    histories: dict[int, dict] = {}
+    ids = [int(employee_id) for employee_id in employee_ids]
+    if not ids:
+        return histories
+
+    period_columns = _columns(conn, "employee_employment_periods") if _table_exists(conn, "employee_employment_periods") else set()
+    periods_by_employee: dict[int, list[dict]] = {employee_id: [] for employee_id in ids}
+    contract_buckets: dict[int, tuple[int, int | None]] = {}
+    for offset in range(0, len(ids), 500):
+        chunk = ids[offset : offset + 500]
+        if not chunk or not period_columns:
+            continue
+        where = [f"employee_id IN ({','.join('?' for _ in chunk)})"]
+        params: list = list(chunk)
+        if "deleted_at" in period_columns:
+            where.append("deleted_at IS NULL")
+        if "status" in period_columns:
+            where.append("upper(COALESCE(status,'ACTIVE')) IN ('ACTIVE','ENDED')")
+        if tenant_id is not None and "tenant_id" in period_columns:
+            where.append("(tenant_id IS NULL OR tenant_id=?)")
+            params.append(int(tenant_id))
+        columns = ["id", "employee_id", "start_date", "end_date"]
+        selected = [column for column in columns if column in period_columns]
+        rows = conn.execute(
+            f"SELECT {', '.join(selected)} FROM employee_employment_periods WHERE {' AND '.join(where)} ORDER BY start_date, id",
+            params,
+        ).fetchall()
+        for row in rows:
+            periods_by_employee[int(row["employee_id"])].append(dict(row))
+
     for offset in range(0, len(ids), 500):
         chunk = ids[offset : offset + 500]
         if not chunk:
@@ -410,7 +436,6 @@ def _employee_pkwt_history(conn, employee_ids, *, tenant_id=None, site_id=None) 
             f"ec.employee_id IN ({','.join('?' for _ in chunk)})",
             "upper(ec.contract_type)='PKWT'",
             "ec.deleted_at IS NULL",
-            "upper(COALESCE(ec.contract_status,'DRAFT')) IN ('ACTIVE','EXPIRING','EXPIRED','STOPPED','RENEWED')",
         ]
         params = list(chunk)
         if tenant_id is not None:
@@ -420,39 +445,84 @@ def _employee_pkwt_history(conn, employee_ids, *, tenant_id=None, site_id=None) 
             where.append("a.site_id=?")
             params.append(int(site_id))
         rows = conn.execute(
-            f"""SELECT ec.employee_id, ec.start_date, ec.end_date
+            f"""SELECT ec.id, ec.employee_id, ec.start_date, ec.end_date,
+                       ec.agreement_date, ec.created_at
                 FROM employee_contracts ec
                 LEFT JOIN assignments a ON a.id=ec.assignment_id
                 WHERE {' AND '.join(where)}
                 ORDER BY ec.employee_id, ec.start_date, ec.end_date, ec.id""",
             params,
         ).fetchall()
-        intervals: dict[int, list[tuple[date, date]]] = {employee_id: [] for employee_id in chunk}
+        intervals_by_bucket: dict[tuple[int, int | None], list[tuple[date, date]]] = {}
         for row in rows:
             employee_id = int(row["employee_id"])
-            histories[employee_id]["contract_count"] += 1
-            try:
-                start = date.fromisoformat(str(row["start_date"] or ""))
-                end = date.fromisoformat(str(row["end_date"] or ""))
-            except ValueError:
-                continue
-            if end >= start:
-                intervals[employee_id].append((start, end))
+            periods = periods_by_employee.get(employee_id, [])
+            start = _date_or_none(row["start_date"])
+            end = _date_or_none(row["end_date"])
+            anchors = [
+                start,
+                _date_or_none(row["agreement_date"]),
+                _date_or_none(str(row["created_at"] or "")[:10]),
+            ]
 
-        for employee_id, employee_intervals in intervals.items():
+            matching = []
+            if start is not None and end is not None and end >= start and periods:
+                for period in periods:
+                    period_start = _date_or_none(period.get("start_date"))
+                    period_end = _date_or_none(period.get("end_date"))
+                    if (
+                        period_start is not None
+                        and start >= period_start
+                        and (period_end is None or end <= period_end)
+                    ):
+                        matching.append(period)
+            else:
+                for anchor in anchors:
+                    if anchor is None:
+                        continue
+                    matching = []
+                    for period in periods:
+                        period_start = _date_or_none(period.get("start_date"))
+                        period_end = _date_or_none(period.get("end_date"))
+                        if period_start and anchor >= period_start and (period_end is None or anchor <= period_end):
+                            matching.append(period)
+                    if len(matching) == 1:
+                        break
+            period_id = int(matching[0]["id"]) if len(matching) == 1 and matching[0].get("id") is not None else None
+            bucket = (employee_id, period_id)
+            contract_buckets[int(row["id"])] = bucket
+            summary = histories.setdefault(bucket, dict(empty))
+            summary["contract_count"] += 1
+            if start is None or end is None or end < start:
+                continue
+            if period_id is not None:
+                period = matching[0]
+                period_start = _date_or_none(period.get("start_date"))
+                period_end = _date_or_none(period.get("end_date"))
+                start = max(start, period_start) if period_start else start
+                end = min(end, period_end) if period_end else end
+            if end >= start:
+                intervals_by_bucket.setdefault(bucket, []).append((start, end))
+
+        for bucket, intervals in intervals_by_bucket.items():
             merged: list[list[date]] = []
-            for start, end in employee_intervals:
+            for start, end in intervals:
                 if merged and start <= merged[-1][1] + timedelta(days=1):
-                    if end > merged[-1][1]:
-                        merged[-1][1] = end
+                    merged[-1][1] = max(merged[-1][1], end)
                 else:
                     merged.append([start, end])
-            total_days = sum((end - start).days + 1 for start, end in merged)
-            histories[employee_id]["duration_days"] += total_days
+            histories[bucket]["duration_days"] = sum((end - start).days + 1 for start, end in merged)
 
     for summary in histories.values():
         summary["duration_label"] = _pkwt_duration_label(summary["duration_days"])
-    return histories
+    return {contract_id: histories[bucket] for contract_id, bucket in contract_buckets.items()}
+
+
+def _date_or_none(value) -> date | None:
+    try:
+        return date.fromisoformat(str(value or "")[:10])
+    except ValueError:
+        return None
 
 
 def list_contracts(
@@ -497,7 +567,7 @@ def list_contracts(
     )
     for item in items:
         item["employee_pkwt_history"] = history.get(
-            int(item["employee_id"]),
+            int(item["id"]),
             {"contract_count": 0, "duration_days": 0, "duration_label": "0 hari"},
         )
     return items

@@ -91,13 +91,17 @@ dan [Assignment completion Phase F](../08-REFERENCE/assignment/ASSIGNMENT_PHASE_
 
 ## Riwayat PKWT per Employee
 
-Daftar PKWT menampilkan jumlah kontrak Employee berstatus `ACTIVE`, `EXPIRING`,
-`EXPIRED`, `STOPPED`, atau `RENEWED` dan akumulasi hari kalender unik dari rentang
-tanggal kontrak lengkap. Draft dan kontrak `CANCELLED` tidak dihitung. Rentang yang
-bertumpuk dihitung sekali; jeda antar-kontrak tidak dihitung sebagai masa PKWT.
-Ringkasan mencakup seluruh riwayat pada scope daftar yang diizinkan (tenant pada
-daftar global, atau Site terpilih pada Project Workspace), dan tidak di-reset otomatis
-ketika Employee di-rehire. Label tahun/bulan adalah perkiraan; tooltip menyajikan hari
-akumulasi tepat. Ini informasi riwayat, bukan keputusan PHK/rehire atau penetapan
-kepatuhan hukum otomatis. Batas PKWT berbasis jangka waktu dan perpanjangannya merujuk
-pada PP 35/2021 Pasal 8 ([sumber resmi JDIH BPK](https://peraturan.bpk.go.id/Home/Download/154582/PP%20Nomor%2035%20Tahun%202021.pdf)).
+Daftar PKWT menampilkan jumlah seluruh record PKWT yang belum dihapus, termasuk
+`DRAFT` dan `CANCELLED`, serta akumulasi hari kalender unik dari tanggal kontrak
+lengkap. Ringkasan dikelompokkan per `employee_employment_periods`; PKWT pada periode
+rehire baru tidak menambah hitungan atau durasi periode sebelumnya. Kontrak lengkap
+dipetakan berdasarkan rentang tanggal yang berada dalam satu periode. Draft yang belum
+memiliki tanggal kontrak lengkap dipetakan memakai tanggal mulai, tanggal perjanjian,
+atau tanggal record dibuat, berurutan. Record tanpa periode yang dapat dipetakan tetap
+terlihat dalam kelompok tanpa periode. Rentang bertumpuk dihitung sekali; jeda
+antar-kontrak tidak dihitung sebagai masa PKWT. Ringkasan tetap mengikuti scope daftar
+yang diizinkan (tenant pada daftar global, atau Site terpilih pada Project Workspace).
+Label tahun/bulan adalah perkiraan; tooltip menyajikan hari akumulasi tepat. Ini
+informasi riwayat, bukan keputusan PHK/rehire atau penetapan kepatuhan hukum otomatis.
+Batas PKWT berbasis jangka waktu dan perpanjangannya merujuk pada PP 35/2021 Pasal 8
+([sumber resmi JDIH BPK](https://peraturan.bpk.go.id/Home/Download/154582/PP%20Nomor%2035%20Tahun%202021.pdf)).

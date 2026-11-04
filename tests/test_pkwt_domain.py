@@ -150,7 +150,7 @@ def test_renew_keeps_history_and_creates_next_draft():
     assert pkwt.get_contract(conn, first["id"])["contract_status"] == "RENEWED"
 
 
-def test_pkwt_list_shows_non_draft_count_and_unique_duration_in_site_scope():
+def test_pkwt_list_counts_every_status_and_unique_duration_in_site_scope():
     conn = _db()
     conn.execute("INSERT INTO sites VALUES(31,'Bandung')")
     conn.execute("INSERT INTO assignments VALUES(41,1,10,20,31,'Guard','2026-01-01',NULL,'ACTIVE',NULL,7)")
@@ -188,10 +188,38 @@ def test_pkwt_list_shows_non_draft_count_and_unique_duration_in_site_scope():
     site_summary = site_items[0]["employee_pkwt_history"]
     tenant_summary = tenant_items[0]["employee_pkwt_history"]
 
-    assert site_summary == {"contract_count": 2, "duration_days": 365, "duration_label": "~ 1 thn"}
-    assert tenant_summary["contract_count"] == 3
+    assert site_summary == {"contract_count": 4, "duration_days": 365, "duration_label": "~ 1 thn"}
+    assert tenant_summary["contract_count"] == 5
     assert tenant_summary["duration_days"] == 365
     assert draft["contract_status"] == "DRAFT"
+
+
+def test_pkwt_history_resets_for_each_employment_period_and_counts_incomplete_draft():
+    conn = _db()
+    conn.execute("UPDATE employee_employment_periods SET end_date='2026-12-31', status='ENDED' WHERE id=50")
+    conn.execute("INSERT INTO employee_employment_periods VALUES(51,1,'2027-01-01',NULL,'ACTIVE',NULL)")
+    pkwt.create_contract(
+        conn,
+        {"employee_id": 1, "assignment_id": 40, "contract_number": "PKWT-OLD-PERIOD", "agreement_date": "2025-12-20", "start_date": "2026-01-01", "end_date": "2026-12-31"},
+        ACTOR,
+    )
+    pkwt.create_contract(
+        conn,
+        {"employee_id": 1, "assignment_id": 40, "contract_number": "PKWT-NEW-PERIOD", "agreement_date": "2026-12-20", "start_date": "2027-01-01", "end_date": "2027-12-31"},
+        ACTOR,
+    )
+    pkwt.create_contract(
+        conn,
+        {"employee_id": 1, "assignment_id": 40, "contract_number": "PKWT-NEW-DRAFT", "agreement_date": "2027-06-01"},
+        ACTOR,
+    )
+
+    items = pkwt.list_contracts(conn, employee_id=1, tenant_id=7, site_id=30)
+    by_number = {item["contract_number"]: item["employee_pkwt_history"] for item in items}
+
+    assert by_number["PKWT-OLD-PERIOD"] == {"contract_count": 1, "duration_days": 365, "duration_label": "~ 1 thn"}
+    assert by_number["PKWT-NEW-PERIOD"] == {"contract_count": 2, "duration_days": 365, "duration_label": "~ 1 thn"}
+    assert by_number["PKWT-NEW-DRAFT"] == by_number["PKWT-NEW-PERIOD"]
 
 
 def test_h98_boundary_and_date_words():
