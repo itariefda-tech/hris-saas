@@ -279,9 +279,11 @@ class SetupConfigurationService:
 
     def _pph21_contract(self, settings, employee_id=None, saved=False):
         from services.payroll_pph21 import defaults, contract, finance_tax, employer_option
+        tax_period = settings.get('tax_period')
+        finance = finance_tax(self.conn, self.tenant_id, employee_id, period=tax_period) if employee_id is not None else None
         result = contract(settings.get('pph21_policy') or defaults(), settings['tax_period'], settings['tax_method'],
             employee=employee_id is not None, saved=bool(saved and settings.get('pph21_policy')),
-            finance=finance_tax(self.conn, self.tenant_id, employee_id) if employee_id is not None else None)
+            finance=finance)
         result['employer_option'] = employer_option(self.conn, self.tenant_id)
         return result
 

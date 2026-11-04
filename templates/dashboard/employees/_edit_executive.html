@@ -381,14 +381,81 @@
           <input class="input" id="exec-edit-npwp" type="text" name="tax_number" placeholder="15/16 digit nomor NPWP" value="{{ emp.tax_id if emp and emp.tax_id else (emp.tax_number if emp and emp.tax_number else '') }}" {% if not can_add %}disabled{% endif %} />
         </div>
 
-        <div class="form-row">
+        <!-- Toggle Istri Punya Penghasilan -->
+        <div class="form-row" id="exec-spouse-income-row">
+          <label class="label">Istri Punya Penghasilan</label>
+          <div class="exec-ptkp-toggle-control" role="radiogroup" aria-label="Istri Punya Penghasilan">
+            <label class="exec-ptkp-toggle-option">
+              <input type="radio" name="spouse_has_income" value="0" id="exec-spouse-income-no" {% if not emp or not emp.spouse_has_income %}checked{% endif %} {% if not can_add %}disabled{% endif %}>
+              <span>Tidak</span>
+            </label>
+            <label class="exec-ptkp-toggle-option">
+              <input type="radio" name="spouse_has_income" value="1" id="exec-spouse-income-yes" {% if emp and emp.spouse_has_income %}checked{% endif %} {% if not can_add %}disabled{% endif %}>
+              <span>Ya (Digabung - K/I)</span>
+            </label>
+          </div>
+          <small class="field-hint" id="exec-spouse-income-hint">Pilih "Ya" jika penghasilan istri digabung (K/I) dalam pelaporan pajak.</small>
+        </div>
+
+        <!-- Penentuan Status PTKP Pajak dengan Assistant -->
+        <div class="form-row form-row--span-2 exec-ptkp-box-row">
           <label class="label" for="exec-edit-ptkp">Status PTKP Pajak</label>
+
+          <!-- PTKP Decision Assistant Card -->
+          <div class="exec-ptkp-generator-card" id="exec-ptkp-generator-card">
+            <div class="exec-ptkp-gen-header">
+              <div class="exec-ptkp-gen-title">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                <span>Bantuan Penentuan Status PTKP</span>
+              </div>
+              <div class="exec-ptkp-gen-factors">
+                <span class="exec-ptkp-factor">Status Nikah: <strong id="exec-gen-marital">-</strong></span>
+                <span class="exec-ptkp-factor-sep">&bull;</span>
+                <span class="exec-ptkp-factor">Tanggungan: <strong id="exec-gen-dependents">0</strong></span>
+                <span class="exec-ptkp-factor-sep">&bull;</span>
+                <span class="exec-ptkp-factor">Istri: <strong id="exec-gen-spouse">Tidak</strong></span>
+              </div>
+            </div>
+            
+            <div class="exec-ptkp-gen-body">
+              <div class="exec-ptkp-rec-info">
+                <div class="exec-ptkp-badge-chip" id="exec-gen-badge">TK/0</div>
+                <div class="exec-ptkp-text-details">
+                  <div class="exec-ptkp-nominal" id="exec-gen-nominal">Rp 54.000.000 / tahun</div>
+                  <div class="exec-ptkp-desc" id="exec-gen-desc">Tidak kawin, tanpa tanggungan</div>
+                </div>
+              </div>
+              <div class="exec-ptkp-auto-tag">
+                <span class="exec-ptkp-auto-badge">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>Otomatis Terpilih</span>
+                </span>
+              </div>
+            </div>
+          </div>
+
           <select class="input" id="exec-edit-ptkp" name="ptkp_status" {% if not can_add %}disabled{% endif %}>
             <option value="">Pilih Status PTKP</option>
-            {% for ptkp in ['TK/0', 'TK/1', 'TK/2', 'TK/3', 'K/0', 'K/1', 'K/2', 'K/3'] %}
-            <option value="{{ ptkp }}" {% if emp and emp.ptkp_status == ptkp %}selected{% endif %}>{{ ptkp }}</option>
+            {% for ptkp_val, ptkp_desc, ptkp_nom in [
+              ('TK/0', 'Tidak kawin, tanpa tanggungan', 'Rp54.000.000'),
+              ('TK/1', 'Tidak kawin, 1 tanggungan', 'Rp58.500.000'),
+              ('TK/2', 'Tidak kawin, 2 tanggungan', 'Rp63.000.000'),
+              ('TK/3', 'Tidak kawin, 3 tanggungan', 'Rp67.500.000'),
+              ('K/0', 'Kawin, tanpa tanggungan', 'Rp58.500.000'),
+              ('K/1', 'Kawin, 1 tanggungan', 'Rp63.000.000'),
+              ('K/2', 'Kawin, 2 tanggungan', 'Rp67.500.000'),
+              ('K/3', 'Kawin, 3 tanggungan', 'Rp72.000.000'),
+              ('K/I/0', 'Kawin, penghasilan istri digabung, tanpa tanggungan', 'Rp112.500.000'),
+              ('K/I/1', 'Kawin, penghasilan istri digabung, 1 tanggungan', 'Rp117.000.000'),
+              ('K/I/2', 'Kawin, penghasilan istri digabung, 2 tanggungan', 'Rp121.500.000'),
+              ('K/I/3', 'Kawin, penghasilan istri digabung, 3 tanggungan', 'Rp126.000.000')
+            ] %}
+            <option value="{{ ptkp_val }}" {% if emp and (emp.ptkp_status|upper|replace('/', '') == ptkp_val|upper|replace('/', '')) %}selected{% endif %}>
+              {{ ptkp_val }} &mdash; {{ ptkp_desc }} ({{ ptkp_nom }})
+            </option>
             {% endfor %}
           </select>
+          <small class="field-hint">Status PTKP menentukan besaran penghasilan tidak kena pajak dan kategori TER pemotongan PPh 21 bulanan.</small>
         </div>
 
         <div class="form-row">

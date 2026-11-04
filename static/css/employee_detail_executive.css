@@ -1907,3 +1907,538 @@ html[data-theme="light"] .exec-master-header__nav-shelf .exec-nav-tab:not(.is-ac
   color: #475569;
 }
 
+
+
+/* ==========================================================================
+   PTKP Decision Assistant, Toggle, and Log Modal Styles
+   ========================================================================== */
+
+/* Segmented Toggle Control for Spouse Income */
+.exec-ptkp-toggle-control {
+  display: inline-flex;
+  gap: 0;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--panel) 80%, var(--border));
+}
+
+.exec-ptkp-toggle-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 18px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s, color 0.15s;
+  border-right: 1.5px solid var(--border);
+  margin: 0;
+}
+
+.exec-ptkp-toggle-option:last-child {
+  border-right: none;
+}
+
+.exec-ptkp-toggle-option input[type="radio"] {
+  display: none;
+}
+
+.exec-ptkp-toggle-option:has(input:checked) {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  color: #fff;
+}
+
+.exec-ptkp-toggle-option:hover:not(:has(input:checked)) {
+  background: color-mix(in srgb, var(--panel) 60%, var(--border));
+  color: var(--text);
+}
+
+.exec-ptkp-toggle-option:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+html[data-theme="light"] .exec-ptkp-toggle-control {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+html[data-theme="light"] .exec-ptkp-toggle-option {
+  border-color: #cbd5e1;
+}
+
+/* PTKP Field Header with Log PTKP Action */
+.exec-ptkp-field-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.exec-btn-log-ptkp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.exec-ptkp-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.exec-ptkp-pill-btn:hover {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  border-color: var(--accent);
+}
+
+/* PTKP Generator / Decision Helper Card */
+.exec-ptkp-generator-card {
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 5%);
+  border: 1.5px solid color-mix(in srgb, var(--accent) 25%, var(--border));
+  border-radius: 14px;
+  padding: 14px 18px;
+  margin-bottom: 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+}
+
+html[data-theme="light"] .exec-ptkp-generator-card {
+  background: linear-gradient(145deg, #f0f7ff 0%, #e0effe 100%);
+  border-color: #93c5fd;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.08);
+}
+
+.exec-ptkp-gen-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed color-mix(in srgb, var(--accent) 20%, var(--border));
+}
+
+html[data-theme="light"] .exec-ptkp-gen-header {
+  border-bottom-color: #bfdbfe;
+}
+
+.exec-ptkp-gen-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+}
+
+.exec-ptkp-gen-factors {
+  font-size: 11.5px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.exec-ptkp-gen-factors strong {
+  color: var(--text);
+  font-weight: 750;
+}
+
+.exec-ptkp-factor-sep {
+  opacity: 0.4;
+}
+
+.exec-ptkp-gen-body {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.exec-ptkp-rec-info {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.exec-ptkp-badge-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 62px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 850;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
+}
+
+.exec-ptkp-nominal {
+  font-size: 14.5px;
+  font-weight: 850;
+  color: var(--text);
+  line-height: 1.2;
+}
+
+.exec-ptkp-desc {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.exec-ptkp-auto-tag {
+  display: flex;
+  align-items: center;
+}
+
+.exec-ptkp-auto-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 750;
+  color: #10b981;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.25);
+  padding: 4px 11px;
+  border-radius: 999px;
+  letter-spacing: 0.02em;
+}
+
+/* Modal Enlarged Frame */
+.exec-modal--lg {
+  max-width: 95vw;
+  width: 980px;
+}
+
+.exec-modal__icon--purple {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(139, 92, 246, 0.18);
+  color: #8b5cf6;
+}
+
+html[data-theme="light"] .exec-modal__icon--purple {
+  background: #ede9fe;
+  color: #7c3aed;
+}
+
+.exec-modal__header-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.exec-modal__subtext {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Modal KPI 4-Column Grid */
+.exec-ptkp-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+@media (max-width: 860px) {
+  .exec-ptkp-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .exec-ptkp-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.exec-ptkp-kpi-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 96px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel) 92%, var(--border));
+  overflow: hidden;
+}
+
+.exec-ptkp-kpi-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #3b82f6, #60a5fa);
+}
+
+.exec-ptkp-kpi-card--primary::before {
+  background: linear-gradient(90deg, #8b5cf6, #a78bfa);
+}
+
+html[data-theme="light"] .exec-ptkp-kpi-card {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+  border-color: rgba(226, 232, 240, 0.95);
+  box-shadow: 0 2px 8px rgba(148, 163, 184, 0.1);
+}
+
+.exec-ptkp-kpi-label {
+  font-size: 10.5px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.exec-ptkp-kpi-value {
+  font-size: 22px;
+  font-weight: 850;
+  line-height: 1.2;
+  color: var(--text);
+  margin: 4px 0 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.exec-ptkp-kpi-sub {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* Modal Add Section (Accordion) */
+.exec-ptkp-add-section {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--panel) 94%, var(--accent) 3%);
+  margin-bottom: 20px;
+  overflow: hidden;
+}
+
+html[data-theme="light"] .exec-ptkp-add-section {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
+.exec-ptkp-add-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 18px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 750;
+  color: var(--text);
+  user-select: none;
+}
+
+.exec-ptkp-add-summary-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.exec-ptkp-add-summary-title svg {
+  color: var(--accent);
+}
+
+.exec-ptkp-add-badge {
+  font-size: 11px;
+  font-weight: 750;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(37, 99, 235, 0.15);
+  color: #3b82f6;
+}
+
+html[data-theme="light"] .exec-ptkp-add-badge {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.exec-ptkp-add-form {
+  padding: 16px 18px 18px;
+  border-top: 1px solid var(--border);
+}
+
+.exec-ptkp-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 600px) {
+  .exec-ptkp-form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* History Table */
+.exec-ptkp-history-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.exec-ptkp-history-header h5 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.exec-ptkp-history-count {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.exec-ptkp-table-wrap {
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  overflow-x: auto;
+  max-height: 380px;
+}
+
+.exec-ptkp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.exec-ptkp-table th {
+  padding: 11px 14px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--panel) 75%, var(--border));
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-bottom: 1px solid var(--border);
+}
+
+html[data-theme="light"] .exec-ptkp-table th {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+.exec-ptkp-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  vertical-align: middle;
+}
+
+.exec-ptkp-table tr:hover td {
+  background: color-mix(in srgb, var(--panel) 90%, var(--accent) 3%);
+}
+
+.exec-ptkp-badge-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  background: rgba(37, 99, 235, 0.15);
+  color: #3b82f6;
+  letter-spacing: 0.02em;
+}
+
+html[data-theme="light"] .exec-ptkp-badge-tag {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.exec-ptkp-badge-tag--ki {
+  background: rgba(139, 92, 246, 0.15);
+  color: #8b5cf6;
+}
+
+html[data-theme="light"] .exec-ptkp-badge-tag--ki {
+  background: #ede9fe;
+  color: #7c3aed;
+}
+
+.exec-ptkp-tag-yes {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 750;
+  background: rgba(16, 185, 129, 0.15);
+  color: #10b981;
+}
+
+html[data-theme="light"] .exec-ptkp-tag-yes {
+  background: #d1fae5;
+  color: #059669;
+}
+
+.exec-ptkp-tag-no {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 750;
+  background: rgba(148, 163, 184, 0.15);
+  color: var(--muted);
+}
+
+.exec-ptkp-del-btn {
+  padding: 4px 8px;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  border-radius: 6px;
+  background: transparent;
+  color: #ef4444;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.exec-ptkp-del-btn:hover {
+  background: #ef4444;
+  color: #fff;
+}

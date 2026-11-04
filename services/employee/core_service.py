@@ -3609,6 +3609,7 @@ class PayrollFinanceService(_BaseEmployeeService):
         "tax_number",
         "tax_status",
         "ptkp_status",
+        "spouse_has_income",
         "bpjs_health_number",
         "bpjs_employment_number",
         "bpjs_health_status",

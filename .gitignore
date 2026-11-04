@@ -16,7 +16,9 @@ presensi.db-shm
 presensi.db-wal
 presensi.backup.db*
 app.db
+database.db
 *.sqlite
+* - Copy.*
 *.sqlite3
 *.sqlite3-shm
 *.sqlite3-wal

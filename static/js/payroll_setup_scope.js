@@ -227,8 +227,28 @@
     const ptkpBadge = root.querySelector('#pdEmployeePtkpBadge');
     if (ptkpBadge) {
       if (activeScope === 'employee' && selectedEmployeeId) {
-        ptkpBadge.textContent = employee?.ptkp_status ? `PTKP: ${employee.ptkp_status}` : 'Memuat PTKP...';
-        ptkpBadge.style.display = 'inline-flex';
+        if (employee?.ptkp_status) {
+          ptkpBadge.textContent = `PTKP: ${employee.ptkp_status}`;
+          ptkpBadge.className = 'exec-badge-pill exec-badge-pill--blue';
+          ptkpBadge.style.display = 'inline-flex';
+        } else {
+          ptkpBadge.textContent = 'Memuat PTKP...';
+          ptkpBadge.className = 'exec-badge-pill exec-badge-pill--blue';
+          ptkpBadge.style.display = 'inline-flex';
+          fetch(`/dashboard/admin/employees/${encodeURIComponent(selectedEmployeeId)}/ptkp-history`)
+            .then(r => r.ok ? r.json() : null)
+            .then(data => {
+              if (data) {
+                const val = data.active_status || data.ptkp_status || data.current?.ptkp_status || '';
+                if (val) {
+                  if (employee) employee.ptkp_status = val;
+                  ptkpBadge.textContent = `PTKP: ${val}`;
+                  ptkpBadge.className = 'exec-badge-pill exec-badge-pill--blue';
+                }
+              }
+            })
+            .catch(() => {});
+        }
       } else {
         ptkpBadge.style.display = 'none';
       }

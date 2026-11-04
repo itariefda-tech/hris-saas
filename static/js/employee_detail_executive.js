@@ -726,4 +726,411 @@
       }
     });
   }
+
+  // =========================================================================
+  // --- 5. PTKP Decision Assistant & Log PTKP Modal Controller ---
+  // =========================================================================
+  (() => {
+    // 5.1 PTKP Decision Assistant on the Edit Form
+    const maritalSelect = document.getElementById('exec-edit-marital-status');
+    const dependentsInput = document.getElementById('exec-edit-dependents');
+    const spouseRadios = document.querySelectorAll('input[name="spouse_has_income"]');
+    const ptkpSelect = document.getElementById('exec-edit-ptkp');
+    const applyBtn = document.getElementById('exec-btn-apply-ptkp');
+
+    const genMarital = document.getElementById('exec-gen-marital');
+    const genDependents = document.getElementById('exec-gen-dependents');
+    const genSpouse = document.getElementById('exec-gen-spouse');
+    const genBadge = document.getElementById('exec-gen-badge');
+    const genNominal = document.getElementById('exec-gen-nominal');
+    const genDesc = document.getElementById('exec-gen-desc');
+
+    const getRecommendation = (marital, depCount, spouseIncome) => {
+      const isMarried = (marital === 'married' || marital === 'Menikah');
+      let dep = parseInt(depCount, 10);
+      if (isNaN(dep) || dep < 0) dep = 0;
+      if (dep > 3) dep = 3;
+
+      if (!isMarried) {
+        const nom = 54000000 + dep * 4500000;
+        return {
+          code: `TK/${dep}`,
+          nominal: nom,
+          nominalFormatted: 'Rp ' + nom.toLocaleString('id-ID'),
+          description: `Tidak kawin, ${dep === 0 ? 'tanpa tanggungan' : dep + ' tanggungan'}`
+        };
+      } else {
+        if (spouseIncome) {
+          const nom = 112500000 + dep * 4500000;
+          return {
+            code: `K/I/${dep}`,
+            nominal: nom,
+            nominalFormatted: 'Rp ' + nom.toLocaleString('id-ID'),
+            description: `Kawin, penghasilan istri digabung, ${dep === 0 ? 'tanpa tanggungan' : dep + ' tanggungan'}`
+          };
+        } else {
+          const nom = 58500000 + dep * 4500000;
+          return {
+            code: `K/${dep}`,
+            nominal: nom,
+            nominalFormatted: 'Rp ' + nom.toLocaleString('id-ID'),
+            description: `Kawin, ${dep === 0 ? 'tanpa tanggungan' : dep + ' tanggungan'}`
+          };
+        }
+      }
+    };
+
+    let currentRec = null;
+
+    const updateAssistant = (autoApply = true) => {
+      if (!genBadge) return;
+      const marital = maritalSelect ? maritalSelect.value : 'single';
+      const isMarried = (marital === 'married' || marital === 'Menikah');
+      const dep = dependentsInput ? dependentsInput.value : '0';
+      let spouseIncome = false;
+      spouseRadios.forEach(r => {
+        if (r.checked && r.value === '1') spouseIncome = true;
+      });
+
+      // Update spouse toggle disabled state if not married
+      const spouseRow = document.getElementById('exec-spouse-income-row');
+      const spouseHint = document.getElementById('exec-spouse-income-hint');
+      if (spouseRow && spouseHint) {
+        if (!isMarried) {
+          spouseHint.textContent = 'Hanya berlaku jika status pernikahan Menikah (karyawan lajang/cerai otomatis TK).';
+        } else {
+          spouseHint.textContent = 'Pilih "Ya" jika penghasilan istri digabung (K/I) dalam pelaporan pajak.';
+        }
+      }
+
+      currentRec = getRecommendation(marital, dep, spouseIncome);
+
+      // Update label summaries
+      const maritalLabels = {
+        single: 'Lajang',
+        married: 'Menikah',
+        divorced: 'Cerai Hidup',
+        widowed: 'Cerai Mati'
+      };
+      if (genMarital) genMarital.textContent = maritalLabels[marital] || marital || '-';
+      if (genDependents) genDependents.textContent = `${Math.max(0, Math.min(3, parseInt(dep, 10) || 0))} tanggungan`;
+      if (genSpouse) genSpouse.textContent = spouseIncome ? 'Ya (Digabung)' : 'Tidak';
+
+      // Update recommendation display
+      genBadge.textContent = currentRec.code;
+      if (genNominal) genNominal.textContent = `${currentRec.nominalFormatted} / tahun`;
+      if (genDesc) genDesc.textContent = currentRec.description;
+
+      // Auto-apply recommendation to select dropdown
+      if (autoApply && ptkpSelect && currentRec && currentRec.code) {
+        ptkpSelect.value = currentRec.code;
+      }
+
+      // Sync target PTKP & spouse income to Detail Panel "Finansial, BPJS & Perpajakan"
+      const detailPtkpEl = document.getElementById('exec-detail-ptkp-value') || document.querySelector('[data-detail-ptkp]');
+      if (detailPtkpEl && currentRec && currentRec.code) {
+        detailPtkpEl.textContent = currentRec.code;
+      }
+      const detailSpouseEl = document.getElementById('exec-detail-spouse-income-value') || document.querySelector('[data-detail-spouse-income]');
+      if (detailSpouseEl) {
+        detailSpouseEl.textContent = spouseIncome ? 'Ya (Digabung - K/I)' : 'Tidak';
+      }
+    };
+
+    if (maritalSelect) maritalSelect.addEventListener('change', () => updateAssistant(true));
+    if (dependentsInput) {
+      dependentsInput.addEventListener('input', () => updateAssistant(true));
+      dependentsInput.addEventListener('change', () => updateAssistant(true));
+    }
+    spouseRadios.forEach(r => r.addEventListener('change', () => updateAssistant(true)));
+
+    // Initialize assistant on page load with auto-selected recommendation
+    updateAssistant(true);
+
+    // 5.2 Log PTKP Modal Controller
+    const logModal = document.getElementById('exec-ptkp-log-modal');
+    if (!logModal) return;
+
+    const logOpenBtns = document.querySelectorAll('[data-ptkp-log-open]');
+    const logCloseBtns = logModal.querySelectorAll('[data-ptkp-log-close-btn]');
+    const employeeId = container?.dataset.employeeId;
+    const apiUrl = logModal.dataset.apiUrl || `/dashboard/admin/employees/${employeeId}/ptkp-history`;
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || container?.dataset.csrfToken || '';
+
+    const modalTitle = document.getElementById('exec-ptkp-log-title');
+    const modalSubtitle = document.getElementById('exec-ptkp-log-subtitle');
+    const tbody = document.getElementById('modal-ptkp-tbody');
+    const countBadge = document.getElementById('modal-ptkp-count');
+
+    const currCode = document.getElementById('modal-ptkp-curr-code');
+    const currNominal = document.getElementById('modal-ptkp-curr-nominal');
+    const currMarital = document.getElementById('modal-ptkp-curr-marital');
+    const currDep = document.getElementById('modal-ptkp-curr-dependents');
+    const currSpouse = document.getElementById('modal-ptkp-curr-spouse');
+    const currDesc = document.getElementById('modal-ptkp-curr-desc');
+
+    const addForm = document.getElementById('exec-ptkp-add-form');
+    const addSection = document.getElementById('exec-ptkp-add-section');
+    const formError = document.getElementById('modal-ptkp-form-error');
+    const submitBtn = document.getElementById('modal-ptkp-submit-btn');
+
+    // Add Form internal recommendation
+    const modalMarital = document.getElementById('modal-add-marital');
+    const modalDep = document.getElementById('modal-add-dependents');
+    const modalSpouseRadios = document.querySelectorAll('input[name="modal_spouse_income"]');
+    const modalPtkpSelect = document.getElementById('modal-add-ptkp-select');
+
+    const updateModalAddRecommendation = () => {
+      if (!modalPtkpSelect) return;
+      const marital = modalMarital ? modalMarital.value : 'single';
+      const dep = modalDep ? modalDep.value : '0';
+      let spouseIncome = false;
+      modalSpouseRadios.forEach(r => {
+        if (r.checked && r.value === '1') spouseIncome = true;
+      });
+      const rec = getRecommendation(marital, dep, spouseIncome);
+      modalPtkpSelect.value = rec.code;
+    };
+
+    if (modalMarital) modalMarital.addEventListener('change', updateModalAddRecommendation);
+    if (modalDep) {
+      modalDep.addEventListener('input', updateModalAddRecommendation);
+      modalDep.addEventListener('change', updateModalAddRecommendation);
+    }
+    modalSpouseRadios.forEach(r => r.addEventListener('change', updateModalAddRecommendation));
+
+    const renderHistoryTable = (historyList) => {
+      if (!tbody) return;
+      if (!historyList || historyList.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="8" style="text-align:center; padding:32px 16px; color:var(--muted);">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="margin-bottom:8px; opacity:0.6;"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              <div>Belum ada riwayat perubahan PTKP untuk employee ini.</div>
+              <small style="opacity:0.8;">Gunakan form di atas untuk mencatat riwayat periode (misal: penyesuaian UAT Mei 2026 ke sekarang).</small>
+            </td>
+          </tr>
+        `;
+        if (countBadge) countBadge.textContent = '0 Riwayat';
+        return;
+      }
+
+      if (countBadge) countBadge.textContent = `${historyList.length} Riwayat`;
+
+      tbody.innerHTML = historyList.map(item => {
+        const isKI = item.ptkp_status.startsWith('K/I');
+        const periodStr = item.effective_month_end
+          ? `${item.effective_month_label} &mdash; ${item.effective_month_end_label}`
+          : `<strong>${item.effective_month_label}</strong> &mdash; <em>Sekarang</em>`;
+        const spouseBadge = item.spouse_has_income
+          ? `<span class="exec-ptkp-tag-yes">Ya (Digabung)</span>`
+          : `<span class="exec-ptkp-tag-no">Tidak</span>`;
+
+        return `
+          <tr data-history-row-id="${item.id}">
+            <td style="font-weight:700;">${periodStr}</td>
+            <td>
+              <span class="exec-ptkp-badge-tag ${isKI ? 'exec-ptkp-badge-tag--ki' : ''}">
+                ${item.ptkp_status}
+              </span>
+            </td>
+            <td style="font-weight:750; font-variant-numeric:tabular-nums;">${item.nominal_formatted}</td>
+            <td>
+              <div>${item.marital_label}</div>
+              <small class="muted">${item.number_of_dependents} tanggungan</small>
+            </td>
+            <td>${spouseBadge}</td>
+            <td>${item.reason}</td>
+            <td>
+              <div>${item.created_by_name}</div>
+              <small class="muted">${item.created_at ? item.created_at.slice(0, 16) : '-'}</small>
+            </td>
+            <td style="text-align:center;">
+              <button type="button" class="exec-ptkp-del-btn" data-delete-id="${item.id}" title="Hapus riwayat ini">
+                Hapus
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      // Attach delete listeners
+      tbody.querySelectorAll('[data-delete-id]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const histId = btn.dataset.deleteId;
+          if (!confirm('Apakah Anda yakin ingin menghapus catatan riwayat PTKP ini?')) return;
+          btn.disabled = true;
+          btn.textContent = '...';
+          try {
+            const resp = await fetch(`/dashboard/admin/employees/${employeeId}/ptkp-history/${histId}/delete`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {})
+              }
+            });
+            const res = await resp.json();
+            if (!resp.ok || !res.ok) throw new Error(res.message || 'Gagal menghapus.');
+            loadHistory();
+          } catch (err) {
+            alert(err.message || 'Gagal menghapus riwayat.');
+            btn.disabled = false;
+            btn.textContent = 'Hapus';
+          }
+        });
+      });
+    };
+
+    const loadHistory = async () => {
+      if (!tbody) return;
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:24px;" class="muted">Memuat data riwayat...</td></tr>`;
+      try {
+        const resp = await fetch(apiUrl, {
+          headers: { 'Accept': 'application/json' }
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) throw new Error(data.message || 'Gagal memuat data riwayat.');
+
+        // Update modal header subtitle
+        if (modalSubtitle) {
+          modalSubtitle.textContent = `Employee: ${data.employee_name} (${data.employee_number})`;
+        }
+
+        // Update current KPI cards
+        if (data.current) {
+          const cur = data.current;
+          if (currCode) currCode.textContent = cur.ptkp_status || '-';
+          if (currNominal) currNominal.textContent = cur.nominal_formatted || '-';
+          if (currMarital) currMarital.textContent = cur.marital_label || '-';
+          if (currDep) currDep.textContent = `${cur.number_of_dependents} Tanggungan`;
+          if (currSpouse) currSpouse.textContent = cur.spouse_has_income ? 'Ya (Digabung)' : 'Tidak';
+          if (currDesc) currDesc.textContent = cur.description || '-';
+
+          // Sync to detail panel "Finansial, BPJS & Perpajakan"
+          const detailPtkpEl = document.getElementById('exec-detail-ptkp-value') || document.querySelector('[data-detail-ptkp]');
+          if (detailPtkpEl && cur.ptkp_status && cur.ptkp_status !== '-') {
+            detailPtkpEl.textContent = cur.ptkp_status;
+          }
+          const detailSpouseEl = document.getElementById('exec-detail-spouse-income-value') || document.querySelector('[data-detail-spouse-income]');
+          if (detailSpouseEl && cur.spouse_has_income !== undefined) {
+            detailSpouseEl.textContent = cur.spouse_has_income ? 'Ya (Digabung - K/I)' : 'Tidak';
+          }
+        }
+
+        renderHistoryTable(data.history);
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:24px; color:#ef4444;">${err.message || 'Terjadi kesalahan saat memuat.'}</td></tr>`;
+      }
+    };
+
+    // Open Modal Handlers
+    logOpenBtns.forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (formError) formError.hidden = true;
+        if (addSection) addSection.open = false;
+        logModal.showModal();
+        loadHistory();
+      });
+    });
+
+    // Close Modal Handlers
+    logCloseBtns.forEach(btn => {
+      btn.addEventListener('click', () => logModal.close());
+    });
+
+    logModal.addEventListener('click', (e) => {
+      if (e.target === logModal) logModal.close();
+    });
+
+    // Submit Add Entry Form
+    if (addForm) {
+      addForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (formError) formError.hidden = true;
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = 'Menyimpan...';
+        }
+
+        let spouseIncome = false;
+        modalSpouseRadios.forEach(r => {
+          if (r.checked && r.value === '1') spouseIncome = true;
+        });
+
+        const payload = {
+          effective_month: document.getElementById('modal-add-eff-from')?.value || '',
+          effective_month_end: document.getElementById('modal-add-eff-to')?.value || '',
+          marital_status: modalMarital?.value || 'single',
+          number_of_dependents: parseInt(modalDep?.value || '0', 10),
+          spouse_has_income: spouseIncome ? 1 : 0,
+          ptkp_status: modalPtkpSelect?.value || 'TK/0',
+          reason: document.getElementById('modal-add-reason')?.value || 'Penyesuaian periode UAT Payroll',
+        };
+
+        try {
+          const resp = await fetch(apiUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {})
+            },
+            body: JSON.stringify(payload),
+          });
+          const res = await resp.json();
+          if (!resp.ok || !res.ok) throw new Error(res.message || 'Gagal menyimpan riwayat PTKP.');
+
+          if (addSection) addSection.open = false;
+          addForm.reset();
+          loadHistory();
+
+          // Also update detail page text if currently viewing
+          const detailPtkpVal = document.querySelector('.exec-data-item strong.exec-data-value');
+          // If on edit page, select value
+          if (ptkpSelect && payload.ptkp_status) {
+            ptkpSelect.value = payload.ptkp_status;
+          }
+        } catch (err) {
+          if (formError) {
+            formError.textContent = err.message || 'Gagal menyimpan riwayat.';
+            formError.hidden = false;
+          }
+        } finally {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Simpan ke Riwayat PTKP';
+          }
+        }
+      });
+    }
+
+    // Automatically sync target PTKP from API on initial load
+    const syncCurrentPtkpFromApi = async () => {
+      if (!apiUrl) return;
+      try {
+        const resp = await fetch(apiUrl, {
+          headers: { 'Accept': 'application/json' }
+        });
+        const data = await resp.json();
+        if (resp.ok && data.ok && data.current) {
+          const cur = data.current;
+          const detailPtkpEl = document.getElementById('exec-detail-ptkp-value') || document.querySelector('[data-detail-ptkp]');
+          if (detailPtkpEl && cur.ptkp_status && cur.ptkp_status !== '-') {
+            detailPtkpEl.textContent = cur.ptkp_status;
+          }
+          const detailSpouseEl = document.getElementById('exec-detail-spouse-income-value') || document.querySelector('[data-detail-spouse-income]');
+          if (detailSpouseEl && cur.spouse_has_income !== undefined) {
+            detailSpouseEl.textContent = cur.spouse_has_income ? 'Ya (Digabung - K/I)' : 'Tidak';
+          }
+        }
+      } catch (e) {
+        // silent fallback
+      }
+    };
+    syncCurrentPtkpFromApi();
+
+  })();
+
 })();

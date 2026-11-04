@@ -17,9 +17,67 @@
     });
   });
   const fields=[...root.querySelectorAll('[data-pph-field]')];
-  let view=null, employee=false, canSave=false, companyOption=null, projectName='';
+  let view=null, employee=false, canSave=false, companyOption=null, projectName='', currentTarget=null;
   const rupiah = n => new Intl.NumberFormat('id-ID',{maximumFractionDigits:2}).format(Number(n));
-  const category = code => ['TK0','TK1','K0'].includes(code)?'A':['TK2','TK3','K1','K2'].includes(code)?'B':code==='K3'?'C':'';
+  const normalizePtkpCode = code => {
+    if (!code) return '';
+    const raw = String(code).trim().toUpperCase();
+    if (/^K[\/-]?I[\/-]?(\d)$/i.test(raw)) {
+      return 'KI' + raw.match(/^K[\/-]?I[\/-]?(\d)$/i)[1];
+    }
+    return raw.replace(/[^A-Z0-9]/g, '');
+  };
+  const category = code => {
+    const clean = normalizePtkpCode(code);
+    return clean === 'KI0' || clean === 'KI1' || clean === 'KI2' || clean === 'KI3' ? 'C'
+      : ['TK0','TK1','K0'].includes(clean) ? 'A'
+      : ['TK2','TK3','K1','K2'].includes(clean) ? 'B'
+      : clean === 'K3' ? 'C' : '';
+  };
+
+  async function fetchEmployeePtkp(employeeId) {
+    if (!employeeId) return null;
+    try {
+      const res = await fetch(`/dashboard/admin/employees/${encodeURIComponent(employeeId)}/ptkp-history`);
+      if (!res.ok) return null;
+      return await res.json();
+    } catch (e) {
+      console.warn('Gagal fetch PTKP history:', e);
+      return null;
+    }
+  }
+
+  async function syncPtkpFromApi(force) {
+    if (!currentTarget || currentTarget.scope !== 'employee' || !currentTarget.employeeId) return;
+    const ptkpInput = root.querySelector('#pdTaxPtkp');
+    if (!ptkpInput) return;
+    if (!force && ptkpInput.value && ptkpInput.value.trim() !== '') return;
+
+    const data = await fetchEmployeePtkp(currentTarget.employeeId);
+    if (!data) return;
+
+    const activeRaw = data.active_status || data.ptkp_status || data.current?.ptkp_status || (data.employee && data.employee.recommended_ptkp) || '';
+    const cleanCode = normalizePtkpCode(activeRaw);
+    if (!cleanCode) return;
+
+    if (view) {
+      if (!view.finance) view.finance = {};
+      view.finance.ptkp_status = cleanCode;
+      if (view.policy) view.policy.ptkp = cleanCode;
+    }
+
+    const fText = root.querySelector('#pdTaxFinance');
+    if (fText) {
+      const taxNum = (view && view.finance && view.finance.tax_number) || (data.employee && data.employee.tax_number) || 'belum tersedia';
+      fText.textContent = `Identitas pajak: ${taxNum} · PTKP Finance: ${activeRaw || cleanCode}`;
+    }
+
+    ptkpInput.value = cleanCode;
+    conditions();
+    if (force && canSave) {
+      changed();
+    }
+  }
 
   // Employer toggle (dropdown: COMPANY=company profile, MANUAL=project)
   const employer = root.querySelector('#pdTaxEmployer');
@@ -70,7 +128,15 @@
       if(next!==null){event.preventDefault();selectTab(tabs[next]);tabs[next].focus();}
     });
   });
-  root.querySelector('#pdTaxCopyFinance').addEventListener('click',()=>{root.querySelector('#pdTaxPtkp').value=view?.finance?.ptkp_status||'';changed();});
+  root.querySelector('#pdTaxCopyFinance').addEventListener('click', async () => {
+    const prev = view?.finance?.ptkp_status || '';
+    if (prev) {
+      root.querySelector('#pdTaxPtkp').value = normalizePtkpCode(prev);
+      changed();
+    } else {
+      await syncPtkpFromApi(true);
+    }
+  });
   function rulesTable(headers, rows) {
     const wrap=node('div');wrap.className='project-table-wrap bpjs-setup__table';wrap.tabIndex=0;
     const table=node('table'),head=node('thead'),title=node('tr');headers.forEach(t=>title.append(node('th',t)));head.append(title);table.append(head);
@@ -79,6 +145,7 @@
   window.PayrollPph21Setup={
     render(data,target) {
       view=data.pph21; employee=target.scope==='employee';canSave=!!data.can_save;
+      currentTarget=target;
       companyOption=view?.employer_option || null;
       projectName=(data.project && data.project.name) ? data.project.name.trim().toUpperCase() : '';
       if(!view) { root.hidden=true;return; } root.hidden=false;
@@ -126,6 +193,12 @@
       Object.entries(view.monthly_rules).forEach(([c,rows])=>{const details=node('details');details.append(node('summary',`Bulanan · tabel TER ${c}`),rulesTable(['Bruto sampai dengan (Rp)','Tarif %'],rows.map(row=>[row.upper==null?'Di atas batas terakhir':rupiah(row.upper),row.percent])));rules.append(details);});
       rules.append(node('h5','Tahunan · tarif progresif Pasal 17'),rulesTable(['PKP sampai dengan (Rp)','Tarif marginal %'],view.annual_brackets.map(row=>[row.upper==null?'Di atas Rp5 miliar':rupiah(row.upper),row.percent])));
       selectTab(tabs[0]);conditions();this.setBusy(false);root.querySelector('#pdPph21Unsaved').hidden=true;
+      if (employee && target.employeeId) {
+        const ptkpInput = root.querySelector('#pdTaxPtkp');
+        if (!ptkpInput.value || ptkpInput.value.trim() === '') {
+          syncPtkpFromApi(false);
+        }
+      }
     },
     read() {
       if(!view || !/^2026-/.test(root.querySelector('#pdPolicyTaxPeriod').value))return undefined;
