@@ -13,6 +13,33 @@
 
 {% block body %}
 <div class="hr-settings-shell">
+  {% from "dashboard/components/_project_scope_filter.html" import project_scope_filter %}
+  {% set cur_site_id = (request.args.get('site_id') if (request is defined and request and request.args) else none) %}
+  {{ project_scope_filter(
+      sites=sites or [],
+      selected_site=selected_site or cur_site_id,
+      title="Lokasi Operasional / Project Scope",
+      subtitle="Pilih Project untuk memuat kontrak PKWT dan penempatan kepegawaian",
+      card_class="card exec-card pkwt-scope-card work-rules-project-filter-panel",
+      card_aria_label="Filter Project PKWT",
+      form_action=url_for('admin.assignments', tab='pkwt'),
+      form_id="pkwtProjectFilterForm",
+      form_class="work-rules-project-filter-grid",
+      form_attrs='data-pkwt-project-filter-form',
+      select_id="pkwt-project-filter",
+      select_name="site_id",
+      select_attrs='data-pkwt-project-filter',
+      select_aria_label="Pilih Project",
+      empty_label="Pilih Project (Semua)",
+      badge_html='<div class="exec-badge-pill exec-badge-pill--purple"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg> PKWT Scope</div>',
+      hidden_inputs=[{'name': 'tab', 'value': 'pkwt'}],
+      preserve_request_args=(request is defined and request and request.args is defined),
+      exclude_args=['site_id', 'tab'],
+      show_active_badge=(cur_site_id is not none and cur_site_id != ''),
+      active_badge_default="Semua Project",
+      onchange="this.form.submit()",
+      work_mode_note=false
+  ) }}
   <div class="card hr-binder">
     <nav class="tabs hr-binder-tabs pkwt-cockpit-nav" aria-label="Assignment Workspace Tabs">
       <a class="tab-btn hr-binder-tab" href="{{ url_for('admin.assignments', tab='assignment') }}">

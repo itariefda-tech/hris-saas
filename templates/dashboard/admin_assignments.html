@@ -80,7 +80,36 @@
 {% if project_context %}<section class="project-workspace project-workforce-workspace">{% include "dashboard/projects/_operational_header.html" %}{% endif %}
 {% set requested_assignment_tab = assignment_tab_override or request.args.get('tab') or 'assignment' %}
 {% set assignment_tab = 'pkwt' if requested_assignment_tab == 'pkwt' else ('logistics' if requested_assignment_tab == 'logistics' else 'assignment') %}
-{% if not project_context %}<div class="hr-settings-shell">{% endif %}
+{% if not project_context %}
+<div class="hr-settings-shell">
+  {% from "dashboard/components/_project_scope_filter.html" import project_scope_filter %}
+  {% set cur_site_id = assignment_filters.site_id if (assignment_filters is defined and assignment_filters and assignment_filters.site_id) else (request.args.get('site_id') if (request is defined and request and request.args) else none) %}
+  {{ project_scope_filter(
+      sites=sites or [],
+      selected_site=selected_site or cur_site_id,
+      title="Lokasi Operasional / Project Scope",
+      subtitle="Pilih Project untuk memuat penempatan, kontrak PKWT, dan logistik kepegawaian",
+      card_class="card exec-card assignment-scope-card work-rules-project-filter-panel",
+      card_aria_label="Filter Project Assignment",
+      form_action=url_for('admin.assignments'),
+      form_id="assignmentProjectFilterForm",
+      form_class="work-rules-project-filter-grid",
+      form_attrs='data-assignment-project-filter-form',
+      select_id="assignment-project-filter",
+      select_name="site_id",
+      select_attrs='data-assignment-project-filter',
+      select_aria_label="Pilih Project",
+      empty_label="Pilih Project (Semua)",
+      badge_html='<div class="exec-badge-pill exec-badge-pill--blue"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M12 11h.01M9 15h6"/></svg> Workforce Scope</div>',
+      hidden_inputs=[{'name': 'tab', 'value': assignment_tab|default('assignment')}],
+      preserve_request_args=(request is defined and request and request.args is defined),
+      exclude_args=['site_id', 'tab'],
+      show_active_badge=(cur_site_id is not none and cur_site_id != ''),
+      active_badge_default="Semua Project",
+      onchange="this.form.submit()",
+      work_mode_note=false
+  ) }}
+{% endif %}
 <div class="{% if project_context %}project-binder-frame{% else %}card hr-binder{% endif %}">
 {% if not project_context %}
   {% set assignment_parent_index = namespace(value=1) %}
@@ -118,6 +147,11 @@
         <h3 class="exec-card__title">Buat Assignment</h3>
         <div class="muted exec-card__subtitle">Tempatkan Employee ke Site/Project dengan masa penugasan dan Jabatan terukur.</div>
       </div>
+      {% if assignment_filters.site_id and selected_site %}
+      <div class="tso-actions">
+        <span class="project-scope-chip" style="font-size:12px;font-weight:700;">{{ selected_site.name }}</span>
+      </div>
+      {% endif %}
     </header>
     {% endif %}
     <div class="exec-card__body">
@@ -133,25 +167,38 @@
         <span class="assignment-employee-bulk-count" data-assignment-employee-count aria-live="polite">0 dipilih</span>
       </div>
       <div class="assignment-employee-bulk-list" data-assignment-employee-list>
+        {% set bulk_ns = namespace(visible=0) %}
         {% for e in employees %}
-        <label class="assignment-employee-bulk-option">
-          <input type="checkbox" name="employee_ids" value="{{ e.employee_id }}" data-assignment-employee-checkbox />
+        {% set emp_proj = (e.project_or_division_name or '')|lower %}
+        {% set is_match = not selected_site or not emp_proj or emp_proj == (selected_site.name|lower) or emp_proj == ((selected_site.client_name or '')|lower) or (selected_site.name|lower) in emp_proj or emp_proj in (selected_site.name|lower) %}
+        {% if is_match %}{% set bulk_ns.visible = bulk_ns.visible + 1 %}{% endif %}
+        <label class="assignment-employee-bulk-option" data-assignment-employee-option data-employee-project="{{ emp_proj }}" {% if not is_match %}hidden style="display:none;"{% endif %}>
+          <input type="checkbox" name="employee_ids" value="{{ e.employee_id }}" data-assignment-employee-checkbox {% if not is_match %}disabled{% endif %} />
           <span class="assignment-employee-bulk-name"><strong>{{ e.full_name or '-' }}</strong></span>
           <span class="assignment-employee-bulk-division">{{ e.project_or_division_name or '-' }}<br>Tanggal gabung: {{ e.join_date|ddmmyyyy if e.join_date else '-' }}</span>
         </label>
         {% else %}
         <div class="assignment-employee-bulk-empty">Tidak ada pegawai yang tersedia untuk Assignment baru.</div>
         {% endfor %}
+        {% if employees and bulk_ns.visible == 0 %}
+        <div class="assignment-employee-bulk-empty">Tidak ada pegawai yang tersedia khusus untuk Project terpilih.</div>
+        {% endif %}
       </div>
     </fieldset>
     <div class="form-row">
-      <label class="label" for="assignment-site">{{ 'Project' if project_context else 'Site' }} :</label>
-      {% if project_context %}<input type="hidden" name="site_id" value="{{ project_context.site_id }}" /><span class="input" id="assignment-site" data-project-fixed-site>{{ project_context.site_name }}</span>{% else %}<select class="input" id="assignment-site" name="site_id" required data-assignment-site-select>
-        <option value="" {% if not assignment_filters.site_id %}selected{% endif %}>Pilih site</option>
-        {% for s in sites %}
-        <option value="{{ s.id }}" {% if assignment_filters.site_id == s.id %}selected{% endif %}>{{ s.client_name or '-' }} - {{ s.name }}</option>
-        {% endfor %}
-      </select>{% endif %}
+      <label class="label" for="assignment-site">{{ 'Project' if project_context else 'Site / Project' }} :</label>
+      <input type="hidden" name="site_id" value="{{ project_context.site_id if project_context else (assignment_filters.site_id or '') }}" id="assignment-site-hidden" data-assignment-site-input />
+      <span class="input" id="assignment-site" data-project-fixed-site style="display:flex;align-items:center;background:color-mix(in srgb, var(--panel) 75%, var(--border));font-weight:700;">
+        {% if project_context %}
+          {{ project_context.site_name }}
+        {% elif selected_site %}
+          {{ selected_site.name }}{% if selected_site.client_name and selected_site.client_name != selected_site.name %} ({{ selected_site.client_name }}){% endif %}
+        {% elif assignment_filters.site_id %}
+          Project #{{ assignment_filters.site_id }}
+        {% else %}
+          <span class="muted" style="font-weight:normal;">Pilih Project pada filter di atas terlebih dahulu</span>
+        {% endif %}
+      </span>
     </div>
     <div class="form-row">
       <label class="label" for="assignment-job-title">Jabatan :</label>
@@ -254,6 +301,9 @@
       <div class="muted exec-card__subtitle">Riwayat dan register penempatan Employee aktif maupun terjadwal.</div>
     </div>
     <div class="tso-actions">
+      {% if assignment_filters.site_id and selected_site %}
+      <span class="project-scope-chip" style="font-size:12px;font-weight:700;">{{ selected_site.name }}</span>
+      {% endif %}
       <span class="exec-badge-pill exec-badge-pill--green">{{ assignments|length }} Penempatan</span>
     </div>
   </header>
@@ -266,33 +316,9 @@
     <input type="hidden" name="employee_id" value="{{ assignment_filters.employee_id }}" />
     {% endif %}
     {% if not project_context %}
-    <div class="assignment-filter-row assignment-filter-row--single">
-      <fieldset class="assignment-filter-toggle">
-        <legend class="label">Scope</legend>
-        <label><input type="radio" name="scope" value="all" {% if assignment_filters.scope == 'all' %}checked{% endif %} /> Semua</label>
-        <label><input type="radio" name="scope" value="client" {% if assignment_filters.scope == 'client' %}checked{% endif %} /> Client</label>
-        <label><input type="radio" name="scope" value="site" {% if assignment_filters.scope == 'site' %}checked{% endif %} /> Site</label>
-      </fieldset>
-      <div class="assignment-filter-control">
-        <select class="input" id="assignment-filter-client" name="client_id" required aria-label="Pilih client" data-assignment-filter-client {% if user.role == 'client_admin' %}disabled{% endif %}>
-          <option value="">Pilih client</option>
-          {% for client in clients %}
-          <option value="{{ client.id }}" {% if assignment_filters.client_id == client.id %}selected{% endif %}>{{ client.name }}</option>
-          {% endfor %}
-        </select>
-        {% if user.role == 'client_admin' and assignment_filters.client_id %}<input type="hidden" name="client_id" value="{{ assignment_filters.client_id }}" />{% endif %}
-      </div>
-      <div class="assignment-filter-control" data-assignment-site-row {% if assignment_filters.scope != 'site' %}hidden{% endif %}>
-        <select class="input" id="assignment-filter-site" name="site_id" aria-label="Pilih site" data-assignment-filter-site>
-          <option value="">Pilih site</option>
-          {% for site in sites %}
-          <option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}" {% if assignment_filters.site_id == site.id %}selected{% endif %}>{{ site.name }}</option>
-          {% endfor %}
-        </select>
-      </div>
-    {% else %}
-    <div class="assignment-filter-row">
+    <input type="hidden" name="site_id" value="{{ assignment_filters.site_id or '' }}" />
     {% endif %}
+    <div class="assignment-filter-row">
       <fieldset class="assignment-filter-toggle">
         <legend class="label">Periode</legend>
         <label><input type="radio" name="date_mode" value="range" {% if assignment_filters.date_mode == 'range' %}checked{% endif %} /> Rentang</label>
@@ -329,9 +355,7 @@
       </div>
     </div>
   </form>
-  {% if assignment_filters.scope == 'site' and not assignment_filters.site_id %}
-  <div class="muted assignment-filter-empty">Pilih site setelah client untuk menampilkan assignment pada scope site.</div>
-  {% endif %}
+
   <div class="assignment-table-wrap project-table-wrap{% if project_context %} project-assignment-table-wrap project-table-card{% endif %}">
   <table class="table table-wide assignment-table{% if project_context %} project-table{% endif %}" aria-label="Daftar assignment">
     <thead>
@@ -544,18 +568,23 @@
       const employeeSelectAll = createForm.querySelector("[data-assignment-employee-select-all]");
       const employeeCount = createForm.querySelector("[data-assignment-employee-count]");
       const createSubmit = createForm.querySelector("[data-assignment-create-submit]");
+      const siteInput = createForm.querySelector('[name="site_id"]');
       const syncEmployeeBulk = () => {
-        const selected = employeeBoxes.filter((box) => box.checked).length;
+        const visibleBoxes = employeeBoxes.filter((box) => !box.disabled && !box.closest('.assignment-employee-bulk-option')?.hidden);
+        const selected = visibleBoxes.filter((box) => box.checked).length;
         if (employeeCount) employeeCount.textContent = `${selected} dipilih`;
-        if (createSubmit) createSubmit.disabled = selected === 0;
+        const hasSite = siteInput ? Boolean(siteInput.value) : false;
+        if (createSubmit) createSubmit.disabled = selected === 0 || !hasSite;
         if (employeeSelectAll) {
-          employeeSelectAll.checked = employeeBoxes.length > 0 && selected === employeeBoxes.length;
-          employeeSelectAll.indeterminate = selected > 0 && selected < employeeBoxes.length;
+          employeeSelectAll.disabled = visibleBoxes.length === 0;
+          employeeSelectAll.checked = visibleBoxes.length > 0 && selected === visibleBoxes.length;
+          employeeSelectAll.indeterminate = selected > 0 && selected < visibleBoxes.length;
         }
       };
       employeeBoxes.forEach((box) => box.addEventListener("change", syncEmployeeBulk));
       employeeSelectAll?.addEventListener("change", () => {
-        employeeBoxes.forEach((box) => { box.checked = employeeSelectAll.checked; });
+        const visibleBoxes = employeeBoxes.filter((box) => !box.disabled && !box.closest('.assignment-employee-bulk-option')?.hidden);
+        visibleBoxes.forEach((box) => { box.checked = employeeSelectAll.checked; });
         syncEmployeeBulk();
       });
       syncEmployeeBulk();
@@ -596,29 +625,7 @@
     }
     const listFilter = document.querySelector("[data-assignment-list-filter]");
     if (listFilter) {
-      const clientSelect = listFilter.querySelector("[data-assignment-filter-client]");
-      const siteSelect = listFilter.querySelector("[data-assignment-filter-site]");
-      const siteRow = listFilter.querySelector("[data-assignment-site-row]");
-      const scopeInputs = listFilter.querySelectorAll('input[name="scope"]');
       const dateModeInputs = listFilter.querySelectorAll('input[name="date_mode"]');
-      const syncSite = () => {
-        const scope = listFilter.querySelector('input[name="scope"]:checked')?.value || "client";
-        const clientId = clientSelect?.value || "";
-        if (clientSelect) {
-          clientSelect.required = scope !== "all";
-          clientSelect.disabled = scope === "all" || {{ (user.role == 'client_admin')|tojson }};
-        }
-        if (siteRow) siteRow.hidden = scope !== "site";
-        if (siteSelect) {
-          siteSelect.disabled = scope !== "site" || !clientId;
-          siteSelect.required = scope === "site";
-          siteSelect.querySelectorAll("option[data-client-id]").forEach((option) => {
-            option.hidden = !clientId || option.dataset.clientId !== clientId;
-          });
-          const selected = siteSelect.options[siteSelect.selectedIndex];
-          if (scope !== "site" || !selected || selected.dataset.clientId !== clientId) siteSelect.value = "";
-        }
-      };
       const syncDateMode = () => {
         const mode = listFilter.querySelector('input[name="date_mode"]:checked')?.value || "date";
         listFilter.querySelectorAll("[data-assignment-date-mode]").forEach((row) => {
@@ -627,11 +634,21 @@
           row.querySelectorAll("input,select").forEach(input => { input.disabled = !active; });
         });
       };
-      clientSelect?.addEventListener("change", syncSite);
-      scopeInputs.forEach((input) => input.addEventListener("change", syncSite));
       dateModeInputs.forEach((input) => input.addEventListener("change", syncDateMode));
-      syncSite();
       syncDateMode();
+    }
+    const cockpitNav = document.querySelector('.assignment-cockpit-nav');
+    if (cockpitNav) {
+      const activeSiteId = new URLSearchParams(window.location.search).get('site_id');
+      if (activeSiteId) {
+        cockpitNav.querySelectorAll('a.hr-binder-tab').forEach((link) => {
+          const u = new URL(link.href, window.location.origin);
+          if (!u.searchParams.get('site_id')) {
+            u.searchParams.set('site_id', activeSiteId);
+            link.href = u.pathname + u.search;
+          }
+        });
+      }
     }
     const openButtons = document.querySelectorAll("[data-modal-open]");
     const closeButtons = document.querySelectorAll("[data-modal-close]");

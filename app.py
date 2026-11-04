@@ -6832,12 +6832,18 @@ def create_app() -> Flask:
             _ensure_employee_core7_phase5_schema(conn); pkwt.ensure_schema(conn)
             project_context = _pkwt_project_context()
             if request.method == "GET":
+                requested_site_id = project_context.site_id if project_context else None
+                if requested_site_id is None and request.args.get("site_id"):
+                    try:
+                        requested_site_id = int(request.args.get("site_id"))
+                    except (ValueError, TypeError):
+                        requested_site_id = None
                 data = pkwt.list_contracts(
                     conn,
                     status=request.args.get("status"),
                     search=request.args.get("search"),
-                    tenant_id=project_context.tenant_id if project_context else None,
-                    site_id=project_context.site_id if project_context else None,
+                    tenant_id=project_context.tenant_id if project_context else _resolve_tenant_id_for_user(user),
+                    site_id=requested_site_id,
                 )
                 conn.commit(); return jsonify(ok=True, data=data), 200
             payload = _get_json()
@@ -90937,10 +90943,17 @@ def admin_bp() -> Blueprint:
             selected_client_id = requested_client_id
         elif list_scope != "all" and not client_scope and len(allowed_client_ids) == 1:
             selected_client_id = next(iter(allowed_client_ids))
-        if list_scope == "site" and selected_client_id and requested_site_id in allowed_sites:
+        if requested_site_id and requested_site_id in allowed_sites:
+            selected_site = allowed_sites[requested_site_id]
+            selected_site_id = requested_site_id
+            selected_client_id = int(selected_site.get("client_id") or 0) or None
+            list_scope = "site"
+        elif list_scope == "site" and selected_client_id and requested_site_id in allowed_sites:
             selected_site = allowed_sites[requested_site_id]
             if int(selected_site.get("client_id") or 0) == int(selected_client_id):
                 selected_site_id = requested_site_id
+
+        selected_site = allowed_sites.get(selected_site_id) if selected_site_id else None
 
         if project_context:
             list_scope = "site"
@@ -91023,8 +91036,9 @@ def admin_bp() -> Blueprint:
         }
         employee_readiness = _assignment_employee_candidates(user, tenant_id=tenant_id)
         assignment_positions = _assignment_structure_positions(user, tenant_id=tenant_id)
-        if project_context:
-            pkwt_assignments = _list_assignments(site_id=project_context.site_id, tenant_id=tenant_id)
+        target_site_id = project_context.site_id if project_context else selected_site_id
+        if target_site_id:
+            pkwt_assignments = _list_assignments(site_id=target_site_id, tenant_id=tenant_id)
             pkwt_employees = []
             seen_employee_ids = set()
             for assignment in pkwt_assignments:
@@ -91042,7 +91056,7 @@ def admin_bp() -> Blueprint:
             pkwt_employees = _list_employees(tenant_id=tenant_id) if tenant_id else _list_employees()
             pkwt_assignments = _list_assignments(tenant_id=tenant_id)
         pkwt_project_snapshot = []
-        if project_context:
+        if target_site_id:
             from services import pkwt
             snapshot_conn = _db_connect()
             try:
@@ -91050,8 +91064,8 @@ def admin_bp() -> Blueprint:
                 pkwt.ensure_schema(snapshot_conn)
                 pkwt_project_snapshot = pkwt.list_contracts(
                     snapshot_conn,
-                    tenant_id=project_context.tenant_id,
-                    site_id=project_context.site_id,
+                    tenant_id=project_context.tenant_id if project_context else tenant_id,
+                    site_id=target_site_id,
                 )
                 snapshot_conn.commit()
             finally:
@@ -91060,6 +91074,7 @@ def admin_bp() -> Blueprint:
             "dashboard/admin_assignments.html",
             user=user,
             project_context=project_context,
+            selected_site=selected_site,
             project_presence=_project_header_presence(project_context),
             project_payroll_available=bool(project_context and "payroll" in project_context.allowed_modules and _is_pro(user) and _payroll_enabled(user)),
             project_view="workforce-logistics" if force_tab == "logistics" else ("workforce-pkwt" if force_tab == "pkwt" else "workforce-assignments"),
@@ -94637,10 +94652,7 @@ def admin_bp() -> Blueprint:
         _require_hr_or_client_admin(user)
         if not _effective_permissions_for(user).get("pkwt_view"):
             abort(403)
-        tenant_id = _resolve_tenant_id_for_user(user)
-        employees = _list_employees(tenant_id=tenant_id) if tenant_id else _list_employees()
-        assignments = _list_assignments(tenant_id=tenant_id)
-        return render_template("dashboard/admin_pkwt.html", user=user, employees=employees, assignments=assignments)
+        return assignments(site_id=None, force_tab="pkwt")
 
     @bp.route("/overtime", methods=["GET"])
     def overtime():

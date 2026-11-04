@@ -46,7 +46,7 @@
   }
 </style>
 
-<div class="logistics-shell" data-logistics-root data-project-site-id="{{ project_context.site_id if project_context else '' }}">
+<div class="logistics-shell" data-logistics-root data-project-site-id="{{ project_context.site_id if project_context else (assignment_filters.site_id or '') }}">
 
   <!-- Notification Banner -->
   <div class="pkwt-note" data-logistics-note aria-live="polite"></div>
@@ -58,6 +58,11 @@
       <header class="project-panel-heading">
         <div><span class="project-panel-eyebrow">Workforce Logistics</span><h3>FORM CEKLIST PROSES KEPEGAWAIAN</h3><p>Tanda Terima Registrasi, Administrasi Recruitment, Distribusi Logistik, & Induksi Operasional</p></div>
         <span class="project-scope-chip">{{ project_context.site_name }}</span>
+      </header>
+      {% elif assignment_filters.site_id and selected_site %}
+      <header class="project-panel-heading">
+        <div><span class="project-panel-eyebrow">Workforce Logistics</span><h3>FORM CEKLIST PROSES KEPEGAWAIAN</h3><p>Tanda Terima Registrasi, Administrasi Recruitment, Distribusi Logistik, & Induksi Operasional</p></div>
+        <span class="project-scope-chip">{{ selected_site.name }}</span>
       </header>
       {% else %}
       <header class="tso-card-head tso-card-head--blue exec-card__header exec-card__header--blue">
@@ -73,17 +78,19 @@
           <!-- Header Penempatan & Pegawai (Project bertindak sebagai filter list employee) -->
           <div class="logistics-fields-grid">
             <div class="logistics-field">
-              <label>Site / Project Penempatan *</label>
-              <select class="input" name="site_id" required>
+              <label>Site / Project Penempatan</label>
+              <input type="hidden" name="site_id" value="{{ project_context.site_id if project_context else (assignment_filters.site_id or '') }}">
+              <span class="input" style="display:flex;align-items:center;background:color-mix(in srgb, var(--panel) 70%, var(--border));font-weight:700;">
                 {% if project_context %}
-                <option value="{{ project_context.site_id }}" selected>{{ project_context.site_name }}</option>
+                  {{ project_context.site_name }}
+                {% elif selected_site %}
+                  {{ selected_site.name }}{% if selected_site.client_name and selected_site.client_name != selected_site.name %} ({{ selected_site.client_name }}){% endif %}
+                {% elif assignment_filters.site_id %}
+                  Project #{{ assignment_filters.site_id }}
                 {% else %}
-                <option value="">Pilih Site / Project...</option>
-                {% for site in sites|default([]) %}
-                <option value="{{ site.id }}">{{ site.name }}</option>
-                {% endfor %}
+                  <span class="muted" style="font-weight:normal;">Pilih Project pada filter di atas</span>
                 {% endif %}
-              </select>
+              </span>
             </div>
             <div class="logistics-field">
               <label>Employee / Calon Karyawan *</label>
@@ -321,6 +328,12 @@
       {% if project_context %}
       <header class="project-panel-heading project-panel-heading--list">
         <div><span class="project-panel-eyebrow">Logistics Register</span><h3>Daftar Form Ceklist Proses Kepegawaian</h3><p>Histori tanda terima registrasi, serah terima seragam/logistik, dan status induksi</p></div>
+        <span class="project-scope-chip">{{ project_context.site_name }}</span>
+      </header>
+      {% elif assignment_filters.site_id and selected_site %}
+      <header class="project-panel-heading project-panel-heading--list">
+        <div><span class="project-panel-eyebrow">Logistics Register</span><h3>Daftar Form Ceklist Proses Kepegawaian</h3><p>Histori tanda terima registrasi, serah terima seragam/logistik, dan status induksi</p></div>
+        <span class="project-scope-chip">{{ selected_site.name }}</span>
       </header>
       {% else %}
       <header class="tso-card-head tso-card-head--purple exec-card__header exec-card__header--purple">
@@ -389,8 +402,8 @@
   const posInput = form ? form.querySelector('[name=position_name]') : null;
 
   function filterEmployeesBySite() {
-    if (!siteSelect || !empSelect) return;
-    const selectedSiteId = siteSelect.value ? String(siteSelect.value) : '';
+    if (!empSelect) return;
+    const selectedSiteId = siteSelect ? (siteSelect.value ? String(siteSelect.value) : '') : (projectSiteId || '');
     const currentEmpVal = empSelect.value;
     let hasMatchingSelection = false;
 
@@ -672,10 +685,11 @@
   async function loadData() {
     try {
       const query = new URLSearchParams();
-      if (projectSiteId) query.set('site_id', projectSiteId);
+      const currentSiteId = projectSiteId || (siteSelect ? siteSelect.value : '');
+      if (currentSiteId) query.set('site_id', currentSiteId);
       items = await api('/api/onboarding-logistics?' + query.toString());
       renderRows();
-          } catch(err) {
+    } catch(err) {
       setNote(err.message, 'error');
     }
   }
