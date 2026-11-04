@@ -177,8 +177,8 @@ html[data-theme="light"] .hr-binder-tabs .tab-btn.hr-binder-tab:not(.active) .hr
 /* ── 2. Executive Card Surfaces & Headers (.exec-card, .tso-card) ── */
 .assignment-card.exec-card,
 .pkwt-card.exec-card,
-.card.exec-card,
-.tso-card,
+.card.exec-card:not(.project-scope-card):not(.assignment-scope-card):not(.pkwt-scope-card),
+.tso-card:not(.project-scope-card):not(.assignment-scope-card):not(.pkwt-scope-card),
 .assignment-card,
 .pkwt-card,
 .assignment-workspace > .card,
@@ -224,8 +224,8 @@ html[data-theme="light"] .hr-binder-tabs .tab-btn.hr-binder-tab:not(.active) .hr
 
 html[data-theme="light"] .assignment-card.exec-card,
 html[data-theme="light"] .pkwt-card.exec-card,
-html[data-theme="light"] .card.exec-card,
-html[data-theme="light"] .tso-card,
+html[data-theme="light"] .card.exec-card:not(.project-scope-card):not(.assignment-scope-card):not(.pkwt-scope-card),
+html[data-theme="light"] .tso-card:not(.project-scope-card):not(.assignment-scope-card):not(.pkwt-scope-card),
 html[data-theme="light"] .assignment-card,
 html[data-theme="light"] .pkwt-card,
 html[data-theme="light"] .assignment-workspace > .card,
@@ -236,8 +236,8 @@ html[data-theme="light"] .pkwt-panel > .pkwt-card {
 }
 
 /* Executive Card Headers (.tso-card-head, .exec-card__header) */
-.tso-card-head,
-.exec-card__header {
+.tso-card-head:not(.project-scope-header),
+.exec-card__header:not(.project-scope-header) {
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
@@ -1069,8 +1069,8 @@ html[data-theme="light"] .pkwt-detail-grid > div {
   .pkwt-panel > .pkwt-card {
     padding: 14px 14px !important;
   }
-  .tso-card-head,
-  .exec-card__header {
+  .tso-card-head:not(.project-scope-header),
+  .exec-card__header:not(.project-scope-header) {
     margin: -14px -14px 14px -14px !important;
     padding: 12px 14px !important;
   }
@@ -1087,10 +1087,72 @@ html[data-theme="light"] .pkwt-detail-grid > div {
   .pkwt-panel > .pkwt-card {
     padding: 12px 12px !important;
   }
-  .tso-card-head,
-  .exec-card__header {
+  .tso-card-head:not(.project-scope-header),
+  .exec-card__header:not(.project-scope-header) {
     margin: -12px -12px 12px -12px !important;
     padding: 10px 12px !important;
   }
 }
 
+
+/* ── Shared Project Scope Filter (Assignment, PKWT, Logistics) ── */
+.project-scope-card,
+.exec-card.project-scope-card,
+.assignment-scope-card,
+.pkwt-scope-card {
+  display: block !important;
+  padding: 0 !important;
+  padding-block: 0 !important;
+  margin: 0 !important;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+  border-radius: 16px !important;
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%) !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04) !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+}
+
+html[data-theme="light"] .project-scope-card,
+html[data-theme="light"] .exec-card.project-scope-card,
+html[data-theme="light"] .assignment-scope-card,
+html[data-theme="light"] .pkwt-scope-card {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border: 1px solid rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 3px 12px rgba(148, 163, 184, 0.1), 0 1px 2px rgba(148, 163, 184, 0.05) !important;
+}
+
+.hr-settings-shell > .project-scope-card,
+.hr-settings-shell > .assignment-scope-card,
+.hr-settings-shell > .pkwt-scope-card {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+.project-scope-header,
+.project-scope-card .exec-card__header,
+.project-scope-card .project-scope-header {
+  margin: 0 !important;
+  padding: 11px 18px !important;
+  border-bottom: 1.5px solid rgba(37, 99, 235, 0.28) !important;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.25) 100%) !important;
+  border-radius: 15px 15px 0 0 !important;
+  box-sizing: border-box !important;
+}
+
+html[data-theme="light"] .project-scope-header,
+html[data-theme="light"] .project-scope-card .exec-card__header,
+html[data-theme="light"] .project-scope-card .project-scope-header {
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important;
+  border-bottom: 1.5px solid #bfdbfe !important;
+}
+
+.project-scope-body,
+.project-scope-card .exec-card__body,
+.project-scope-card .project-scope-body {
+  display: block !important;
+  padding: 13px 18px !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+}

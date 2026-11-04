@@ -73,11 +73,6 @@
         <div><span class="project-panel-eyebrow">Workforce Logistics</span><h3>FORM CEKLIST PROSES KEPEGAWAIAN</h3><p>Tanda Terima Registrasi, Administrasi Recruitment, Distribusi Logistik, & Induksi Operasional</p></div>
         <span class="project-scope-chip">{{ project_context.site_name }}</span>
       </header>
-      {% elif assignment_filters.site_id and selected_site %}
-      <header class="project-panel-heading">
-        <div><span class="project-panel-eyebrow">Workforce Logistics</span><h3>FORM CEKLIST PROSES KEPEGAWAIAN</h3><p>Tanda Terima Registrasi, Administrasi Recruitment, Distribusi Logistik, & Induksi Operasional</p></div>
-        <span class="project-scope-chip">{{ selected_site.name }}</span>
-      </header>
       {% else %}
       <header class="tso-card-head tso-card-head--blue exec-card__header exec-card__header--blue">
         <div>
@@ -343,11 +338,6 @@
       <header class="project-panel-heading project-panel-heading--list">
         <div><span class="project-panel-eyebrow">Logistics Register</span><h3>Daftar Form Ceklist Proses Kepegawaian</h3><p>Histori tanda terima registrasi, serah terima seragam/logistik, dan status induksi</p></div>
         <span class="project-scope-chip">{{ project_context.site_name }}</span>
-      </header>
-      {% elif assignment_filters.site_id and selected_site %}
-      <header class="project-panel-heading project-panel-heading--list">
-        <div><span class="project-panel-eyebrow">Logistics Register</span><h3>Daftar Form Ceklist Proses Kepegawaian</h3><p>Histori tanda terima registrasi, serah terima seragam/logistik, dan status induksi</p></div>
-        <span class="project-scope-chip">{{ selected_site.name }}</span>
       </header>
       {% else %}
       <header class="tso-card-head tso-card-head--purple exec-card__header exec-card__header--purple">
