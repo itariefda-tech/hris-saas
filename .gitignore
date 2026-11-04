@@ -83,3 +83,6 @@ presensi-*.db
 .tmp-*/
 powershell.cmd
 .pytest-*/
+
+# Generated document storage
+generated_documents/
