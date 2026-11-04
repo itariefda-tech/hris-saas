@@ -7,19 +7,11 @@
     <p class="field-hint" id="pdPph21ScopeHint"></p>
     <div class="bpjs-setup__grid">
       <div class="form-row">
-        <label class="label">Pemberi kerja / pemotong pajak</label>
-        <fieldset class="pd-setup-scope" id="pdTaxEmployerToggle" style="border:none;padding:0;margin:0 0 6px;">
-          <div class="pd-setup-scope__options pd-segmented-control">
-            <label class="pd-setup-scope__option pd-segmented-option">
-              <input type="radio" name="pd_tax_employer_source" value="COMPANY" id="pdTaxSourceCompany">
-              <span id="pdTaxSourceCompanyLabel">Profil perusahaan</span>
-            </label>
-            <label class="pd-setup-scope__option pd-segmented-option">
-              <input type="radio" name="pd_tax_employer_source" value="MANUAL" id="pdTaxSourceManual">
-              <span id="pdTaxSourceProjectLabel">Project terpilih</span>
-            </label>
-          </div>
-        </fieldset>
+        <label class="label" for="pdTaxEmployerSource">Pemberi kerja / pemotong pajak</label>
+        <select class="input" id="pdTaxEmployerSource" style="margin-bottom:6px;">
+          <option value="COMPANY" id="pdTaxSourceCompanyOpt">Profil perusahaan</option>
+          <option value="MANUAL" id="pdTaxSourceManualOpt">Project terpilih</option>
+        </select>
         <input class="input" id="pdTaxEmployer" data-pph-field="employer_reference" maxlength="500" placeholder="Pemberi kerja · wajib sebelum Generate">
       </div>
       <div class="form-row"><label class="label" for="pdPolicyTaxMethod">Metode PPh21</label><select id="pdPolicyTaxMethod" name="tax_method" class="input"><option value="UNRESOLVED">Pilih metode</option><option value="GROSS">Gross · dipotong dari Employee</option><option value="GROSS_UP">Gross-up · tunjangan pajak dihitung otomatis</option><option value="NET" hidden>Net lama · perlu telaah benefit pajak</option></select></div>

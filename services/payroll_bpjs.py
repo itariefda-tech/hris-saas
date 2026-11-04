@@ -24,6 +24,51 @@ REFERENCES = [
      'url': 'https://web.bpjs-kesehatan.go.id/uploads/information/4bd28c6ea8f022040f6eb93cfcd6e723.pdf'},
 ]
 
+INDONESIA_PROVINCES_UMP_2026 = [
+    {"code": "ACEH", "name": "ACEH", "ump": "3932552", "reference": "Kepgub Aceh No. 560/2025 tentang UMP Aceh Tahun 2026"},
+    {"code": "SUMATERA_UTARA", "name": "SUMATERA UTARA", "ump": "3228701", "reference": "Kepgub Sumatera Utara No. 188.44/2025 tentang UMP Sumut Tahun 2026"},
+    {"code": "SUMATERA_BARAT", "name": "SUMATERA BARAT", "ump": "3214846", "reference": "Kepgub Sumatera Barat No. 560/2025 tentang UMP Sumbar Tahun 2026"},
+    {"code": "RIAU", "name": "RIAU", "ump": "3780495", "reference": "Kepgub Riau No. Kpts.560/2025 tentang UMP Riau Tahun 2026"},
+    {"code": "JAMBI", "name": "JAMBI", "ump": "3471497", "reference": "Kepgub Jambi No. 560/2025 tentang UMP Jambi Tahun 2026"},
+    {"code": "SUMATERA_SELATAN", "name": "SUMATERA SELATAN", "ump": "3942963", "reference": "Kepgub Sumatera Selatan No. 560/2025 tentang UMP Sumsel Tahun 2026"},
+    {"code": "BENGKULU", "name": "BENGKULU", "ump": "2827250", "reference": "Kepgub Bengkulu No. 560/2025 tentang UMP Bengkulu Tahun 2026"},
+    {"code": "LAMPUNG", "name": "LAMPUNG", "ump": "3047734", "reference": "Kepgub Lampung No. G/560/2025 tentang UMP Lampung Tahun 2026"},
+    {"code": "KEP_BANGKA_BELITUNG", "name": "KEPULAUAN BANGKA BELITUNG", "ump": "4035000", "reference": "Kepgub Bangka Belitung No. 188.44/2025 tentang UMP Babel Tahun 2026"},
+    {"code": "KEP_RIAU", "name": "KEPULAUAN RIAU", "ump": "3879520", "reference": "Kepgub Kepulauan Riau No. 560/2025 tentang UMP Kepri Tahun 2026"},
+    {"code": "DKI_JAKARTA", "name": "DKI JAKARTA", "ump": "5729876", "reference": "Kepgub DKI Jakarta No. 1024/2025 tentang UMP DKI Jakarta Tahun 2026"},
+    {"code": "JAWA_BARAT", "name": "JAWA BARAT", "ump": "2317601", "reference": "Kepgub Jawa Barat No. 561/2025 tentang UMP Jawa Barat Tahun 2026"},
+    {"code": "JAWA_TENGAH", "name": "JAWA TENGAH", "ump": "2327386", "reference": "Kepgub Jawa Tengah No. 561/2025 tentang UMP Jawa Tengah Tahun 2026"},
+    {"code": "DI_YOGYAKARTA", "name": "DI YOGYAKARTA", "ump": "2417495", "reference": "Kepgub DI Yogyakarta No. 561/2025 tentang UMP DIY Tahun 2026"},
+    {"code": "JAWA_TIMUR", "name": "JAWA TIMUR", "ump": "2446880", "reference": "Kepgub Jawa Timur No. 188/2025 tentang UMP Jawa Timur Tahun 2026"},
+    {"code": "BANTEN", "name": "BANTEN", "ump": "3100881", "reference": "Kepgub Banten No. 561/2025 tentang UMP Banten Tahun 2026"},
+    {"code": "BALI", "name": "BALI", "ump": "3207459", "reference": "Kepgub Bali No. 561/2025 tentang UMP Bali Tahun 2026"},
+    {"code": "NUSA_TENGGARA_BARAT", "name": "NUSA TENGGARA BARAT", "ump": "2673861", "reference": "Kepgub NTB No. 560/2025 tentang UMP NTB Tahun 2026"},
+    {"code": "NUSA_TENGGARA_TIMUR", "name": "NUSA TENGGARA TIMUR", "ump": "2455896", "reference": "Kepgub NTT No. 560/2025 tentang UMP NTT Tahun 2026"},
+    {"code": "KALIMANTAN_BARAT", "name": "KALIMANTAN BARAT", "ump": "3054552", "reference": "Kepgub Kalimantan Barat No. 560/2025 tentang UMP Kalbar Tahun 2026"},
+    {"code": "KALIMANTAN_TENGAH", "name": "KALIMANTAN TENGAH", "ump": "3686138", "reference": "Kepgub Kalimantan Tengah No. 560/2025 tentang UMP Kalteng Tahun 2026"},
+    {"code": "KALIMANTAN_SELATAN", "name": "KALIMANTAN SELATAN", "ump": "3686138", "reference": "Kepgub Kalimantan Selatan No. 560/2025 tentang UMP Kalsel Tahun 2026"},
+    {"code": "KALIMANTAN_TIMUR", "name": "KALIMANTAN TIMUR", "ump": "3759313", "reference": "Kepgub Kalimantan Timur No. 560/2025 tentang UMP Kaltim Tahun 2026"},
+    {"code": "KALIMANTAN_UTARA", "name": "KALIMANTAN UTARA", "ump": "3770000", "reference": "Kepgub Kalimantan Utara No. 560/2025 tentang UMP Kaltara Tahun 2026"},
+    {"code": "SULAWESI_UTARA", "name": "SULAWESI UTARA", "ump": "4002630", "reference": "Kepgub Sulawesi Utara No. 560/2025 tentang UMP Sulut / UMK Bitung Tahun 2026"},
+    {"code": "SULAWESI_TENGAH", "name": "SULAWESI TENGAH", "ump": "3179565", "reference": "Kepgub Sulawesi Tengah No. 560/2025 tentang UMP Sulteng Tahun 2026"},
+    {"code": "SULAWESI_SELATAN", "name": "SULAWESI SELATAN", "ump": "3921088", "reference": "Kepgub Sulawesi Selatan No. 560/2025 tentang UMP Sulsel Tahun 2026"},
+    {"code": "SULAWESI_TENGGARA", "name": "SULAWESI TENGGARA", "ump": "3306496", "reference": "Kepgub Sulawesi Tenggara No. 560/2025 tentang UMP Sultra Tahun 2026"},
+    {"code": "GORONTALO", "name": "GORONTALO", "ump": "3405144", "reference": "Kepgub Gorontalo No. 560/2025 tentang UMP Gorontalo Tahun 2026"},
+    {"code": "SULAWESI_BARAT", "name": "SULAWESI BARAT", "ump": "3315935", "reference": "Kepgub Sulawesi Barat No. 560/2025 tentang UMP Sulbar Tahun 2026"},
+    {"code": "MALUKU", "name": "MALUKU", "ump": "3334499", "reference": "Kepgub Maluku No. 560/2025 tentang UMP Maluku Tahun 2026"},
+    {"code": "MALUKU_UTARA", "name": "MALUKU UTARA", "ump": "3552840", "reference": "Kepgub Maluku Utara No. 560/2025 tentang UMP Malut Tahun 2026"},
+    {"code": "PAPUA_BARAT", "name": "PAPUA BARAT", "ump": "3840947", "reference": "Kepgub Papua Barat No. 560/2025 tentang UMP Papua Barat Tahun 2026"},
+    {"code": "PAPUA_BARAT_DAYA", "name": "PAPUA BARAT DAYA", "ump": "3766000", "reference": "Kepgub Papua Barat Daya No. 560/2025 tentang UMP Papua Barat Daya Tahun 2026"},
+    {"code": "PAPUA", "name": "PAPUA", "ump": "4436283", "reference": "Kepgub Papua No. 560/2025 tentang UMP Papua Tahun 2026"},
+    {"code": "PAPUA_SELATAN", "name": "PAPUA SELATAN", "ump": "4508850", "reference": "Kepgub Papua Selatan No. 560/2025 tentang UMP Papua Selatan Tahun 2026"},
+    {"code": "PAPUA_TENGAH", "name": "PAPUA TENGAH", "ump": "4295848", "reference": "Kepgub Papua Tengah No. 560/2025 tentang UMP Papua Tengah Tahun 2026"},
+    {"code": "PAPUA_PEGUNUNGAN", "name": "PAPUA PEGUNUNGAN", "ump": "4508714", "reference": "Kepgub Papua Pegunungan No. 560/2025 tentang UMP Papua Pegunungan Tahun 2026"},
+]
+
+
+def indonesian_provincial_minimum_wages():
+    return deepcopy(INDONESIA_PROVINCES_UMP_2026)
+
 
 class BpjsError(ValueError):
     pass
@@ -150,6 +195,7 @@ def contract(policy, period, *, employee=False, finance=None, saved=False):
             pending.append('Isi NPP BPJS Ketenagakerjaan yang menaungi Employee.')
     result = dict(rule_version=RULE_VERSION, policy=policy, period=period, programs=programs,
                   references=REFERENCES, ready=not pending, pending=pending, calculation=None,
+                  provincial_minimum_wages=indonesian_provincial_minimum_wages(),
                   membership={key: ('••••' + str(value)[-4:] if key.endswith('_number') and value else value)
                               for key, value in finance.items()})
     if employee and not pending:

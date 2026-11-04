@@ -10734,6 +10734,19 @@ def create_app() -> Flask:
         response.headers["Cache-Control"] = "no-store"
         return response
 
+    @app.get("/api/payroll/reference/minimum-wages")
+    def payroll_reference_minimum_wages():
+        """Read standard 2026 Indonesian provincial minimum wages (UMP)."""
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        denied = _require_payroll_route_guard(user, allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_PAYROLL, permission_keys="view_payroll")
+        if denied:
+            return denied
+        from services.payroll_bpjs import indonesian_provincial_minimum_wages
+        return jsonify(status="success", data=indonesian_provincial_minimum_wages())
+
     @app.get("/api/payroll/project-position-options")
     def payroll_project_position_options():
         """Read canonical Positions used by the selected Site's active Workforce projection."""

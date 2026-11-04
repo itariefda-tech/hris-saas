@@ -316,7 +316,7 @@
 
       <p id="pdPolicyMessage" class="field-hint" role="status" aria-live="polite">Memuat policy periode aktif.</p>
 
-      <div class="pd-form-grid pd-grid-3 pd-policy-fields-shelf">
+      <div class="pd-form-grid pd-grid-4 pd-policy-fields-shelf">
 
           <div class="form-row" id="payrollProjectCalculationSchemeRow">
             <label class="label" for="payrollProjectCalculationScheme">Metode Perhitungan Gaji · Policy Project</label>
@@ -368,7 +368,7 @@
 
         <section class="pd-policy-notes" aria-labelledby="pdPolicyNotesTitle">
 
-          <h4 class="pd-policy-notes__title" id="pdPolicyNotesTitle">Catatan</h4>
+          <h4 class="pd-policy-notes__title" id="pdPolicyNotesTitle">Ketentuan</h4>
 
           <ul class="pd-policy-notes__list">
 
@@ -388,7 +388,7 @@
         </section>
 
         {% include 'dashboard/_payroll_bpjs_setup.html' %}
-        <link rel="stylesheet" href="{{ url_for('static', filename='css/payroll_pph21_setup.css', v='20261104-toggle') }}">
+        <link rel="stylesheet" href="{{ url_for('static', filename='css/payroll_pph21_setup.css', v='20261104-v2-grid4-regions') }}">
         {% include 'dashboard/_payroll_pph21_setup.html' %}
 
         <input id="pdPolicyReason" name="reason" type="hidden" value="Pembaruan policy payroll">
@@ -545,9 +545,9 @@
 
 <script src="{{ url_for('static', filename='js/payroll_setup_scope.js', v='20261103-official-tax') }}" defer></script>
 
-<script src="{{ url_for('static', filename='js/payroll_bpjs_setup.js', v='20261103-fields') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_bpjs_setup.js', v='20261104-v2-grid4-regions') }}" defer></script>
 
-<script src="{{ url_for('static', filename='js/payroll_pph21_setup.js', v='20261104-toggle') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_pph21_setup.js', v='20261104-v2-grid4-regions') }}" defer></script>
 <script src="{{ url_for('static', filename='js/payroll_project_policy.js', v='20261103-official-tax') }}" defer></script>
 
 <script src="{{ url_for('static', filename='js/payroll_project_rates.js', v='20261031-project-position-badge') }}" defer></script>

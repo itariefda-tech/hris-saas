@@ -21,27 +21,25 @@
   const rupiah = n => new Intl.NumberFormat('id-ID',{maximumFractionDigits:2}).format(Number(n));
   const category = code => ['TK0','TK1','K0'].includes(code)?'A':['TK2','TK3','K1','K2'].includes(code)?'B':code==='K3'?'C':'';
 
-  // Employer toggle (2 radio: COMPANY=company profile, MANUAL=project)
+  // Employer toggle (dropdown: COMPANY=company profile, MANUAL=project)
   const employer = root.querySelector('#pdTaxEmployer');
-  const sourceCompanyRadio = root.querySelector('#pdTaxSourceCompany');
-  const sourceManualRadio = root.querySelector('#pdTaxSourceManual');
-  const companyLabel = root.querySelector('#pdTaxSourceCompanyLabel');
-  const projectLabel = root.querySelector('#pdTaxSourceProjectLabel');
+  const employerSource = root.querySelector('#pdTaxEmployerSource');
+  const companyOptionEl = root.querySelector('#pdTaxSourceCompanyOpt');
+  const manualOptionEl = root.querySelector('#pdTaxSourceManualOpt');
 
   function applyEmployerToggle() {
-    const isCompany = sourceCompanyRadio && sourceCompanyRadio.checked;
+    if (!employerSource) return;
+    const isCompany = employerSource.value === 'COMPANY';
     if (isCompany && companyOption) {
       employer.value = companyOption.reference;
       employer.readOnly = true;
     } else if (!isCompany) {
-      // Project mode: pre-fill with project name if employer is currently the company reference
       if (employer.value === (companyOption && companyOption.reference)) employer.value = projectName || '';
       employer.readOnly = false;
     }
   }
 
-  if (sourceCompanyRadio) sourceCompanyRadio.addEventListener('change', () => { applyEmployerToggle(); changed(); });
-  if (sourceManualRadio) sourceManualRadio.addEventListener('change', () => { applyEmployerToggle(); changed(); });
+  if (employerSource) employerSource.addEventListener('change', () => { applyEmployerToggle(); changed(); });
 
   function conditions() {
     const regular=root.querySelector('#pdTaxClass').value==='REGULAR_EMPLOYEE';
@@ -88,28 +86,27 @@
       root.querySelector('#pdPph21ScopeHint').textContent=employee?'Setup pajak untuk Employee dan masa terpilih. Hasil bulanan/tahunan tersedia pada rincian Generate; saldo kumulatif harus ditelaah satu pemberi kerja lintas Project.':'Project menyediakan default pemberi kerja dan metode. Klasifikasi, PTKP, penghasilan dan saldo pajak diisi khusus pada scope Employee.';
       fields.forEach(el=>{el.value=view.policy[el.dataset.pphField];el.disabled=!canSave;});
 
-      // Set up employer toggle labels and default
-      if (companyLabel) companyLabel.textContent = companyOption ? companyOption.label : 'Profil perusahaan';
-      if (projectLabel) projectLabel.textContent = projectName || 'Project terpilih';
-      if (sourceCompanyRadio) sourceCompanyRadio.disabled = !companyOption || !canSave;
-      if (sourceManualRadio) sourceManualRadio.disabled = !canSave;
+      // Set up employer dropdown toggle and default value
+      if (companyOptionEl) companyOptionEl.textContent = companyOption ? `Profil perusahaan: ${companyOption.label}` : 'Profil perusahaan';
+      if (manualOptionEl) manualOptionEl.textContent = projectName ? `Project terpilih: ${projectName}` : 'Project terpilih';
+      if (employerSource) employerSource.disabled = !canSave;
 
-      // Determine which toggle is active from stored value
+      // Determine which source is active from stored value
       const storedRef = view.policy.employer_reference || '';
       if (companyOption && storedRef === companyOption.reference) {
-        if (sourceCompanyRadio) sourceCompanyRadio.checked = true;
+        if (employerSource) employerSource.value = 'COMPANY';
         employer.readOnly = true;
       } else if (storedRef) {
-        if (sourceManualRadio) sourceManualRadio.checked = true;
+        if (employerSource) employerSource.value = 'MANUAL';
         employer.readOnly = false;
       } else {
-        // Default: company profile if available, else project
+        // Default: company profile (tenant value) if available, else project
         if (companyOption) {
-          if (sourceCompanyRadio) sourceCompanyRadio.checked = true;
+          if (employerSource) employerSource.value = 'COMPANY';
           employer.value = companyOption.reference;
           employer.readOnly = true;
         } else {
-          if (sourceManualRadio) sourceManualRadio.checked = true;
+          if (employerSource) employerSource.value = 'MANUAL';
           employer.value = projectName;
           employer.readOnly = false;
         }
@@ -138,8 +135,7 @@
     },
     setBusy(busy) {
       root.querySelectorAll('input,select,textarea,#pdTaxCopyFinance').forEach(el=>{el.disabled=busy||!canSave;});
-      if(sourceCompanyRadio) sourceCompanyRadio.disabled=busy||!canSave||!companyOption;
-      if(sourceManualRadio) sourceManualRadio.disabled=busy||!canSave;
+      if(employerSource) employerSource.disabled=busy||!canSave;
     }
   };
 })();

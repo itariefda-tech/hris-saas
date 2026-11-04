@@ -5,7 +5,7 @@
 .bpjs-setup__body { padding:20px; display:grid; grid-template-columns:minmax(0,1fr); gap:16px; }
 .bpjs-setup__body > * { min-width:0; overflow-wrap:anywhere; }
 .bpjs-setup__body h5 { font-size:14px; margin:4px 0 0; }
-.bpjs-setup__grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.bpjs-setup__grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
 .bpjs-setup .form-row { display:flex; flex-direction:column; gap:6px; min-width:0; }
 .bpjs-setup .label { font-size:11px; font-weight:750; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
 .bpjs-setup .input { width:100%; min-width:0; height:40px; border-radius:10px; border:1.5px solid var(--border); font-size:13.5px; background:var(--panel); color:var(--text); }
@@ -25,6 +25,9 @@
 #pdBpjsResult .bpjs-total { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:12px 0; border-bottom:1px solid var(--border); }
 #pdBpjsEmployeeFields[hidden],.bpjs-setup [hidden] { display:none!important; }
 html[data-theme="light"] .bpjs-setup { background:linear-gradient(145deg,#fff 0%,#f8fafc 100%); border-color:rgba(226,232,240,.95); box-shadow:0 3px 12px rgba(148,163,184,.1); }
+@media(max-width:1100px) {
+  .bpjs-setup__grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
 @media(max-width:600px) {
   #gmiDesign .pd-policy-fields-shelf { grid-template-columns:minmax(0,1fr); }
   .bpjs-setup__grid { grid-template-columns:minmax(0,1fr); }

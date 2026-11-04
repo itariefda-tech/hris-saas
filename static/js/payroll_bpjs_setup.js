@@ -11,6 +11,58 @@
   let canSave = false;
   const node = (tag, text) => { const el = document.createElement(tag); if (text != null) el.textContent = text; return el; };
   const statuses = () => Object.fromEntries([...root.querySelectorAll('[data-bpjs-participation]')].map(el => [el.dataset.bpjsParticipation, el.value]));
+
+  const regionInput = root.querySelector('#pdBpjsRegion');
+  const regionPick = root.querySelector('#pdBpjsRegionPick');
+  const minimumInput = root.querySelector('#pdBpjsMinimum');
+  const minimumRefInput = root.querySelector('#pdBpjsMinimumRef');
+  let provincialMinimumWages = [];
+
+  function populateRegionOptions(provinces) {
+    if (!regionPick || !Array.isArray(provinces) || !provinces.length) return;
+    provincialMinimumWages = provinces;
+    regionPick.replaceChildren();
+    const defaultOpt = node('option', 'Pilih wilayah provinsi (UMP 2026)...');
+    defaultOpt.value = '';
+    regionPick.append(defaultOpt);
+    provinces.forEach(p => {
+      const opt = node('option', `${p.name} · UMP ${rupiah(p.ump)}`);
+      opt.value = p.code;
+      regionPick.append(opt);
+    });
+    const manualOpt = node('option', 'Ketik manual / wilayah khusus...');
+    manualOpt.value = 'MANUAL';
+    regionPick.append(manualOpt);
+  }
+
+  if (regionPick) {
+    regionPick.addEventListener('change', () => {
+      const code = regionPick.value;
+      if (!code || code === 'MANUAL') {
+        changed();
+        return;
+      }
+      const item = provincialMinimumWages.find(p => p.code === code);
+      if (item) {
+        if (regionInput) regionInput.value = item.name;
+        if (minimumInput) minimumInput.value = item.ump;
+        if (minimumRefInput) minimumRefInput.value = item.reference;
+        changed();
+      }
+    });
+  }
+
+  if (regionInput) {
+    regionInput.addEventListener('input', () => {
+      const current = regionInput.value.trim().toUpperCase();
+      const matched = provincialMinimumWages.find(p => p.name === current);
+      if (regionPick) {
+        if (matched) regionPick.value = matched.code;
+        else if (current) regionPick.value = 'MANUAL';
+        else regionPick.value = '';
+      }
+    });
+  }
   function conditionalFields() {
     const states = statuses();
     const inactive = Object.values(states).includes('INACTIVE');
@@ -48,6 +100,34 @@
         ? 'Pengaturan untuk Employee dan periode terpilih. Nilai awal mengikuti Project; setelah disimpan, pengaturan berlaku khusus untuk Employee ini.'
         : 'Project menyediakan default wilayah, upah minimum dan kelas risiko. Kepesertaan serta upah BPJS ditetapkan pada scope Employee.';
       fields.forEach(el => { el.value = snapshot.policy[el.dataset.bpjsField]; el.disabled = !data.can_save; });
+
+      const provinces = snapshot.provincial_minimum_wages || [];
+      const syncPicker = () => {
+        const cur = (snapshot.policy.minimum_wage_region || regionInput?.value || '').trim().toUpperCase();
+        const matched = provincialMinimumWages.find(p => p.name === cur);
+        if (regionPick) {
+          if (matched) regionPick.value = matched.code;
+          else if (cur) regionPick.value = 'MANUAL';
+          else regionPick.value = '';
+          regionPick.disabled = !data.can_save;
+        }
+      };
+      if (provinces.length) {
+        populateRegionOptions(provinces);
+        syncPicker();
+      } else if (!provincialMinimumWages.length) {
+        fetch('/api/payroll/reference/minimum-wages')
+          .then(res => res.json())
+          .then(resp => {
+            if (resp && resp.data) {
+              populateRegionOptions(resp.data);
+              syncPicker();
+            }
+          })
+          .catch(() => {});
+      } else {
+        syncPicker();
+      }
       const membership = snapshot.membership || {};
       root.querySelector('#pdBpjsMembership').textContent = `Kesehatan: ${membership.bpjs_health_number || 'nomor belum tersedia'} · ${membership.bpjs_health_status || 'status belum tersedia'} | Ketenagakerjaan: ${membership.bpjs_employment_number || 'nomor belum tersedia'} · ${membership.bpjs_employment_status || 'status belum tersedia'}`;
       const link = root.querySelector('#pdBpjsFinanceLink');

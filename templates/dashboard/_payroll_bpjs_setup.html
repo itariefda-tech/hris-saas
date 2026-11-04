@@ -8,7 +8,14 @@
     <p class="field-hint" id="pdBpjsScopeHint">Project mengatur upah minimum dan kelas risiko. Kepesertaan serta upah BPJS diisi per Employee.</p>
     <div class="bpjs-setup__grid">
       <div class="form-row"><label class="label" for="pdPolicyBpjsPeriod">Bulan iuran BPJS</label><input class="input" id="pdPolicyBpjsPeriod" name="bpjs_period" type="month" required></div>
-      <div class="form-row"><label class="label" for="pdBpjsRegion">Wilayah upah minimum</label><input class="input" id="pdBpjsRegion" data-bpjs-field="minimum_wage_region" maxlength="500" placeholder="Kabupaten/kota atau provinsi · wajib untuk Kesehatan aktif"></div>
+      <div class="form-row">
+        <label class="label" for="pdBpjsRegionPick">Wilayah upah minimum</label>
+        <select class="input" id="pdBpjsRegionPick" style="margin-bottom:6px;">
+          <option value="">Pilih wilayah provinsi (UMP 2026)...</option>
+          <option value="MANUAL">Ketik manual / wilayah khusus...</option>
+        </select>
+        <input class="input" id="pdBpjsRegion" data-bpjs-field="minimum_wage_region" maxlength="500" placeholder="Kabupaten/kota atau provinsi · wajib untuk Kesehatan aktif">
+      </div>
       <div class="form-row"><label class="label" for="pdBpjsMinimum">UMP / UMK 2026 (Rp / bulan)</label><input class="input" id="pdBpjsMinimum" data-bpjs-field="minimum_wage" type="number" min="0.01" max="12000000" step="0.01" placeholder="Sesuai keputusan wilayah · wajib untuk Kesehatan aktif"></div>
       <div class="form-row"><label class="label" for="pdBpjsMinimumRef">Rujukan keputusan upah minimum</label><input class="input" id="pdBpjsMinimumRef" data-bpjs-field="minimum_wage_reference" maxlength="500" placeholder="Nomor keputusan gubernur · wajib untuk Kesehatan aktif"></div>
       <div class="form-row"><label class="label" for="pdBpjsNpp">NPP BPJS Ketenagakerjaan</label><input class="input" id="pdBpjsNpp" data-bpjs-field="company_registration_number" maxlength="500" placeholder="Nomor pendaftaran perusahaan · wajib untuk Ketenagakerjaan aktif"></div>

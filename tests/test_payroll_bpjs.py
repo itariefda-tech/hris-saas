@@ -220,3 +220,26 @@ def test_generate_persists_official_bpjs_snapshot_and_blocks_missing_setup(confi
     p._upsert_payroll_profile_for_employee('stage5@test.local',bpjs_enabled=False)
     regenerated=p._create_payroll_record('stage5@test.local','2026-07',15000000,actor=actor)
     assert p._get_payroll_by_id(regenerated)['breakdown']['bpjs']['employee_total']==530863
+
+
+def test_indonesian_provincial_minimum_wages_and_endpoint(configured_setup):
+    from services.payroll_bpjs import indonesian_provincial_minimum_wages
+    wages = indonesian_provincial_minimum_wages()
+    assert len(wages) == 38
+    sulut = next(item for item in wages if item['code'] == 'SULAWESI_UTARA')
+    assert sulut['name'] == 'SULAWESI UTARA'
+    assert sulut['ump'] == '4002630'
+    assert 'Bitung' in sulut['reference']
+
+    dki = next(item for item in wages if item['code'] == 'DKI_JAKARTA')
+    assert dki['ump'] == '5729876'
+
+    fixture, _, _, _, _, _ = configured_setup
+    application, actor, _, _ = fixture
+    with application.test_request_context('/api/payroll/reference/minimum-wages', method='GET'):
+        p.session['user'] = {'tenant_id': actor.tenant_id, 'role': actor.role, 'email': actor.email, 'id': actor.id}
+        resp = application.make_response(application.view_functions['payroll_reference_minimum_wages']())
+        assert resp.status_code == 200
+        data = resp.get_json()
+        assert data['status'] == 'success'
+        assert len(data['data']) == 38
