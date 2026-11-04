@@ -67,6 +67,18 @@ def test_pkwt_create_api_sends_csrf_header_in_both_views():
         assert "meta[name=\"csrf-token\"]" in source
 
 
+def test_pkwt_submit_keeps_form_reference_after_async_request():
+    for relative_path in (
+        "templates/dashboard/admin_pkwt.html",
+        "templates/dashboard/_pkwt_assignment_workspace.html",
+    ):
+        source = (ROOT / relative_path).read_text(encoding="utf-8")
+        assert "const form=event.currentTarget" in source
+        assert "new FormData(form)" in source
+        assert "form.reset()" in source
+        assert "event.currentTarget.reset()" not in source
+
+
 def test_pkwt_create_panel_uses_assignment_spacing_without_an_empty_status_gap():
     source = (ROOT / "templates/dashboard/_pkwt_assignment_workspace.html").read_text(encoding="utf-8")
 
