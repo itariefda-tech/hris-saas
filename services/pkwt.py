@@ -4,7 +4,7 @@ import json
 import re
 import sqlite3
 import zipfile
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -377,6 +377,84 @@ def update_draft(conn, contract_id: int, payload: dict, actor) -> dict:
     return updated
 
 
+def _pkwt_duration_label(total_days: int) -> str:
+    if total_days <= 0:
+        return "0 hari"
+    years, remainder = divmod(total_days, 365)
+    months, days = divmod(remainder, 30)
+    if months == 12:
+        years += 1
+        months = 0
+    parts = []
+    if years:
+        parts.append(f"{years} thn")
+    if months:
+        parts.append(f"{months} bln")
+    if days and not years:
+        parts.append(f"{days} hari")
+    return "~ " + " ".join(parts or ["1 hari"])
+
+
+def _employee_pkwt_history(conn, employee_ids, *, tenant_id=None, site_id=None) -> dict[int, dict]:
+    """Return non-draft PKWT counts and unique calendar coverage within list scope."""
+    histories = {
+        int(employee_id): {"contract_count": 0, "duration_days": 0, "duration_label": "0 hari"}
+        for employee_id in employee_ids
+    }
+    ids = list(histories)
+    for offset in range(0, len(ids), 500):
+        chunk = ids[offset : offset + 500]
+        if not chunk:
+            continue
+        where = [
+            f"ec.employee_id IN ({','.join('?' for _ in chunk)})",
+            "upper(ec.contract_type)='PKWT'",
+            "ec.deleted_at IS NULL",
+            "upper(COALESCE(ec.contract_status,'DRAFT')) IN ('ACTIVE','EXPIRING','EXPIRED','STOPPED','RENEWED')",
+        ]
+        params = list(chunk)
+        if tenant_id is not None:
+            where.extend(["a.tenant_id=?", "(ec.tenant_id IS NULL OR ec.tenant_id=?)"])
+            params.extend([int(tenant_id), int(tenant_id)])
+        if site_id is not None:
+            where.append("a.site_id=?")
+            params.append(int(site_id))
+        rows = conn.execute(
+            f"""SELECT ec.employee_id, ec.start_date, ec.end_date
+                FROM employee_contracts ec
+                LEFT JOIN assignments a ON a.id=ec.assignment_id
+                WHERE {' AND '.join(where)}
+                ORDER BY ec.employee_id, ec.start_date, ec.end_date, ec.id""",
+            params,
+        ).fetchall()
+        intervals: dict[int, list[tuple[date, date]]] = {employee_id: [] for employee_id in chunk}
+        for row in rows:
+            employee_id = int(row["employee_id"])
+            histories[employee_id]["contract_count"] += 1
+            try:
+                start = date.fromisoformat(str(row["start_date"] or ""))
+                end = date.fromisoformat(str(row["end_date"] or ""))
+            except ValueError:
+                continue
+            if end >= start:
+                intervals[employee_id].append((start, end))
+
+        for employee_id, employee_intervals in intervals.items():
+            merged: list[list[date]] = []
+            for start, end in employee_intervals:
+                if merged and start <= merged[-1][1] + timedelta(days=1):
+                    if end > merged[-1][1]:
+                        merged[-1][1] = end
+                else:
+                    merged.append([start, end])
+            total_days = sum((end - start).days + 1 for start, end in merged)
+            histories[employee_id]["duration_days"] += total_days
+
+    for summary in histories.values():
+        summary["duration_label"] = _pkwt_duration_label(summary["duration_days"])
+    return histories
+
+
 def list_contracts(
     conn,
     *,
@@ -410,7 +488,19 @@ def list_contracts(
         f"""SELECT ec.* FROM employee_contracts ec JOIN employees e ON e.id=ec.employee_id
             LEFT JOIN assignments a ON a.id=ec.assignment_id LEFT JOIN clients c ON c.id=a.client_id LEFT JOIN sites s ON s.id=a.site_id
             WHERE {' AND '.join(where)} ORDER BY ec.end_date, ec.id DESC""", params).fetchall()
-    return [_serialize(conn, row) for row in rows]
+    items = [_serialize(conn, row) for row in rows]
+    history = _employee_pkwt_history(
+        conn,
+        {int(item["employee_id"]) for item in items},
+        tenant_id=tenant_id,
+        site_id=site_id,
+    )
+    for item in items:
+        item["employee_pkwt_history"] = history.get(
+            int(item["employee_id"]),
+            {"contract_count": 0, "duration_days": 0, "duration_label": "0 hari"},
+        )
+    return items
 
 
 def activate(conn, contract_id: int, actor) -> dict:

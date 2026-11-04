@@ -35,6 +35,7 @@ def test_pkwt_template_renders_workspace_and_api_loader():
     assert 'class="hr-binder-panel pkwt-shell"' in html
     assert 'data-pkwt-can-generate="1"' in html
     assert 'data-pkwt-col="action">Aksi</th>' in html
+    assert 'data-pkwt-col="history">Riwayat PKWT' in html
     assert 'name="wage_amount" type="number"' in html
     assert "headers['X-CSRF-Token']=csrfToken" in html
     assert "meta[name=\"csrf-token\"]" in html
@@ -92,7 +93,7 @@ def test_pkwt_list_uses_standard_two_label_columns():
     export_js = (ROOT / "static/js/pkwt_pdf_export.js").read_text(encoding="utf-8")
 
     assert 'class="table pkwt-table"' in source
-    assert source.count('class="pkwt-head-sub"') == 7
+    assert source.count('class="pkwt-head-sub"') == 8
     assert "NIK<span" in source and ">Nama</span>" in source
     assert "Site / Branch / Project<span" in source and ">Jabatan</span>" in source
     assert "Awal<span" in source and ">Akhir</span>" in source
@@ -101,8 +102,12 @@ def test_pkwt_list_uses_standard_two_label_columns():
     assert "Keputusan<span" in source and ">Client</span>" in source
     assert "Dokumen<span" in source and ">Status</span>" in source
     assert 'data-pkwt-col="action">Aksi</th>' in source
+    assert 'data-pkwt-col="history">Riwayat PKWT' in source
+    assert 'value="history" checked disabled' in source
+    assert 'i.employee_pkwt_history?.contract_count' in source
+    assert 'i.employee_pkwt_history?.duration_days' in source
     assert 'data-export-pdf=' in source and 'aria-label="Ekspor PDF PKWT' in source
     assert "filename='js/pkwt_pdf_export.js'" in source
-    assert 'colspan="8"' in source
+    assert 'colspan="9"' in source
     assert "X-CSRF-Token" in export_js
     assert "document.pdf" in export_js
