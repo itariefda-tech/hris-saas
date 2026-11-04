@@ -26,8 +26,10 @@ TER = {
                   ['0','.25','.5','.75','1','1.25','1.5','1.75','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34'])),
 }
 PTKP = {**{f'TK{i}': 54000000 + i*4500000 for i in range(4)},
-        **{f'K{i}': 58500000 + i*4500000 for i in range(4)}}
-CATEGORY = {'TK0':'A','TK1':'A','K0':'A','TK2':'B','TK3':'B','K1':'B','K2':'B','K3':'C'}
+        **{f'K{i}': 58500000 + i*4500000 for i in range(4)},
+        **{f'KI{i}': 112500000 + i*4500000 for i in range(4)}}
+CATEGORY = {'TK0':'A','TK1':'A','K0':'A','TK2':'B','TK3':'B','K1':'B','K2':'B','K3':'C',
+            'KI0':'C','KI1':'C','KI2':'C','KI3':'C'}
 BRACKETS = [(60000000,'5'), (250000000,'15'), (500000000,'25'), (5000000000,'30'), (None,'35')]
 MONEY_FIELDS = ('noncash_taxable','cash_exempt','pension_extra','religious_donation',
                 'same_month_gross','same_month_tax','same_month_pension','same_month_donation',
@@ -76,7 +78,7 @@ def normalize(policy, *, employee=False):
         if policy[key] not in allowed: raise Pph21Error('Pilihan setup PPh21 tidak valid: '+key)
     policy['ptkp'] = policy['ptkp'].upper().replace('/','')
     if policy['ptkp'] and policy['ptkp'] not in PTKP:
-        raise Pph21Error('PTKP harus TK/0–TK/3 atau K/0–K/3; status lain memerlukan penelaahan.')
+        raise Pph21Error('PTKP harus TK/0–TK/3, K/0–K/3, atau K/I/0–K/I/3; status lain memerlukan penelaahan.')
     for field in MONEY_FIELDS:
         # Optional supplemental/balance amounts: blank means nihil, never unknown.
         # Final-period balances still require reviewed evidence via ytd_reference.
@@ -124,14 +126,48 @@ def month(period):
     return int(period[-2:])
 
 
-def finance_tax(conn, tenant_id, employee_id):
-    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='employee_payroll_finance_profiles'").fetchone():
+def finance_tax(conn, tenant_id, employee_id, period=None):
+    has_finance_tbl = bool(conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='employee_payroll_finance_profiles'").fetchone())
+    row = None
+    if has_finance_tbl:
+        row = conn.execute('''SELECT f.ptkp_status, f.tax_number, f.tax_status FROM employee_payroll_finance_profiles f
+            JOIN employees e ON e.id=f.employee_id WHERE e.tenant_id=? AND e.id=? AND f.deleted_at IS NULL''',
+            (tenant_id,employee_id)).fetchone()
+    data = dict(row) if row else {'ptkp_status': '', 'tax_number': '', 'tax_status': 'ACTIVE'}
+    if period and conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='employee_ptkp_history'").fetchone():
+        period_key = str(period).strip()[:7]
+        hist_row = conn.execute('''SELECT ptkp_status FROM employee_ptkp_history
+            WHERE tenant_id=? AND employee_id=? AND deleted_at IS NULL
+              AND effective_month <= ?
+              AND (effective_month_end IS NULL OR effective_month_end = '' OR effective_month_end >= ?)
+            ORDER BY effective_month DESC, id DESC LIMIT 1''',
+            (tenant_id, employee_id, period_key, period_key)).fetchone()
+        if hist_row and hist_row[0]:
+            data['ptkp_status'] = hist_row[0]
+    if not data.get('ptkp_status') and conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='employee_ptkp_history'").fetchone():
+        hist_latest = conn.execute('''SELECT ptkp_status FROM employee_ptkp_history
+            WHERE tenant_id=? AND employee_id=? AND deleted_at IS NULL
+            ORDER BY effective_month DESC, id DESC LIMIT 1''',
+            (tenant_id, employee_id)).fetchone()
+        if hist_latest and hist_latest[0]:
+            data['ptkp_status'] = hist_latest[0]
+    if not data.get('ptkp_status') and conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='employees'").fetchone():
+        emp = conn.execute("SELECT status_nikah, number_of_dependents FROM employees WHERE id=? AND tenant_id=?", (employee_id, tenant_id)).fetchone()
+        if emp:
+            is_married = str(emp[0] or '').strip().lower() in ('married', 'menikah', 'kawin')
+            dep = max(0, min(3, int(emp[1] or 0)))
+            spouse_inc = 0
+            if has_finance_tbl:
+                s_row = conn.execute("SELECT spouse_has_income FROM employee_payroll_finance_profiles WHERE employee_id=? AND deleted_at IS NULL", (employee_id,)).fetchone()
+                if s_row and s_row[0]: spouse_inc = 1
+            if not is_married:
+                data['ptkp_status'] = f'TK{dep}'
+            elif spouse_inc == 1:
+                data['ptkp_status'] = f'KI{dep}'
+            else:
+                data['ptkp_status'] = f'K{dep}'
+    if not row and not data.get('ptkp_status'):
         return {}
-    row = conn.execute('''SELECT f.ptkp_status, f.tax_number, f.tax_status FROM employee_payroll_finance_profiles f
-        JOIN employees e ON e.id=f.employee_id WHERE e.tenant_id=? AND e.id=? AND f.deleted_at IS NULL''',
-        (tenant_id,employee_id)).fetchone()
-    if not row: return {}
-    data = dict(row)
     data['ptkp_status'] = str(data.get('ptkp_status') or '').strip().upper().replace('/','')
     data['tax_number'] = '••••'+str(data['tax_number'])[-4:] if data.get('tax_number') else ''
     return data
@@ -152,6 +188,8 @@ def contract(policy, period, method, *, employee=False, finance=None, saved=Fals
         if policy['income_class']=='UNRESOLVED': pending.append('Tentukan klasifikasi penerima penghasilan menurut pajak.')
         if policy['tax_subject']=='NON_RESIDENT': pending.append('Subjek luar negeri memerlukan PPh26 dan telaah treaty; bukan PPh21 domestik.')
         needs_ptkp=policy['income_class']!='NONPERMANENT_DAILY'
+        if needs_ptkp and not policy['ptkp'] and finance.get('ptkp_status'):
+            policy['ptkp'] = finance.get('ptkp_status')
         if needs_ptkp and not policy['ptkp']: pending.append('Tentukan PTKP pada awal tahun/bagian tahun sesuai dokumen Employee.')
         if needs_ptkp and policy['ptkp'] != finance.get('ptkp_status'):
             pending.append('PTKP setup harus sesuai PTKP Employee Finance; perubahan historis perlu ditelaah.')
@@ -353,7 +391,7 @@ def resolve_for_payroll(conn, tenant_id, site_id, employee_id, period, *, requir
     from services.payroll_setup_configuration import SetupConfigurationService
     service=SetupConfigurationService(conn,tenant_id,site_id,
         {'tenant_id':tenant_id,'site_id':site_id,'fingerprint':'official-pph21'})
-    finance=finance_tax(conn,tenant_id,employee_id)
+    finance=finance_tax(conn,tenant_id,employee_id,period=period)
     required = required or any(str(finance.get(key, '')).upper() == 'ACTIVE' for key in ('tax_status',)) or bool(finance.get('ptkp_status'))
     if not service.employee_policy_available():
         if required: raise Pph21Error('Penyimpanan setup PPh21 Employee belum tersedia.')

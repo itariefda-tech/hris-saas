@@ -233,6 +233,7 @@ class PayrollFinanceProfilePayload:
     tax_number: str | None = None
     tax_status: str | None = None
     ptkp_status: str | None = None
+    spouse_has_income: int = 0
     bpjs_health_number: str | None = None
     bpjs_employment_number: str | None = None
     bpjs_health_status: str | None = None
@@ -682,10 +683,13 @@ def validate_payroll_finance_profile(payload: dict) -> PayrollFinanceProfilePayl
     currency = clean_text(payload.get("currency")) or "IDR"
     if not re.match(r"^[A-Z]{3}$", currency):
         raise EmployeeValidationError("Currency wajib ISO 4217 tiga huruf.", details={"field": "currency"})
+    spouse_val = payload.get("spouse_has_income")
+    spouse_has_income = 1 if str(spouse_val or "").strip() in ("1", "true", "True", "ya", "Ya") else 0
     return PayrollFinanceProfilePayload(
         tax_number=_validate_financial_number(payload.get("tax_number"), "tax_number"),
         tax_status=clean_text(payload.get("tax_status")),
         ptkp_status=clean_text(payload.get("ptkp_status")),
+        spouse_has_income=spouse_has_income,
         bpjs_health_number=_validate_financial_number(payload.get("bpjs_health_number"), "bpjs_health_number"),
         bpjs_employment_number=_validate_financial_number(payload.get("bpjs_employment_number"), "bpjs_employment_number"),
         bpjs_health_status=clean_text(payload.get("bpjs_health_status")),

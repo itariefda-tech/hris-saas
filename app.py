@@ -11207,6 +11207,52 @@ def create_app() -> Flask:
                         base_data["potongan_telat_rate"] = fallback["potongan_telat_rate"]
                     if fallback.get("potongan_absen_rate") and not base_data.get("potongan_absen_rate"):
                         base_data["potongan_absen_rate"] = fallback["potongan_absen_rate"]
+            if not base_data.get("tax_status"):
+                emp_obj = _employee_by_email(employee_email, only_active=False)
+                if emp_obj:
+                    p_conn = _db_connect()
+                    try:
+                        ptkp_val = None
+                        t_id = emp_obj.get("tenant_id") or _resolve_tenant_id_for_user(user)
+                        e_id = emp_obj.get("id")
+                        period_str = str(source.get("period") or "").strip()[:7]
+                        if _table_exists(p_conn, "employee_ptkp_history"):
+                            if period_str:
+                                hr = p_conn.execute("""
+                                    SELECT ptkp_status FROM employee_ptkp_history
+                                    WHERE employee_id=? AND tenant_id=? AND deleted_at IS NULL
+                                      AND effective_month <= ?
+                                      AND (effective_month_end IS NULL OR effective_month_end = '' OR effective_month_end >= ?)
+                                    ORDER BY effective_month DESC, id DESC LIMIT 1
+                                """, (e_id, t_id, period_str, period_str)).fetchone()
+                                if hr and hr[0]: ptkp_val = _normalize_ptkp_code(hr[0])
+                            if not ptkp_val:
+                                hr2 = p_conn.execute("""
+                                    SELECT ptkp_status FROM employee_ptkp_history
+                                    WHERE employee_id=? AND tenant_id=? AND deleted_at IS NULL
+                                    ORDER BY effective_month DESC, id DESC LIMIT 1
+                                """, (e_id, t_id)).fetchone()
+                                if hr2 and hr2[0]: ptkp_val = _normalize_ptkp_code(hr2[0])
+                        if not ptkp_val and _table_exists(p_conn, "employee_payroll_finance_profiles"):
+                            fr = p_conn.execute("""
+                                SELECT ptkp_status FROM employee_payroll_finance_profiles
+                                WHERE employee_id=? AND deleted_at IS NULL
+                            """, (e_id,)).fetchone()
+                            if fr and fr[0]: ptkp_val = _normalize_ptkp_code(fr[0])
+                        if not ptkp_val:
+                            is_mar = str(emp_obj.get("status_nikah") or "").strip().lower() in ("married", "menikah", "kawin")
+                            dep_num = max(0, min(3, int(emp_obj.get("number_of_dependents") or 0)))
+                            sp_inc = 0
+                            if _table_exists(p_conn, "employee_payroll_finance_profiles"):
+                                sr = p_conn.execute("SELECT spouse_has_income FROM employee_payroll_finance_profiles WHERE employee_id=? AND deleted_at IS NULL", (e_id,)).fetchone()
+                                if sr and sr[0]: sp_inc = 1
+                            if not is_mar: ptkp_val = f"TK/{dep_num}"
+                            elif sp_inc == 1: ptkp_val = f"K/I/{dep_num}"
+                            else: ptkp_val = f"K/{dep_num}"
+                        if ptkp_val:
+                            base_data["tax_status"] = ptkp_val
+                    finally:
+                        p_conn.close()
             return jsonify(ok=True, data=base_data), 200
         try:
             salary_base = float(source.get("salary_base", 0) or 0)
@@ -31433,6 +31479,7 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
     bpjs_kesehatan_number = _field("bpjs_kesehatan_number", "bpjs_health_number").strip() or None
     bpjs_tk_number = _field("bpjs_tk_number", "bpjs_pension_number").strip() or None
     ptkp_status = (form.get("ptkp_status") or "").strip() or None
+    spouse_has_income = 1 if str(form.get("spouse_has_income") or "").strip() in ("1", "true", "True", "ya", "Ya") else 0
     join_date = _field("join_date", "hire_date").strip() or None
     employment_status = (form.get("employment_status") or "").strip() or None
     employment_type = (form.get("employment_type") or "").strip() or None
@@ -31554,6 +31601,7 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
         "bpjs_kesehatan_number": bpjs_kesehatan_number,
         "bpjs_tk_number": bpjs_tk_number,
         "ptkp_status": ptkp_status,
+        "spouse_has_income": spouse_has_income,
         "join_date": join_date,
         "employment_status": employment_status,
         "employment_type": employment_type,
@@ -31885,13 +31933,14 @@ def _sync_employee_data_tab6_post_create(employee_id: int, payload: dict, user: 
         payroll_payload = {
             "tax_number": payload.get("npwp_number"),
             "ptkp_status": payload.get("ptkp_status"),
+            "spouse_has_income": payload.get("spouse_has_income", 0),
             "bpjs_health_number": payload.get("bpjs_kesehatan_number"),
             "bpjs_employment_number": payload.get("bpjs_tk_number"),
             "currency": "IDR",
             "payment_method": "bank_transfer" if payload.get("bank_account_number") else None,
             "verification_status": "unverified",
         }
-        if _employee_tab6_has_any(payroll_payload, "tax_number", "ptkp_status", "bpjs_health_number", "bpjs_employment_number", "payment_method"):
+        if _employee_tab6_has_any(payroll_payload, "tax_number", "ptkp_status", "spouse_has_income", "bpjs_health_number", "bpjs_employment_number", "payment_method"):
             payroll_service.update_profile(actor, employee_id, payroll_payload)
             synced.append("payroll_profile")
 
@@ -52786,6 +52835,186 @@ def _ensure_employee_core7_phase6_schema(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_certifications_employee_sort ON employee_certifications(employee_id, deleted_at, expiry_date, certification_name)")
 
 
+
+def _normalize_ptkp_code(value: str | None) -> str:
+    """Normalize PTKP string to standard format: TK/0..3, K/0..3, K/I/0..3."""
+    if not value:
+        return ""
+    v = str(value).strip().upper().replace("/", "")
+    if v.startswith("KI") and len(v) >= 3 and v[2].isdigit():
+        return f"K/I/{v[2]}"
+    elif v.startswith("TK") and len(v) >= 3 and v[2].isdigit():
+        return f"TK/{v[2]}"
+    elif v.startswith("K") and len(v) >= 2 and v[1].isdigit():
+        return f"K/{v[1]}"
+    return str(value).strip().upper()
+
+
+def _ptkp_nominal_value(code: str | None) -> float:
+    normalized = _normalize_ptkp_code(code).replace("/", "")
+    from services.payroll_pph21 import PTKP
+    return float(PTKP.get(normalized, 0))
+
+
+def _ptkp_description(code: str | None) -> str:
+    norm = _normalize_ptkp_code(code)
+    descriptions = {
+        'TK/0': 'Tidak kawin, tanpa tanggungan',
+        'TK/1': 'Tidak kawin, 1 tanggungan',
+        'TK/2': 'Tidak kawin, 2 tanggungan',
+        'TK/3': 'Tidak kawin, 3 tanggungan',
+        'K/0': 'Kawin, tanpa tanggungan',
+        'K/1': 'Kawin, 1 tanggungan',
+        'K/2': 'Kawin, 2 tanggungan',
+        'K/3': 'Kawin, 3 tanggungan',
+        'K/I/0': 'Kawin, penghasilan istri digabung, tanpa tanggungan',
+        'K/I/1': 'Kawin, penghasilan istri digabung, 1 tanggungan',
+        'K/I/2': 'Kawin, penghasilan istri digabung, 2 tanggungan',
+        'K/I/3': 'Kawin, penghasilan istri digabung, 3 tanggungan',
+    }
+    return descriptions.get(norm, norm or '-')
+
+
+def _month_indonesian_label(month_key: str | None) -> str:
+    if not month_key or len(str(month_key)) < 7:
+        return str(month_key or "-")
+    parts = str(month_key)[:7].split("-")
+    if len(parts) != 2:
+        return str(month_key)
+    year, m = parts[0], parts[1]
+    months = {
+        "01": "Januari", "02": "Februari", "03": "Maret", "04": "April",
+        "05": "Mei", "06": "Juni", "07": "Juli", "08": "Agustus",
+        "09": "September", "10": "Oktober", "11": "November", "12": "Desember"
+    }
+    return f"{months.get(m, m)} {year}"
+
+
+def _marital_status_label(value: str | None) -> str:
+    mapping = {
+        "single": "Lajang / Belum Menikah",
+        "married": "Menikah",
+        "divorced": "Cerai Hidup",
+        "widowed": "Cerai Mati / Duda / Janda",
+    }
+    return mapping.get(str(value or "").lower(), str(value or "-"))
+
+
+def _ensure_employee_ptkp_history_schema(conn: sqlite3.Connection) -> None:
+    """Additive PTKP History and audit table for Employee Finance."""
+    if not _table_exists(conn, "employees"):
+        return
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_ptkp_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL REFERENCES tenants(id),
+            employee_id INTEGER NOT NULL REFERENCES employees(id),
+            ptkp_status TEXT NOT NULL,
+            nominal REAL,
+            marital_status TEXT,
+            number_of_dependents INTEGER DEFAULT 0,
+            spouse_has_income INTEGER DEFAULT 0,
+            effective_month TEXT NOT NULL,
+            effective_month_end TEXT,
+            reason TEXT,
+            created_by_user_id INTEGER,
+            created_by_name TEXT,
+            created_at TEXT NOT NULL,
+            deleted_at TEXT,
+            deleted_by INTEGER,
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE INDEX IF NOT EXISTS idx_employee_ptkp_history_emp 
+        ON employee_ptkp_history(tenant_id, employee_id, effective_month, deleted_at)
+        """
+    )
+
+
+def _sync_employee_ptkp_history_on_profile_update(
+    conn: sqlite3.Connection | None = None,
+    tenant_id: int = 1,
+    employee_id: int = 0,
+    ptkp_status: str | None = None,
+    marital_status: str | None = None,
+    number_of_dependents: int = 0,
+    spouse_has_income: int = 0,
+    user_id: int | None = None,
+    user_name: str | None = None,
+) -> None:
+    """Record an audit entry into employee_ptkp_history when PTKP or family variables change."""
+    if not ptkp_status:
+        return
+    if conn is None:
+        db = _db_connect()
+        try:
+            _sync_employee_ptkp_history_on_profile_update(
+                conn=db,
+                tenant_id=tenant_id,
+                employee_id=employee_id,
+                ptkp_status=ptkp_status,
+                marital_status=marital_status,
+                number_of_dependents=number_of_dependents,
+                spouse_has_income=spouse_has_income,
+                user_id=user_id,
+                user_name=user_name,
+            )
+            db.commit()
+        finally:
+            db.close()
+        return
+    _ensure_employee_ptkp_history_schema(conn)
+    norm_ptkp = _normalize_ptkp_code(ptkp_status)
+    from services.payroll_pph21 import PTKP
+    if norm_ptkp.replace("/", "") not in PTKP:
+        return
+    
+    latest = conn.execute(
+        """
+        SELECT ptkp_status, marital_status, number_of_dependents, spouse_has_income, effective_month
+        FROM employee_ptkp_history
+        WHERE employee_id = ? AND tenant_id = ? AND deleted_at IS NULL
+        ORDER BY effective_month DESC, id DESC LIMIT 1
+        """,
+        (employee_id, tenant_id),
+    ).fetchone()
+    
+    cur_month = _today_key()[:7]
+    dep = max(0, min(3, int(number_of_dependents or 0)))
+    spouse_income = 1 if spouse_has_income in (1, "1", True) else 0
+    norm_marital = str(marital_status or "").strip().lower()
+
+    if latest:
+        same = (
+            _normalize_ptkp_code(latest["ptkp_status"]) == norm_ptkp and
+            str(latest["marital_status"] or "").strip().lower() == norm_marital and
+            int(latest["number_of_dependents"] or 0) == dep and
+            int(latest["spouse_has_income"] or 0) == spouse_income
+        )
+        if same:
+            return
+
+    nominal = float(_ptkp_nominal_value(norm_ptkp))
+    conn.execute(
+        """
+        INSERT INTO employee_ptkp_history (
+            tenant_id, employee_id, ptkp_status, nominal, marital_status,
+            number_of_dependents, spouse_has_income, effective_month,
+            reason, created_by_user_id, created_by_name, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            tenant_id, employee_id, norm_ptkp, nominal, marital_status,
+            dep, spouse_income, cur_month, "Pembaruan profil employee",
+            user_id, user_name or "System", _now_ts()
+        ),
+    )
+
+
 def _ensure_employee_core7_phase7_schema(conn: sqlite3.Connection) -> None:
     """Additive Employee Data Tab 6 Phase 7 payroll and finance profile foundation."""
     _ensure_employee_core7_phase6_schema(conn)
@@ -52850,6 +53079,8 @@ def _ensure_employee_core7_phase7_schema(conn: sqlite3.Connection) -> None:
         _ensure_soft_delete_columns(conn, table)
         _ensure_audit_actor_columns(conn, table)
         _ensure_column(conn, table, "document_id", "document_id INTEGER")
+    _ensure_column(conn, "employee_payroll_finance_profiles", "spouse_has_income", "spouse_has_income INTEGER DEFAULT 0")
+    _ensure_employee_ptkp_history_schema(conn)
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_bank_accounts_employee_primary ON employee_bank_accounts(employee_id, is_primary, deleted_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_bank_accounts_verification ON employee_bank_accounts(employee_id, verification_status, deleted_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_payroll_finance_employee ON employee_payroll_finance_profiles(employee_id, deleted_at)")
@@ -58762,11 +58993,36 @@ def _employee_update_form_data(
     apply(payroll, {
         "tax_number": "tax_number",
         "ptkp_status": "ptkp_status",
+        "spouse_has_income": "spouse_has_income",
         "bpjs_health_number": "bpjs_health_number",
         "bpjs_pension_number": "bpjs_employment_number",
     })
+    data["spouse_has_income"] = 1 if payroll.get("spouse_has_income") in (1, "1", True) else 0
+    if not data.get("ptkp_status") and _table_exists(conn, "employee_ptkp_history"):
+        latest_hist = conn.execute(
+            """SELECT ptkp_status, spouse_has_income FROM employee_ptkp_history
+               WHERE employee_id = ? AND deleted_at IS NULL
+               ORDER BY effective_month DESC, id DESC LIMIT 1""",
+            (employee_id,)
+        ).fetchone()
+        if latest_hist and latest_hist["ptkp_status"]:
+            data["ptkp_status"] = _normalize_ptkp_code(latest_hist["ptkp_status"])
+            if latest_hist["spouse_has_income"] is not None:
+                data["spouse_has_income"] = 1 if latest_hist["spouse_has_income"] in (1, "1", True) else 0
+
     if data.get("ptkp_status"):
-        data["ptkp_status"] = str(data["ptkp_status"]).strip().lower().replace("/", "")
+        data["ptkp_status"] = _normalize_ptkp_code(data["ptkp_status"])
+    else:
+        norm_mar = str(data.get("status_nikah") or data.get("marital_status") or "").strip().lower()
+        is_mar = norm_mar in ("married", "menikah", "kawin")
+        dep_c = max(0, min(3, int(data.get("number_of_dependents") or 0)))
+        sp_inc = int(data.get("spouse_has_income") or 0)
+        if not is_mar:
+            data["ptkp_status"] = f"TK/{dep_c}"
+        elif sp_inc == 1:
+            data["ptkp_status"] = f"K/I/{dep_c}"
+        else:
+            data["ptkp_status"] = f"K/{dep_c}"
     bank = row_from("employee_bank_accounts", order_by="is_primary DESC, id DESC")
     apply(bank, {
         "bank_name": "bank_name",
@@ -98497,6 +98753,18 @@ def admin_bp() -> Blueprint:
                 },
             )
         tab6_sync = _sync_employee_data_tab6_post_create(employee_id, payload, user, request.files)
+        if payload.get("ptkp_status"):
+            _sync_employee_ptkp_history_on_profile_update(
+                conn=None,
+                tenant_id=target_tenant_id,
+                employee_id=employee_id,
+                ptkp_status=payload.get("ptkp_status"),
+                marital_status=payload.get("status_nikah") or payload.get("marital_status"),
+                number_of_dependents=int(payload.get("number_of_dependents") or 0),
+                spouse_has_income=int(payload.get("spouse_has_income") or 0),
+                user_id=getattr(user, "id", None) or (user.get("id") if isinstance(user, dict) else None),
+                user_name=getattr(user, "name", None) or (user.get("name") if isinstance(user, dict) else None),
+            )
         if not tab6_sync.get("ok") and payload.get("position_name"):
             if _persist_employee_position_fallback(employee_id, payload, user):
                 tab6_sync.setdefault("synced", []).append("employment_position_fallback")
@@ -100446,6 +100714,246 @@ def admin_bp() -> Blueprint:
             return _employee_core7_error_response(exc)
         finally:
             conn.close()
+
+    
+    @bp.route("/employees/<int:employee_id>/ptkp-history", methods=["GET"])
+    def employees_ptkp_history_list(employee_id: int):
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+        if denied:
+            return denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        conn = _db_connect()
+        try:
+            _ensure_employee_core7_phase7_schema(conn)
+            emp = conn.execute(
+                "SELECT id, name, employee_number, nik, status_nikah, number_of_dependents FROM employees WHERE id=? AND deleted_at IS NULL",
+                (employee_id,),
+            ).fetchone()
+            if not emp:
+                abort(404)
+            fin = conn.execute(
+                "SELECT ptkp_status, spouse_has_income, tax_number FROM employee_payroll_finance_profiles WHERE employee_id=? AND deleted_at IS NULL",
+                (employee_id,),
+            ).fetchone()
+
+            rows = conn.execute(
+                """
+                SELECT id, ptkp_status, nominal, marital_status, number_of_dependents,
+                       spouse_has_income, effective_month, effective_month_end, reason,
+                       created_by_user_id, created_by_name, created_at
+                FROM employee_ptkp_history
+                WHERE employee_id = ? AND tenant_id = ? AND deleted_at IS NULL
+                ORDER BY effective_month DESC, id DESC
+                """,
+                (employee_id, tenant_id),
+            ).fetchall()
+
+            history_list = []
+            for r in rows:
+                code = _normalize_ptkp_code(r["ptkp_status"])
+                nom = float(r["nominal"] or _ptkp_nominal_value(code))
+                history_list.append({
+                    "id": r["id"],
+                    "ptkp_status": code,
+                    "nominal": nom,
+                    "nominal_formatted": f"Rp {nom:,.0f}".replace(",", "."),
+                    "description": _ptkp_description(code),
+                    "marital_status": r["marital_status"] or "-",
+                    "marital_label": _marital_status_label(r["marital_status"]),
+                    "number_of_dependents": int(r["number_of_dependents"] or 0),
+                    "spouse_has_income": bool(r["spouse_has_income"]),
+                    "effective_month": r["effective_month"],
+                    "effective_month_label": _month_indonesian_label(r["effective_month"]),
+                    "effective_month_end": r["effective_month_end"] or "",
+                    "effective_month_end_label": _month_indonesian_label(r["effective_month_end"]) if r["effective_month_end"] else "Sekarang",
+                    "reason": r["reason"] or "-",
+                    "created_by_name": r["created_by_name"] or "System",
+                    "created_at": r["created_at"],
+                })
+
+            curr_ptkp = _normalize_ptkp_code((fin["ptkp_status"] if fin else None) or "")
+            if not curr_ptkp and history_list:
+                curr_ptkp = history_list[0]["ptkp_status"]
+            if not curr_ptkp:
+                emp_mar = str(emp["status_nikah"] or "").strip().lower()
+                is_mar = emp_mar in ("married", "menikah", "kawin")
+                dep_c = max(0, min(3, int(emp["number_of_dependents"] or 0)))
+                sp_inc = 1 if (fin and fin["spouse_has_income"]) else 0
+                if not is_mar:
+                    curr_ptkp = f"TK/{dep_c}"
+                elif sp_inc == 1:
+                    curr_ptkp = f"K/I/{dep_c}"
+                else:
+                    curr_ptkp = f"K/{dep_c}"
+            curr_nom = _ptkp_nominal_value(curr_ptkp)
+            current_info = {
+                "ptkp_status": curr_ptkp or "-",
+                "nominal": curr_nom,
+                "nominal_formatted": f"Rp {curr_nom:,.0f}".replace(",", ".") if curr_nom else "-",
+                "description": _ptkp_description(curr_ptkp),
+                "spouse_has_income": bool(fin["spouse_has_income"]) if fin else False,
+                "marital_status": emp["status_nikah"] or "single",
+                "marital_label": _marital_status_label(emp["status_nikah"]),
+                "number_of_dependents": int(emp["number_of_dependents"] or 0),
+            }
+
+            return jsonify(
+                ok=True,
+                status="success",
+                employee_id=employee_id,
+                employee_name=emp["name"],
+                employee_number=emp["employee_number"] or emp["nik"] or "",
+                active_status=curr_ptkp,
+                ptkp_status=curr_ptkp,
+                current=current_info,
+                history=history_list,
+            ), 200
+        except Exception as exc:
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/ptkp-history", methods=["POST"])
+    def employees_ptkp_history_create(employee_id: int):
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        payload = request.get_json(silent=True) or {}
+        effective_month = (payload.get("effective_month") or "").strip()[:7]
+        if not re.match(r"^\d{4}-\d{2}$", effective_month):
+            return jsonify(ok=False, message="Format periode awal wajib YYYY-MM (contoh: 2026-05)."), 400
+        effective_month_end = (payload.get("effective_month_end") or "").strip()[:7]
+        if effective_month_end and not re.match(r"^\d{4}-\d{2}$", effective_month_end):
+            return jsonify(ok=False, message="Format periode akhir harus YYYY-MM jika diisi."), 400
+        if effective_month_end and effective_month_end < effective_month:
+            return jsonify(ok=False, message="Periode akhir tidak boleh lebih awal dari periode mulai."), 400
+
+        ptkp_raw = (payload.get("ptkp_status") or "").strip()
+        ptkp_code = _normalize_ptkp_code(ptkp_raw)
+        from services.payroll_pph21 import PTKP
+        if ptkp_code.replace("/", "") not in PTKP:
+            return jsonify(ok=False, message="Status PTKP tidak valid."), 400
+
+        nominal = float(_ptkp_nominal_value(ptkp_code))
+        marital_status = (payload.get("marital_status") or "").strip() or None
+        dep_val = payload.get("number_of_dependents")
+        try:
+            dependents = max(0, min(3, int(dep_val if dep_val is not None and dep_val != '' else 0)))
+        except (ValueError, TypeError):
+            dependents = 0
+        spouse_has_income = 1 if payload.get("spouse_has_income") in (1, "1", True, "true") else 0
+        reason = (payload.get("reason") or "").strip() or "Penyesuaian manual riwayat PTKP"
+
+        tenant_id = _resolve_tenant_id_for_user(user)
+        user_id = getattr(user, "id", None) or (user.get("id") if isinstance(user, dict) else None)
+        user_name = getattr(user, "name", None) or (user.get("name") if isinstance(user, dict) else "System")
+        conn = _db_connect()
+        try:
+            _ensure_employee_core7_phase7_schema(conn)
+            now_ts = _now_ts()
+            conn.execute(
+                """
+                INSERT INTO employee_ptkp_history (
+                    tenant_id, employee_id, ptkp_status, nominal, marital_status,
+                    number_of_dependents, spouse_has_income, effective_month,
+                    effective_month_end, reason, created_by_user_id, created_by_name,
+                    created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    tenant_id, employee_id, ptkp_code, nominal, marital_status,
+                    dependents, spouse_has_income, effective_month,
+                    effective_month_end or None, reason, user_id, user_name,
+                    now_ts,
+                ),
+            )
+
+            # If current month is within this effective range, also update the active profile
+            cur_month = now_ts[:7]
+            if effective_month <= cur_month and (not effective_month_end or effective_month_end >= cur_month):
+                conn.execute(
+                    """
+                    UPDATE employee_payroll_finance_profiles
+                    SET ptkp_status = ?, spouse_has_income = ?, updated_at = ?, updated_by_user_id = ?
+                    WHERE employee_id = ? AND deleted_at IS NULL
+                    """,
+                    (ptkp_code, spouse_has_income, now_ts, user_id, employee_id),
+                )
+
+            conn.commit()
+
+            _log_audit_event(
+                entity_type="employee_ptkp",
+                entity_id=employee_id,
+                action="PTKP_HISTORY_RECORDED",
+                actor=user,
+                summary=f"Pencatatan riwayat PTKP {ptkp_code} untuk periode {effective_month}.",
+                details={
+                    "ptkp_status": ptkp_code,
+                    "effective_month": effective_month,
+                    "effective_month_end": effective_month_end,
+                    "reason": reason,
+                    "spouse_has_income": spouse_has_income,
+                    "dependents": dependents,
+                },
+            )
+            return jsonify(ok=True, message="Riwayat PTKP berhasil dicatat."), 200
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/ptkp-history/<int:history_id>/delete", methods=["POST"])
+    def employees_ptkp_history_delete(employee_id: int, history_id: int):
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        user_id = getattr(user, "id", None) or (user.get("id") if isinstance(user, dict) else None)
+        conn = _db_connect()
+        try:
+            _ensure_employee_core7_phase7_schema(conn)
+            now_ts = _now_ts()
+            cur = conn.execute(
+                """
+                UPDATE employee_ptkp_history
+                SET deleted_at = ?, deleted_by = ?
+                WHERE id = ? AND employee_id = ? AND tenant_id = ? AND deleted_at IS NULL
+                """,
+                (now_ts, user_id, history_id, employee_id, tenant_id),
+            )
+            if cur.rowcount == 0:
+                return jsonify(ok=False, message="Riwayat tidak ditemukan atau sudah dihapus."), 404
+            conn.commit()
+            return jsonify(ok=True, message="Riwayat PTKP berhasil dihapus."), 200
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
 
     @bp.route("/employees/<int:employee_id>/payroll-finance/bank-accounts", methods=["POST"])
     @bp.route("/employees/<int:employee_id>/payroll-finance/bank-accounts/<int:account_id>", methods=["POST"])

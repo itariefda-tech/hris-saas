@@ -65,6 +65,10 @@ def save_official_tax(fixture, *, employee=False, value=None, expected=0, projec
     ('K1', 'B', 63_000_000),
     ('K2', 'B', 67_500_000),
     ('K3', 'C', 72_000_000),
+    ('KI0', 'C', 112_500_000),
+    ('KI1', 'C', 117_000_000),
+    ('KI2', 'C', 121_500_000),
+    ('KI3', 'C', 126_000_000),
 ])
 def test_ptkp_and_category_mapping(status, expected_category, expected_ptkp):
     assert CATEGORY[status] == expected_category

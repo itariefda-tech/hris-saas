@@ -585,9 +585,28 @@
     if (document.getElementById('payrollOvertimeDutyRateEmployee') && profile.overtime_duty_rate !== undefined) document.getElementById('payrollOvertimeDutyRateEmployee').value = Number(profile.overtime_duty_rate || 0) || '';
     const ptkpBadge = document.getElementById('pdEmployeePtkpBadge');
     if (ptkpBadge) {
-      const ptkp = profile.tax_status || 'Belum Diset';
-      ptkpBadge.textContent = 'PTKP: ' + ptkp;
-      ptkpBadge.className = 'exec-badge-pill ' + (profile.tax_status ? 'exec-badge-pill--blue' : 'exec-badge-pill--amber');
+      let ptkp = profile.tax_status || '';
+      if (!ptkp) {
+        const empSelect = document.getElementById('pdScopeEmployeeSelect');
+        const empId = empSelect ? empSelect.value : '';
+        if (empId) {
+          fetch(`/dashboard/admin/employees/${encodeURIComponent(empId)}/ptkp-history`)
+            .then(r => r.ok ? r.json() : null)
+            .then(data => {
+              const val = data && (data.active_status || data.ptkp_status || data.current?.ptkp_status);
+              if (val) {
+                profile.tax_status = val;
+                ptkpBadge.textContent = 'PTKP: ' + val;
+                ptkpBadge.className = 'exec-badge-pill exec-badge-pill--blue';
+                const taxInput = document.getElementById('payrollTaxStatus');
+                if (taxInput && !taxInput.value) taxInput.value = val;
+              }
+            })
+            .catch(() => {});
+        }
+      }
+      ptkpBadge.textContent = 'PTKP: ' + (ptkp || 'Belum Diset');
+      ptkpBadge.className = 'exec-badge-pill ' + (ptkp ? 'exec-badge-pill--blue' : 'exec-badge-pill--amber');
       ptkpBadge.style.display = 'inline-flex';
     }
 
