@@ -3,828 +3,1380 @@
   "source": "DRAFT PKWT_2026.docx",
   "paragraphs": [
     {
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "title",
       "text": "PERJANJIAN KERJA WAKTU TERTENTU",
       "align": "center"
     },
     {
+      "type": "contract_no",
       "text": "[[CONTRACT_NUMBER]]",
       "align": "center"
     },
     {
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "body",
       "text": "Pada hari ini, tanggal [[AGREEMENT_DATE]] di Tangerang telah di sepakati dan di tanda tangani Perjanjian Kerja Waktu Tertentu (selanjutnya disebut “Perjanjian”), antara :",
       "align": "left"
     },
     {
-      "text": "i.Nama : Alkahfi Leonardi",
+      "type": "blank",
+      "text": "",
       "align": "left"
     },
     {
-      "text": "Jabatan: HR Manager",
+      "type": "party1_table",
+      "text": "i. Nama : Alkahfi Leonardi\nJabatan : HR Manager",
+      "align": "left",
+      "party": {
+        "prefix": "i.",
+        "name": "Alkahfi Leonardi",
+        "position": "HR Manager"
+      }
+    },
+    {
+      "type": "blank",
+      "text": "",
       "align": "left"
     },
     {
-      "text": "Berdasarkan Surat Kuasa Direktur Utama No SK/DIR/GMI/III/21/001 tertanggaL 1 Maret 2021. Bertindak untuk dan atas nama PT. Grup Mitra Indonesia yang beralamat di Komplek Perkantoran Pasar Modern Paramount Blok N, No. 51, Gading Serpong, Tangerang Banten yang selanjutnya disebut sebagai PERUSAHAAN atau  PIHAK PERTAMA.",
+      "type": "body",
+      "text": "Berdasarkan Surat Kuasa Direktur Utama No SK/DIR/GMI/III/21/001 tertanggaL 1 Maret 2021. Bertindak untuk dan atas nama PT. Grup Mitra Indonesia yang beralamat di Komplek Perkantoran Pasar Modern Paramount Blok N, No. 51, Gading Serpong, Tangerang Banten yang selanjutnya disebut sebagai <b>PERUSAHAAN</b> atau  <b>PIHAK</b><b> PERTAMA</b>.",
       "align": "justify"
     },
     {
-      "text": "ii.Nama : [[EMPLOYEE_NAME]]",
+      "type": "blank",
+      "text": "",
       "align": "left"
     },
     {
-      "text": "No.KTP: [[EMPLOYEE_ID_CARD]]",
-      "align": "left"
+      "type": "party2_table",
+      "text": "ii. Nama : [[EMPLOYEE_NAME]]\nNo.KTP : [[EMPLOYEE_ID_CARD]]\nJabatan : [[EMPLOYEE_POSITION]]\nAlamat : [[EMPLOYEE_ADDRESS]]",
+      "align": "left",
+      "party": {
+        "prefix": "ii.",
+        "name": "[[EMPLOYEE_NAME]]",
+        "id_card": "[[EMPLOYEE_ID_CARD]]",
+        "position": "[[EMPLOYEE_POSITION]]",
+        "address": "[[EMPLOYEE_ADDRESS]]"
+      }
     },
     {
-      "text": "Jabatan: [[EMPLOYEE_POSITION]]",
-      "align": "left"
-    },
-    {
-      "text": "Alamat: [[EMPLOYEE_ADDRESS]]",
-      "align": "left"
-    },
-    {
-      "text": "Bertindak untuk dan atas nama Pribadi yang selanjutnya disebut sebagai KARYAWAN atau PIHAK KEDUA.",
+      "type": "body",
+      "text": "Bertindak untuk dan atas nama Pribadi yang selanjutnya disebut sebagai <b>KARYAWAN</b> atau <b>PIHAK KEDUA</b>.",
       "align": "justify"
     },
     {
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "body",
       "text": "PIHAK PERTAMA dan PIHAK KEDUA secara sendiri-sendiri disebut “PIHAK” dan secara bersama-sama disebut “PARA PIHAK”.",
       "align": "justify"
     },
     {
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "heading",
       "text": "MENERANGKAN TERLEBIH DAHULU",
       "align": "center"
     },
     {
-      "text": "Bahwa pekerjaan yang dilakukan oleh PERUSAHAAN adalah berdasarkan waktu yang ditentukan. Oleh karena itu PERUSAHAAN mengadakan Perjanjian Kerja dengan KARYAWAN yang sifatnya berdasar selesainya pekerjaan tertentu.",
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "numbered",
+      "text": "Bahwa pekerjaan yang dilakukan oleh <b>PERUSAHAAN</b> adalah berdasarkan waktu yang ditentukan. Oleh karena itu <b>PERUSAHAAN</b> mengadakan <b>Perjanjian Kerja</b> dengan <b>KARYAWAN</b> yang sifatnya berdasar <b>selesainya pekerjaan </b><b>tertentu</b>.",
+      "num": "1.",
       "align": "justify"
     },
     {
-      "text": "Bahwa dengan mempertimbangkan kebutuhan operasional PERUSAHAAN, maka PERUSAHAAN dan KARYAWAN setuju untuk melakukan Perjanjian Kerja Waktu Tertentu, yang untuk selanjutnya disebut Perjanjian Kerja;",
+      "type": "numbered",
+      "text": "Bahwa dengan mempertimbangkan kebutuhan operasional <b>PERUSAHAAN</b>, maka <b>PERUSAHAAN</b> dan <b>KARYAWAN</b> setuju untuk melakukan <b>Perjanjian Kerja Waktu Tertentu</b>, yang untuk selanjutnya disebut <b>Perjanjian Kerja</b>;",
+      "num": "2.",
       "align": "justify"
     },
     {
-      "text": "Bahwa PERUSAHAAN telah memberikan penjelasan kepada KARYAWAN terhadap jenis dan sifat pekerjaan yang dilakukan oleh KARYAWAN dan KARYAWAN telah memahami serta menerima penjelasan tersebut dan tetap menyetujui serta bersedia menjadi Karyawan Waktu Tertentu:",
+      "type": "numbered",
+      "text": "Bahwa <b>PERUSAHAAN</b> telah memberikan penjelasan kepada <b>KARYAWAN</b> terhadap jenis dan sifat pekerjaan yang dilakukan oleh <b>KARYAWAN</b> dan <b>KARYAWAN</b> telah memahami serta menerima penjelasan tersebut dan tetap menyetujui serta bersedia menjadi <b>Karyawan Waktu Tertentu</b>:",
+      "num": "3.",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Berdasarkan hal-hal tersebut di atas, PARA PIHAK sepakat membuat Perjanjian ini dengan syarat dan ketentuan sebagai berikut:",
+      "num": "4.",
       "align": "justify"
     },
     {
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "heading",
       "text": "Pasal 1",
       "align": "center"
     },
     {
+      "type": "subheading",
       "text": "JANGKA WAKTU",
       "align": "center"
     },
     {
-      "text": "PIHAK PERTAMA memperkerjakan PIHAK KEDUA sebagai Anggota Satuan Pengamanan yang ditempatkan di Lokasi Kantor, Pabrik dan Lingkungan Usaha Pihak Pengguna Jasa PIHAK PERTAMA, terhitung :",
-      "align": "justify"
-    },
-    {
-      "text": "Mulai: [[START_DATE]] [[START_DATE_WORDS]]",
+      "type": "blank",
+      "text": "",
       "align": "left"
     },
     {
-      "text": "Berakhir: [[END_DATE]] [[END_DATE_WORDS]]",
+      "type": "numbered",
+      "text": "<b>PIHAK PERTAMA</b> memperkerjakan <b>PIHAK KEDUA</b> sebagai <b>Anggota Satuan Pengamanan</b> yang ditempatkan di Lokasi Kantor, Pabrik dan Lingkungan Usaha Pihak Pengguna Jasa<b> PIHAK PERTAMA</b>, terhitung :",
+      "num": "1.",
+      "align": "justify"
+    },
+    {
+      "type": "dates_table",
+      "text": "Mulai : [[START_DATE]] [[START_DATE_WORDS]]\nBerakhir : [[END_DATE]] [[END_DATE_WORDS]]",
+      "align": "left",
+      "dates": {
+        "start": "[[START_DATE]]",
+        "start_words": "[[START_DATE_WORDS]]",
+        "end": "[[END_DATE]]",
+        "end_words": "[[END_DATE_WORDS]]"
+      }
+    },
+    {
+      "type": "numbered",
+      "text": "Perjanjian kerja antara <b>PIHAK PERTAMA</b> dengan <b>PIHAK KEDUA</b> putus dengan sendirinya / putus demi hukum, setelah masa jangka waktu ayat 1 (satu) pasal ini berakhir, kecuali ada pemberitahuan sebelumnya dari <b>PIHAK PERTAMA</b>.",
+      "num": "2.",
+      "align": "justify"
+    },
+    {
+      "type": "numbered",
+      "text": "Perjanjian kerja antara <b>PIHAK PERTAMA</b> dengan <b>PIHAK KEDUA</b> disesuaikan dengan perjanjian kerja sama antara <b>PIHAK PERTAMA</b> dengan <b>Klien PIHAK PERTAMA</b> ( “Pihak Pengguna Jasa” ).",
+      "num": "3.",
+      "align": "justify"
+    },
+    {
+      "type": "blank",
+      "text": "",
       "align": "left"
     },
     {
-      "text": "Perjanjian kerja antara PIHAK PERTAMA dengan PIHAK KEDUA putus dengan sendirinya / putus demi hukum, setelah masa jangka waktu ayat 1 (satu) pasal ini berakhir, kecuali ada pemberitahuan sebelumnya dari PIHAK PERTAMA.",
-      "align": "justify"
+      "type": "blank",
+      "text": "",
+      "align": "left"
     },
     {
-      "text": "Perjanjian kerja antara PIHAK PERTAMA dengan PIHAK KEDUA disesuaikan dengan perjanjian kerja sama antara PIHAK PERTAMA dengan Klien PIHAK PERTAMA ( “Pihak Pengguna Jasa” ).",
-      "align": "justify"
+      "type": "blank",
+      "text": "",
+      "align": "left"
     },
     {
+      "type": "heading",
       "text": "Pasal 2",
       "align": "center"
     },
     {
+      "type": "subheading",
       "text": "RUANG LINGKUP PEKERJAAN",
       "align": "center"
     },
     {
-      "text": "PIHAK PERTAMA dengan ini setuju untuk mempekerjakan PIHAK KEDUA untuk melakukan tugas - tugas dan tanggung jawab untuk kepentingan PIHAK PERTAMA, dan PIHAK KEDUA  setuju untuk dipekerjakan oleh PIHAK PERTAMA dengan status dan kondisi sebagai berikut :",
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "numbered",
+      "text": "<b>PIHAK PERTAMA</b> dengan ini setuju untuk mempekerjakan <b>PIHAK KEDUA</b> untuk melakukan tugas – tugas dan tanggung jawab untuk kepentingan <b>PIHAK PERTAMA</b>, dan <b>PIHAK KEDUA</b>  setuju untuk dipekerjakan oleh <b>PIHAK PERTAMA</b> dengan status dan kondisi sebagai berikut :",
+      "num": "1.",
       "align": "justify"
     },
     {
-      "text": "Lokasi Penempatan: [[SITE_NAME]]",
+      "type": "placement_table",
+      "text": "Lokasi Penempatan : [[SITE_NAME]]\nJabatan / Pekerjaan : [[EMPLOYEE_POSITION]]",
+      "align": "left",
+      "placement": {
+        "site": "[[SITE_NAME]]",
+        "position": "[[EMPLOYEE_POSITION]]"
+      }
+    },
+    {
+      "type": "numbered",
+      "text": "Dalam rangka pendayagunaan sumber daya manusia dalam memenuhi kepentingan operasional, <b>PIHAK PERTAMA</b> selanjutnya berwenang mengangkat, menempatkan dan atau mengalih tugaskan <b>PIHAK KEDUA</b> dibagian manapun didalam perusahaan.",
+      "num": "2.",
       "align": "justify"
     },
     {
-      "text": "Jabatan / Pekerjaan: [[EMPLOYEE_POSITION]]",
-      "align": "justify"
+      "type": "blank",
+      "text": "",
+      "align": "left"
     },
     {
-      "text": "Dalam rangka pendayagunaan sumber daya manusia dalam memenuhi kepentingan operasional, PIHAK PERTAMA selanjutnya berwenang mengangkat, menempatkan dan atau mengalih tugaskan PIHAK KEDUA dibagian manapun didalam perusahaan.",
-      "align": "justify"
-    },
-    {
+      "type": "heading",
       "text": "Pasal 3",
       "align": "center"
     },
     {
+      "type": "subheading",
       "text": "KEWAJIBAN PARA PIHAK",
       "align": "center"
     },
     {
-      "text": "PARA PIHAK berkewajiban untuk mentaati dan melaksanakan sebaik - baiknya seluruh isi dan ketentuan-ketentuan yang telah dituangkan dan disepakati dalam kesepakatan ini.",
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "numbered",
+      "text": "PARA PIHAK berkewajiban untuk mentaati dan melaksanakan sebaik – baiknya seluruh isi dan ketentuan-ketentuan yang telah dituangkan dan disepakati dalam kesepakatan ini.",
+      "num": "1.",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "PARA PIHAK berkewajiban untuk membantu dan menjaga ketenangan kerja dan usaha serta kelancaran operasional Perusahaan.",
+      "num": "2.",
       "align": "justify"
     },
     {
-      "text": "PARA PIHAK berkewajiban untuk menjaga, membina dan meningkatkan hubungan kerja yang harmonis melalui kerjasama yang baik, hormat - menghormati dan saling mempercayai sehingga terpelihara dengan baik.",
+      "type": "numbered",
+      "text": "PARA PIHAK berkewajiban untuk menjaga, membina dan meningkatkan hubungan kerja yang harmonis melalui kerjasama yang baik, hormat – menghormati dan saling mempercayai sehingga terpelihara dengan baik.",
+      "num": "3.",
       "align": "justify"
     },
     {
+      "type": "heading",
       "text": "Pasal 4",
       "align": "center"
     },
     {
+      "type": "subheading",
       "text": "SISTEM KERJA, WAKTU KERJA DAN ISTIRAHAT",
       "align": "center"
     },
     {
+      "type": "numbered",
       "text": "Jam kerja dan waktu kerja diatur dengan memperhatikan Peraturan Perusahaan dan Peraturan Perundang-undangan di bidang ketenagakerjaan.",
+      "num": "1.",
       "align": "justify"
     },
     {
-      "text": "Oleh karena sifat dan tugas PIHAK KEDUA sebagai Anggota Satuan Pengamanan maka terhadap jam kerja diadakan penyesuaian dengan sifat dan tugas PIHAK KEDUA.",
+      "type": "numbered",
+      "text": "Oleh karena sifat dan tugas <b>PIHAK KEDUA</b> sebagai Anggota Satuan Pengamanan maka terhadap jam kerja diadakan penyesuaian dengan sifat dan tugas <b>PIHAK KEDUA</b>.",
+      "num": "2.",
       "align": "justify"
     },
     {
-      "text": "PIHAK PERTAMA  melakukan pengaturan atas waktu istirahat PIHAK KEDUA yang disesuaikan dengan kebutuhan Perusahaan.",
+      "type": "numbered",
+      "text": "<b>PIHAK PERTAMA</b>  melakukan pengaturan atas waktu istirahat <b>PIHAK KEDUA</b> yang disesuaikan dengan kebutuhan Perusahaan.",
+      "num": "3.",
       "align": "justify"
     },
     {
-      "text": "Pasal  5",
+      "type": "heading",
+      "text": "Pasal 5",
       "align": "center"
     },
     {
+      "type": "subheading",
       "text": "UPAH",
       "align": "center"
     },
     {
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "numbered",
       "text": "PIHAK KEDUA berhak menerima upah sebesar Rp. [[WAGE_AMOUNT]] ([[WAGE_WORDS]] Rupiah)",
+      "num": "1.",
       "align": "justify"
     },
     {
-      "text": "PIHAK PERTAMA akan memberikan tunjangan Hari Raya keagamaan kepada PIHAK KEDUA dengan ketentuan sebagai berikut  :",
+      "type": "numbered",
+      "text": "<b>PIHAK PERTAMA</b> akan memberikan tunjangan Hari Raya keagamaan kepada <b>PIHAK KEDUA</b> dengan ketentuan sebagai berikut  :",
+      "num": "2.",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Masa kerja lebih dari 1 (satu bulan) namun kurang dari 1 (satu tahun) dihitung secara prorata",
+      "num": "a.",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "1 (satu) tahun keatas diberikan sebesar 1 (satu) bulan gaji tetap",
+      "num": "b.",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Karyawan yang tidak masuk kerja tanpa alasan yang sah akan dipotong  upahnya secara prorata;",
+      "num": "3.",
       "align": "justify"
     },
     {
-      "text": "Kerja Lembur dilaksanakan atas dasar Surat Perintah dari Perusahaan dan upah lembur dibayarkan sesuai ketentuan yang berlaku.",
+      "type": "numbered",
+      "text": "<b>Kerja </b>Lembur dilaksanakan atas dasar Surat Perintah dari Perusahaan dan upah lembur dibayarkan sesuai ketentuan yang berlaku.",
+      "num": "4.",
       "align": "justify"
     },
     {
-      "text": "Pasal  6",
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "heading",
+      "text": "Pasal 6",
       "align": "center"
     },
     {
+      "type": "subheading",
       "text": "KESELAMATAN KERJA DAN PERALATAN KERJA",
       "align": "center"
     },
     {
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "numbered",
       "text": "Dalam hal keselamatan kerja, Perusahaan menyediakan alat-alat keselamatan kerja bagi Karyawan sesuai bidang tugas masing-masing.",
+      "num": "1.",
       "align": "justify"
     },
     {
-      "text": "PIHAK KEDUA diwajibkan memakai dan memelihara alat-alat pelindung keselamatan kerja sesuai dengan sifat pekerjaan masing-masing dan wajib mentaati peraturan-peraturan serta syarat-syarat keselamatan kerja.",
+      "type": "numbered",
+      "text": "<b>PIHAK KEDUA</b> diwajibkan memakai dan memelihara alat-alat pelindung keselamatan kerja sesuai dengan sifat pekerjaan masing-masing dan wajib mentaati peraturan-peraturan serta syarat-syarat keselamatan kerja.",
+      "num": "2.",
       "align": "justify"
     },
     {
-      "text": "Apabila alat-alat kerja tersebut hilang atau rusak karena kesalahan PIHAK KEDUA, Pihak Kedua wajib memberikan ganti rugi.",
+      "type": "numbered",
+      "text": "Apabila alat-alat kerja tersebut hilang atau rusak karena kesalahan <b>PIHAK KEDUA</b>, Pihak Kedua wajib memberikan ganti rugi.",
+      "num": "3.",
       "align": "justify"
     },
     {
-      "text": "PIHAK KEDUA wajib untuk segera melaporkan bila terjadi kehilangan atau kerusakan atas alat-alat kerja yg menjadi tanggung jawabnya.",
+      "type": "numbered",
+      "text": "<b>PIHAK KEDUA</b> wajib untuk segera melaporkan bila terjadi kehilangan atau kerusakan atas alat-alat kerja yg menjadi tanggung jawabnya.",
+      "num": "4.",
       "align": "justify"
     },
     {
-      "text": "PIHAK KEDUA  hanya menggunakan perlengkapan kerja sesuai ketentuan yang ditetapkan dan dilarang memindahkan barang milik PIHAK PERTAMA  dan Klien PIHAK PERTAMA dari lokasi kerja, kecuali dengan izin tertulis dari atasan langsung PIHAK KEDUA.",
+      "type": "numbered",
+      "text": "<b>PIHAK KEDUA</b>  hanya menggunakan perlengkapan kerja sesuai ketentuan yang ditetapkan dan dilarang memindahkan barang milik <b>PIHAK PERTAMA</b>  dan Klien <b>PIHAK PERTAMA</b> dari lokasi kerja, kecuali dengan izin tertulis dari atasan langsung <b>PIHAK KEDUA</b>.",
+      "num": "5.",
       "align": "justify"
     },
     {
-      "text": "Alat - alat kerja dan alat - alat keselamatan kerja yang dipergunakan PIHAK KEDUA adalah milik PIHAK PERTAMA  atau milik Klien PIHAK PERTAMA yang harus dikembalikan kepada pemiliknya pada saat tidak dibutuhkan lagi dan pada saat Perjanjian kerja berakhir.",
+      "type": "numbered",
+      "text": "Alat – alat kerja dan alat – alat keselamatan kerja yang dipergunakan <b>PIHAK KEDUA</b> adalah milik <b>PIHAK PERTAMA </b> atau milik Klien <b>PIHAK PERTAMA</b><b> </b>yang harus dikembalikan kepada pemiliknya pada saat tidak dibutuhkan lagi dan pada saat Perjanjian kerja berakhir.",
+      "num": "6.",
       "align": "justify"
     },
     {
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "heading",
       "text": "Pasal 7",
       "align": "center"
     },
     {
+      "type": "subheading",
       "text": "PENDIDIKAN DAN PELATIHAN",
       "align": "center"
     },
     {
-      "text": "PIHAK KEDUA  berkewajiban untuk mengikuti pendidikan dan pelatihan yang pelaksanaannya diatur dan ditetapkan sesuai dengan perintah dan/atau Program Perusahaan.",
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "body",
+      "text": "<b>PIHAK KEDUA</b>  berkewajiban untuk mengikuti pendidikan dan pelatihan yang pelaksanaannya diatur dan ditetapkan sesuai dengan perintah dan/atau Program Perusahaan.",
       "align": "justify"
     },
     {
-      "text": "PASAL  8",
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "heading",
+      "text": "PASAL 8",
       "align": "center"
     },
     {
+      "type": "subheading",
       "text": "PENEMPATAN DAN TUGAS",
       "align": "center"
     },
     {
-      "text": "PIHAK KEDUA bersedia ditempatkan di lokasi kerja yang ditunjuk dan/atau ditetapkan oleh PIHAK PERTAMA.",
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "numbered",
+      "text": "<b>PIHAK KEDUA</b> bersedia ditempatkan di lokasi kerja yang ditunjuk dan/atau ditetapkan oleh <b>PIHAK PERTAMA</b>.",
+      "num": "1.",
       "align": "justify"
     },
     {
-      "text": "PIHAK KEDUA Bersedia dipindah tugaskan ( Rotasi/ tour of area ) dalam wilayah kerja PIHAK PERTAMA di dalam wilayah operasional PIHAK PERTAMA.",
+      "type": "numbered",
+      "text": "<b>PIHAK KEDUA</b> Bersedia dipindah tugaskan ( Rotasi/ tour of area ) dalam wilayah kerja <b>PIHAK PERTAMA</b> di dalam wilayah operasional <b>PIHAK PERTAMA</b>.",
+      "num": "2.",
       "align": "justify"
     },
     {
-      "text": "PIHAK KEDUA wajib mematuhi tata tertib, Peraturan Perusahaan dan  peraturan-peraturan / tata tertib yang dikeluarkan dan  berlaku dimana PIHAK KEDUA ditempatkan.",
+      "type": "numbered",
+      "text": "<b>PIHAK KEDUA</b> wajib mematuhi tata tertib, Peraturan Perusahaan dan  peraturan-peraturan / tata tertib yang dikeluarkan dan  berlaku dimana <b>PIHAK KEDUA</b><b> </b>ditempatkan.",
+      "num": "3.",
       "align": "justify"
     },
     {
-      "text": "PIHAK KEDUA  tidak dibenarkan meninggalkan pekerjaan dengan alasan apapun kecuali mendapatkan ijin terlebih dahulu dari PIHAK PERTAMA atau wakil yang ditunjuknya.",
+      "type": "numbered",
+      "text": "<b>PIHAK KEDUA </b> tidak dibenarkan meninggalkan pekerjaan dengan alasan apapun kecuali mendapatkan ijin terlebih dahulu dari <b>PIHAK PERTAMA</b><b> </b>atau wakil yang ditunjuknya.",
+      "num": "4.",
       "align": "justify"
     },
     {
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "heading",
       "text": "Pasal 9",
       "align": "center"
     },
     {
+      "type": "subheading",
       "text": "KEWAJIBAN dan LARANGAN PIHAK KEDUA",
       "align": "center"
     },
     {
-      "text": "PIHAK KEDUA  berkewajiban untuk tunduk dan taat terhadap tata tertib,  Peraturan Perusahaan, Peraturan Perusahaan dan  peraturan-peraturan / tata tertib yang dikeluarkan dan  berlaku dimana PIHAK KEDUA ditempatkan dan Peraturan Perundang-undangan.",
+      "type": "blank",
+      "text": "",
       "align": "left"
     },
     {
-      "text": "Perusahaan menetapkan Tata tertib berupa larangan-larangan dan kewajiban-kewajiban kepada PIHAK KEDUA bilamana dilanggar dapat mengakibatkan pemberian sanksi.",
+      "type": "numbered",
+      "text": "<b>PIHAK KEDUA</b>  berkewajiban untuk tunduk dan taat terhadap tata tertib,  Peraturan Perusahaan, Peraturan Perusahaan dan  peraturan-peraturan / tata tertib yang dikeluarkan dan  berlaku dimana <b>PIHAK KEDUA</b><b> </b>ditempatkan dan Peraturan Perundang-undangan.",
+      "num": "1.",
       "align": "left"
     },
     {
-      "text": "Larangan-larangan bagi Karyawan dan Sanksinnya adalah sebagai berikut:",
+      "type": "numbered",
+      "text": "Perusahaan menetapkan Tata tertib berupa larangan-larangan dan kewajiban-kewajiban kepada <b>PIHAK KEDUA</b> bilamana dilanggar dapat mengakibatkan pemberian sanksi.",
+      "num": "2.",
       "align": "left"
     },
     {
+      "type": "numbered",
+      "text": "Larangan<u>-</u><u>larangan</u><u> </u><u>bagi</u><u> </u><u>Karyawan</u><u> dan </u><u>Sanksinnya</u><u> </u><u>adalah</u><u> </u><u>sebagai</u><u> </u><u>berikut</u><u>:</u>",
+      "num": "3.",
+      "align": "left"
+    },
+    {
+      "type": "numbered",
       "text": "Surat Teguran Tertulis",
+      "num": "a.",
       "align": "justify"
     },
     {
-      "text": "Surat Teguran Tertulis diberikan oleh atasan langsung atau supervisor kepada PIHAK KEDUA , jika PIHAK KEDUA melakukan pelanggaran sangat ringan sebagai berikut  :",
+      "type": "body",
+      "text": "Surat Teguran Tertulis diberikan oleh atasan langsung atau supervisor kepada <b>PIHAK KEDUA</b> , jika PIHAK KEDUA melakukan pelanggaran sangat ringan sebagai berikut  :",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Terlambat datang ketempat kerja.",
+      "num": "1)",
       "align": "left"
     },
     {
+      "type": "numbered",
       "text": "Pakaian kerja tidak rapih,kotor,sepatu tidak bersih, rambut terlalu panjang.",
+      "num": "2)",
       "align": "left"
     },
     {
+      "type": "numbered",
       "text": "Berbicara terlau keras sehingga menggangu orang sekitarnya.",
+      "num": "3)",
       "align": "left"
     },
     {
+      "type": "numbered",
       "text": "Tidak memakai kartu tanda pengenal karyawan ( ID Card ).",
+      "num": "4)",
       "align": "left"
     },
     {
+      "type": "numbered",
       "text": "Pelanggaran lain yang bersifat ringan akan tetapi dapat menggangu ketertiban dan ketentraman kerja.",
+      "num": "5)",
       "align": "left"
     },
     {
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "numbered",
       "text": "Surat Peringatan Satu (SP1)",
+      "num": "b.",
       "align": "justify"
     },
     {
-      "text": "PIHAK KEDUA dapat dikenakan SP1 apabila melakukan pelanggaran ringan sebagai berikut:",
+      "type": "body",
+      "text": "<b>PIHAK KEDUA</b> dapat dikenakan SP1 apabila melakukan pelanggaran ringan sebagai berikut:",
       "align": "justify"
     },
     {
-      "text": "Terlambat datang ketempat kerja dengan toleransi keterlambatan maksimal 10 menit sebanyak 3 (tiga) kali (tidak harus berturut - turut) dalam satu bulan.",
+      "type": "numbered",
+      "text": "Terlambat datang ketempat kerja dengan toleransi keterlambatan maksimal 10 menit sebanyak 3 (tiga) kali (tidak harus berturut – turut) dalam satu bulan.",
+      "num": "1)",
       "align": "left"
     },
     {
+      "type": "numbered",
       "text": "Tidak masuk kerja atau tidak hadir sesuai penugasan dari perusahaan atau pulang sebelum waktu kerja berakhir tanpa memberitahu secara resmi kepada atasan langsung atau HR Dapartment, atau tanpa alasan yang sah yang dapat diterima oleh perusahaan.",
+      "num": "2)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Tidak absen dengan mesin absensi pada saat masuk kerja dan pulang kerja atau salah satu dari keduanya, maka dianggap mangkir.",
+      "num": "3)",
       "align": "left"
     },
     {
+      "type": "numbered",
       "text": "Tidak mengenakan pakaian dan perlengkapan kerja sebagaimana yang telah ditetapkan oleh  perusahaan.",
+      "num": "4)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Tidak menghadiri rapat atau pertemuan resmi yang diselenggarakan perusahaan tanpa alasan yang sah dan dapat diterima oleh perusahaan.",
+      "num": "5)",
       "align": "left"
     },
     {
+      "type": "numbered",
       "text": "Tidak mematuhi yang berkaitan dengan kebersihan, ketertiban dan keselamatan kerja.",
+      "num": "6)",
       "align": "left"
     },
     {
+      "type": "numbered",
       "text": "Tidak melakukan serah terima pekerjaan / alih tugas dengan sementara kepada petugas shift berikutnya atau yang mengganti.",
+      "num": "7)",
       "align": "left"
     },
     {
+      "type": "numbered",
       "text": "Ditempat kerja melakukan jual beli , mengedarkan daftar sumbangan , menempel atau mengedarkan poster atau tulisan yang tidak ada hubungannya dengan pekerjaan , tanpa ijin yang sah dari pimpinan perusahaan.",
+      "num": "8)",
       "align": "left"
     },
     {
+      "type": "numbered",
       "text": "Menggunakan sarana / prasarana milik perusahaan untuk kepentingan pribadi tanpa ijin yang sah dari pimpinan perusahaan.",
+      "num": "9)",
       "align": "left"
     },
     {
+      "type": "numbered",
       "text": "Tidak melaporkan kepada pimpinan perusahaan apabila ada perubahan-perubahan atas status dirinya , susunan keluarganya , perubahan alamat dan sebagainya.",
+      "num": "10)",
       "align": "left"
     },
     {
+      "type": "numbered",
       "text": "Melakukan Pelanggaran kembali kategori Pelanggaran sangat ringan sedangkan Teguran lisan  masih berlaku.",
+      "num": "11)",
       "align": "justify"
     },
     {
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "numbered",
       "text": "Surat Peringatan Dua (SP2)",
+      "num": "c.",
       "align": "justify"
     },
     {
-      "text": "PIHAK KEDUA dapat dikenakan SP2 apabila melakukan pelanggaran sedang sebagai  berikut:",
+      "type": "body",
+      "text": "<b>PIHAK KEDUA</b><b> dapat</b> dikenakan SP2 apabila melakukan pelanggaran sedang sebagai  berikut:",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Lalai menjalankan tugas dan tanggung jawab yang diberikan oleh atasan / perusahaan.",
+      "num": "1)",
       "align": "justify"
     },
     {
-      "text": "Menghina , mengolok-olok karyawan lain atau karyawan Klien PIHAK PERTAMA.",
+      "type": "numbered",
+      "text": "Menghina , mengolok-olok karyawan lain atau karyawan Klien <b>PIHAK PERTAMA</b>.",
+      "num": "2)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Tidak melaporkan kepada pimpinan perusahaan pada kesempatan pertama tentang suatu  keadaan dimana pekerja mengetahui bahwa keadaan tersebut dapat mengakibatkan kerugian baik secara moril terhadap perusahaan.",
+      "num": "3)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Melakukan Pelanggaran kembali kategori Pelanggaran ringan sedangkan SP1 masih berlaku.",
+      "num": "4)",
       "align": "justify"
     },
     {
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "numbered",
       "text": "Surat Peringatan ( III ) Tiga",
+      "num": "d.",
       "align": "justify"
     },
     {
-      "text": "PIHAK KEDUA dikenakan SP3 apabila melakukan pelanggaran berat sebagai  berikut:",
+      "type": "body",
+      "text": "<b>PIHAK KEDUA</b> dikenakan SP3 apabila melakukan pelanggaran berat sebagai  berikut:",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Bermalas-malasan selama jam kerja.",
+      "num": "1)",
       "align": "justify"
     },
     {
-      "text": "Meninggalkan lokasi tugasnya tanpa ijin yang mengakibatkan kerugian bagi perusahaan atau Klien PIHAK PERTAMA.",
+      "type": "numbered",
+      "text": "Meninggalkan lokasi tugasnya tanpa ijin yang mengakibatkan kerugian bagi perusahaan atau Klien <b>PIHAK PERTAMA</b>.",
+      "num": "2)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Tidak berhati-hati atau bermain-main dengan perlengkapan kerja yang mengakibatkan kerugian bagi Perusahaan.",
+      "num": "3)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Menentang atau tidak mengikuti peraturan perusahaan maupun petunjuk/instruksi yang dikeluarkan oleh wakil Perusahaan atau atasan yang bersangkutan baik secara terang-terangan maupun tidak tanpa alasan yang sah.",
+      "num": "4)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Bersikap tidak patuh kepada atasan.",
+      "num": "5)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Merokok ditempat yang dinyatakan sebagai area dilarang merokok atau merokok pada saat bertugas.",
+      "num": "6)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Tanpa ijin tertulis dari Perusahaan bekerja pada perusahaan lain , baik milik sendiri maupun milik orang lain baik yang mempunyai ataupun tidak hubungan usaha baik langsung atau tidak langsung dengan perusahaan yang berakibat merugikan perusahaan",
+      "num": "7)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Menolak megikuti atau tidak lulus dalam program training dan program pengembangan diri lainnya diselenggarakan oleh perusahaan.",
+      "num": "8)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Melakukan Pelanggaran kembali kategori Pelanggaran sedang sedangkan SP2 masih berlaku.",
+      "num": "9)",
       "align": "justify"
     },
     {
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "numbered",
       "text": "Pemutusan Perjanjian Kerja Karena Alasan Mendesak",
+      "num": "e.",
       "align": "justify"
     },
     {
-      "text": "PIHAK KEDUA dapat diberikan sanksi Pemutusan Perjanjian Kerja tanpa kompensasi dalam bentuk apapun dengan alasan mendesak, apabila PIHAK KEDUA melakukan pelanggaran sangat berat sebagai berikut:",
+      "type": "body",
+      "text": "<b>PIHAK KEDUA</b> dapat diberikan sanksi Pemutusan Perjanjian Kerja tanpa kompensasi dalam bentuk apapun dengan alasan mendesak<b>, </b>apabila <b>PIHAK KEDUA</b> melakukan pelanggaran sangat berat sebagai berikut:",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Berbohong, memberikan keterangan palsu, atau memalsukan surat-surat atau dokumen yang berkaitan dengan kepentingan manajemen perusahaan.",
+      "num": "1)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Menolak untuk dipindah tugaskan kelokasi kerja lain / rotasi kebagian lain atau jabatan yang lain sementara.",
+      "num": "2)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Mangkir / Meninggalkan tempat tugas tanpa alasan yang sah selama 5 hari berturut-turut.",
+      "num": "3)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Tidur, Tidur-tiduran atau tertidur sewaktu menjalani tugas sehingga mengakibatkan kerugian bagi perusahaan secara moril dan/atau materil.",
+      "num": "4)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Mangkir / Meninggalkan tempat tugas tanpa alasan yang sah selama 3 hari dalam satu bulan.",
+      "num": "5)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Membuat gaduh dan/atau berkelahi di lingkungan tempat kerja",
+      "num": "6)",
       "align": "justify"
     },
     {
-      "text": "Merusak dan menjarah barang milik Perusahaan dan/atau Klien PIHAK PERTAMA.",
+      "type": "numbered",
+      "text": "Merusak dan menjarah barang milik Perusahaan dan/atau Klien <b>PIHAK PERTAMA</b>.",
+      "num": "7)",
       "align": "justify"
     },
     {
-      "text": "Menghina Karyawan, Pimpinan Perusahaan dan Keluarganya dan/atau Klien PIHAK PERTAMA.",
+      "type": "numbered",
+      "text": "Menghina Karyawan, Pimpinan Perusahaan dan Keluarganya dan/atau Klien <b>PIHAK PERTAMA</b>.",
+      "num": "8)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Melakukan Penyogokan.",
+      "num": "9)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Melakukan Pemalsuan dokumen.",
+      "num": "10)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Melakukan pemerasan.",
+      "num": "11)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Berjudi ditempat kerja dan atau Mess Anggota.",
+      "num": "12)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Berhutang yang bermasalah.",
+      "num": "13)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Menjadi penadah barang curian.",
+      "num": "14)",
       "align": "justify"
     },
     {
-      "text": "Melanggar Tata Tertib dan/atau Peraturan Perusahaan yang telah ditetapkan, dan dikeluarkan oleh Perusahaan dan/atau Klien PIHAK PERTAMA.",
+      "type": "numbered",
+      "text": "Melanggar Tata Tertib dan/atau Peraturan Perusahaan yang telah ditetapkan, dan dikeluarkan oleh Perusahaan dan/atau Klien <b>PIHAK PERTAMA</b>.",
+      "num": "15)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Memperdagangkan barang terlarang baik dalam lingkungan perusahaan maupun diluar lingkungan perusahaan.",
+      "num": "16)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Memberikan keterangan palsu atau yang dipalsukan sehingga merugikan perusahaan atau kepentingan Negara.",
+      "num": "17)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Melakukan Aksi-Aksi demonstrasi bersama dengan Karyawan lain yang tidak sah secara hukum.",
+      "num": "18)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Melakukan penipuan, pencurian, atau penggelapan barang dan/atau uang milik perusahaan.",
+      "num": "19)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Mabuk, meminum minuman keras yang memabukkan, memakai dan/atau mengedarkan narkotika, psikotropika, dan zat adiktif lainnya di lingkungan kerja.",
+      "num": "20)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Melakukan perbuatan asusila atau perjudian di lingkungan kerja.",
+      "num": "21)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Menyerang, menganiaya, mengancam, atau mengintimidasi teman sekerja atau pengusaha di lingkungan kerja.",
+      "num": "22)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Membujuk teman bekerja atau pengusaha untuk melakukan perbuatan yang bertentangan dengan peraturan perundang-undangan.",
+      "num": "23)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Dengan ceroboh atau sengaja merusak atau membiarkan dalam keadaan bahaya barang milik perusahaan yang menimbulkan kerugian bagi perusahaan.",
+      "num": "24)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Dengan ceroboh atau sengaja membiarkan teman sekerja atau pengusaha dalam keadaan bahaya di tempat kerja.",
+      "num": "25)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Mombongkar atau membocorkan rahasia perusahaan yang seharusnya dirahasiakan kecuali untuk kepentingan Negara.",
+      "num": "26)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Melakukan perbuatan lainnya di lingkungan perusahaan yang diancam pidana penjara 5 (lima) tahun atau lebih;",
+      "num": "27)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Memberikan keterangan tidak benar, berbohong, atau tindakan “fraud” yang dapat atau telah mengakibatkan kerugian bagi Perusahaan atau rekan kerja atau Pihak Ketiga yang mempunyai hubungan usaha dengan Perusahaan;",
+      "num": "28)",
       "align": "justify"
     },
     {
-      "text": "PIHAK KEDUA terpapar virus/penyakit berbahaya atau menular.",
+      "type": "numbered",
+      "text": "<b>PIHAK KEDUA</b> terpapar virus/penyakit berbahaya atau menular.",
+      "num": "29)",
       "align": "left"
     },
     {
-      "text": "PIHAK KEDUA ternyata tidak mampu melaksanakan pekerjaan yang ditugaskan sesuai standard prestasi yang ditetapkan oleh Penanggungjawab yang ditunjuk oleh PIHAK PERTAMA dimana PIHAK KEDUA dipekerjakan dan telah diberikan waktu yang cukup;",
+      "type": "numbered",
+      "text": "<b>PIHAK KEDUA</b> ternyata tidak mampu melaksanakan pekerjaan yang ditugaskan sesuai standard prestasi yang ditetapkan oleh Penanggungjawab yang ditunjuk oleh <b>PIHAK PERTAMA</b> dimana <b>PIHAK KEDUA</b> dipekerjakan dan telah diberikan waktu yang cukup;",
+      "num": "30)",
       "align": "justify"
     },
     {
-      "text": "PIHAK KEDUA tidak cakap melakukan pekerjaan dibidang tugasnya walaupun sudah dilakukan pembinaan dengan cara memberikan peringatan baik lisan maupun tulisan;",
+      "type": "numbered",
+      "text": "<b>PIHAK KEDUA</b> tidak cakap melakukan pekerjaan dibidang tugasnya walaupun sudah dilakukan pembinaan dengan cara memberikan peringatan baik lisan maupun tulisan;",
+      "num": "31)",
       "align": "justify"
     },
     {
-      "text": "Pihak Pemberi Kerja/ Klien PIHAK PERTAMA tidak memperpanjang kontrak / menghentikan Perjanjian Kerja dengan PIHAK PERTAMA dengan sebab apapun;",
+      "type": "numbered",
+      "text": "Pihak Pemberi Kerja/ Klien <b>PIHAK PERTAMA</b> tidak memperpanjang kontrak / menghentikan Perjanjian Kerja dengan <b>PIHAK PERTAMA</b> dengan sebab apapun;",
+      "num": "32)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Mencampur adukan   kepentingan   pribadi   dengan   tugas   dan   kewajibannya   berdasarkan Perjanjian ini yang dapat mempengaruhi kelancaran dan efisiensi pelayanan jasa   kepada pengguna jasa layanan;",
+      "num": "33)",
       "align": "justify"
     },
     {
-      "text": "Menyalahgunakan barang-barang, uang atau surat-surat berharga maupun fasilitas milik perusahaan dan/atau Klien PIHAK PERTAMA;",
+      "type": "numbered",
+      "text": "Menyalahgunakan barang-barang, uang atau surat-surat berharga maupun fasilitas milik perusahaan dan/atau Klien <b>PIHAK </b><b>PERTAMA</b>;",
+      "num": "34)",
       "align": "justify"
     },
     {
-      "text": "PIHAK KEDUA melakukan hal yang melanggar/bertentangan dengan Perjanjian ini atau ketentuan hukum yang berlaku;",
+      "type": "numbered",
+      "text": "<b>PIHAK KEDUA</b> melakukan hal yang melanggar/bertentangan dengan Perjanjian ini atau ketentuan hukum yang berlaku;",
+      "num": "35)",
       "align": "justify"
     },
     {
-      "text": "PIHAK KEDUA melanggar peraturan mengenai Etika Bisnis dan atau conflict of interest yang berlaku diperusahaan tempat dimana PIHAK KEDUA dipekerjakan.",
+      "type": "numbered",
+      "text": "<b>PIHAK KEDUA</b> melanggar peraturan mengenai Etika Bisnis dan atau conflict of interest yang berlaku diperusahaan tempat dimana PIHAK KEDUA dipekerjakan.",
+      "num": "36)",
       "align": "justify"
     },
     {
-      "text": "PIHAK KEDUA mempunyai hubungan kerja dengan Pihak Lainnya/ Pihak Ketiga, kecuali mendapat ijin tertulis dari Pihak Pertama.",
+      "type": "numbered",
+      "text": "<b>PIHAK KEDUA</b> mempunyai hubungan kerja dengan Pihak Lainnya/ Pihak Ketiga, kecuali mendapat ijin tertulis dari Pihak Pertama.",
+      "num": "37)",
       "align": "justify"
     },
     {
-      "text": "PIHAK KEDUA terlibat dan terbukti dalam kejahatan yang termasuk dalam tindakan pidana di dalam atau diluar lingkungan kerja yang telah mempunyai kekuatan hukum tetap.",
+      "type": "numbered",
+      "text": "<b>PIHAK KEDUA</b> terlibat dan terbukti dalam kejahatan yang termasuk dalam tindakan pidana di dalam atau diluar lingkungan kerja yang telah mempunyai kekuatan hukum tetap.",
+      "num": "38)",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Melakukan pencemaran nama baik Perusahaan dan/atau Klien PIHAK PERTAMA.",
+      "num": "39)",
       "align": "justify"
     },
     {
-      "text": "Apabila PIHAK KEDUA dikenakan sanksi Pemutusan Perjanjian Kerja, maka PIHAK PERTAMA tidak berkewajiban membayarkan gaji dan pengupahan dalam bentuk  apapun untuk masa sisa kontrak kerja, sedangkan PIHAK KEDUA wajib menyelesaikan semua kewajibannya dan segala sesuatu yang telah dipercayakan kepadanya tanpa ada yang dikecualikan. Serta mengembalikan kepada PIHAK PERTAMA Fasilitas / Peralatan Perusahaan yang masih berada, dikuasai oleh PIHAK KEDUA.",
+      "type": "blank",
+      "text": "",
       "align": "left"
     },
     {
-      "text": "Pasal  10",
+      "type": "numbered",
+      "text": "Apabila <b>PIHAK KEDUA</b> dikenakan sanksi Pemutusan Perjanjian Kerja, maka <b>PIHAK PERTAMA</b> tidak berkewajiban membayarkan gaji dan pengupahan dalam bentuk  apapun untuk masa sisa kontrak kerja, sedangkan <b>PIHAK KEDUA </b>wajib menyelesaikan semua kewajibannya dan segala sesuatu yang telah dipercayakan kepadanya tanpa ada yang dikecualikan. Serta mengembalikan kepada <b>PIHAK PERTAMA</b><b> </b>Fasilitas / Peralatan Perusahaan yang masih berada, dikuasai oleh <b>PIHAK KEDUA</b>.",
+      "num": "4.",
+      "align": "left"
+    },
+    {
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "heading",
+      "text": "Pasal 10",
       "align": "center"
     },
     {
+      "type": "subheading",
       "text": "PENGUNDURAN DIRI",
       "align": "center"
     },
     {
-      "text": "PIHAK KEDUA yang mengundurkan diri dari perusahaan maka harus memenuhi persyaratan sebagai berikut  :",
+      "type": "numbered",
+      "text": "<b>PIHAK</b><b> KEDUA</b><b> </b>yang mengundurkan diri dari perusahaan maka harus memenuhi persyaratan sebagai berikut  :",
+      "num": "1.",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Mengajukan surat permohonan pengunduran dirinya dengan tenggang waktu sekurang-kurangnya 1 (satu) bulan sebelum tanggal efektif mulai pengunduran diri.",
+      "num": "1)",
       "align": "left"
     },
     {
+      "type": "numbered",
       "text": "Tidak terikat dalam ikatan dinas; dan",
+      "num": "2)",
       "align": "left"
     },
     {
+      "type": "numbered",
       "text": "Tetap melaksanakan kewajibannya sampai dengan tanggal efektif pengunduran diri.",
+      "num": "3)",
       "align": "left"
     },
     {
-      "text": "Dalam hal PIHAK KEDUA mengundurkan diri tidak sesuai dengan ayat (1) maka, tidak berhak atas Upah dan hak-hak lainnya serta dikenakan denda sebesar 1 (satu) bulan gaji.",
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "numbered",
+      "text": "Dalam hal <b>PIHAK KEDUA</b> mengundurkan diri tidak sesuai dengan ayat (1) maka, tidak berhak atas Upah dan hak-hak lainnya serta dikenakan denda sebesar 1 (satu) bulan gaji.",
+      "num": "2.",
       "align": "justify"
     },
     {
-      "text": "Pasal  11",
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "heading",
+      "text": "Pasal 11",
       "align": "center"
     },
     {
+      "type": "subheading",
       "text": "BERAKHIRNYA PERJANJIAN KERJA",
       "align": "center"
     },
     {
+      "type": "numbered",
       "text": "Perjanjian Kerja ini berakhir apabila:",
+      "num": "1.",
       "align": "justify"
     },
     {
-      "text": "PIHAK KEDUA meninggal dunia.",
+      "type": "numbered",
+      "text": "<b>PIHAK KEDUA</b> meninggal dunia.",
+      "num": "1)",
       "align": "justify"
     },
     {
-      "text": "PIHAK KEDUA mengundurkan diri.",
+      "type": "numbered",
+      "text": "<b>PIHAK KEDUA</b> mengundurkan diri.",
+      "num": "2)",
       "align": "justify"
     },
     {
-      "text": "PIHAK KEDUA melakukan pelanggaran yang sangat berat yang dapat menyebabkan pemutusan Perjanjian Kerja dengan alasan mendesak sesuai yang diatur dalam Perjanjian Kerja, Peraturan Perusahaan dan/atau Tata Tertib Perusahaan dan/atau Klien PIHAK PERTAMA.",
+      "type": "numbered",
+      "text": "<b>PIHAK KEDUA</b> melakukan pelanggaran yang sangat berat yang dapat menyebabkan pemutusan Perjanjian Kerja dengan alasan mendesak sesuai yang diatur dalam Perjanjian Kerja, Peraturan Perusahaan dan/atau Tata Tertib Perusahaan dan/atau Klien <b>PIHAK PERTAMA</b>.",
+      "num": "3)",
       "align": "justify"
     },
     {
-      "text": "Hasil evaluasi kinerja PIHAK KEDUA tidak sesuai dengan standar yang berlaku.",
+      "type": "numbered",
+      "text": "Hasil evaluasi kinerja <b>PIHAK KEDUA</b> tidak sesuai dengan standar yang berlaku.",
+      "num": "4)",
       "align": "justify"
     },
     {
-      "text": "Berakhirnya kontrak kerja antara PIHAK PERTAMA dengan Klien PIHAK PERTAMA atau diakhiri oleh Klien PIHAK PERTAMA dengan alasan apapun sebelum masa kontrak berakhir.",
+      "type": "numbered",
+      "text": "Berakhirnya kontrak kerja antara <b>PIHAK PERTAMA</b> dengan Klien <b>PIHAK PERTAMA</b> atau diakhiri oleh Klien <b>PIHAK PERTAMA</b> dengan alasan apapun sebelum masa kontrak berakhir.",
+      "num": "5)",
       "align": "justify"
     },
     {
-      "text": "Pasal  12",
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "heading",
+      "text": "Pasal 12",
       "align": "center"
     },
     {
+      "type": "subheading",
       "text": "TANGGUNG JAWAB HUKUM",
       "align": "center"
     },
     {
-      "text": "PIHAK KEDUA  bertanggung jawab sepenuhnya atas tindakan kejahatan atau kriminal yang dilakukannya, dan membebaskan PIHAK PERTAMA baik langsung maupun tidak langsung untuk ikut bertanggung jawab menanggung konsekwensinya atas akibatnya baik secara pidana maupun perdata.",
+      "type": "body",
+      "text": "<b>PIHAK KEDUA  </b>bertanggung jawab sepenuhnya atas tindakan kejahatan atau kriminal yang dilakukannya, dan membebaskan <b>PIHAK PERTAMA</b><b> </b>baik langsung maupun tidak langsung untuk ikut bertanggung jawab menanggung konsekwensinya atas akibatnya baik secara pidana maupun perdata.",
       "align": "justify"
     },
     {
-      "text": "Pasal  13",
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "heading",
+      "text": "Pasal 13",
       "align": "center"
     },
     {
+      "type": "subheading",
       "text": "KESEDIAAN UNTUK MELAKSANAKAN TUGAS",
       "align": "center"
     },
     {
-      "text": "PIHAK KEDUA menyatakan kesediaannya untuk melaksanakan tugas yang dibebankan kepadanya menurut jadwal yang telah ditetapkan, dan bersedia untuk lembur, masuk kerja pada hari libur umum termasuk Hari Raya dan atau hari besar lainnya, atas perintah atasanya.",
+      "type": "body",
+      "text": "<b>PIHAK KEDUA </b>menyatakan kesediaannya untuk melaksanakan tugas yang dibebankan kepadanya menurut jadwal yang telah ditetapkan, dan bersedia untuk lembur, masuk kerja pada hari libur umum termasuk Hari Raya dan atau hari besar lainnya, atas perintah atasanya.",
       "align": "justify"
     },
     {
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "heading",
       "text": "Pasal 14",
       "align": "center"
     },
     {
+      "type": "subheading",
       "text": "RANGKAP PEKERJAAN",
       "align": "center"
     },
     {
-      "text": "PIHAK KEDUA tidak diperbolehkan merangkap kerja di perusahaan lain, karena dapat mengganggu produktivitas kerja PIHAK KEDUA. Yang mana hal tersebut akan merugikan PIHAK PERTAMA. Pelanggaran terhadap Pasal ini dapat berakibat pada Pemutusan Perjanjian Kerja.",
+      "type": "body",
+      "text": "<b>PIHAK KEDUA</b><b> </b>tidak diperbolehkan merangkap kerja di perusahaan lain, karena dapat mengganggu produktivitas kerja <b>PIHAK KEDUA</b>. Yang mana hal tersebut akan merugikan <b>PIHAK PERTAMA</b>. Pelanggaran terhadap Pasal ini dapat berakibat pada Pemutusan Perjanjian Kerja.",
       "align": "justify"
     },
     {
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "heading",
       "text": "Pasal 15",
       "align": "center"
     },
     {
+      "type": "subheading",
       "text": "KETENTUAN RAHASIA PERUSAHAAN",
       "align": "center"
     },
     {
-      "text": "PIHAK KEDUA dilarang memberikan kepada pihak lain, baik untuk kepentingan sendiri atau peluang diri sendiri, maupun untuk kepentingan atau peluang pihak lain:",
+      "type": "body",
+      "text": "<b>PIHAK KEDUA</b> dilarang memberikan kepada pihak lain, baik untuk kepentingan sendiri atau peluang diri sendiri, maupun untuk kepentingan atau peluang pihak lain:",
       "align": "justify"
     },
     {
-      "text": "Segala bentuk keterangan yang bersifat rahasia atau yang dapat digolongkan sebagai bentuk keterangan rahasia berupa rahasia perusahaan, rahasia dagang, rahasia bank, dan lain - lain dalam ruang lingkup kerahasian dari Pihak Pertama, Klien, dan Afiliasi dari Pihak Pertama.",
+      "type": "numbered",
+      "text": "Segala bentuk keterangan yang bersifat rahasia atau yang dapat digolongkan sebagai bentuk keterangan rahasia berupa rahasia perusahaan, rahasia dagang, rahasia bank, dan lain – lain dalam ruang lingkup kerahasian dari Pihak Pertama, Klien, dan Afiliasi dari Pihak Pertama.",
+      "num": "1.",
       "align": "justify"
     },
     {
-      "text": "Rahasia yang berkenaan dengan lingkup operasional, non-operasional dan bisnis dalam arti seluas-luasnya dari Pihak Pertama dan atau pihak - pihak lain yang  terkait dengan Pihak Pertama.",
+      "type": "numbered",
+      "text": "Rahasia yang berkenaan dengan lingkup operasional, non-operasional dan bisnis dalam arti seluas-luasnya dari Pihak Pertama dan atau pihak – pihak lain yang  terkait dengan Pihak Pertama.",
+      "num": "2.",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Keterangan yang tidak lazim diketahui publik yang apabila digunakan oleh pihak ketiga atau pihak pesaing dapat mengakibatkan kerugian baik moril maupun materiil bagi Pihak Pertama dan atau pihak - pihak lain yang terkait dengan Pihak Pertama.",
+      "num": "3.",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Segala pengetahuan dan atau keterangan tentang bisnis dan atau financial dari Pihak Pertama dan atau pihak - pihak lain yang terkait dengan Pihak Pertama yang dapat dipakai sebagai peluang oleh siapapun diluar Pihak Pertama yang diperoleh dari Pihak Kedua selama jangka waktu PKWT.",
+      "num": "4.",
       "align": "justify"
     },
     {
-      "text": "Pelanggaran terhadap penyebaran segala bentuk kerahasian (rahasia perusahaan, rahasia dagang, rahasia bank dan lain - lain dalam ruang lingkup kerahasian) dari dari Pihak Pertama, Klien, dan Afiliasi dari Pihak Pertama akan diproses secara hukum dan dikenakan sanksi pidana sesuai dengan ketentuan / aturan yang berlaku di Indonesia.",
+      "type": "numbered",
+      "text": "Pelanggaran terhadap penyebaran segala bentuk kerahasian (rahasia perusahaan, rahasia dagang, rahasia bank dan lain – lain dalam ruang lingkup kerahasian) dari dari Pihak Pertama, Klien, dan Afiliasi dari Pihak Pertama akan diproses secara hukum dan dikenakan sanksi pidana sesuai dengan ketentuan / aturan yang berlaku di Indonesia.",
+      "num": "5.",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Pihak Kedua menyetujui dan menerima bahwa ketentuan butir 9 PKWT ini merupakan kewajiban hukum baginya meskipun PKWT ini telah berakhir atau Pihak Kedua tidak lagi bekerja pada Pihak Pertama.",
+      "num": "6.",
       "align": "justify"
     },
     {
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "heading",
       "text": "Pasal 16",
       "align": "center"
     },
     {
+      "type": "subheading",
       "text": "PENYELESAIAN PERSELISIHAN",
       "align": "center"
     },
     {
+      "type": "numbered",
       "text": "Perjanjian ini tunduk pada hukum dan peraturan perundang-undangan yang berlaku di Indonesia;",
+      "num": "1.",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Para pihak sepakat untuk menyelesaikan segala perselisihan yang timbul sehubungan dengan pelaksanaan Perjanjian ini dengan cara musyawarah untuk mufakat;",
+      "num": "2.",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Apabila musyawarah dan mufakat tidak dapat tercapai, maka kedua belah pihak memilih domisili hukum di Kantor Pengadilan Negeri Tangerang.",
+      "num": "3.",
       "align": "justify"
     },
     {
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "heading",
       "text": "PASAL 17",
       "align": "center"
     },
     {
+      "type": "subheading",
       "text": "LAIN-LAIN",
       "align": "center"
     },
     {
+      "type": "numbered",
       "text": "Tidak ada perubahan, modifikasi atau penambahan dari syarat atau kondisi dari Perjanjian Kerja ini yang dianggap sah kecuali disampaikan secara tertulis dan ditandatangani oleh pihak-pihak yang tercantum dalam Perjanjian ini.",
+      "num": "1.",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Perjanjian ini bersama dengan lampiran, berikut seluruh perubahan, penambahan, pengurangan, yang dibuat dari waktu ke waktu adalah merupakan satu kesatuan yang tidak dapat dipisahkan serta merupakan satu-satunya perjanjian antara Para Pihak mengenai hal-hal yang diatur dalam Perjanjian ini dan menghapuskan semua pembicaraan, perjanjian dan kesepakatan lainnya baik lisan maupun tertulis yang pernah dilakukan diantara Para Pihak sebelum tanggal ditandatanganinya Perjanjian ini.",
+      "num": "2.",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Pembatalan salah satu pasal dalam Perjanjian ini, yang disebabkan oleh timbulnya peraturan baru yang menjadikan salah satu pasal tersebut batal demi hukum, maka pembatalan tersebut tidak menjadikan pasal-pasal lain dalam Perjanjian ini menjadi batal, dan pasal-pasal lainnya tetap berlaku selama tidak berkaitan langsung dan atau tidak langsung dengan salah satu pasal yang dibatalkan, dan dalam hal suatu ketentuan dalam Perjanjian ini menjadi batal atau tidak dapat dilaksanakan, maka Para Pihak sepakat untuk beritikad baik dan selama dimungkinkan oleh ketentuan peraturan perundang-undangan yang berlaku, mengganti ketentuan tersebut dengan ketentuan yang sah dan atau dapat dilaksanakan.",
+      "num": "3.",
       "align": "justify"
     },
     {
-      "text": "Masing-masing Pihak tidak dapat dimintai pertanggungjawaban atas kegagalan, keterlambatan dan atau ketidaksempurnaan pemenuhan kewajiban masing-masing Pihak dalam Perjanjian ini menurut syarat-syarat yang diatur dalam Perjanjian ini, apabila kegagalan, keterlambatan dan atau ketidaksempurnaan tersebut disebabkan oleh kejadian-kejadian diluar kendali Para Pihak, peristiwa mana termasuk tetapi tidak terbatas pada bencana alam, kebakaran, gempa bumi, banjir, epidemi, perang, huru-hara, atau pemberlakuan atau perubahan peraturan perundang-undangan, likuidasi, bangkrut, pembatasan oleh Pemerintah, yang kesemuanya langsung berhubungan dengan pelaksanaan Perjanjian ini (disebut “Keadaan Memaksa”).",
+      "type": "numbered",
+      "text": "Masing-masing Pihak tidak dapat dimintai pertanggungjawaban atas kegagalan, keterlambatan dan atau ketidaksempurnaan pemenuhan kewajiban masing-masing Pihak dalam Perjanjian ini menurut syarat-syarat yang diatur dalam Perjanjian ini, apabila kegagalan, keterlambatan dan atau ketidaksempurnaan tersebut disebabkan oleh kejadian-kejadian diluar kendali Para Pihak, peristiwa mana termasuk tetapi tidak terbatas pada bencana alam, kebakaran, gempa bumi, banjir, epidemi, perang, huru-hara, atau pemberlakuan atau perubahan peraturan perundang-undangan, likuidasi, bangkrut, pembatasan oleh Pemerintah, yang kesemuanya langsung berhubungan dengan pelaksanaan Perjanjian ini (disebut <b>“</b><b>Keadaan</b><b> </b><b>Memaksa</b><b>”</b>).",
+      "num": "4.",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Tidak terpenuhinya ketentuan pasal di atas, dan/atau adanya dugaan indikasi tindakan penipuan atau kejahatan lainnya, dan atau tindakan lain yang dapat merugikan Pihak Pertama dan atau Perusahaan dimana Pihak Kedua dipekerjakan, Pihak Kedua setuju dan memberikan kuasa dan wewenang penuh kepada Pihak Pertama untuk menahan sementara semua hak yang belum diberikan kepada Pihak Kedua berdasarkan Perjanjian ini,",
+      "num": "5.",
       "align": "justify"
     },
     {
-      "text": "Dalam hal terjadi pergantian perusahaan penyedia jasa pekerja dan Pihak Kedua menerima tawaran perusahaan penyedia jasa pekerja yang baru untuk bekerja pada jabatan dan/atau jenis pekerjaan yang sama, Para Pihak sepakat bahwa perhitungan hak cuti tahunan dan/atau tunjangan hari raya pada periode tahun berjalan serta catatan hubungan kerja Pihak Kedua termasuk tetapi tidak terbatas pada catatan hasil evaluasi kerja, surat peringatan dan pelaksanaan Ketentuan Operasional Kerja pada Pihak Pertama tetap berlaku dan/atau dilanjutkan di perusahaan penyedia jasa pekerja yang baru.",
+      "type": "numbered",
+      "text": "Dalam hal terjadi pergantian perusahaan penyedia jasa pekerja dan Pihak Kedua menerima tawaran perusahaan penyedia jasa pekerja yang baru untuk bekerja pada jabatan dan/atau jenis pekerjaan yang sama, Para Pihak sepakat bahwa perhitungan hak cuti tahunan dan/atau tunjangan hari raya pada periode tahun berjalan serta catatan hubungan kerja Pihak Kedua <i>termasuk</i><i> </i><i>tetapi</i><i> </i><i>tidak</i><i> </i><i>terbatas</i><i> pada </i><i>catatan</i><i> </i><i>hasil</i><i> </i><i>evaluasi</i><i> </i><i>kerja</i><i>, </i><i>surat</i><i> </i><i>peringatan</i><i> dan </i><i>pelaksanaan</i> Ketentuan Operasional Kerja pada Pihak Pertama tetap berlaku dan/atau dilanjutkan di perusahaan penyedia jasa pekerja yang baru.",
+      "num": "6.",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Selain telah diatur pada pasal-pasal sebelumnya, perjanjian ini dapat berakhir apabila:",
+      "num": "7.",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Pihak Kedua dijatuhi hukuman oleh pengadilan karena tindak pidana kejahatan",
+      "num": "a.",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Pihak Kedua mengidap penyakit berbahaya atau menular seperti dinyatakan oleh dokter yang berwenang.",
+      "num": "b.",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Dalam hal Pihak Pertama gagal atau belum mengambil tindakan atas pelanggaran terhadap ketentuan dan persyaratan perjanjian ini, maka hal yang demikian tidak dianggap sebagai hapusnya hak Pihak Pertama untuk memutuskan perjanjian ini ataupun untuk menuntut ganti rugi yang ada menurut hukum yang berlaku dari waktu ke waktu ataupun untuk dianggap sebagai persetujuan atau ijin bagi Pihak Kedua untuk tidak tunduk kepada perjanjian ini.",
+      "num": "8.",
       "align": "justify"
     },
     {
+      "type": "numbered",
       "text": "Sepanjang mengenai pemutusan Perjanjian ini Para Pihak sepakat untuk melepaskan atau mengesampingkan keberlakukan ketentuan Pasal 1266 Kitab Undang-Undang Hukum Perdata.",
+      "num": "9.",
       "align": "justify"
     },
     {
+      "type": "blank",
+      "text": "",
+      "align": "left"
+    },
+    {
+      "type": "heading",
       "text": "PASAL 18",
       "align": "center"
     },
     {
+      "type": "subheading",
       "text": "P E N U T U P",
       "align": "center"
     },
     {
-      "text": "Daftar Isian dan Pernyataan Calon pekerja yang telah dan atau akan ditanda tangani oleh PIHAK KEDUA merupakan bagian yang tak terpisah dari Surat Perjanjian Kontrak Kerja ini.",
+      "type": "body",
+      "text": "Daftar Isian dan Pernyataan Calon pekerja yang telah dan atau akan ditanda tangani oleh <b>PIHAK KEDUA</b><b> </b>merupakan bagian yang tak terpisah dari Surat Perjanjian Kontrak Kerja ini.",
       "align": "justify"
     },
     {
-      "text": "Demikian Perjanjian ini dibuat dengan sebenarnya, dimengerti dan disetujui serta ditandatangani oleh para pihak pada tanggal sebagaimana tersebut pada awal perjanjian ini dan dibuat dalam rangkap 2 (dua) dan keduanya mempunyai kekuatan hukum yang sama bagi PARA PIHAK.",
+      "type": "body",
+      "text": "Demikian Perjanjian ini dibuat dengan sebenarnya, dimengerti dan disetujui serta ditandatangani oleh para pihak pada tanggal sebagaimana tersebut pada awal perjanjian ini dan dibuat dalam rangkap 2 (dua) dan keduanya mempunyai kekuatan hukum yang sama bagi <b>PARA PIHAK</b>.",
       "align": "justify"
     },
     {
-      "text": "Ditanda tangani di: Tangerang",
-      "align": "justify"
+      "type": "blank",
+      "text": "",
+      "align": "left"
     },
     {
-      "text": "Tanggal: [[AGREEMENT_DATE]]",
-      "align": "justify"
+      "type": "sign_block",
+      "text": "Ditanda tangani di : Tangerang\nTanggal : [[AGREEMENT_DATE]]\nPIHAK PERTAMA: Alkahfi Leonardi (HR Manager)\nPIHAK KEDUA: [[EMPLOYEE_NAME]]",
+      "align": "left",
+      "location": "Tangerang",
+      "date": "[[AGREEMENT_DATE]]",
+      "first_party": {
+        "company": "GRUP MITRA INDONESIA",
+        "name": "Alkahfi Leonardi",
+        "title": "HR Manager"
+      },
+      "second_party": {
+        "name": "[[EMPLOYEE_NAME]]"
+      }
     }
   ]
 }

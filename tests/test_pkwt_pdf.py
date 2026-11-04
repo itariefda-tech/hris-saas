@@ -75,3 +75,40 @@ def test_incomplete_pdf_context_reports_specific_missing_fields():
 
     assert exc.value.code == "PKWT_DOCUMENT_DATA_INCOMPLETE"
     assert exc.value.missing == ["Nomor KTP Employee", "Tanggal akhir PKWT"]
+
+
+def test_build_pkwt_pdf_produces_aligned_eight_page_layout():
+    import io
+    import pypdf
+
+    pdf, snapshot = build_pkwt_pdf(_context(), "5886853")
+    reader = pypdf.PdfReader(io.BytesIO(pdf))
+
+    assert len(reader.pages) == 8, f"Expected 8 pages matching reference DOCX, got {len(reader.pages)}"
+
+    page1_text = reader.pages[0].extract_text()
+    assert "PERJANJIAN KERJA WAKTU TERTENTU" in page1_text
+    assert "PKWT-SYNTH-001" in page1_text
+    assert "Employee Sintetis" in page1_text
+    assert "ID-SYNTH-001" in page1_text
+    assert "MENERANGKAN TERLEBIH DAHULU" in page1_text
+    assert "1. Bahwa pekerjaan" in page1_text
+    assert "Pasal 1" in page1_text
+    assert "JANGKA WAKTU" in page1_text
+
+    page8_text = reader.pages[7].extract_text()
+    assert "PASAL 18" in page8_text
+    assert "P E N U T U P" in page8_text
+    assert "Ditanda tangani di" in page8_text
+    assert "PIHAK PERTAMA" in page8_text
+    assert "PIHAK KEDUA" in page8_text
+    assert "Alkahfi Leonardi" in page8_text
+    assert "Employee Sintetis" in page8_text
+    assert "HR Manager" in page8_text
+
+    # Verify footers on pages
+    for page in reader.pages:
+        txt = page.extract_text()
+        assert "Perjanjian Kerja Waktu Tertentu" in txt
+        assert "PT . Group Mitra Indonesia" in txt
+

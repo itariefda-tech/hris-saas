@@ -7,7 +7,6 @@ import re
 from datetime import date
 from io import BytesIO
 from pathlib import Path
-from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT
@@ -16,7 +15,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from services.pkwt import date_in_indonesian_words
 
@@ -94,11 +93,35 @@ def _require_context(context: dict) -> tuple[dict, dict, dict]:
 
 
 def _font_names() -> tuple[str, str]:
-    regular = "Helvetica"
-    bold = "Helvetica-Bold"
+    """Detect and register Calibri or equivalent font family."""
+    win_fonts = Path("C:/Windows/Fonts")
+    f_norm = win_fonts / "calibri.ttf"
+    f_bold = win_fonts / "calibrib.ttf"
+    f_ital = win_fonts / "calibrii.ttf"
+    f_bi = win_fonts / "calibriz.ttf"
+
+    if f_norm.exists() and f_bold.exists():
+        try:
+            if "Calibri" not in pdfmetrics.getRegisteredFontNames():
+                pdfmetrics.registerFont(TTFont("Calibri", str(f_norm)))
+                pdfmetrics.registerFont(TTFont("Calibri-Bold", str(f_bold)))
+                if f_ital.exists():
+                    pdfmetrics.registerFont(TTFont("Calibri-Italic", str(f_ital)))
+                if f_bi.exists():
+                    pdfmetrics.registerFont(TTFont("Calibri-BoldItalic", str(f_bi)))
+                pdfmetrics.registerFontFamily(
+                    "Calibri",
+                    normal="Calibri",
+                    bold="Calibri-Bold",
+                    italic="Calibri-Italic" if f_ital.exists() else "Calibri",
+                    boldItalic="Calibri-BoldItalic" if f_bi.exists() else "Calibri-Bold",
+                )
+            return "Calibri", "Calibri-Bold"
+        except Exception:
+            pass
+
     try:
         import reportlab
-
         font_dir = Path(reportlab.__file__).resolve().parent / "fonts"
         regular_path = font_dir / "Vera.ttf"
         bold_path = font_dir / "VeraBd.ttf"
@@ -106,22 +129,34 @@ def _font_names() -> tuple[str, str]:
             if "PkwtVera" not in pdfmetrics.getRegisteredFontNames():
                 pdfmetrics.registerFont(TTFont("PkwtVera", str(regular_path)))
                 pdfmetrics.registerFont(TTFont("PkwtVera-Bold", str(bold_path)))
-            regular, bold = "PkwtVera", "PkwtVera-Bold"
+                pdfmetrics.registerFontFamily("PkwtVera", normal="PkwtVera", bold="PkwtVera-Bold")
+            return "PkwtVera", "PkwtVera-Bold"
     except Exception:
         pass
-    return regular, bold
+
+    return "Helvetica", "Helvetica-Bold"
 
 
 def _build_styles(font_regular: str, font_bold: str) -> dict[str, ParagraphStyle]:
-    base = getSampleStyleSheet()["BodyText"]
+    base = getSampleStyleSheet()["Normal"]
+    is_fallback = font_regular in ("Helvetica", "PkwtVera")
+    f_size = 10.2 if is_fallback else 11.0
+    f_lead = 12.4 if is_fallback else 13.4
+
     return {
-        "title": ParagraphStyle("PKWTTitle", parent=base, fontName=font_bold, fontSize=14, leading=18, alignment=TA_CENTER, spaceAfter=5),
-        "number": ParagraphStyle("PKWTNumber", parent=base, fontName=font_regular, fontSize=9, leading=12, alignment=TA_CENTER, spaceAfter=16),
-        "body": ParagraphStyle("PKWTBody", parent=base, fontName=font_regular, fontSize=9.5, leading=13, alignment=TA_JUSTIFY, spaceAfter=5, splitLongWords=True),
-        "left": ParagraphStyle("PKWTLeft", parent=base, fontName=font_regular, fontSize=9.5, leading=13, alignment=TA_LEFT, spaceAfter=2, splitLongWords=True),
-        "heading": ParagraphStyle("PKWTHeading", parent=base, fontName=font_bold, fontSize=10, leading=13, alignment=TA_CENTER, spaceBefore=7, spaceAfter=3, keepWithNext=True),
-        "signature": ParagraphStyle("PKWTSignature", parent=base, fontName=font_regular, fontSize=9.5, leading=13, alignment=TA_CENTER),
-        "signature_bold": ParagraphStyle("PKWTSignatureBold", parent=base, fontName=font_bold, fontSize=9.5, leading=13, alignment=TA_CENTER),
+        "title": ParagraphStyle("PKTitle", parent=base, fontName=font_bold, fontSize=f_size, leading=f_lead, alignment=TA_CENTER, spaceAfter=0),
+        "contract_no": ParagraphStyle("PKContractNo", parent=base, fontName=font_bold, fontSize=f_size, leading=f_lead, alignment=TA_CENTER, spaceAfter=0),
+        "heading": ParagraphStyle("PKHeading", parent=base, fontName=font_bold, fontSize=f_size, leading=f_lead, alignment=TA_CENTER, spaceBefore=0, spaceAfter=0, keepWithNext=True),
+        "subheading": ParagraphStyle("PKSubHeading", parent=base, fontName=font_bold, fontSize=f_size, leading=f_lead, alignment=TA_CENTER, spaceBefore=0, spaceAfter=0, keepWithNext=True),
+        "body": ParagraphStyle("PKBody", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_JUSTIFY, spaceAfter=0),
+        "body_left": ParagraphStyle("PKBodyLeft", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_LEFT, spaceAfter=0),
+        "lvl1": ParagraphStyle("PKLvl1", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_JUSTIFY, leftIndent=16, bulletIndent=0, spaceAfter=0),
+        "lvl2": ParagraphStyle("PKLvl2", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_JUSTIFY, leftIndent=30, bulletIndent=16, spaceAfter=0),
+        "lvl3": ParagraphStyle("PKLvl3", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_JUSTIFY, leftIndent=50, bulletIndent=28, spaceAfter=0),
+        "cell": ParagraphStyle("PKCell", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_LEFT),
+        "cell_bold": ParagraphStyle("PKCellBold", parent=base, fontName=font_bold, fontSize=f_size, leading=f_lead, alignment=TA_LEFT),
+        "sign_head": ParagraphStyle("PKSignHead", parent=base, fontName=font_bold, fontSize=f_size, leading=f_lead, alignment=TA_CENTER),
+        "sign_text": ParagraphStyle("PKSignText", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_CENTER),
     }
 
 
@@ -146,92 +181,132 @@ def _substitute_template(context: dict, wage_amount: int) -> list[dict]:
     source = json.loads(_TEMPLATE_PATH.read_text(encoding="utf-8"))
     paragraphs = []
     for item in source["paragraphs"]:
-        text = item["text"]
+        processed = dict(item)
+        text = str(processed.get("text", ""))
         for marker, value in values.items():
             text = text.replace(marker, str(value))
         if "[[" in text:
             raise PKWTPDFError("PKWT_TEMPLATE_PLACEHOLDER_UNRESOLVED")
         text = text.translate(str.maketrans({codepoint: "-" for codepoint in (0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2212)}))
-        paragraphs.append({"text": text, "align": item.get("align", "left")})
+        processed["text"] = text
+        paragraphs.append(processed)
     return paragraphs
 
 
-def _is_heading(text: str, index: int) -> bool:
-    if index == 0:
-        return True
-    clean = re.sub(r"\s+", " ", text).strip()
-    if re.fullmatch(r"(?:PASAL|Pasal)\s+\d+", clean, flags=re.IGNORECASE):
-        return True
-    letters = [char for char in clean if char.isalpha()]
-    return bool(letters) and len(clean) <= 76 and all(char == char.upper() for char in letters)
-
-
-def _footer(canvas, doc) -> None:
+def _draw_footer(canvas, doc, font_name: str) -> None:
     canvas.saveState()
-    width, _ = A4
-    canvas.setStrokeColor(colors.HexColor("#cbd5e1"))
-    canvas.setLineWidth(0.45)
-    canvas.line(20 * mm, 16 * mm, width - 20 * mm, 16 * mm)
-    canvas.setFont("Helvetica", 7.5)
-    canvas.setFillColor(colors.HexColor("#475569"))
-    canvas.drawString(20 * mm, 11 * mm, "Perjanjian Kerja Waktu Tertentu PT. Group Mitra Indonesia")
-    canvas.drawRightString(width - 20 * mm, 11 * mm, f"Halaman {doc.page}")
+    canvas.setFont(font_name, 9)
+    canvas.setFillColor(colors.HexColor("#333333"))
+    page_w, _ = A4
+    canvas.drawCentredString(page_w / 2.0, 32, "Perjanjian Kerja Waktu Tertentu")
+    canvas.drawCentredString(page_w / 2.0, 21, "PT . Group Mitra Indonesia")
     canvas.restoreState()
-
-
-def _signature_table(employee_name: str, styles: dict[str, ParagraphStyle]) -> Table:
-    data = [
-        [Paragraph("PIHAK PERTAMA", styles["signature_bold"]), Paragraph("PIHAK KEDUA", styles["signature_bold"])],
-        [Paragraph("GRUP MITRA INDONESIA", styles["signature_bold"]), Paragraph("&nbsp;", styles["signature"])],
-        [Paragraph("&nbsp;", styles["signature"]), Paragraph("&nbsp;", styles["signature"])],
-        [Paragraph("&nbsp;", styles["signature"]), Paragraph("&nbsp;", styles["signature"])],
-        [Paragraph("Alkahfi Leonardi", styles["signature_bold"]), Paragraph(escape(str(employee_name)), styles["signature_bold"])],
-        [Paragraph("HR Manager", styles["signature"]), Paragraph("&nbsp;", styles["signature"])],
-    ]
-    table = Table(data, colWidths=[83 * mm, 83 * mm], rowHeights=[16, 17, 18, 18, 15, 14], hAlign="CENTER")
-    table.setStyle(TableStyle([
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 3),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 3),
-        ("TOPPADDING", (0, 0), (-1, -1), 0),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
-    ]))
-    return table
 
 
 def build_pkwt_pdf(context: dict, raw_wage_amount: object) -> tuple[bytes, dict]:
     wage_amount = parse_wage_amount(raw_wage_amount)
     wage_words = _number_words(wage_amount)
-    employee, _, _ = _require_context(context)
-    paragraphs = _substitute_template(context, wage_amount)
+    employee, assignment, contract = _require_context(context)
+    items = _substitute_template(context, wage_amount)
     font_regular, font_bold = _font_names()
     styles = _build_styles(font_regular, font_bold)
-    story = []
-    for index, item in enumerate(paragraphs):
-        text = escape(item["text"]).replace("\n", "<br/>")
-        if index == 0:
-            style = styles["title"]
-        elif index == 1:
-            style = styles["number"]
-        elif _is_heading(item["text"], index):
-            style = styles["heading"]
-        else:
-            style = styles["body"] if item.get("align") == "justify" else styles["left"]
-        story.append(Paragraph(text, style))
 
-    story.extend([Spacer(1, 9 * mm), _signature_table(employee["name"], styles)])
+    table_borderless = TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 0),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+    ])
+
+    page_w, _ = A4
+    print_w = page_w - (40 * mm)
+
+    story = []
+    for item in items:
+        itype = item.get("type", "body")
+        text = item.get("text", "")
+        align = item.get("align", "left")
+
+        if itype == "blank":
+            story.append(Spacer(1, 10))
+        elif itype == "title":
+            story.append(Paragraph(text, styles["title"]))
+        elif itype == "contract_no":
+            story.append(Paragraph(text, styles["contract_no"]))
+        elif itype == "party1_table":
+            p1_data = [
+                [Paragraph("i.", styles["cell"]), Paragraph("Nama", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph("Alkahfi Leonardi", styles["cell"])],
+                [Paragraph("", styles["cell"]), Paragraph("Jabatan", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph("HR Manager", styles["cell"])],
+            ]
+            story.append(Table(p1_data, colWidths=[18, 55, 10, print_w - 83], style=table_borderless))
+        elif itype == "party2_table":
+            p2_data = [
+                [Paragraph("ii.", styles["cell"]), Paragraph("Nama", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(employee["name"], styles["cell"])],
+                [Paragraph("", styles["cell"]), Paragraph("No.KTP", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(employee["id_card_number"], styles["cell"])],
+                [Paragraph("", styles["cell"]), Paragraph("Jabatan", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(assignment["position"], styles["cell"])],
+                [Paragraph("", styles["cell"]), Paragraph("Alamat", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(employee["address"], styles["cell"])],
+            ]
+            story.append(Table(p2_data, colWidths=[18, 55, 10, print_w - 83], style=table_borderless))
+        elif itype == "dates_table":
+            t_data = [
+                [Paragraph("", styles["cell"]), Paragraph("Mulai", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(_date_label(contract["start_date"]), styles["cell"]), Paragraph(date_in_indonesian_words(contract["start_date"]), styles["cell"])],
+                [Paragraph("", styles["cell"]), Paragraph("Berakhir", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(_date_label(contract["end_date"]), styles["cell"]), Paragraph(date_in_indonesian_words(contract["end_date"]), styles["cell"])],
+            ]
+            story.append(Table(t_data, colWidths=[16, 52, 10, 105, print_w - 183], style=table_borderless))
+        elif itype == "placement_table":
+            t_data = [
+                [Paragraph("", styles["cell"]), Paragraph("Lokasi Penempatan", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(assignment["site"], styles["cell"])],
+                [Paragraph("", styles["cell"]), Paragraph("Jabatan / Pekerjaan", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(assignment["position"], styles["cell"])],
+            ]
+            story.append(Table(t_data, colWidths=[16, 115, 10, print_w - 141], style=table_borderless))
+        elif itype == "heading":
+            story.append(Paragraph(text, styles["heading"]))
+        elif itype == "subheading":
+            story.append(Paragraph(text, styles["subheading"]))
+        elif itype == "numbered":
+            num = item.get("num", "")
+            if re.match(r"^\d+\.", num):
+                story.append(Paragraph(text, styles["lvl1"], bulletText=num))
+            elif re.match(r"^[a-z]\.", num):
+                story.append(Paragraph(text, styles["lvl2"], bulletText=num))
+            else:
+                story.append(Paragraph(text, styles["lvl3"], bulletText=num))
+        elif itype == "sign_block":
+            sign_block = []
+            sign_meta = [
+                [Paragraph("Ditanda tangani di", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph("Tangerang", styles["cell"])],
+                [Paragraph("Tanggal", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(_date_label(contract["agreement_date"]), styles["cell"])],
+            ]
+            sign_block.append(Table(sign_meta, colWidths=[105, 10, print_w - 115], style=table_borderless))
+            sign_block.append(Spacer(1, 13.4))
+
+            sign_table_data = [
+                [Paragraph("PIHAK PERTAMA", styles["sign_head"]), Paragraph("PIHAK KEDUA", styles["sign_head"])],
+                [Paragraph("GRUP MITRA INDONESIA", styles["sign_head"]), Paragraph("", styles["sign_head"])],
+                [Spacer(1, 52), Spacer(1, 52)],
+                [Paragraph("Alkahfi Leonardi", styles["sign_head"]), Paragraph(employee["name"], styles["sign_head"])],
+                [Paragraph("HR Manager", styles["sign_text"]), Paragraph("", styles["sign_text"])],
+            ]
+            sign_table = Table(sign_table_data, colWidths=[print_w / 2.0, print_w / 2.0], style=table_borderless)
+            sign_block.append(sign_table)
+            story.append(KeepTogether(sign_block))
+        else:
+            p_style = styles["body"] if align == "justify" else styles["body_left"]
+            story.append(Paragraph(text, p_style))
+
     buffer = BytesIO()
     doc = SimpleDocTemplate(
         buffer,
         pagesize=A4,
-        leftMargin=22 * mm,
-        rightMargin=22 * mm,
-        topMargin=20 * mm,
-        bottomMargin=22 * mm,
-        title=f"PKWT {context['contract']['contract_number']}",
+        leftMargin=20 * mm,
+        rightMargin=20 * mm,
+        topMargin=12.5 * mm,
+        bottomMargin=18 * mm,
+        title=f"PKWT {contract['contract_number']}",
         author="PT. Grup Mitra Indonesia",
     )
-    doc.build(story, onFirstPage=_footer, onLaterPages=_footer)
+    doc.build(story, onFirstPage=lambda c, d: _draw_footer(c, d, font_regular), onLaterPages=lambda c, d: _draw_footer(c, d, font_regular))
     snapshot = {
         **context,
         "wage_amount": wage_amount,
