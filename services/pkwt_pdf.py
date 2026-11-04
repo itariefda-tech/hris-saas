@@ -15,7 +15,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from services.pkwt import date_in_indonesian_words
 
@@ -26,6 +26,7 @@ _MONTHS = (
     "Juli", "Agustus", "September", "Oktober", "November", "Desember",
 )
 _SMALL = ("Nol", "Satu", "Dua", "Tiga", "Empat", "Lima", "Enam", "Tujuh", "Delapan", "Sembilan", "Sepuluh", "Sebelas")
+_PAGE_SPLIT_INDICES = {29, 66, 101, 133, 166, 199, 225}
 
 
 class PKWTPDFError(ValueError):
@@ -150,9 +151,9 @@ def _build_styles(font_regular: str, font_bold: str) -> dict[str, ParagraphStyle
         "subheading": ParagraphStyle("PKSubHeading", parent=base, fontName=font_bold, fontSize=f_size, leading=f_lead, alignment=TA_CENTER, spaceBefore=0, spaceAfter=0, keepWithNext=True),
         "body": ParagraphStyle("PKBody", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_JUSTIFY, spaceAfter=0),
         "body_left": ParagraphStyle("PKBodyLeft", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_LEFT, spaceAfter=0),
-        "lvl1": ParagraphStyle("PKLvl1", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_JUSTIFY, leftIndent=16, bulletIndent=0, spaceAfter=0),
-        "lvl2": ParagraphStyle("PKLvl2", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_JUSTIFY, leftIndent=30, bulletIndent=16, spaceAfter=0),
-        "lvl3": ParagraphStyle("PKLvl3", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_JUSTIFY, leftIndent=50, bulletIndent=28, spaceAfter=0),
+        "lvl1": ParagraphStyle("PKLvl1", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_JUSTIFY, leftIndent=18, bulletIndent=0, spaceAfter=0),
+        "lvl2": ParagraphStyle("PKLvl2", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_JUSTIFY, leftIndent=54, bulletIndent=36, spaceAfter=0),
+        "lvl3": ParagraphStyle("PKLvl3", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_JUSTIFY, leftIndent=54, bulletIndent=36, spaceAfter=0),
         "cell": ParagraphStyle("PKCell", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_LEFT),
         "cell_bold": ParagraphStyle("PKCellBold", parent=base, fontName=font_bold, fontSize=f_size, leading=f_lead, alignment=TA_LEFT),
         "sign_head": ParagraphStyle("PKSignHead", parent=base, fontName=font_bold, fontSize=f_size, leading=f_lead, alignment=TA_CENTER),
@@ -198,8 +199,8 @@ def _draw_footer(canvas, doc, font_name: str) -> None:
     canvas.setFont(font_name, 9)
     canvas.setFillColor(colors.HexColor("#333333"))
     page_w, _ = A4
-    canvas.drawCentredString(page_w / 2.0, 32, "Perjanjian Kerja Waktu Tertentu")
-    canvas.drawCentredString(page_w / 2.0, 21, "PT . Group Mitra Indonesia")
+    canvas.drawString(20 * mm, 51.5, "Perjanjian Kerja Waktu Tertentu")
+    canvas.drawRightString(page_w - (20 * mm), 51.5, "PT . Group Mitra Indonesia")
     canvas.restoreState()
 
 
@@ -223,13 +224,17 @@ def build_pkwt_pdf(context: dict, raw_wage_amount: object) -> tuple[bytes, dict]
     print_w = page_w - (40 * mm)
 
     story = []
-    for item in items:
+    just_broke = False
+    for idx, item in enumerate(items):
         itype = item.get("type", "body")
         text = item.get("text", "")
         align = item.get("align", "left")
+        if itype != "blank":
+            just_broke = False
 
         if itype == "blank":
-            story.append(Spacer(1, 10))
+            if not just_broke:
+                story.append(Spacer(1, 13.4))
         elif itype == "title":
             story.append(Paragraph(text, styles["title"]))
         elif itype == "contract_no":
@@ -239,7 +244,7 @@ def build_pkwt_pdf(context: dict, raw_wage_amount: object) -> tuple[bytes, dict]
                 [Paragraph("i.", styles["cell"]), Paragraph("Nama", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph("Alkahfi Leonardi", styles["cell"])],
                 [Paragraph("", styles["cell"]), Paragraph("Jabatan", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph("HR Manager", styles["cell"])],
             ]
-            story.append(Table(p1_data, colWidths=[18, 55, 10, print_w - 83], style=table_borderless))
+            story.append(Table(p1_data, colWidths=[15, 57, 10, print_w - 82], style=table_borderless))
         elif itype == "party2_table":
             p2_data = [
                 [Paragraph("ii.", styles["cell"]), Paragraph("Nama", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(employee["name"], styles["cell"])],
@@ -247,19 +252,19 @@ def build_pkwt_pdf(context: dict, raw_wage_amount: object) -> tuple[bytes, dict]
                 [Paragraph("", styles["cell"]), Paragraph("Jabatan", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(assignment["position"], styles["cell"])],
                 [Paragraph("", styles["cell"]), Paragraph("Alamat", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(employee["address"], styles["cell"])],
             ]
-            story.append(Table(p2_data, colWidths=[18, 55, 10, print_w - 83], style=table_borderless))
+            story.append(Table(p2_data, colWidths=[15, 57, 10, print_w - 82], style=table_borderless))
         elif itype == "dates_table":
             t_data = [
                 [Paragraph("", styles["cell"]), Paragraph("Mulai", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(_date_label(contract["start_date"]), styles["cell"]), Paragraph(date_in_indonesian_words(contract["start_date"]), styles["cell"])],
                 [Paragraph("", styles["cell"]), Paragraph("Berakhir", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(_date_label(contract["end_date"]), styles["cell"]), Paragraph(date_in_indonesian_words(contract["end_date"]), styles["cell"])],
             ]
-            story.append(Table(t_data, colWidths=[16, 52, 10, 105, print_w - 183], style=table_borderless))
+            story.append(Table(t_data, colWidths=[18, 48, 8, 88, print_w - 162], style=table_borderless))
         elif itype == "placement_table":
             t_data = [
                 [Paragraph("", styles["cell"]), Paragraph("Lokasi Penempatan", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(assignment["site"], styles["cell"])],
                 [Paragraph("", styles["cell"]), Paragraph("Jabatan / Pekerjaan", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(assignment["position"], styles["cell"])],
             ]
-            story.append(Table(t_data, colWidths=[16, 115, 10, print_w - 141], style=table_borderless))
+            story.append(Table(t_data, colWidths=[18, 110, 10, print_w - 138], style=table_borderless))
         elif itype == "heading":
             story.append(Paragraph(text, styles["heading"]))
         elif itype == "subheading":
@@ -284,7 +289,7 @@ def build_pkwt_pdf(context: dict, raw_wage_amount: object) -> tuple[bytes, dict]
             sign_table_data = [
                 [Paragraph("PIHAK PERTAMA", styles["sign_head"]), Paragraph("PIHAK KEDUA", styles["sign_head"])],
                 [Paragraph("GRUP MITRA INDONESIA", styles["sign_head"]), Paragraph("", styles["sign_head"])],
-                [Spacer(1, 52), Spacer(1, 52)],
+                [Spacer(1, 45), Spacer(1, 45)],
                 [Paragraph("Alkahfi Leonardi", styles["sign_head"]), Paragraph(employee["name"], styles["sign_head"])],
                 [Paragraph("HR Manager", styles["sign_text"]), Paragraph("", styles["sign_text"])],
             ]
@@ -295,14 +300,18 @@ def build_pkwt_pdf(context: dict, raw_wage_amount: object) -> tuple[bytes, dict]
             p_style = styles["body"] if align == "justify" else styles["body_left"]
             story.append(Paragraph(text, p_style))
 
+        if idx in _PAGE_SPLIT_INDICES:
+            story.append(PageBreak())
+            just_broke = True
+
     buffer = BytesIO()
     doc = SimpleDocTemplate(
         buffer,
         pagesize=A4,
         leftMargin=20 * mm,
         rightMargin=20 * mm,
-        topMargin=12.5 * mm,
-        bottomMargin=18 * mm,
+        topMargin=8 * mm,
+        bottomMargin=16 * mm,
         title=f"PKWT {contract['contract_number']}",
         author="PT. Grup Mitra Indonesia",
     )

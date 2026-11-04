@@ -26,14 +26,14 @@ The PKWT create form and list are presented together in the `PKWT` parent binder
 the HR Management sidebar child `Assignment`. This navigation placement does not merge
 PKWT with Assignment at the domain or persistence layer.
 
-Daftar PKWT provides a separate `Aksi` column for PDF export. The PDF layout and
+Daftar PKWT provides a separate `Aksi` column for PDF export with a dedicated PDF badge icon. The PDF layout and
 typography strictly follow the approved reference draft
-`docs/08-REFERENCE/PKWT/DRAFT PKWT_2026.docx` packaged via
+`docs/08-REFERENCE/PKWT/DRAFT PKWT_2026.docx` and `DRAFT PKWT_2026-1.pdf` packaged via
 `templates/documents/pkwt_2026_template.json`, featuring calibrated A4 margins (20 mm),
 Calibri typography (with fail-safe fallback), clean tabular colon alignment for party
 identities and assignment particulars, hanging-indented list clauses across all 18
-articles, centered company footer lines, and compact two-column signature block
-matching the canonical 8-page document flow. Employee name, KTP, address, Assignment
+articles, running single-line company footer matching the reference draft, and compact two-column signature block
+matching the exact canonical 8-page document flow. Employee name, KTP, address, Assignment
 Site and Position, and PKWT number/dates come from their canonical owners. The operator
 enters the Rupiah wage for each export. It is validated as a positive whole amount,
 included in the generated PDF and its document snapshot, and does not create a second

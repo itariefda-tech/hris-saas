@@ -106,6 +106,15 @@ def test_build_pkwt_pdf_produces_aligned_eight_page_layout():
     assert "Employee Sintetis" in page8_text
     assert "HR Manager" in page8_text
 
+    # Verify exact reference page boundaries
+    assert "Pihak Pengguna Jasa" in reader.pages[0].extract_text()
+    assert "memberikan ganti rugi." in reader.pages[1].extract_text()
+    assert "dapat diterima oleh perusahaan." in reader.pages[2].extract_text()
+    assert "kepentingan manajemen perusahaan." in reader.pages[3].extract_text()
+    assert "Klien PIHAK PERTAMA;" in reader.pages[4].extract_text()
+    assert "atas perintah atasanya." in reader.pages[5].extract_text()
+    assert "dapat dilaksanakan." in reader.pages[6].extract_text()
+
     # Verify footers on pages
     for page in reader.pages:
         txt = page.extract_text()
