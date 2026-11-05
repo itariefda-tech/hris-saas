@@ -9,7 +9,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 
-PKWT_STATUSES = {"DRAFT", "ACTIVE", "EXPIRING", "EXPIRED", "STOPPED", "RENEWED", "CANCELLED"}
+PKWT_STATUSES = {"DRAFT", "ACTIVE", "EXPIRING", "EXPIRED", "ENDED", "STOPPED", "RENEWED", "CANCELLED"}
 PKWT_DECISIONS = {"PENDING", "RENEW", "STOP"}
 ACTIVE_STATUSES = {"ACTIVE", "EXPIRING"}
 OPERATIONAL_LOCATION_CONTRACT_VERSION = "site-branch-project.v1"
@@ -170,67 +170,12 @@ def _assignment_context(
     return result
 
 
-def _validate_contract_period(
-    conn: sqlite3.Connection,
-    *,
-    employee_id: int,
-    assignment: dict,
-    start_date: str | None,
-    end_date: str | None,
-    require_employment_period: bool = False,
-) -> None:
-    """Freeze PKWT dates inside one Assignment and one employment period.
-
-    Drafts may be saved before both dates are known. Once both are present, the
-    complete PKWT range must be contained by its canonical Employee Assignment
-    and by one canonical employment period. No User/email identity fallback is
-    accepted here.
-    """
+def _validate_pkwt_dates(start_date: str | None, end_date: str | None) -> None:
+    """Validate the PKWT-owned date range without borrowing Assignment dates."""
     if not start_date or not end_date:
         return
     if end_date < start_date:
         raise PKWTError("CONTRACT_DATE_INVALID")
-
-    assignment_start = str(assignment.get("start_date") or "")
-    assignment_end = str(assignment.get("end_date") or "")
-    if (
-        (assignment_start and start_date < assignment_start)
-        or (assignment_end and end_date > assignment_end)
-    ):
-        raise PKWTError("PKWT_ASSIGNMENT_PERIOD_MISMATCH")
-
-    if not _table_exists(conn, "employee_employment_periods"):
-        raise PKWTError("PKWT_EMPLOYMENT_PERIOD_REQUIRED")
-    period_columns = _columns(conn, "employee_employment_periods")
-    deleted_filter = "AND deleted_at IS NULL" if "deleted_at" in period_columns else ""
-    has_period = conn.execute(
-        f"""SELECT 1 FROM employee_employment_periods
-            WHERE employee_id = ? {deleted_filter} LIMIT 1""",
-        (employee_id,),
-    ).fetchone()
-    if not has_period:
-        if require_employment_period:
-            raise PKWTError("PKWT_EMPLOYMENT_PERIOD_REQUIRED")
-        return
-    rows = conn.execute(
-        f"""
-        SELECT id, start_date, end_date, status
-        FROM employee_employment_periods
-        WHERE employee_id = ?
-          AND start_date <= ?
-          AND COALESCE(end_date, '9999-12-31') >= ?
-          AND upper(COALESCE(status, 'ACTIVE')) IN ('ACTIVE', 'ENDED')
-          {deleted_filter}
-        ORDER BY start_date DESC, id DESC
-        """,
-        (employee_id, start_date, end_date),
-    ).fetchall()
-    if len(rows) != 1:
-        raise PKWTError(
-            "PKWT_EMPLOYMENT_PERIOD_AMBIGUOUS"
-            if len(rows) > 1
-            else "PKWT_EMPLOYMENT_PERIOD_MISMATCH"
-        )
 
 
 def _missing_for_activation(employee: dict, assignment: dict, contract: dict) -> list[str]:
@@ -302,13 +247,7 @@ def create_contract(conn, payload: dict, actor, *, source="API") -> dict:
     agreement = _iso(payload.get("agreement_date"), "CONTRACT_DATE_INVALID", required=False)
     if start and end and end < start:
         raise PKWTError("CONTRACT_DATE_INVALID")
-    _validate_contract_period(
-        conn,
-        employee_id=employee_id,
-        assignment=assignment,
-        start_date=start,
-        end_date=end,
-    )
+    _validate_pkwt_dates(start, end)
     number = str(payload.get("contract_number") or "").strip() or None
     tenant_id = int(employee.get("tenant_id") or assignment.get("tenant_id") or _tenant_id(actor) or 0) or None
     if number and conn.execute("SELECT 1 FROM employee_contracts WHERE tenant_id IS ? AND contract_number=? AND upper(contract_type)='PKWT' AND deleted_at IS NULL", (tenant_id, number)).fetchone():
@@ -339,10 +278,15 @@ def get_contract(conn, contract_id: int) -> dict:
 
 def update_draft(conn, contract_id: int, payload: dict, actor) -> dict:
     item = get_contract(conn, contract_id)
-    if item["contract_status"] != "DRAFT":
-        raise PKWTError("PKWT_EDIT_DRAFT_ONLY")
+    status = str(item.get("contract_status") or "").upper()
+    is_draft = status == "DRAFT" and not item.get("activated_at")
+    is_active = status in {"ACTIVE", "EXPIRING"}
+    if not (is_draft or is_active):
+        raise PKWTError("PKWT_EDIT_NOT_ALLOWED")
     allowed = {"assignment_id", "contract_number", "agreement_date", "start_date", "end_date", "notes"}
     values = {key: payload[key] for key in allowed if key in payload}
+    if is_active and "assignment_id" in values:
+        raise PKWTError("PKWT_ACTIVE_ASSIGNMENT_IMMUTABLE")
     if "assignment_id" in values:
         values["assignment_id"] = int(values["assignment_id"])
         _assignment_context(conn, values["assignment_id"], int(item["employee_id"]))
@@ -356,25 +300,45 @@ def update_draft(conn, contract_id: int, payload: dict, actor) -> dict:
         conn,
         int(values.get("assignment_id") or item["assignment_id"]),
         int(item["employee_id"]),
+        require_active=is_draft,
     )
-    _validate_contract_period(
-        conn,
-        employee_id=int(item["employee_id"]),
-        assignment=assignment,
-        start_date=start,
-        end_date=end,
-    )
+    _validate_pkwt_dates(start, end)
+    if is_active and (not start or not end):
+        raise PKWTError("CONTRACT_ACTIVE_DATES_REQUIRED")
     if "contract_number" in values:
         values["contract_number"] = str(values["contract_number"] or "").strip() or None
         if values["contract_number"] and conn.execute("SELECT 1 FROM employee_contracts WHERE id!=? AND tenant_id IS ? AND contract_number=? AND upper(contract_type)='PKWT' AND deleted_at IS NULL", (contract_id,item.get("tenant_id"),values["contract_number"])).fetchone():
             raise PKWTError("CONTRACT_NUMBER_ALREADY_EXISTS")
+    if is_active and not (values.get("contract_number", item.get("contract_number")) and values.get("agreement_date", item.get("agreement_date"))):
+        raise PKWTError("CONTRACT_ACTIVE_DETAILS_REQUIRED")
     if not values:
         return item
+    obsolete_document_path = None
+    if set(values).intersection({"contract_number", "agreement_date", "start_date", "end_date"}):
+        obsolete_document_path = item.get("document_path")
+        if obsolete_document_path or item.get("document_snapshot_json") or str(item.get("document_status") or "").upper() == "GENERATED":
+            values.update({"document_status": "NOT_GENERATED", "document_path": None, "document_snapshot_json": None})
     values.update({"updated_at": _now(), "updated_by_user_id": _actor_value(actor,"id")})
+    if is_active and "end_date" in values:
+        remaining = (date.fromisoformat(values["end_date"]) - date.today()).days
+        values["contract_status"] = "EXPIRED" if remaining < 0 else "EXPIRING" if remaining <= 98 else "ACTIVE"
+        values["is_active"] = 0 if remaining < 0 else 1
     conn.execute(f"UPDATE employee_contracts SET {', '.join(f'{key}=?' for key in values)} WHERE id=?", (*values.values(), contract_id))
     updated = get_contract(conn, contract_id)
     _audit(conn, updated, "PKWT_UPDATED", actor, old=item, new=updated)
+    if obsolete_document_path:
+        updated["obsolete_document_path"] = obsolete_document_path
     return updated
+
+
+def delete_draft(conn, contract_id: int, actor) -> dict:
+    """Permanently remove an unactivated draft and its draft audit rows."""
+    item = get_contract(conn, contract_id)
+    if str(item.get("contract_status") or "").upper() != "DRAFT" or item.get("activated_at"):
+        raise PKWTError("PKWT_DELETE_DRAFT_ONLY")
+    conn.execute("DELETE FROM pkwt_audit_trails WHERE contract_id=?", (contract_id,))
+    conn.execute("DELETE FROM employee_contracts WHERE id=?", (contract_id,))
+    return {"id": int(contract_id), "document_path": item.get("document_path")}
 
 
 def _pkwt_duration_label(total_days: int) -> str:
@@ -445,7 +409,7 @@ def _employee_pkwt_history(conn, employee_ids, *, tenant_id=None, site_id=None) 
             where.append("a.site_id=?")
             params.append(int(site_id))
         rows = conn.execute(
-            f"""SELECT ec.id, ec.employee_id, ec.start_date, ec.end_date,
+            f"""SELECT ec.id, ec.employee_id, ec.contract_status, ec.start_date, ec.end_date,
                        ec.agreement_date, ec.created_at
                 FROM employee_contracts ec
                 LEFT JOIN assignments a ON a.id=ec.assignment_id
@@ -493,7 +457,7 @@ def _employee_pkwt_history(conn, employee_ids, *, tenant_id=None, site_id=None) 
             contract_buckets[int(row["id"])] = bucket
             summary = histories.setdefault(bucket, dict(empty))
             summary["contract_count"] += 1
-            if start is None or end is None or end < start:
+            if str(row["contract_status"] or "").upper() == "DRAFT" or start is None or end is None or end < start:
                 continue
             if period_id is not None:
                 period = matching[0]
@@ -575,7 +539,7 @@ def list_contracts(
 
 def activate(conn, contract_id: int, actor) -> dict:
     item = get_contract(conn, contract_id)
-    if item["contract_status"] != "DRAFT":
+    if str(item.get("contract_status") or "").upper() != "DRAFT":
         raise PKWTError("CONTRACT_NOT_ACTIVATABLE")
     missing = _missing_for_activation(
         item["employee"],
@@ -593,25 +557,11 @@ def activate(conn, contract_id: int, actor) -> dict:
     assignment = _assignment_context(
         conn, int(item["assignment_id"]), int(item["employee_id"])
     )
-    _validate_contract_period(
-        conn,
-        employee_id=int(item["employee_id"]),
-        assignment=assignment,
-        start_date=item.get("start_date"),
-        end_date=item.get("end_date"),
-        require_employment_period=True,
-    )
-    duplicate = conn.execute("SELECT id FROM employee_contracts WHERE employee_id=? AND id!=? AND id!=COALESCE(?, -1) AND upper(contract_status) IN ('ACTIVE','EXPIRING') AND deleted_at IS NULL", (item["employee_id"], contract_id, item.get("renewed_from_contract_id"))).fetchone()
+    _validate_pkwt_dates(item.get("start_date"), item.get("end_date"))
+    duplicate = conn.execute("SELECT id FROM employee_contracts WHERE employee_id=? AND id!=? AND upper(contract_status) IN ('ACTIVE','EXPIRING') AND deleted_at IS NULL", (item["employee_id"], contract_id)).fetchone()
     if duplicate:
         raise PKWTError("ACTIVE_CONTRACT_ALREADY_EXISTS")
     now = _now()
-    if item.get("renewed_from_contract_id"):
-        source = get_contract(conn, int(item["renewed_from_contract_id"]))
-        if source.get("decision_status") != "RENEW":
-            raise PKWTError("CONTRACT_NOT_RENEWABLE")
-        conn.execute("UPDATE employee_contracts SET contract_status='RENEWED',is_active=0,updated_at=?,updated_by_user_id=? WHERE id=?", (now,_actor_value(actor,"id"),source["id"]))
-        renewed = get_contract(conn, source["id"])
-        _audit(conn, renewed, "PKWT_RENEWED", actor, old=source, new=renewed)
     conn.execute("UPDATE employee_contracts SET contract_status='ACTIVE',is_active=1,activated_at=?,activated_by_user_id=?,updated_at=?,updated_by_user_id=? WHERE id=?", (now,_actor_value(actor,"id"),now,_actor_value(actor,"id"),contract_id))
     updated = get_contract(conn, contract_id)
     _audit(conn, updated, "PKWT_ACTIVATED", actor, old=item, new=updated)
@@ -623,23 +573,16 @@ def decide(conn, contract_id: int, decision: str, actor, note: str = "") -> dict
     decision = decision.upper()
     if decision not in {"RENEW", "STOP"}:
         raise PKWTError("CONTRACT_DECISION_INVALID")
-    if item.get("decision_status") not in (None, "PENDING"):
-        raise PKWTError("CONTRACT_ALREADY_DECIDED")
-    now = _now()
-    conn.execute("UPDATE employee_contracts SET decision_status=?,decision_date=?,decision_by_user_id=?,decision_note=?,updated_at=? WHERE id=?", (decision,now,_actor_value(actor,"id"),note,now,contract_id))
-    updated = get_contract(conn, contract_id)
-    _audit(conn, updated, f"PKWT_{decision}_SELECTED", actor, old=item, new=updated, reason=note)
-    if decision == "RENEW":
-        draft = create_contract(conn, {"employee_id":item["employee_id"], "assignment_id":item["assignment_id"], "renewed_from_contract_id":contract_id}, actor)
-        updated["renewal_draft"] = draft
-    return updated
+    raise PKWTError("CONTRACT_TRANSITION_NOT_ALLOWED")
 
 
 def terminate(conn, contract_id: int, actor, reason: str) -> dict:
     if not str(reason or "").strip():
         raise PKWTError("TERMINATION_REASON_REQUIRED")
     item = get_contract(conn, contract_id); now = _now()
-    conn.execute("UPDATE employee_contracts SET contract_status='STOPPED',is_active=0,terminated_at=?,terminated_by_user_id=?,termination_reason=?,updated_at=? WHERE id=?", (now,_actor_value(actor,"id"),reason,now,contract_id))
+    if str(item.get("contract_status") or "").upper() not in {"ACTIVE", "EXPIRING"}:
+        raise PKWTError("CONTRACT_END_ACTIVE_ONLY")
+    conn.execute("UPDATE employee_contracts SET contract_status='ENDED',is_active=0,terminated_at=?,terminated_by_user_id=?,termination_reason=?,updated_at=? WHERE id=?", (now,_actor_value(actor,"id"),reason,now,contract_id))
     updated = get_contract(conn, contract_id)
     _audit(conn, updated, "PKWT_TERMINATED", actor, old=item, new=updated, reason=reason)
     return updated

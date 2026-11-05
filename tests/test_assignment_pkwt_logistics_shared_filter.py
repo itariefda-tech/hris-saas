@@ -351,6 +351,7 @@ def test_pkwt_create_draft_passes_csrf_guard(client_with_sites, monkeypatch):
             "manage_assignments": True,
             "pkwt_view": True,
             "pkwt_create": True,
+            "pkwt_edit_draft": True,
         },
     )
     payload = {
@@ -377,3 +378,19 @@ def test_pkwt_create_draft_passes_csrf_guard(client_with_sites, monkeypatch):
     assert created.status_code == 201, created.get_data(as_text=True)
     assert created.json["data"]["contract_number"] == "PKWT-CSRF-SYNTH-001"
     assert created.json["data"]["contract_status"] == "DRAFT"
+
+    deleted = client_with_sites.delete(
+        f"/api/employment-contracts/{created.json['data']['id']}?project_site_id=101",
+        json={},
+        headers={"X-CSRF-Token": "test-csrf"},
+    )
+    assert deleted.status_code == 200, deleted.get_data(as_text=True)
+    assert deleted.json["data"]["id"] == created.json["data"]["id"]
+    conn = presensi._db_connect()
+    try:
+        assert conn.execute(
+            "SELECT 1 FROM employee_contracts WHERE id=?",
+            (created.json["data"]["id"],),
+        ).fetchone() is None
+    finally:
+        conn.close()

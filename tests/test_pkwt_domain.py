@@ -136,18 +136,19 @@ def test_pkwt_operational_location_contract_uses_site_for_every_alias():
     assert context["assignment"] == assignment
 
 
-def test_renew_keeps_history_and_creates_next_draft():
+def test_active_pkwt_can_be_edited_and_ended_but_not_deleted():
     conn = _db()
     first = pkwt.create_contract(conn, {"employee_id":1,"assignment_id":40,"contract_number":"PKWT-1","agreement_date":"2026-01-01","start_date":"2026-01-01","end_date":"2026-12-31"}, ACTOR)
     pkwt.activate(conn, first["id"], ACTOR)
-    result = pkwt.decide(conn, first["id"], "renew", ACTOR, "Lanjut")
-    assert result["decision_status"] == "RENEW"
-    assert result["renewal_draft"]["contract_sequence"] == 2
-    assert result["renewal_draft"]["renewed_from_contract_id"] == first["id"]
-    renewal_id = result["renewal_draft"]["id"]
-    pkwt.update_draft(conn, renewal_id, {"contract_number":"PKWT-2","agreement_date":"2026-12-01","start_date":"2027-01-01","end_date":"2027-12-31"}, ACTOR)
-    assert pkwt.activate(conn, renewal_id, ACTOR)["contract_status"] == "ACTIVE"
-    assert pkwt.get_contract(conn, first["id"])["contract_status"] == "RENEWED"
+    updated = pkwt.update_draft(conn, first["id"], {"end_date":"2027-12-31"}, ACTOR)
+    assert updated["contract_status"] == "ACTIVE"
+    assert updated["end_date"] == "2027-12-31"
+    with pytest.raises(pkwt.PKWTError, match="PKWT_DELETE_DRAFT_ONLY"):
+        pkwt.delete_draft(conn, first["id"], ACTOR)
+    ended = pkwt.terminate(conn, first["id"], ACTOR, "Kontrak berakhir")
+    assert ended["contract_status"] == "ENDED"
+    with pytest.raises(pkwt.PKWTError, match="PKWT_EDIT_NOT_ALLOWED"):
+        pkwt.update_draft(conn, first["id"], {"notes":"Tidak dapat diedit lagi"}, ACTOR)
 
 
 def test_pkwt_list_counts_every_status_and_unique_duration_in_site_scope():
@@ -198,16 +199,19 @@ def test_pkwt_history_resets_for_each_employment_period_and_counts_incomplete_dr
     conn = _db()
     conn.execute("UPDATE employee_employment_periods SET end_date='2026-12-31', status='ENDED' WHERE id=50")
     conn.execute("INSERT INTO employee_employment_periods VALUES(51,1,'2027-01-01',NULL,'ACTIVE',NULL)")
-    pkwt.create_contract(
+    old_contract = pkwt.create_contract(
         conn,
         {"employee_id": 1, "assignment_id": 40, "contract_number": "PKWT-OLD-PERIOD", "agreement_date": "2025-12-20", "start_date": "2026-01-01", "end_date": "2026-12-31"},
         ACTOR,
     )
-    pkwt.create_contract(
+    pkwt.activate(conn, old_contract["id"], ACTOR)
+    pkwt.terminate(conn, old_contract["id"], ACTOR, "Akhir periode kontrak")
+    new_contract = pkwt.create_contract(
         conn,
         {"employee_id": 1, "assignment_id": 40, "contract_number": "PKWT-NEW-PERIOD", "agreement_date": "2026-12-20", "start_date": "2027-01-01", "end_date": "2027-12-31"},
         ACTOR,
     )
+    pkwt.activate(conn, new_contract["id"], ACTOR)
     pkwt.create_contract(
         conn,
         {"employee_id": 1, "assignment_id": 40, "contract_number": "PKWT-NEW-DRAFT", "agreement_date": "2027-06-01"},
@@ -282,7 +286,7 @@ def test_pkwt_assignment_identity_never_falls_back_to_matching_email():
         ("2026-01-01", "2026-11-30", "2026-01-01", "2026-12-31"),
     ],
 )
-def test_pkwt_period_must_be_contained_by_assignment(
+def test_pkwt_contract_dates_are_independent_of_assignment_dates(
     assignment_start, assignment_end, contract_start, contract_end
 ):
     conn = _db()
@@ -291,36 +295,27 @@ def test_pkwt_period_must_be_contained_by_assignment(
         (assignment_start, assignment_end),
     )
 
-    with pytest.raises(pkwt.PKWTError, match="PKWT_ASSIGNMENT_PERIOD_MISMATCH"):
-        pkwt.create_contract(
-            conn,
-            {
-                "employee_id": 1,
-                "assignment_id": 40,
-                "start_date": contract_start,
-                "end_date": contract_end,
-            },
-            ACTOR,
-        )
+    contract = pkwt.create_contract(
+        conn,
+        {"employee_id": 1, "assignment_id": 40, "start_date": contract_start, "end_date": contract_end},
+        ACTOR,
+    )
+    assert contract["start_date"] == contract_start
+    assert contract["end_date"] == contract_end
 
 
-def test_pkwt_period_must_be_contained_by_one_employment_period():
+def test_pkwt_contract_dates_do_not_require_employment_period_containment():
     conn = _db()
     conn.execute(
         "UPDATE employee_employment_periods SET end_date='2026-06-30' WHERE id=50"
     )
 
-    with pytest.raises(pkwt.PKWTError, match="PKWT_EMPLOYMENT_PERIOD_MISMATCH"):
-        pkwt.create_contract(
-            conn,
-            {
-                "employee_id": 1,
-                "assignment_id": 40,
-                "start_date": "2026-01-01",
-                "end_date": "2026-12-31",
-            },
-            ACTOR,
-        )
+    contract = pkwt.create_contract(
+        conn,
+        {"employee_id": 1, "assignment_id": 40, "start_date": "2026-01-01", "end_date": "2026-12-31"},
+        ACTOR,
+    )
+    assert contract["contract_status"] == "DRAFT"
 
 
 def test_pkwt_draft_period_is_allowed_when_employee_has_no_period_rows():
@@ -345,41 +340,89 @@ def test_pkwt_draft_period_is_allowed_when_employee_has_no_period_rows():
     assert contract["end_date"] == "2026-12-31"
 
 
-def test_pkwt_draft_period_still_must_fit_assignment_when_employment_period_is_missing():
+def test_pkwt_draft_period_uses_its_own_dates_without_assignment_or_employment_period():
     conn = _db()
     conn.execute("DELETE FROM employee_employment_periods WHERE employee_id=1")
 
-    with pytest.raises(pkwt.PKWTError, match="PKWT_ASSIGNMENT_PERIOD_MISMATCH"):
-        pkwt.create_contract(
-            conn,
-            {
-                "employee_id": 1,
-                "assignment_id": 40,
-                "start_date": "2025-12-31",
-                "end_date": "2026-12-31",
-            },
-            ACTOR,
-        )
+    contract = pkwt.create_contract(
+        conn,
+        {"employee_id": 1, "assignment_id": 40, "start_date": "2025-12-31", "end_date": "2026-12-31"},
+        ACTOR,
+    )
+    assert contract["contract_status"] == "DRAFT"
 
 
-def test_pkwt_activation_still_requires_employment_period():
+def test_pkwt_activation_uses_pkwt_dates_without_assignment_or_employment_period():
     conn = _db()
     conn.execute("DELETE FROM employee_employment_periods WHERE employee_id=1")
+    conn.execute("UPDATE assignments SET start_date='2026-10-01', end_date='2026-10-31' WHERE id=40")
     draft = pkwt.create_contract(
         conn,
         {
             "employee_id": 1,
             "assignment_id": 40,
             "contract_number": "PKWT-NO-PERIOD-ACTIVATE-001",
-            "agreement_date": "2026-08-20",
-            "start_date": "2026-09-01",
-            "end_date": "2026-12-31",
+            "agreement_date": "2025-08-20",
+            "start_date": "2025-09-01",
+            "end_date": "2025-12-31",
         },
         ACTOR,
     )
 
-    with pytest.raises(pkwt.PKWTError, match="PKWT_EMPLOYMENT_PERIOD_REQUIRED"):
-        pkwt.activate(conn, draft["id"], ACTOR)
+    activated = pkwt.activate(conn, draft["id"], ACTOR)
+    assert activated["contract_status"] == "ACTIVE"
+
+
+def test_draft_contract_counts_but_does_not_add_to_duration():
+    conn = _db()
+    draft = pkwt.create_contract(
+        conn,
+        {"employee_id":1,"assignment_id":40,"contract_number":"PKWT-DRAFT-NO-DURATION","agreement_date":"2026-01-01","start_date":"2026-01-01","end_date":"2026-12-31"},
+        ACTOR,
+    )
+    summary = pkwt.list_contracts(conn, employee_id=1, tenant_id=7, site_id=30)[0]["employee_pkwt_history"]
+
+    assert draft["contract_status"] == "DRAFT"
+    assert summary == {"contract_count":1,"duration_days":0,"duration_label":"0 hari"}
+
+
+def test_draft_delete_removes_contract_and_audit_trail():
+    conn = _db()
+    draft = pkwt.create_contract(conn, {"employee_id":1,"assignment_id":40,"contract_number":"PKWT-DELETE-DRAFT"}, ACTOR)
+
+    result = pkwt.delete_draft(conn, draft["id"], ACTOR)
+
+    assert result["id"] == draft["id"]
+    assert conn.execute("SELECT 1 FROM employee_contracts WHERE id=?", (draft["id"],)).fetchone() is None
+    assert conn.execute("SELECT 1 FROM pkwt_audit_trails WHERE contract_id=?", (draft["id"],)).fetchone() is None
+
+
+def test_editing_contract_dates_invalidates_previous_pdf_snapshot():
+    conn = _db()
+    draft = pkwt.create_contract(
+        conn,
+        {"employee_id":1,"assignment_id":40,"contract_number":"PKWT-DOCUMENT-EDIT","agreement_date":"2026-01-01","start_date":"2026-01-01","end_date":"2026-12-31"},
+        ACTOR,
+    )
+    pkwt.mark_document_generated(conn, draft["id"], ACTOR, "generated_documents/pkwt/test.pdf", {"contract_number":"PKWT-DOCUMENT-EDIT"})
+
+    updated = pkwt.update_draft(conn, draft["id"], {"end_date":"2026-11-30"}, ACTOR)
+
+    assert updated["document_status"] == "NOT_GENERATED"
+    assert updated["document_path"] is None
+    assert updated["document_snapshot_json"] is None
+    assert updated["obsolete_document_path"] == "generated_documents/pkwt/test.pdf"
+
+
+def test_renewal_and_stop_decisions_are_not_available_for_active_contracts():
+    conn = _db()
+    contract = pkwt.create_contract(conn, {"employee_id":1,"assignment_id":40,"contract_number":"PKWT-NO-RENEW","agreement_date":"2026-01-01","start_date":"2026-01-01","end_date":"2026-12-31"}, ACTOR)
+    pkwt.activate(conn, contract["id"], ACTOR)
+
+    with pytest.raises(pkwt.PKWTError, match="CONTRACT_TRANSITION_NOT_ALLOWED"):
+        pkwt.decide(conn, contract["id"], "RENEW", ACTOR)
+    with pytest.raises(pkwt.PKWTError, match="CONTRACT_TRANSITION_NOT_ALLOWED"):
+        pkwt.decide(conn, contract["id"], "STOP", ACTOR)
 
 
 def test_historical_pkwt_remains_readable_after_assignment_ends():

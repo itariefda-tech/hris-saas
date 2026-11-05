@@ -59,17 +59,22 @@ Status is `PARTIAL`: service/migration/test foundations exist; import, notificat
 Assignment convergence Phase E membekukan `employees.id` sebagai identitas legal
 PKWT. `employee_contracts.employee_id` harus sama persis dengan
 `assignments.employee_id`; email dan `employee_user_id` tidak boleh menjadi fallback.
-Draft dapat disimpan sebelum tanggal lengkap, tetapi setelah `start_date` dan
-`end_date` terisi, seluruh rentang PKWT harus berada di dalam satu periode Assignment
-dan, jika Employee memiliki riwayat, satu `employee_employment_periods` yang canonical.
-Jika belum ada baris Employment Period yang tidak dihapus, draft boleh menyimpan tanggal
-selama tetap berada dalam rentang Assignment agar dokumen dapat disiapkan. Aktivasi tetap
-memerlukan satu Employment Period yang memuat seluruh rentang PKWT. Historical PKWT tetap
-terbaca setelah Assignment berakhir. User account tidak diperlukan untuk identitas legal
-PKWT dan tetap menjadi concern login/Attendance terpisah.
+Assignment menyimpan relasi Employee ke Client dan Site, bukan batas tanggal PKWT.
+Rentang `start_date`/`end_date` PKWT adalah acuan kontrak dan hanya divalidasi agar
+tanggal akhir tidak mendahului tanggal mulai. Create, edit, dan aktivasi tidak
+mensyaratkan `employee_employment_periods`, sehingga migrasi PKWT sumber dapat dilakukan
+sebelum riwayat periode Employee dilengkapi. Employment Period dipakai untuk memisahkan
+ringkasan riwayat bila tersedia, bukan sebagai prasyarat kontrak. User account tidak
+diperlukan untuk identitas legal PKWT dan tetap menjadi concern login/Attendance terpisah.
+
+Draft dapat diedit dan dihapus permanen sebelum aktivasi; penghapusan draft juga
+menghapus audit draft dan PDF yang dihasilkan untuk draft tersebut. Setelah aktif,
+kontrak masih dapat diedit pada nomor, tanggal, dan catatan, tetapi penempatan
+Assignment-nya tetap. Kontrak aktif tidak dapat dihapus; transisi yang tersedia adalah
+mengakhiri kontrak. Kontrak yang sudah berakhir tidak dapat diedit lagi.
 
 Contract tersebut ikut lulus combined Phase F regression/local UAT tanpa mengubah
-PKWT menjadi account-dependent atau melemahkan period containment.
+PKWT menjadi account-dependent atau melonggarkan identitas Employee yang exact.
 
 ## Terminology contract for operational placement
 
@@ -93,7 +98,7 @@ dan [Assignment completion Phase F](../08-REFERENCE/assignment/ASSIGNMENT_PHASE_
 
 Daftar PKWT menampilkan jumlah seluruh record PKWT yang belum dihapus, termasuk
 `DRAFT` dan `CANCELLED`, serta akumulasi hari kalender unik dari tanggal kontrak
-lengkap. Ringkasan dikelompokkan per `employee_employment_periods`; PKWT pada periode
+lengkap selain `DRAFT`. Ringkasan dikelompokkan per `employee_employment_periods`; PKWT pada periode
 rehire baru tidak menambah hitungan atau durasi periode sebelumnya. Kontrak lengkap
 dipetakan berdasarkan rentang tanggal yang berada dalam satu periode. Draft yang belum
 memiliki tanggal kontrak lengkap dipetakan memakai tanggal mulai, tanggal perjanjian,

@@ -6,7 +6,7 @@
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/assignment_workspace.css') }}?v={{ boot_id|default('') }}" />
 <style>
-  .pkwt-shell,.pkwt-form,.pkwt-detail,.pkwt-panel{display:grid;gap:14px}.pkwt-panel[hidden]{display:none}.pkwt-card{border:1px solid var(--border);border-radius:14px;padding:14px;background:var(--panel)}html[data-theme="light"] .pkwt-card{background:var(--card-light)}.pkwt-card h3{margin:0 0 10px}.pkwt-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.pkwt-create-form{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.pkwt-create-form .pkwt-fields{display:contents}.pkwt-create-form .pkwt-actions{grid-column:1 / -1}.pkwt-field{display:grid;gap:5px}.pkwt-field label{font-size:11px;color:var(--muted);font-weight:700}.pkwt-actions{display:flex;gap:8px;flex-wrap:wrap}.pkwt-filter-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:4px}.pkwt-filter-row .input{width:300px;min-width:240px;max-width:300px;flex:0 1 300px}.pkwt-filter-row .btn{flex:0 0 auto}.pkwt-column-manager{position:relative;margin-left:auto}.pkwt-column-manager summary{list-style:none}.pkwt-column-manager summary::-webkit-details-marker{display:none}.pkwt-column-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:20;display:grid;gap:8px;min-width:230px;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--panel);box-shadow:0 12px 28px rgba(15,23,42,.18)}.pkwt-column-menu label{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700}.pkwt-table-wrap{width:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}.pkwt-table{width:100%;min-width:860px;border-collapse:collapse;table-layout:auto}.pkwt-table th,.pkwt-table td{padding:10px 12px;border-bottom:1px solid var(--border);text-align:left;font-size:14px;line-height:1.4;white-space:nowrap;vertical-align:top}.pkwt-table th{font-weight:800}.pkwt-table [data-pkwt-col][hidden]{display:none}.pkwt-head-sub,.pkwt-cell-sub{display:block;margin-top:3px;color:var(--muted);font-size:12px;font-weight:600}.pkwt-cell-main{display:block;font-weight:700}.pkwt-cell-pair{min-width:110px}.pkwt-badge{display:inline-flex;padding:4px 8px;border-radius:999px;background:rgba(148,163,184,.17);font-weight:800}.pkwt-badge.EXPIRING{color:#f59e0b}.pkwt-badge.ACTIVE{color:#22c55e}.pkwt-badge.EXPIRED,.pkwt-badge.STOPPED{color:#ef4444}.pkwt-note{font-size:12px;color:var(--muted);min-height:20px}.pkwt-readonly{padding:9px;border:1px solid var(--border);border-radius:9px;font-size:12px}.pkwt-detail-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.pkwt-detail-grid div{padding:9px;border:1px solid var(--border);border-radius:9px;display:grid;gap:3px}.pkwt-detail-grid small{color:var(--muted)}@media(max-width:900px){.pkwt-create-form{grid-template-columns:repeat(2,minmax(0,1fr))}.pkwt-fields,.pkwt-detail-grid{grid-template-columns:1fr}.pkwt-column-manager{margin-left:0}}@media(max-width:600px){.pkwt-create-form{grid-template-columns:1fr}}
+  .pkwt-shell,.pkwt-form,.pkwt-detail,.pkwt-panel{display:grid;gap:14px}.pkwt-panel[hidden]{display:none}.pkwt-card{border:1px solid var(--border);border-radius:14px;padding:14px;background:var(--panel)}html[data-theme="light"] .pkwt-card{background:var(--card-light)}.pkwt-card h3{margin:0 0 10px}.pkwt-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.pkwt-create-form{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.pkwt-create-form .pkwt-fields{display:contents}.pkwt-create-form .pkwt-actions{grid-column:1 / -1}.pkwt-field{display:grid;gap:5px}.pkwt-field label{font-size:11px;color:var(--muted);font-weight:700}.pkwt-actions{display:flex;gap:8px;flex-wrap:wrap}.pkwt-filter-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:4px}.pkwt-filter-row .input{width:300px;min-width:240px;max-width:300px;flex:0 1 300px}.pkwt-filter-row .btn{flex:0 0 auto}.pkwt-column-manager{position:relative;margin-left:auto}.pkwt-column-manager summary{list-style:none}.pkwt-column-manager summary::-webkit-details-marker{display:none}.pkwt-column-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:20;display:grid;gap:8px;min-width:230px;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--panel);box-shadow:0 12px 28px rgba(15,23,42,.18)}.pkwt-column-menu label{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700}.pkwt-table-wrap{width:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}.pkwt-table{width:100%;min-width:860px;border-collapse:collapse;table-layout:auto}.pkwt-table th,.pkwt-table td{padding:10px 12px;border-bottom:1px solid var(--border);text-align:left;font-size:14px;line-height:1.4;white-space:nowrap;vertical-align:top}.pkwt-table th{font-weight:800}.pkwt-table [data-pkwt-col][hidden]{display:none}.pkwt-head-sub,.pkwt-cell-sub{display:block;margin-top:3px;color:var(--muted);font-size:12px;font-weight:600}.pkwt-cell-main{display:block;font-weight:700}.pkwt-cell-pair{min-width:110px}.pkwt-badge{display:inline-flex;padding:4px 8px;border-radius:999px;background:rgba(148,163,184,.17);font-weight:800}.pkwt-badge.EXPIRING{color:#f59e0b}.pkwt-badge.ACTIVE{color:#22c55e}.pkwt-badge.EXPIRED,.pkwt-badge.ENDED,.pkwt-badge.STOPPED{color:#ef4444}.pkwt-note{font-size:12px;color:var(--muted);min-height:20px}.pkwt-readonly{padding:9px;border:1px solid var(--border);border-radius:9px;font-size:12px}.pkwt-detail-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.pkwt-detail-grid div{padding:9px;border:1px solid var(--border);border-radius:9px;display:grid;gap:3px}.pkwt-detail-grid small{color:var(--muted)}@media(max-width:900px){.pkwt-create-form{grid-template-columns:repeat(2,minmax(0,1fr))}.pkwt-fields,.pkwt-detail-grid{grid-template-columns:1fr}.pkwt-column-manager{margin-left:0}}@media(max-width:600px){.pkwt-create-form{grid-template-columns:1fr}}
   .pkwt-filter-row .input{min-width:300px}
 </style>
 {% endblock %}
@@ -59,7 +59,7 @@
   .pkwt-pdf-icon { display: inline-block; vertical-align: middle; flex-shrink: 0; }
   .pkwt-btn-with-icon { display: inline-flex; align-items: center; gap: 6px; }
 </style>
-<div class="hr-binder-panel pkwt-shell" data-pkwt-root data-project-site-id="{{ cur_site_id or '' }}" data-pkwt-project-context="0" data-pkwt-can-generate="{{ '1' if permissions is defined and permissions.get('pkwt_generate_document') else '0' }}">
+<div class="hr-binder-panel pkwt-shell" data-pkwt-root data-project-site-id="{{ cur_site_id or '' }}" data-pkwt-project-context="0" data-pkwt-can-generate="{{ '1' if permissions is defined and permissions.get('pkwt_generate_document') else '0' }}" data-pkwt-can-edit="{{ '1' if permissions is defined and permissions.get('pkwt_edit_draft') else '0' }}" data-pkwt-can-activate="{{ '1' if permissions is defined and permissions.get('pkwt_activate') else '0' }}" data-pkwt-can-end="{{ '1' if permissions is defined and permissions.get('pkwt_terminate') else '0' }}">
   <nav class="tabs hr-management-child-tabs hr-management-child-tabs--compact" aria-label="PKWT legacy view" hidden style="display:none !important;">
     <button class="tab-btn hr-management-child-tab active" type="button" data-pkwt-tab="list" aria-selected="true"><span>Daftar PKWT</span></button>
     <button class="tab-btn hr-management-child-tab" type="button" data-pkwt-tab="create" aria-selected="false"><span>Create PKWT</span></button>
@@ -120,6 +120,7 @@
             <option>ACTIVE</option>
             <option>EXPIRING</option>
             <option>EXPIRED</option>
+            <option>ENDED</option>
             <option>RENEWED</option>
             <option>STOPPED</option>
           </select>
@@ -181,6 +182,20 @@
     <div class="pkwt-actions"><button class="btn secondary" type="button" data-pkwt-wage-cancel>Batal</button><button class="btn primary pkwt-btn-with-icon" type="submit"><svg class="pkwt-pdf-icon" aria-hidden="true" viewBox="0 0 28 24" focusable="false" width="18" height="15"><path d="M5 1.5h11l6 6v15H5z" fill="#dc2626" stroke="#dc2626" stroke-width="1.2" stroke-linejoin="round"/><path d="M16 1.5v6h6" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/><text x="7.1" y="18" fill="#ffffff" stroke="none" font-size="7" font-family="Arial,sans-serif" font-weight="800" letter-spacing=".15px">PDF</text></svg>Unduh PDF</button></div>
   </form>
 </dialog>
+<dialog class="pkwt-wage-dialog" data-pkwt-edit-dialog aria-labelledby="pkwt-edit-title" style="border:1px solid var(--border);border-radius:14px;background:var(--panel);color:var(--text);padding:22px;width:min(560px,calc(100vw - 32px));box-shadow:0 16px 48px rgba(15,23,42,.3);">
+  <form class="pkwt-form" data-pkwt-edit-form>
+    <h3 id="pkwt-edit-title">Edit PKWT</h3>
+    <input type="hidden" name="contract_id">
+    <div class="pkwt-fields">
+      <div class="pkwt-field"><label for="pkwt-edit-number">Nomor surat</label><input class="input" id="pkwt-edit-number" name="contract_number"></div>
+      <div class="pkwt-field"><label for="pkwt-edit-agreement">Tanggal perjanjian</label><input class="input" id="pkwt-edit-agreement" name="agreement_date" type="date"></div>
+      <div class="pkwt-field"><label for="pkwt-edit-start">Mulai PKWT</label><input class="input" id="pkwt-edit-start" name="start_date" type="date"></div>
+      <div class="pkwt-field"><label for="pkwt-edit-end">Akhir PKWT</label><input class="input" id="pkwt-edit-end" name="end_date" type="date"></div>
+      <div class="pkwt-field" style="grid-column:1/-1"><label for="pkwt-edit-notes">Catatan</label><textarea class="input" id="pkwt-edit-notes" name="notes" rows="3"></textarea></div>
+    </div>
+    <div class="pkwt-actions"><button class="btn secondary" type="button" data-pkwt-edit-cancel>Batal</button><button class="btn primary" type="submit">Simpan perubahan</button></div>
+  </form>
+</dialog>
 <script>
 (()=>{
   const root=document.querySelector('[data-pkwt-root]'); if(!root)return;
@@ -191,15 +206,38 @@
   function selectTab(name){root.querySelectorAll('[data-pkwt-tab]').forEach(button=>{const active=button.dataset.pkwtTab===name;button.classList.toggle('active',active);button.setAttribute('aria-selected',String(active))});root.querySelectorAll('[data-pkwt-panel]').forEach(panel=>{panel.hidden=false})}
   async function api(url,opt={}){const headers={'Content-Type':'application/json',...(opt.headers||{})},csrfToken=document.querySelector('meta[name="csrf-token"]')?.content||'';if((opt.method||'GET').toUpperCase()!=='GET'&&csrfToken)headers['X-CSRF-Token']=csrfToken;const response=await fetch(url,{...opt,headers});const payload=await response.json();if(!response.ok||payload.ok===false)throw new Error(payload.message||[payload.code,...(payload.missing||[])].filter(Boolean).join(': '));return payload.data}
   const canGeneratePdf=root.dataset.pkwtCanGenerate==='1';
+  const canEdit=root.dataset.pkwtCanEdit==='1',canActivate=root.dataset.pkwtCanActivate==='1',canEnd=root.dataset.pkwtCanEnd==='1';
   const pdfIconSvg='<svg class="pkwt-pdf-icon" aria-hidden="true" viewBox="0 0 28 24" focusable="false" width="20" height="17"><path d="M5 1.5h11l6 6v15H5z" fill="#dc2626" stroke="#dc2626" stroke-width="1.2" stroke-linejoin="round"/><path d="M16 1.5v6h6" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/><text x="7.1" y="18" fill="#ffffff" stroke="none" font-size="7" font-family="Arial,sans-serif" font-weight="800" letter-spacing=".15px">PDF</text></svg>';
   const columnStorageKey='hris:pkwt:list-columns';
   const defaultColumns=['employee','project','period','history','status','document','action'];
   function selectedColumns(){try{const saved=JSON.parse(localStorage.getItem(columnStorageKey)||'null');return Array.isArray(saved)?new Set([...saved,'employee','history','document','action']):new Set(defaultColumns)}catch{return new Set(defaultColumns)}}
   let activeColumns=selectedColumns();
   function applyColumns(){root.querySelectorAll('[data-pkwt-col]').forEach(cell=>{cell.hidden=!activeColumns.has(cell.dataset.pkwtCol)});root.querySelectorAll('[data-pkwt-column-menu] input').forEach(input=>{input.checked=activeColumns.has(input.value)});try{localStorage.setItem(columnStorageKey,JSON.stringify([...activeColumns]))}catch{}}
-  function render(){rows.innerHTML=items.map(i=>`<tr><td data-pkwt-col="employee"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.employee.nik)}</span><span class="pkwt-cell-sub">${esc(i.employee.name)}</span></div></td><td data-pkwt-col="project"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.assignment.site)}</span><span class="pkwt-cell-sub">${esc(i.assignment.position)}</span></div></td><td data-pkwt-col="period"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.start_date)}</span><span class="pkwt-cell-sub">${esc(i.end_date)}</span></div></td><td data-pkwt-col="history"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.employee_pkwt_history?.contract_count??0)} kontrak</span><span class="pkwt-cell-sub" title="${esc(i.employee_pkwt_history?.duration_days??0)} hari terakumulasi">${esc(i.employee_pkwt_history?.duration_label||'0 hari')}</span></div></td><td data-pkwt-col="contract"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.contract_sequence)}</span><span class="pkwt-cell-sub">${esc(i.contract_number)}</span></div></td><td data-pkwt-col="status"><div class="pkwt-cell-pair"><span class="pkwt-cell-main"><span class="pkwt-badge ${esc(i.contract_status)}">${esc(i.contract_status)}</span></span><span class="pkwt-cell-sub">${i.days_remaining??'-'} hari</span></div></td><td data-pkwt-col="decision"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.decision_status)}</span><span class="pkwt-cell-sub">${esc(i.assignment.client)}</span></div></td><td data-pkwt-col="document"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.document_status)}</span><span class="pkwt-cell-sub"><button class="btn secondary" data-detail="${i.id}">Detail</button></span></div></td><td data-pkwt-col="action">${canGeneratePdf?`<button class="btn secondary pkwt-export-button" type="button" data-export-pdf="${i.id}" data-employee-name="${esc(i.employee.name)}" aria-label="Ekspor PDF PKWT ${esc(i.employee.name)}" title="Ekspor PDF PKWT">${pdfIconSvg}</button>`:'-'}</td></tr>`).join('')||'<tr><td colspan="9">Belum ada PKWT.</td></tr>';applyColumns()}
+  function render(){rows.innerHTML=items.map(i=>`<tr><td data-pkwt-col="employee"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.employee.nik)}</span><span class="pkwt-cell-sub">${esc(i.employee.name)}</span></div></td><td data-pkwt-col="project"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.assignment.site)}</span><span class="pkwt-cell-sub">${esc(i.assignment.position)}</span></div></td><td data-pkwt-col="period"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.start_date)}</span><span class="pkwt-cell-sub">${esc(i.end_date)}</span></div></td><td data-pkwt-col="history"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.employee_pkwt_history?.contract_count??0)} kontrak</span><span class="pkwt-cell-sub" title="${esc(i.employee_pkwt_history?.duration_days??0)} hari durasi; DRAFT tidak dihitung">${esc(i.employee_pkwt_history?.duration_label||'0 hari')}</span></div></td><td data-pkwt-col="contract"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.contract_sequence)}</span><span class="pkwt-cell-sub">${esc(i.contract_number)}</span></div></td><td data-pkwt-col="status"><div class="pkwt-cell-pair"><span class="pkwt-cell-main"><span class="pkwt-badge ${esc(i.contract_status)}">${esc(i.contract_status)}</span></span><span class="pkwt-cell-sub">${i.days_remaining??'-'} hari</span></div></td><td data-pkwt-col="decision"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.decision_status)}</span><span class="pkwt-cell-sub">${esc(i.assignment.client)}</span></div></td><td data-pkwt-col="document"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.document_status)}</span><span class="pkwt-cell-sub"><button class="btn secondary" data-detail="${i.id}">Detail</button></span></div></td><td data-pkwt-col="action">${canGeneratePdf?`<button class="btn secondary pkwt-export-button" type="button" data-export-pdf="${i.id}" data-employee-name="${esc(i.employee.name)}" aria-label="Ekspor PDF PKWT ${esc(i.employee.name)}" title="Ekspor PDF PKWT">${pdfIconSvg}</button>`:'-'}</td></tr>`).join('')||'<tr><td colspan="9">Belum ada PKWT.</td></tr>';applyColumns()}
   async function load(){const query=new URLSearchParams(),search=root.querySelector('[data-pkwt-search]').value.trim(),filter=root.querySelector('[data-pkwt-filter]').value;if(search)query.set('search',search);if(filter)query.set('status',filter);try{items=await api('/api/employment-contracts?'+query);render()}catch(error){note.textContent=error.message}}
-  function show(item){if(!item)return;const documentUrl=scopedUrl(`/api/employment-contracts/${item.id}/document`);detail.innerHTML=`<header class="exec-card__header exec-card__header--blue" style="border-radius:14px 14px 0 0;margin:-20px -20px 16px -20px;"><div class="exec-card__title-wrap"><div class="exec-card__icon exec-card__icon--blue"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div><div><h3 class="exec-card__title">${esc(item.contract_number||'Draft PKWT')} · PKWT ke-${esc(item.contract_sequence)}</h3><p class="exec-card__subtitle">Status Kontrak: <span class="pkwt-badge ${esc(item.contract_status)}">${esc(item.contract_status)}</span> · Sisa ${item.days_remaining??'-'} hari</p></div></div><span class="exec-badge-pill exec-badge-pill--blue">${esc(item.decision_status||'Draft')}</span></header><div class="pkwt-detail-grid"><div><small>NIK / Nama</small>${esc(item.employee.nik)} · ${esc(item.employee.name)}</div><div><small>KTP</small>${esc(item.employee.id_card_number)}</div><div><small>Alamat</small>${esc(item.employee.address)}</div><div><small>Client</small>${esc(item.assignment.client)}</div><div><small>Site / Branch / Project</small>${esc(item.assignment.site)}</div><div><small>Jabatan</small>${esc(item.assignment.position)}</div><div><small>Periode</small>${esc(item.start_date)} — ${esc(item.end_date)}</div></div><div class="pkwt-actions">${item.contract_status==='DRAFT'?`<button class="btn primary" data-action="activate" data-id="${item.id}">Activate</button>`:''}${['ACTIVE','EXPIRING'].includes(item.contract_status)&&item.decision_status==='PENDING'?`<button class="btn secondary" data-action="renew" data-id="${item.id}">Perpanjang</button><button class="btn secondary" data-action="stop" data-id="${item.id}">Stop</button>`:''}${canGeneratePdf?`<button class="btn secondary pkwt-btn-with-icon" type="button" data-export-pdf="${item.id}" data-employee-name="${esc(item.employee.name)}">${pdfIconSvg}Ekspor PDF</button>`:``}${item.document_status==='GENERATED'?(String(item.document_path||'').toLowerCase().endsWith('.pdf')?`<button class="btn secondary pkwt-btn-with-icon" type="button" data-pkwt-download-pdf="${item.id}">${pdfIconSvg}Unduh PDF Terakhir</button>`:`<a class="btn secondary" target="_blank" href="${documentUrl}">Buka Surat</a>`):''}</div>`}
+  function show(item){
+    if(!item)return;
+    const documentUrl=scopedUrl(`/api/employment-contracts/${item.id}/document`);
+    const isDraft=item.contract_status==='DRAFT'&&!item.activated_at;
+    const isActive=['ACTIVE','EXPIRING'].includes(item.contract_status);
+    detail.hidden=false;
+    detail.innerHTML=`<header class="exec-card__header exec-card__header--blue" style="border-radius:14px 14px 0 0;margin:-20px -20px 16px -20px;"><div class="exec-card__title-wrap"><div class="exec-card__icon exec-card__icon--blue"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div><div><h3 class="exec-card__title">${esc(item.contract_number||'Draft PKWT')} · PKWT ke-${esc(item.contract_sequence)}</h3><p class="exec-card__subtitle">Status Kontrak: <span class="pkwt-badge ${esc(item.contract_status)}">${esc(item.contract_status)}</span> · Sisa ${item.days_remaining??'-'} hari</p></div></div><span class="exec-badge-pill exec-badge-pill--blue">${esc(item.decision_status||'Draft')}</span></header><div class="pkwt-detail-grid"><div><small>NIK / Nama</small>${esc(item.employee.nik)} · ${esc(item.employee.name)}</div><div><small>KTP</small>${esc(item.employee.id_card_number)}</div><div><small>Alamat</small>${esc(item.employee.address)}</div><div><small>Client</small>${esc(item.assignment.client)}</div><div><small>Site / Branch / Project</small>${esc(item.assignment.site)}</div><div><small>Jabatan</small>${esc(item.assignment.position)}</div><div><small>Periode</small>${esc(item.start_date)} — ${esc(item.end_date)}</div></div><div class="pkwt-actions">${isDraft&&canActivate?`<button class="btn primary" data-action="activate" data-id="${item.id}">Aktivasi</button>`:''}${(isDraft||isActive)&&canEdit?`<button class="btn secondary" data-action="edit" data-id="${item.id}">Edit</button>`:''}${isDraft&&canEdit?`<button class="btn secondary" data-action="delete" data-id="${item.id}">Hapus Draft</button>`:''}${isActive&&canEnd?`<button class="btn secondary" data-action="terminate" data-id="${item.id}">Akhiri PKWT</button>`:''}${canGeneratePdf?`<button class="btn secondary pkwt-btn-with-icon" type="button" data-export-pdf="${item.id}" data-employee-name="${esc(item.employee.name)}">${pdfIconSvg}Ekspor PDF</button>`:``}${item.document_status==='GENERATED'?(String(item.document_path||'').toLowerCase().endsWith('.pdf')?`<button class="btn secondary pkwt-btn-with-icon" type="button" data-pkwt-download-pdf="${item.id}">${pdfIconSvg}Unduh PDF Terakhir</button>`:`<a class="btn secondary" target="_blank" href="${documentUrl}">Buka Surat</a>`):''}</div>`;
+  }
+  function openEdit(item){
+    const form=root.querySelector('[data-pkwt-edit-form]');
+    form.elements.contract_id.value=item.id;
+    form.elements.contract_number.value=item.contract_number||'';
+    form.elements.agreement_date.value=item.agreement_date||'';
+    form.elements.start_date.value=item.start_date||'';
+    form.elements.end_date.value=item.end_date||'';
+    form.elements.notes.value=item.notes||'';
+    const active=['ACTIVE','EXPIRING'].includes(item.contract_status);
+    form.elements.start_date.required=active;
+    form.elements.end_date.required=active;
+    form.elements.contract_number.required=active;
+    form.elements.agreement_date.required=active;
+    root.querySelector('[data-pkwt-edit-dialog]').showModal();
+  }
   root.querySelectorAll('[data-pkwt-tab]').forEach(button=>button.addEventListener('click',()=>selectTab(button.dataset.pkwtTab)));
   root.querySelector('[data-pkwt-column-menu]').addEventListener('change',event=>{const input=event.target.closest('input[type="checkbox"]');if(!input||input.disabled)return;if(input.checked)activeColumns.add(input.value);else activeColumns.delete(input.value);applyColumns()});
   root.querySelector('[name=employee_id]').addEventListener('change',event=>{
@@ -229,7 +267,53 @@
     }
   });
   root.querySelector('[data-pkwt-form]').addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget;const data=Object.fromEntries(new FormData(form));data.employee_id=Number(data.employee_id);data.assignment_id=Number(data.assignment_id);try{await api('/api/employment-contracts',{method:'POST',body:JSON.stringify(data)});note.textContent='Draft PKWT tersimpan.';form.reset();await load();selectTab('list')}catch(error){note.textContent=error.message}});
-  root.addEventListener('click',async event=>{const rowButton=event.target.closest('[data-detail]');if(rowButton){show(items.find(item=>item.id===Number(rowButton.dataset.detail)));return}const actionButton=event.target.closest('[data-action]');if(!actionButton)return;try{if(actionButton.dataset.action==='document')await api(`/api/employment-contracts/${actionButton.dataset.id}/generate-document`,{method:'POST',body:'{}'});else{const actionNote=['renew','stop'].includes(actionButton.dataset.action)?prompt('Catatan keputusan:')||'':'';await api(`/api/employment-contracts/${actionButton.dataset.id}/${actionButton.dataset.action}`,{method:'POST',body:JSON.stringify({note:actionNote})})}await load();show(items.find(item=>item.id===Number(actionButton.dataset.id)))}catch(error){note.textContent=error.message}});
+  root.querySelector('[data-pkwt-edit-cancel]').addEventListener('click',()=>root.querySelector('[data-pkwt-edit-dialog]').close());
+  root.querySelector('[data-pkwt-edit-form]').addEventListener('submit',async event=>{
+    event.preventDefault();
+    const form=event.currentTarget;
+    const contractId=Number(form.elements.contract_id.value);
+    const data=Object.fromEntries(new FormData(form));
+    delete data.contract_id;
+    try{
+      await api(`/api/employment-contracts/${contractId}`,{method:'PATCH',body:JSON.stringify(data)});
+      root.querySelector('[data-pkwt-edit-dialog]').close();
+      note.textContent='PKWT berhasil diperbarui.';
+      await load();
+      show(items.find(item=>item.id===contractId));
+    }catch(error){note.textContent=error.message}
+  });
+  root.addEventListener('click',async event=>{
+    const rowButton=event.target.closest('[data-detail]');
+    if(rowButton){show(items.find(item=>item.id===Number(rowButton.dataset.detail)));return}
+    const actionButton=event.target.closest('[data-action]');
+    if(!actionButton)return;
+    const contractId=Number(actionButton.dataset.id);
+    try{
+      if(actionButton.dataset.action==='edit'){
+        openEdit(items.find(item=>item.id===contractId));
+        return;
+      }
+      if(actionButton.dataset.action==='delete'){
+        if(!confirm('Hapus permanen draft PKWT ini beserta audit dan PDF yang terkait?'))return;
+        await api(`/api/employment-contracts/${contractId}`,{method:'DELETE'});
+        detail.hidden=true;
+        detail.innerHTML='<div class="pkwt-note">Pilih kontrak untuk melihat detail.</div>';
+        note.textContent='Draft PKWT dihapus permanen.';
+        await load();
+        return;
+      }
+      if(actionButton.dataset.action==='terminate'){
+        const reason=prompt('Alasan mengakhiri PKWT:');
+        if(reason===null)return;
+        await api(`/api/employment-contracts/${contractId}/terminate`,{method:'POST',body:JSON.stringify({reason})});
+      }else{
+        await api(`/api/employment-contracts/${contractId}/activate`,{method:'POST',body:'{}'});
+      }
+      note.textContent=actionButton.dataset.action==='terminate'?'PKWT diakhiri.':'PKWT berhasil diaktivasi.';
+      await load();
+      show(items.find(item=>item.id===contractId));
+    }catch(error){note.textContent=error.message}
+  });
   root.querySelector('[data-pkwt-refresh]').onclick=load;root.querySelector('[data-pkwt-filter]').onchange=load;let timer;root.querySelector('[data-pkwt-search]').oninput=()=>{clearTimeout(timer);timer=setTimeout(load,300)};applyColumns();selectTab('list');load();
 })();
 </script>

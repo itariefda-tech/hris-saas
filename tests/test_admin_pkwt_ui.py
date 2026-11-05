@@ -111,3 +111,18 @@ def test_pkwt_list_uses_standard_two_label_columns():
     assert 'colspan="9"' in source
     assert "X-CSRF-Token" in export_js
     assert "document.pdf" in export_js
+
+
+def test_pkwt_detail_exposes_edit_delete_draft_and_end_active_actions():
+    for relative_path in (
+        "templates/dashboard/admin_pkwt.html",
+        "templates/dashboard/_pkwt_assignment_workspace.html",
+    ):
+        source = (ROOT / relative_path).read_text(encoding="utf-8")
+        assert "data-pkwt-edit-dialog" in source
+        assert "data-action=\"activate\"" in source
+        assert "data-action=\"delete\"" in source
+        assert "data-action=\"terminate\"" in source
+        assert "method:'PATCH'" in source
+        assert "method:'DELETE'" in source
+        assert "PKWT dihapus permanen" in source

@@ -6932,18 +6932,41 @@ def create_app() -> Flask:
             return jsonify(ok=True,data={"employee_id":employee_id,"next_sequence":value}),200
         finally: conn.close()
 
-    @app.route("/api/employment-contracts/<int:contract_id>", methods=["GET", "PATCH"])
+    @app.route("/api/employment-contracts/<int:contract_id>", methods=["GET", "PATCH", "DELETE"])
     def employment_contract_detail(contract_id: int):
         from services import pkwt
         user, denied = _pkwt_api_user("pkwt_view" if request.method=="GET" else "pkwt_edit_draft")
         if denied: return denied
         conn=_db_connect()
+        document_paths_to_remove = []
         try:
             _ensure_employee_core7_phase5_schema(conn)
             project_context = _pkwt_project_context()
             _pkwt_assert_project_contract_scope(conn, contract_id, project_context)
-            data=pkwt.get_contract(conn,contract_id) if request.method=="GET" else pkwt.update_draft(conn,contract_id,_get_json(),user)
-            conn.commit(); return jsonify(ok=True,data=data),200
+            _pkwt_assert_contract_tenant_scope(conn, contract_id, user, project_context)
+            if request.method == "GET":
+                data = pkwt.get_contract(conn, contract_id)
+            elif request.method == "DELETE":
+                data = pkwt.delete_draft(conn, contract_id, user)
+                document_paths_to_remove.append(data.get("document_path"))
+            else:
+                data = pkwt.update_draft(conn, contract_id, _get_json(), user)
+                document_paths_to_remove.append(data.pop("obsolete_document_path", None))
+            conn.commit()
+            for relative_path in document_paths_to_remove:
+                if not relative_path:
+                    continue
+                prefix = "generated_documents/pkwt/"
+                storage_name = os.path.basename(relative_path)
+                if relative_path.startswith(prefix) and storage_name == relative_path[len(prefix):]:
+                    folder = os.path.abspath(os.path.join(_generated_storage_root(), "pkwt"))
+                    absolute = os.path.abspath(os.path.join(folder, storage_name))
+                    if os.path.commonpath((folder, absolute)) == folder and os.path.isfile(absolute):
+                        try:
+                            os.remove(absolute)
+                        except OSError:
+                            app.logger.exception("Unable to remove generated PDF for deleted PKWT draft %s", contract_id)
+            return jsonify(ok=True,data=data),200
         except HTTPException:
             conn.rollback(); raise
         except Exception as exc: conn.rollback(); return _pkwt_error_response(exc)
@@ -14778,11 +14801,11 @@ ROLE_PERMISSION_LABELS = {
     "logistics_create": "Logistik & Registrasi: Buat",
     "logistics_edit": "Logistik & Registrasi: Edit",
     "pkwt_create": "PKWT: Buat",
-    "pkwt_edit_draft": "PKWT: Edit Draft",
+    "pkwt_edit_draft": "PKWT: Edit Draft/Aktif",
     "pkwt_activate": "PKWT: Aktivasi",
     "pkwt_renew": "PKWT: Perpanjang",
     "pkwt_stop": "PKWT: Stop",
-    "pkwt_terminate": "PKWT: Terminasi",
+    "pkwt_terminate": "PKWT: Akhiri",
     "pkwt_generate_document": "PKWT: Generate Surat",
     "pkwt_import": "PKWT: Import",
     "pkwt_export": "PKWT: Export",
