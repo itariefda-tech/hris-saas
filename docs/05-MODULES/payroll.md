@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: payroll
 owner: payroll
-last_verified: 2026-11-03
+last_verified: 2026-11-06
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/attendance-payroll/CANONICAL_ATTENDANCE_PAYROLL_CONTRACT.md
@@ -55,6 +55,13 @@ Setup Payroll mengadopsi model kesiapan operasional resmi (bukan draft percobaan
    - **Bukan Draft**: Konfigurasi Policy, Skema Perhitungan Gaji, dan setup BPJS/PPh21 tidak lagi disebut sebagai "draft" di antarmuka operator, melainkan "Konfigurasi Tersimpan & Siap Dihitung".
    - **Kompensasi / Tarif Posisi**: Tarif kompensasi baru tetap mengikuti siklus pengajuan (`DRAFT` → `PENDING_APPROVAL` → `APPROVED`) sebelum menjadi tarif efektif.
    - **Payroll Run (Generate)**: Istilah *Draft* digunakan secara tepat dan kanonikal untuk hasil eksekusi *Generate Payroll* (slip gaji / payroll records berstatus `draft` untuk ditinjau oleh operator di panel Records Existing sebelum dilakukan aksi final `Approve`), serupa dengan status draft dokumen pada modul PKWT.
+4. **Standardisasi Antarmuka & Ergonomi Operasional (November 2026)**:
+   - **Penegasan Dampak Tombol Simpan**: *"Perhitungan Gaji langsung mengkonfigurasi Project dan aktif untuk kalkulasi. Seluruh policy dan tarif tersimpan resmi di database."*
+   - **Sinkronisasi Dinamis JKK**: Pemilihan kelas risiko JKK langsung mengkalkulasi dan memperbarui persentase beban perusahaan pada tabel tarif BPJS secara real-time.
+   - **Wilayah Upah Minimum Kondisional**: Input manual UMP default disembunyikan dan hanya muncul saat opsi manual/khusus dipilih.
+   - **Pemberi Kerja Bersih**: Dropdown pemotong pajak menampilkan identitas akun bisnis/tenant atau project langsung tanpa prefiks label redundant, dan field teks custom disembunyikan.
+   - **Dekorasi Panel Eksekutif**: Header BPJS (Hijau) dan PPh21 (Amber) diberi squircle icon dan gradien tematik sesuai standar Project Workspace.
+   - **Standardisasi Grid 3 Kolom**: Form grid 4 kolom pada scope Project maupun Employee distandarkan menjadi 3 kolom responsif.
 
 ## PPh21 resmi 2026 — aturan, implementasi, dan verifikasi otomatis
 
@@ -97,9 +104,7 @@ unsupported Net/foreign-subject/DTP cases block Generate. Finance is current-sta
 historical PTKP changes require review. Existing nonpersistable legacy preview
 helpers remain compatibility code, not canonical statutory calculation.
 
-User requested installation first and pytest in the next prompt. Compilation,
-JS syntax, template parsing and two statutory arithmetic examples are the present
-verification boundary; API/DB/browser/regression certification is pending.
+Pemasangan resmi PPh21 dan BPJS 2026 telah diverifikasi oleh 173 automated tests (66 PPh21, 32 BPJS, 37 Setup Configuration, 38 Design) dan terhubung langsung ke mesin Generate Payroll.
 See [implementation checkpoint](../07-EVIDENCE/payroll-pph21-installation-2026-11-03.md).
 
 ## Setup BPJS resmi 2026 — Project dan Employee

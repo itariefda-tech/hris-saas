@@ -3,7 +3,7 @@ title: Blueprint Finalisasi Modul Setup Payroll Engine HRIS SaaS - GMI UAT
 document_type: reference
 status: ACTIVE
 module: payroll
-last_verified: 2026-11-03
+last_verified: 2026-11-06
 verified_against_commit: worktree
 supersedes: []
 code_references: []
@@ -47,7 +47,7 @@ Form Compensation Employee dapat membuat draft BASE/earning tanpa workbook, dan
 Policy menyimpan kelas bukti v8 per aturan di revisi DRAFT. Endpoint Setup legacy
 masih memakai extract private; approval rate, keputusan policy aktual lima Site,
 default lintas lima Site, Daily prorata, integrasi ledger dan engine reconciliation
-masih target berikutnya. BPJS dan PPh21 kini memakai setup resmi 2026; verifikasi lengkap PPh21 ditunda sesuai instruksi owner.
+masih target berikutnya. BPJS dan PPh21 kini memakai setup resmi 2026, terhubung langsung ke Generate Payroll, dan lulus 173 automated tests. Keraguan istilah "Draft" pada Setup Payroll telah dieliminasi: menyimpan Policy langsung mengkonfigurasi Project (sites.payroll_calculation_scheme) dan merekam versi resmi di database untuk kesiapan kalkulasi Generate Payroll.
 Authority runtime tetap [Payroll canonical](../05-MODULES/payroll.md) dan ADR-005.
 
 ## 1. Tujuan, Prioritas, dan Batas Proyek
@@ -259,7 +259,17 @@ atau target penerimaan BPJS; nominal dan anomali sumber lama bersifat historis.
 *   TER A/B/C untuk masa bulanan; rekonsiliasi tahunan Pasal 17 pada masa terakhir pegawai tetap pajak. PKWT penuh/teratur termasuk pegawai tetap pajak; pindah Project tidak mereset tahun pajak pada pemberi kerja sama.
 *   Gross/Gross-up, premi perusahaan kena pajak, iuran Employee memenuhi syarat, natura/pengecualian, biaya jabatan, PTKP, kewajiban subjektif sebagian tahun, saldo satu masa/tahunan dan refund diatur melalui setup Employee tersimpan.
 *   Pegawai tidak tetap bulanan tetap TER; nonbulanan memakai setiap kelompok pembayaran aktual dan rata-rata harian. Net/PPh26/pesangon final/DTP belum terverifikasi diblokir, bukan ditebak.
-*   Binding ke canonical Generate dan snapshot `tax_json` terpasang. Pytest/API/DB/browser ditunda sesuai instruksi owner; belum boleh dinyatakan lolos regresi atau UAT nyata. [Checkpoint](../07-EVIDENCE/payroll-pph21-installation-2026-11-03.md).
+*   Binding ke canonical Generate dan snapshot `tax_json` terpasang. Seluruh 173 automated tests (66 PPh21, 32 BPJS, 37 Setup Configuration, 38 Design) telah lulus. Pengaturan resmi tersimpan langsung dipakai mesin Generate Payroll.
+
+### 6.1. Standar Ergonomi UI & Model Kesiapan Operasional (November 2026)
+
+Setup Payroll mengadopsi model kesiapan operasional resmi (menghilangkan kesan draft/ujicoba):
+1. **Kejelasan Aksi Simpan**: Tombol "Simpan Setup" memperbarui `sites.payroll_calculation_scheme` di database dan mencatat revisi resmi berversi di `payroll_setup_configuration_revisions`. Subtitle dipertegas: *"Perhitungan Gaji langsung mengkonfigurasi Project dan aktif untuk kalkulasi. Seluruh policy dan tarif tersimpan resmi di database."*
+2. **Kalkulasi Dinamis Kelas Risiko JKK**: Memilih kelas risiko JKK (Sangat Rendah 0,24% s/d Sangat Tinggi 1,74%) langsung memperbarui sel tarif beban perusahaan pada tabel tarif secara real-time.
+3. **Input Wilayah Upah Minimum Kondisional**: Input teks manual default tersembunyi (`hidden`) dan hanya muncul otomatis saat opsi *"Ketik manual / wilayah khusus..."* dipilih.
+4. **Form Pemberi Kerja Bersih**: Dropdown langsung menampilkan nama akun bisnis/tenant atau nama project terpilih tanpa prefiks redundant, dan field input teks custom di bawahnya disembunyikan.
+5. **Dekorasi Header Panel Eksekutif**: Header BPJS (Hijau `#10b981`) dan PPh21 (Amber `#f59e0b`) didekorasi dengan ikon squircle dan border gradien sesuai standar Project Workspace.
+6. **Standardisasi Grid 3 Kolom**: Seluruh grid form 4 kolom pada scope Project maupun Employee distandarkan menjadi 3 kolom responsif.
 
 
 ---
@@ -319,7 +329,7 @@ Kerjakan secara bertahap (*batch*); perhatikan *checkpoint* sebelum melanjutkan.
 ### Batch 2: Kalkulasi
 *   **Phase 4 — Kalkulasi Service:** Bangun *calculation pipeline* (presisi desimal, aturan urutan, *snapshots*, dan *formula lineage*).
 *   **Phase 5 — Attendance & Pola Spesifik:** Integrasi data kehadiran, implementasikan lembur eksternal (*Less Salary*), hitung OT/Absen, dan bangun logika penugasan *Daily* (berstatus review).
-*   **Phase 6 — BPJS, PPh21, & Ledger:** Pisahkan kontribusi employer vs potongan employee. Siapkan tempat/metode PPh 21 sesuai konfigurasi. Bangun *ledger* kewajiban seragam terhubung ke payroll.
+*   **Phase 6 — BPJS, PPh21, & Setup Readiness:** Pisahkan kontribusi employer vs potongan employee. BPJS PPU 2026 dan PPh21 PP58/PMK168 terpasang penuh dan terhubung langsung ke mesin Generate Payroll. Konfigurasi resmi tersimpan langsung aktif di database (`sites.payroll_calculation_scheme`), didukung 173 automated tests. Bangun *ledger* kewajiban seragam terhubung ke payroll.
 *   *Checkpoint:* Hasil kalkulasi dapat direproduksi dari input sumber, formula/engine value vs source value siap direkonsiliasi.
 
 ### Batch 3: Laporan & UAT

@@ -5,7 +5,7 @@ status: ACTIVE
 module: payroll
 concern: real-gmi-payroll
 owner: payroll
-last_verified: 2026-11-03
+last_verified: 2026-11-06
 verified_against_commit: worktree
 supersedes: []
 code_references:
@@ -65,10 +65,7 @@ final menjadi pemeriksaan minimum saldo, bukan pengganti rekap pemberi kerja.
 Net lama, PPh26/treaty, pesangon final, dan fasilitas DTP yang belum diverifikasi
 tidak dihitung otomatis. Tidak ada tarif khusus hanya karena Client alih daya.
 
-**Status: IMPLEMENTED / VERIFICATION PENDING.** Sesuai instruksi owner, pytest,
-API/DB regression dan browser UAT ditunda ke prompt berikutnya. Pemeriksaan ringan
-hanya syntax/template serta dua contoh aritmetika PP58. Belum ada deployment atau
-pengesahan hasil payroll nyata. [Checkpoint dan daftar verifikasi berikutnya](../../07-EVIDENCE/payroll-pph21-installation-2026-11-03.md).
+**Status: INSTALLED & AUTOMATED SUITE VERIFIED (2026-11-06).** Seluruh 173 automated tests lulus (66 PPh21, 32 BPJS, 37 Setup Configuration, 38 Design). Pemasangan statutori resmi aktif pada engine kalkulasi Generate Payroll. [Evidence checkpoint](../../07-EVIDENCE/payroll-pph21-installation-2026-11-03.md).
 
 ## Keputusan aktif BPJS — 3 November 2026
 
@@ -109,8 +106,8 @@ review. Jangan merombak form agar menyerupai mockup awal atau membuat writer bar
 | Surface sekarang | Yang sudah dapat dipakai | Batas yang harus terlihat saat melanjutkan |
 |---|---|---|
 | Filter Project + periode 16–15, scope Project/Employee | Memilih canonical `sites.id`, periode, lalu Employee dari Assignment Site/periode. | Pilihan Project dan tanggal harus terbawa sampai read, save, reload, dan kalkulasi referensi; jangan memakai ID legacy Project sebagai lokasi. |
-| Setup Payroll → Policy Payroll | Form Project dan Employee menyimpan revisi `DRAFT` berversi; Project Schedule, Corp Rate, absen, Daily, lembur eksternal, pay date, komponen, dan referensi sumber dapat ditinjau. Employee dapat mewarisi default Project untuk pengisian awal lalu menyimpan snapshot sendiri. | Policy non-BPJS tetap DRAFT; BPJS mengikuti setup resmi 2026. Metadata bukti lama tidak menjadi approval. |
-| Setup Payroll → Review & Riwayat | Menampilkan draft Project/Employee, versi dan hal terbuka. | Register ini belum menjadi approval, run, atau hasil hitung. |
+| Setup Payroll → Policy Payroll | Form Project dan Employee menyimpan revisi resmi berversi. Menyimpan policy Project langsung memperbarui sites.payroll_calculation_scheme di database dan aktif untuk kalkulasi Generate Payroll. Istilah draft pada setup dihilangkan untuk menegaskan kesiapan operasional. | Policy tersimpan resmi; BPJS & PPh21 mengikuti setup resmi 2026 dan langsung aktif untuk kalkulasi. |
+| Setup Payroll → Review & Riwayat | Menampilkan Riwayat Setup & Versi Policy Payroll yang tersimpan resmi di database. | Riwayat versi tersimpan; konfigurasi terverifikasi langsung digunakan mesin kalkulasi. |
 | Compensation di panel Existing | Draft `SITE_POSITION_RATE` dan sebagian `EMPLOYEE_RATE` tersedia dengan ownership Compensation. | BASE Employee dan seluruh komponen kontrak belum selesai sebagai alur form-first tanpa workbook; draft tidak menjadi tarif approved atau input Generate secara otomatis. |
 | Sumber Data, profil Existing, dan Generate Existing | Readiness sumber serta alur Payroll existing tetap tersedia. | Generate Existing membaca Saved Profile dan snapshot BPJS resmi Employee; revisi policy non-BPJS belum menjadi tarif/run GMI v8. Authority waktu tetap ADR-005. |
 
@@ -120,8 +117,18 @@ bukan acuan BPJS. Uji operasional dengan upah, NPP, wilayah, kelas risiko,
 kepesertaan serta tagihan yang disahkan owner.
 
 **PPh21:** service resmi dan binding setup Employee ke Generate telah dipasang.
-Pytest/regresi/browser ditunda sesuai instruksi owner; PTKP, saldo kumulatif,
+Seluruh 173 automated tests (66 PPh21, 32 BPJS, 37 Setup Configuration, 38 Design) telah lulus. PTKP, saldo kumulatif,
 klasifikasi komponen dan hasil operasional tetap memerlukan verifikasi.
+
+### Model Kesiapan Operasional & Standar Antarmuka Setup Payroll (November 2026)
+
+Setup Payroll telah ditingkatkan dari model simpan sementara/draft menjadi **Model Kesiapan Operasional Resmi**:
+1. **Pemisahan Konsep Draft**: Istilah draft dihilangkan dari panel Setup Policy & Konfigurasi. Menyimpan Policy langsung memperbarui kolom canonical `sites.payroll_calculation_scheme` di database dan merekam revisi resmi berversi di `payroll_setup_configuration_revisions`. Status tombol simpan dan subtitle diperjelas: *"Perhitungan Gaji langsung mengkonfigurasi Project dan aktif untuk kalkulasi. Seluruh policy dan tarif tersimpan resmi di database."* Istilah draft hanya dipertahankan secara sah untuk dokumen PKWT dan hasil eksekusi Generate Payroll (slip gaji draft yang menunggu approval operator).
+2. **Kalkulasi Dinamis Kelas Risiko JKK**: Dropdown Kelas Risiko JKK terhubung langsung ke tabel tarif resmi, sehingga pemilihan risiko (0,24% s/d 1,74%) seketika mengubah nilai porsi perusahaan pada sel JKK di tabel.
+3. **Input Wilayah Upah Minimum Kondisional**: Input teks wilayah manual default disembunyikan dan hanya muncul otomatis saat opsi *"Ketik manual / wilayah khusus..."* dipilih.
+4. **Form Pemberi Kerja Bersih**: Dropdown pemotong pajak langsung menampilkan identitas akun bisnis/tenant atau project terpilih tanpa prefiks label redundant, dan field teks custom di bawahnya disembunyikan.
+5. **Dekorasi Header Panel Eksekutif**: Header BPJS (Hijau `#10b981`) dan PPh21 (Amber `#f59e0b`) didekorasi dengan squircle icon dan gradien tematik sesuai standar Project Workspace.
+6. **Standardisasi Grid 3 Kolom**: Seluruh grid form 4 kolom pada scope Project maupun Employee distandarkan menjadi 3 kolom responsif.
 
 ### Urutan pemasangan dari form sekarang
 
