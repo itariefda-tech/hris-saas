@@ -84,7 +84,7 @@ def test_build_pkwt_pdf_produces_aligned_eight_page_layout():
     pdf, snapshot = build_pkwt_pdf(_context(), "5886853")
     reader = pypdf.PdfReader(io.BytesIO(pdf))
 
-    assert len(reader.pages) == 8, f"Expected 8 pages matching reference DOCX, got {len(reader.pages)}"
+    assert len(reader.pages) == 8, f"Expected 8 pages matching reference DOCX/PDF, got {len(reader.pages)}"
 
     page1_text = reader.pages[0].extract_text()
     assert "PERJANJIAN KERJA WAKTU TERTENTU" in page1_text
@@ -106,12 +106,13 @@ def test_build_pkwt_pdf_produces_aligned_eight_page_layout():
     assert "Employee Sintetis" in page8_text
     assert "HR Manager" in page8_text
 
-    # Verify exact reference page boundaries
+    # Verify exact reference 2 page boundaries
     assert "Pihak Pengguna Jasa" in reader.pages[0].extract_text()
     assert "memberikan ganti rugi." in reader.pages[1].extract_text()
     assert "dapat diterima oleh perusahaan." in reader.pages[2].extract_text()
     assert "kepentingan manajemen perusahaan." in reader.pages[3].extract_text()
-    assert "Klien PIHAK PERTAMA;" in reader.pages[4].extract_text()
+    assert "pengguna jasa layanan;" in reader.pages[4].extract_text()
+    assert "Menyalahgunakan barang-barang" in reader.pages[5].extract_text()
     assert "atas perintah atasanya." in reader.pages[5].extract_text()
     assert "dapat dilaksanakan." in reader.pages[6].extract_text()
 
@@ -120,4 +121,3 @@ def test_build_pkwt_pdf_produces_aligned_eight_page_layout():
         txt = page.extract_text()
         assert "Perjanjian Kerja Waktu Tertentu" in txt
         assert "PT . Group Mitra Indonesia" in txt
-

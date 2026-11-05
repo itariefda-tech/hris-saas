@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import re
+import xml.sax.saxutils as saxutils
 from datetime import date
 from io import BytesIO
 from pathlib import Path
 
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT
+from reportlab.lib.fonts import addMapping
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
@@ -26,7 +28,7 @@ _MONTHS = (
     "Juli", "Agustus", "September", "Oktober", "November", "Desember",
 )
 _SMALL = ("Nol", "Satu", "Dua", "Tiga", "Empat", "Lima", "Enam", "Tujuh", "Delapan", "Sembilan", "Sepuluh", "Sebelas")
-_PAGE_SPLIT_INDICES = {29, 66, 101, 133, 166, 199, 225}
+_PAGE_SPLIT_INDICES = {29, 66, 101, 133, 165, 199, 225}
 
 
 class PKWTPDFError(ValueError):
@@ -101,25 +103,37 @@ def _font_names() -> tuple[str, str]:
     f_ital = win_fonts / "calibrii.ttf"
     f_bi = win_fonts / "calibriz.ttf"
 
-    if f_norm.exists() and f_bold.exists():
-        try:
-            if "Calibri" not in pdfmetrics.getRegisteredFontNames():
-                pdfmetrics.registerFont(TTFont("Calibri", str(f_norm)))
-                pdfmetrics.registerFont(TTFont("Calibri-Bold", str(f_bold)))
-                if f_ital.exists():
-                    pdfmetrics.registerFont(TTFont("Calibri-Italic", str(f_ital)))
-                if f_bi.exists():
-                    pdfmetrics.registerFont(TTFont("Calibri-BoldItalic", str(f_bi)))
-                pdfmetrics.registerFontFamily(
-                    "Calibri",
-                    normal="Calibri",
-                    bold="Calibri-Bold",
-                    italic="Calibri-Italic" if f_ital.exists() else "Calibri",
-                    boldItalic="Calibri-BoldItalic" if f_bi.exists() else "Calibri-Bold",
-                )
-            return "Calibri", "Calibri-Bold"
-        except Exception:
-            pass
+    croscore_dir = Path("/usr/share/fonts/truetype/crosextra")
+    c_norm = croscore_dir / "Carlito-Regular.ttf"
+    c_bold = croscore_dir / "Carlito-Bold.ttf"
+    c_ital = croscore_dir / "Carlito-Italic.ttf"
+    c_bi = croscore_dir / "Carlito-BoldItalic.ttf"
+
+    candidates = [
+        (f_norm, f_bold, f_ital, f_bi),
+        (c_norm, c_bold, c_ital, c_bi),
+    ]
+
+    for norm, bold, ital, bi in candidates:
+        if norm.exists() and bold.exists():
+            try:
+                if "Calibri" not in pdfmetrics.getRegisteredFontNames():
+                    pdfmetrics.registerFont(TTFont("Calibri", str(norm)))
+                    pdfmetrics.registerFont(TTFont("Calibri-Bold", str(bold)))
+                    if ital.exists():
+                        pdfmetrics.registerFont(TTFont("Calibri-Italic", str(ital)))
+                    if bi.exists():
+                        pdfmetrics.registerFont(TTFont("Calibri-BoldItalic", str(bi)))
+                    pdfmetrics.registerFontFamily(
+                        "Calibri",
+                        normal="Calibri",
+                        bold="Calibri-Bold",
+                        italic="Calibri-Italic" if ital.exists() else "Calibri",
+                        boldItalic="Calibri-BoldItalic" if bi.exists() else "Calibri-Bold",
+                    )
+                return "Calibri", "Calibri-Bold"
+            except Exception:
+                pass
 
     try:
         import reportlab
@@ -131,6 +145,10 @@ def _font_names() -> tuple[str, str]:
                 pdfmetrics.registerFont(TTFont("PkwtVera", str(regular_path)))
                 pdfmetrics.registerFont(TTFont("PkwtVera-Bold", str(bold_path)))
                 pdfmetrics.registerFontFamily("PkwtVera", normal="PkwtVera", bold="PkwtVera-Bold")
+                addMapping("PkwtVera", 0, 0, "PkwtVera")
+                addMapping("PkwtVera", 1, 0, "PkwtVera-Bold")
+                addMapping("PkwtVera-Bold", 0, 0, "PkwtVera-Bold")
+                addMapping("PkwtVera-Bold", 1, 0, "PkwtVera-Bold")
             return "PkwtVera", "PkwtVera-Bold"
     except Exception:
         pass
@@ -156,8 +174,8 @@ def _build_styles(font_regular: str, font_bold: str) -> dict[str, ParagraphStyle
         "lvl3": ParagraphStyle("PKLvl3", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_JUSTIFY, leftIndent=54, bulletIndent=36, spaceAfter=0),
         "cell": ParagraphStyle("PKCell", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_LEFT),
         "cell_bold": ParagraphStyle("PKCellBold", parent=base, fontName=font_bold, fontSize=f_size, leading=f_lead, alignment=TA_LEFT),
-        "sign_head": ParagraphStyle("PKSignHead", parent=base, fontName=font_bold, fontSize=f_size, leading=f_lead, alignment=TA_CENTER),
-        "sign_text": ParagraphStyle("PKSignText", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_CENTER),
+        "sign_head": ParagraphStyle("PKSignHead", parent=base, fontName=font_bold, fontSize=f_size, leading=f_lead, alignment=TA_LEFT),
+        "sign_text": ParagraphStyle("PKSignText", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_LEFT),
     }
 
 
@@ -165,17 +183,17 @@ def _substitute_template(context: dict, wage_amount: int) -> list[dict]:
     employee, assignment, contract = _require_context(context)
     wage_words = _number_words(wage_amount)
     values = {
-        "[[CONTRACT_NUMBER]]": contract["contract_number"],
-        "[[AGREEMENT_DATE]]": _date_label(contract["agreement_date"]),
-        "[[EMPLOYEE_NAME]]": employee["name"],
-        "[[EMPLOYEE_ID_CARD]]": employee["id_card_number"],
-        "[[EMPLOYEE_ADDRESS]]": employee["address"],
-        "[[EMPLOYEE_POSITION]]": assignment["position"],
-        "[[SITE_NAME]]": assignment["site"],
-        "[[START_DATE]]": _date_label(contract["start_date"]),
-        "[[START_DATE_WORDS]]": date_in_indonesian_words(contract["start_date"]),
-        "[[END_DATE]]": _date_label(contract["end_date"]),
-        "[[END_DATE_WORDS]]": date_in_indonesian_words(contract["end_date"]),
+        "[[CONTRACT_NUMBER]]": saxutils.escape(str(contract["contract_number"])),
+        "[[AGREEMENT_DATE]]": saxutils.escape(str(_date_label(contract["agreement_date"]))),
+        "[[EMPLOYEE_NAME]]": saxutils.escape(str(employee["name"])),
+        "[[EMPLOYEE_ID_CARD]]": saxutils.escape(str(employee["id_card_number"])),
+        "[[EMPLOYEE_ADDRESS]]": saxutils.escape(str(employee["address"])),
+        "[[EMPLOYEE_POSITION]]": saxutils.escape(str(assignment["position"])),
+        "[[SITE_NAME]]": saxutils.escape(str(assignment["site"])),
+        "[[START_DATE]]": saxutils.escape(str(_date_label(contract["start_date"]))),
+        "[[START_DATE_WORDS]]": saxutils.escape(str(date_in_indonesian_words(contract["start_date"]))),
+        "[[END_DATE]]": saxutils.escape(str(_date_label(contract["end_date"]))),
+        "[[END_DATE_WORDS]]": saxutils.escape(str(date_in_indonesian_words(contract["end_date"]))),
         "[[WAGE_AMOUNT]]": f"{wage_amount:,}".replace(",", "."),
         "[[WAGE_WORDS]]": wage_words,
     }
@@ -244,7 +262,7 @@ def build_pkwt_pdf(context: dict, raw_wage_amount: object) -> tuple[bytes, dict]
                 [Paragraph("i.", styles["cell"]), Paragraph("Nama", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph("Alkahfi Leonardi", styles["cell"])],
                 [Paragraph("", styles["cell"]), Paragraph("Jabatan", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph("HR Manager", styles["cell"])],
             ]
-            story.append(Table(p1_data, colWidths=[15, 57, 10, print_w - 82], style=table_borderless))
+            story.append(Table(p1_data, colWidths=[15.0, 57.0, 6.0, print_w - 78.0], style=table_borderless))
         elif itype == "party2_table":
             p2_data = [
                 [Paragraph("ii.", styles["cell"]), Paragraph("Nama", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(employee["name"], styles["cell"])],
@@ -252,19 +270,19 @@ def build_pkwt_pdf(context: dict, raw_wage_amount: object) -> tuple[bytes, dict]
                 [Paragraph("", styles["cell"]), Paragraph("Jabatan", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(assignment["position"], styles["cell"])],
                 [Paragraph("", styles["cell"]), Paragraph("Alamat", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(employee["address"], styles["cell"])],
             ]
-            story.append(Table(p2_data, colWidths=[15, 57, 10, print_w - 82], style=table_borderless))
+            story.append(Table(p2_data, colWidths=[15.0, 57.0, 6.0, print_w - 78.0], style=table_borderless))
         elif itype == "dates_table":
             t_data = [
-                [Paragraph("", styles["cell"]), Paragraph("Mulai", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(_date_label(contract["start_date"]), styles["cell"]), Paragraph(date_in_indonesian_words(contract["start_date"]), styles["cell"])],
-                [Paragraph("", styles["cell"]), Paragraph("Berakhir", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(_date_label(contract["end_date"]), styles["cell"]), Paragraph(date_in_indonesian_words(contract["end_date"]), styles["cell"])],
+                [Paragraph("Mulai", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(_date_label(contract["start_date"]), styles["cell"]), Paragraph(date_in_indonesian_words(contract["start_date"]), styles["cell"])],
+                [Paragraph("Berakhir", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(_date_label(contract["end_date"]), styles["cell"]), Paragraph(date_in_indonesian_words(contract["end_date"]), styles["cell"])],
             ]
-            story.append(Table(t_data, colWidths=[18, 48, 8, 88, print_w - 162], style=table_borderless))
+            story.append(Table(t_data, colWidths=[43.0, 6.0, 96.0, print_w - 145.0], style=table_borderless))
         elif itype == "placement_table":
             t_data = [
                 [Paragraph("", styles["cell"]), Paragraph("Lokasi Penempatan", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(assignment["site"], styles["cell"])],
                 [Paragraph("", styles["cell"]), Paragraph("Jabatan / Pekerjaan", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(assignment["position"], styles["cell"])],
             ]
-            story.append(Table(t_data, colWidths=[18, 110, 10, print_w - 138], style=table_borderless))
+            story.append(Table(t_data, colWidths=[21.3, 106.3, 6.0, print_w - 133.6], style=table_borderless))
         elif itype == "heading":
             story.append(Paragraph(text, styles["heading"]))
         elif itype == "subheading":
@@ -283,17 +301,17 @@ def build_pkwt_pdf(context: dict, raw_wage_amount: object) -> tuple[bytes, dict]
                 [Paragraph("Ditanda tangani di", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph("Tangerang", styles["cell"])],
                 [Paragraph("Tanggal", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(_date_label(contract["agreement_date"]), styles["cell"])],
             ]
-            sign_block.append(Table(sign_meta, colWidths=[105, 10, print_w - 115], style=table_borderless))
+            sign_block.append(Table(sign_meta, colWidths=[108.0, 6.0, print_w - 114.0], style=table_borderless))
             sign_block.append(Spacer(1, 13.4))
 
             sign_table_data = [
                 [Paragraph("PIHAK PERTAMA", styles["sign_head"]), Paragraph("PIHAK KEDUA", styles["sign_head"])],
-                [Paragraph("GRUP MITRA INDONESIA", styles["sign_head"]), Paragraph("", styles["sign_head"])],
-                [Spacer(1, 45), Spacer(1, 45)],
-                [Paragraph("Alkahfi Leonardi", styles["sign_head"]), Paragraph(employee["name"], styles["sign_head"])],
+                [Paragraph("GRUP MITRA INDONESIA", styles["sign_text"]), Paragraph("", styles["sign_text"])],
+                [Spacer(1, 50), Spacer(1, 50)],
+                [Paragraph("Alkahfi Leonardi", styles["sign_text"]), Paragraph(employee["name"], styles["sign_text"])],
                 [Paragraph("HR Manager", styles["sign_text"]), Paragraph("", styles["sign_text"])],
             ]
-            sign_table = Table(sign_table_data, colWidths=[print_w / 2.0, print_w / 2.0], style=table_borderless)
+            sign_table = Table(sign_table_data, colWidths=[360.0, print_w - 360.0], style=table_borderless)
             sign_block.append(sign_table)
             story.append(KeepTogether(sign_block))
         else:
