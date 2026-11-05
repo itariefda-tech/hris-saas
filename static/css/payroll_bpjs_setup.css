@@ -1,11 +1,27 @@
 .bpjs-setup { grid-column:1 / -1; min-width:0; width:100%; box-sizing:border-box; margin-top:16px; border:1px solid color-mix(in srgb,var(--accent) 15%,var(--border)); border-radius:16px; background:color-mix(in srgb,var(--panel) 92%,var(--accent) 4%); overflow:hidden; }
-.bpjs-setup__header { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; padding:18px 20px; border-bottom:1px solid var(--border); }
+.bpjs-setup__header { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; padding:16px 20px; border-bottom:1.5px solid var(--border); }
+.bpjs-setup:not(.pph21-setup) .bpjs-setup__header {
+  border-bottom: 1.5px solid rgba(16, 185, 129, 0.35);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(5, 150, 105, 0.20) 100%);
+}
+html[data-theme="light"] .bpjs-setup:not(.pph21-setup) .bpjs-setup__header {
+  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+  border-bottom-color: #a7f3d0;
+}
+.pph21-setup .bpjs-setup__header {
+  border-bottom: 1.5px solid rgba(245, 158, 11, 0.35);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(217, 119, 6, 0.20) 100%);
+}
+html[data-theme="light"] .pph21-setup .bpjs-setup__header {
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  border-bottom-color: #fde68a;
+}
 .bpjs-setup__header h4 { margin:0; font-size:16px; }
 .bpjs-setup__header p { margin:6px 0 0; color:var(--muted); font-size:12px; }
 .bpjs-setup__body { padding:20px; display:grid; grid-template-columns:minmax(0,1fr); gap:16px; }
 .bpjs-setup__body > * { min-width:0; overflow-wrap:anywhere; }
 .bpjs-setup__body h5 { font-size:14px; margin:4px 0 0; }
-.bpjs-setup__grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
+.bpjs-setup__grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
 .bpjs-setup .form-row { display:flex; flex-direction:column; gap:6px; min-width:0; }
 .bpjs-setup .label { font-size:11px; font-weight:750; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
 .bpjs-setup .input { width:100%; min-width:0; height:40px; border-radius:10px; border:1.5px solid var(--border); font-size:13.5px; background:var(--panel); color:var(--text); }

@@ -154,8 +154,8 @@
       fields.forEach(el=>{el.value=view.policy[el.dataset.pphField];el.disabled=!canSave;});
 
       // Set up employer dropdown toggle and default value
-      if (companyOptionEl) companyOptionEl.textContent = companyOption ? `Profil perusahaan: ${companyOption.label}` : 'Profil perusahaan';
-      if (manualOptionEl) manualOptionEl.textContent = projectName ? `Project terpilih: ${projectName}` : 'Project terpilih';
+      if (companyOptionEl) companyOptionEl.textContent = companyOption ? companyOption.label : 'Perusahaan';
+      if (manualOptionEl) manualOptionEl.textContent = projectName || 'Project';
       if (employerSource) employerSource.disabled = !canSave;
 
       // Determine which source is active from stored value

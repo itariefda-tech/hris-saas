@@ -131,7 +131,7 @@
         </div>
 
         <div class="form-row" data-employee-component="BASE_COMPENSATION" data-compensation-draft-field hidden>
-          <label class="label" for="payrollBaseCompensationEmployee">Base Salary · Compensation Draft</label>
+          <label class="label" for="payrollBaseCompensationEmployee">Base Salary · Kontrak Kompensasi</label>
           <input type="number" id="payrollBaseCompensationEmployee" class="input" min="0" step="any" placeholder="Nominal kontrak Employee" disabled>
           <button type="button" class="btn secondary sm" id="btnUsePositionBaseTemplate" disabled>Ambil default Jabatan</button>
           <small class="field-hint" id="employeeBaseTemplateStatus">Nilai kontrak individual; tidak mengubah Saved Profile atau Generate Existing.</small>
@@ -401,7 +401,7 @@
         <div class="form-row" id="pdEmployeeOvertimeDutyRow" data-employee-component="OVERTIME_DUTY_RATE" data-compensation-draft-field hidden>
           <label class="label" for="payrollOvertimeDutyRateEmployee">Overtime Rate / Duty</label>
           <input type="number" id="payrollOvertimeDutyRateEmployee" name="overtime_duty_rate" class="input" min="0" step="1000" placeholder="Rate per duty" disabled>
-          <small class="field-hint">Disimpan sebagai Compensation DRAFT Employee; belum mengubah kalkulasi Overtime.</small>
+          <small class="field-hint">Disimpan sebagai Compensation Employee terdaftar untuk approval; belum mengubah kalkulasi Overtime.</small>
         </div>
         <div class="form-row" id="pdProjectOvertimeHourlyCard" data-project-component="OVERTIME_HOURLY_RATE">
           <label class="label">Overtime Rate / Jam</label>
@@ -412,7 +412,7 @@
           <div id="pdProjectOvertimeDutyRows" class="pd-project-rates__rows"></div>
         </div>
         <div class="form-row" data-project-component="OVERTIME_CONFIG_NOTE" style="grid-column:1 / -1;">
-          <small class="field-hint">Tarif per Jabatan disimpan sebagai Compensation DRAFT dan belum mengubah kalkulasi Overtime approved.</small>
+          <small class="field-hint">Tarif per Jabatan terdaftar untuk approval dan belum mengubah kalkulasi Overtime approved.</small>
         </div>
 
         <!-- Separator between Overtime and Configuration Profile -->
@@ -506,7 +506,7 @@
 
           <button type="button" class="btn secondary" id="btnLoadSavedPayrollProfile">Load Saved</button>
 
-          <button type="button" class="btn secondary" id="btnSaveEmployeeEarningDraft" hidden disabled>Simpan Compensation Draft</button>
+          <button type="button" class="btn secondary" id="btnSaveEmployeeEarningDraft" hidden disabled>Simpan Kompensasi</button>
           <button type="button" class="btn secondary" id="btnSubmitEmployeeEarningDraft" hidden disabled>Ajukan Compensation</button>
 
           <button type="button" class="btn secondary" id="btnRetryEmployeeEarningDraft" hidden>Ulangi Load Earning</button>
@@ -571,7 +571,7 @@
 
 
 
-      <p id="payrollProfileInfoText">Periode mengikuti Policy Payroll. Pada Scope Project, panel ini berfungsi sebagai fallback default: gaji pokok diatur per Jabatan, sedangkan komponen potongan dan BPJS menjadi acuan seluruh personil Project. Pada Scope Employee, profil disimpan khusus untuk karyawan yang dipilih. Generate membuat draft dari Timesheet approved/locked dan Overtime approved pada periode terkunci; review hasilnya di Records Existing.</p>
+      <p id="payrollProfileInfoText">Periode mengikuti Policy Payroll. Pada Scope Project, panel ini berfungsi sebagai fallback default: gaji pokok diatur per Jabatan, sedangkan komponen potongan dan BPJS menjadi acuan seluruh personil Project. Pada Scope Employee, profil disimpan khusus untuk karyawan yang dipilih. Generate membuat draft slip gaji dari Timesheet approved/locked dan Overtime approved pada periode terkunci; review dan lakukan final Approve di Records Existing.</p>
 
 
 

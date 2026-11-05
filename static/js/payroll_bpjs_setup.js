@@ -16,7 +16,29 @@
   const regionPick = root.querySelector('#pdBpjsRegionPick');
   const minimumInput = root.querySelector('#pdBpjsMinimum');
   const minimumRefInput = root.querySelector('#pdBpjsMinimumRef');
+  const riskSelect = root.querySelector('#pdBpjsRisk');
   let provincialMinimumWages = [];
+
+  const JKK_RATES = {
+    VERY_LOW: 0.24,
+    LOW: 0.54,
+    MEDIUM: 0.89,
+    HIGH: 1.27,
+    VERY_HIGH: 1.74
+  };
+
+  function updateRegionVisibility() {
+    if (!regionInput || !regionPick) return;
+    regionInput.hidden = regionPick.value !== 'MANUAL';
+  }
+
+  function updateJkkRateInTable() {
+    const jkkRow = root.querySelector('tr[data-bpjs-program="JKK"]');
+    if (!jkkRow || !jkkRow.children[1]) return;
+    const rVal = riskSelect ? riskSelect.value : 'UNRESOLVED';
+    const rate = JKK_RATES[rVal];
+    jkkRow.children[1].textContent = rate != null ? percent(rate) : 'Pilih kelas risiko';
+  }
 
   function populateRegionOptions(provinces) {
     if (!regionPick || !Array.isArray(provinces) || !provinces.length) return;
@@ -37,14 +59,22 @@
 
   if (regionPick) {
     regionPick.addEventListener('change', () => {
+      updateRegionVisibility();
       const code = regionPick.value;
       if (!code || code === 'MANUAL') {
+        if (code === 'MANUAL' && regionInput) {
+          regionInput.hidden = false;
+          regionInput.focus();
+        }
         changed();
         return;
       }
       const item = provincialMinimumWages.find(p => p.code === code);
       if (item) {
-        if (regionInput) regionInput.value = item.name;
+        if (regionInput) {
+          regionInput.value = item.name;
+          regionInput.hidden = true;
+        }
         if (minimumInput) minimumInput.value = item.ump;
         if (minimumRefInput) minimumRefInput.value = item.reference;
         changed();
@@ -60,7 +90,14 @@
         if (matched) regionPick.value = matched.code;
         else if (current) regionPick.value = 'MANUAL';
         else regionPick.value = '';
+        updateRegionVisibility();
       }
+    });
+  }
+  if (riskSelect) {
+    riskSelect.addEventListener('change', () => {
+      updateJkkRateInTable();
+      changed();
     });
   }
   function conditionalFields() {
@@ -85,6 +122,8 @@
     root.querySelector('#pdBpjsUnsaved').hidden = false;
     root.querySelector('#pdBpjsState').textContent = 'Belum disimpan';
     root.querySelector('#pdBpjsResult').replaceChildren();
+    updateJkkRateInTable();
+    updateRegionVisibility();
     conditionalFields();
   }
   root.addEventListener('input', changed);
@@ -110,6 +149,7 @@
           else if (cur) regionPick.value = 'MANUAL';
           else regionPick.value = '';
           regionPick.disabled = !data.can_save;
+          updateRegionVisibility();
         }
       };
       if (provinces.length) {
@@ -136,7 +176,10 @@
       const body = root.querySelector('#pdBpjsRules'); body.replaceChildren();
       snapshot.programs.forEach(rule => {
         const row = node('tr'); row.dataset.bpjsProgram = rule.program;
-        row.append(node('td', rule.label), node('td', rule.employer_rate ? percent(rule.employer_rate) : 'Pilih kelas risiko'),
+        const isJkk = rule.program === 'JKK';
+        const curRisk = riskSelect?.value || snapshot.policy?.jkk_risk;
+        const effEmployerRate = (isJkk && JKK_RATES[curRisk] != null) ? JKK_RATES[curRisk] : rule.employer_rate;
+        row.append(node('td', rule.label), node('td', effEmployerRate ? percent(effEmployerRate) : 'Pilih kelas risiko'),
           node('td', percent(rule.employee_rate)), node('td', rule.cap ? `${rule.floor ? 'UMP/UMK s.d. ' : 'Maks. '}${rupiah(rule.cap)}` : 'Tanpa plafon'));
         if (employeeScope) {
           const select = node('select'); select.className = 'input';
@@ -170,6 +213,8 @@
       const references = root.querySelector('#pdBpjsReferences'); references.replaceChildren();
       snapshot.references.forEach(ref => { const item = node('li'); const link = node('a',ref.title); link.href = ref.url; link.target = '_blank'; link.rel = 'noopener'; item.append(link); references.append(item); });
       root.querySelector('#pdBpjsUnsaved').hidden = true;
+      updateRegionVisibility();
+      updateJkkRateInTable();
       conditionalFields();
     },
     read() {

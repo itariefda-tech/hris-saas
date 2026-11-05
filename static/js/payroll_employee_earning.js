@@ -80,7 +80,7 @@
       return;
     }
     setBusy(true);
-    setStatus('Memuat Compensation draft…', 'loading');
+    setStatus('Memuat kompensasi…', 'loading');
     try {
       const url = new URL('/api/payroll/compensation/employee-rate', location.origin);
       url.searchParams.set('site_id', siteId);
@@ -120,13 +120,13 @@
         });
         setStatus(`Compensation ${context.status} · revisi #${context.revisionId}`, context.status === 'DRAFT' ? 'saved' : 'warning');
       } else {
-        setStatus('Belum ada Compensation draft untuk Employee/periode ini.');
+        setStatus('Belum ada kompensasi tersimpan untuk Employee/periode ini.');
       }
     } catch (error) {
       if (id === requestId) {
         context.loadError = true;
         if (retryButton) retryButton.hidden = false;
-        setStatus(error.message || 'Gagal memuat Compensation draft.', 'error');
+        setStatus(error.message || 'Gagal memuat kompensasi.', 'error');
       }
     } finally {
       if (id === requestId) setBusy(false);
@@ -187,14 +187,14 @@
       lines.push({component_code: code, value_decimal: raw, currency: 'IDR', unit});
     }
     if (!lines.length) {
-      setStatus('Isi minimal satu komponen Compensation untuk membuat draft.', 'error');
+      setStatus('Isi minimal satu komponen Compensation untuk menyimpan kompensasi.', 'error');
       return;
     }
     const employee = context.employeeId;
     const revisionId = context.revisionId;
     saving = true;
     setBusy(true);
-    setStatus('Menyimpan Compensation DRAFT…', 'saving');
+    setStatus('Menyimpan kompensasi…', 'saving');
     const replacement = {record_type: 'EMPLOYEE_RATE', site_id: Number(siteId), employee_id: Number(employee),
       position_id: null, effective_from: context.effectiveFrom, effective_to: context.effectiveTo,
       policy_version: 'EMPLOYEE_COMPENSATION_SETUP_V1', reason: 'Komponen Compensation Employee dari Profil & Generate Payroll Existing',

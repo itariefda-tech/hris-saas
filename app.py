@@ -76579,7 +76579,7 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
             tax_conn.close()
         if _payroll_bool(advanced_config.get('tax_enabled')) or any(
                 str(tax_finance.get(key, '')).upper() == 'ACTIVE'
-                for key in ('tax_status',)) or bool(tax_finance.get('ptkp_status')):
+                for key in ('tax_status',)):
             raise Pph21Error('Pilih satu Project untuk menghitung PPh21 resmi.')
     if canonical_authority and target_emp_id and target_site_id and resolved_tenant:
         from services.payroll_pph21 import resolve_for_payroll as resolve_pph21

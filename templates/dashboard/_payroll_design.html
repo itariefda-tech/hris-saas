@@ -146,7 +146,7 @@
 
           <h3 class="exec-card__title" style="margin:0;">Policy Payroll</h3>
 
-          <p class="exec-card__subtitle" id="pdPolicyHeaderSubtitle" style="margin:4px 0 0;">Metode gaji adalah policy Project untuk kedua scope. Parameter draft Payroll tetap tersimpan terpisah dan belum mengubah Generate Existing.</p>
+          <p class="exec-card__subtitle" id="pdPolicyHeaderSubtitle" style="margin:4px 0 0;">Perhitungan Gaji langsung mengkonfigurasi Project dan aktif untuk kalkulasi. Seluruh policy dan tarif tersimpan resmi di database.</p>
 
         </div>
 
@@ -316,7 +316,7 @@
 
       <p id="pdPolicyMessage" class="field-hint" role="status" aria-live="polite">Memuat policy periode aktif.</p>
 
-      <div class="pd-form-grid pd-grid-4 pd-policy-fields-shelf">
+      <div class="pd-form-grid pd-grid-3 pd-policy-fields-shelf">
 
           <div class="form-row" id="payrollProjectCalculationSchemeRow">
             <label class="label" for="payrollProjectCalculationScheme">Metode Perhitungan Gaji · Policy Project</label>
@@ -324,6 +324,7 @@
               <option value="PRORATED_ATTENDANCE">Prorated berdasarkan kehadiran</option>
               <option value="FULL_MONTHLY_DEDUCTION">Gaji bulanan penuh dikurangi potongan</option>
             </select>
+            <small class="field-hint" style="color:var(--accent,#2563eb);font-weight:600;display:block;margin-top:4px;">Metode ini langsung aktif pada Project dan digunakan oleh kalkulasi Generate Payroll periode ini.</small>
           </div>
 
           <div id="pdPolicyDraftFields" hidden>
@@ -395,7 +396,7 @@
 
         <input id="pdPolicySource" name="source_reference" type="hidden" value="">
 
-        <div class="pd-toolbar"><button class="btn primary" type="submit" id="pdPolicySave">Save Setup</button><button class="btn secondary" type="button" id="pdPolicyLoadLatest">Load saved</button><span id="pdPolicyVersion" class="field-hint pd-version-badge" data-state="idle">Belum tersimpan</span></div>
+        <div class="pd-toolbar"><button class="btn primary" type="submit" id="pdPolicySave">Simpan Setup</button><button class="btn secondary" type="button" id="pdPolicyLoadLatest">Load saved</button><span id="pdPolicyVersion" class="field-hint pd-version-badge" data-state="idle">Belum tersimpan</span><span class="field-hint" style="font-size:12px;color:var(--muted);margin-left:8px;">Menyimpan konfigurasi resmi ke database dan mengaktifkan metode perhitungan Project.</span></div>
 
       </form>
 
@@ -505,15 +506,15 @@
 
         <div>
 
-          <h3 class="exec-card__title" style="margin:0;">Riwayat Draft Policy Payroll</h3>
+          <h3 class="exec-card__title" style="margin:0;">Riwayat Setup &amp; Versi Policy Payroll</h3>
 
-          <p class="exec-card__subtitle" style="margin:4px 0 0;">Tinjau versi efektif yang sudah tersimpan. Nilai berstatus open tetap menunggu verifikasi dan tidak digunakan untuk menghitung Payroll.</p>
+          <p class="exec-card__subtitle" style="margin:4px 0 0;">Tinjau versi konfigurasi resmi yang tersimpan di database. Konfigurasi terverifikasi langsung digunakan mesin Generate Payroll.</p>
 
         </div>
 
       </div>
 
-      <span class="exec-badge-pill exec-badge-pill--blue" id="pdReviewScopeBadge">Riwayat Draft: Project</span>
+      <span class="exec-badge-pill exec-badge-pill--blue" id="pdReviewScopeBadge">Riwayat Setup: Project</span>
 
     </header>
 
@@ -521,13 +522,13 @@
 
       <div class="pd-toolbar" style="align-items:flex-end;">
 
-        <button type="button" class="btn secondary" id="pdReviewReload">Muat ulang draft review</button>
+        <button type="button" class="btn secondary" id="pdReviewReload">Muat ulang riwayat setup</button>
 
       </div>
 
-      <p id="pdReviewStatus" class="field-hint" role="status" aria-live="polite">Memuat draft setup...</p>
+      <p id="pdReviewStatus" class="field-hint" role="status" aria-live="polite">Memuat riwayat setup...</p>
 
-      <div class="pd-table-wrap" tabindex="0" aria-label="Draft policy Payroll per scope dan periode">
+      <div class="pd-table-wrap" tabindex="0" aria-label="Riwayat setup policy Payroll per scope dan periode">
 
         <table><thead><tr><th>Scope</th><th>Periode efektif</th><th>Versi</th><th>Setup terbuka</th><th>Rate / Employee</th><th>Rincian review</th></tr></thead><tbody id="pdReviewDraftRows"><tr><td colspan="6">Memuat…</td></tr></tbody></table>
 

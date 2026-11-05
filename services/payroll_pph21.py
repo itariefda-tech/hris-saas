@@ -133,7 +133,8 @@ def finance_tax(conn, tenant_id, employee_id, period=None):
         row = conn.execute('''SELECT f.ptkp_status, f.tax_number, f.tax_status FROM employee_payroll_finance_profiles f
             JOIN employees e ON e.id=f.employee_id WHERE e.tenant_id=? AND e.id=? AND f.deleted_at IS NULL''',
             (tenant_id,employee_id)).fetchone()
-    data = dict(row) if row else {'ptkp_status': '', 'tax_number': '', 'tax_status': 'ACTIVE'}
+    data = dict(row) if row else {'ptkp_status': '', 'tax_number': '', 'tax_status': ''}
+    data['has_profile'] = bool(row)
     if period and conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='employee_ptkp_history'").fetchone():
         period_key = str(period).strip()[:7]
         hist_row = conn.execute('''SELECT ptkp_status FROM employee_ptkp_history
@@ -392,7 +393,8 @@ def resolve_for_payroll(conn, tenant_id, site_id, employee_id, period, *, requir
     service=SetupConfigurationService(conn,tenant_id,site_id,
         {'tenant_id':tenant_id,'site_id':site_id,'fingerprint':'official-pph21'})
     finance=finance_tax(conn,tenant_id,employee_id,period=period)
-    required = required or any(str(finance.get(key, '')).upper() == 'ACTIVE' for key in ('tax_status',)) or bool(finance.get('ptkp_status'))
+    has_active_tax = any(str(finance.get(key, '')).upper() == 'ACTIVE' for key in ('tax_status',))
+    required = required or has_active_tax
     if not service.employee_policy_available():
         if required: raise Pph21Error('Penyimpanan setup PPh21 Employee belum tersedia.')
         return None

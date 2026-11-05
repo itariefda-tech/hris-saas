@@ -6067,7 +6067,7 @@ html[data-theme="light"] .payroll-workspace .payroll-generate-filter {
 
 .payroll-workspace #payrollSetupCard[data-scope="employee"] .payroll-generate-grid {
 
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 
 }
 
@@ -6091,7 +6091,7 @@ html[data-theme="light"] .payroll-workspace .payroll-generate-filter {
 }
 
 .payroll-workspace #payrollSetupCard[data-scope="employee"] #payrollMonthlyTaxOverrideRow {
-  grid-column: 4 / span 1;
+  grid-column: auto;
 }
 
 @media (max-width: 1080px) {

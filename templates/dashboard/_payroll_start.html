@@ -40,14 +40,14 @@
         <li class="payroll-guide-step-card">
           <div>
             <strong>3. Setup Policy &amp; Komponen Gaji</strong>
-            <p>Pada scope Project, isi Policy dan tambahkan gaji pokok default per Jabatan di panel Komponen Gaji. Pada scope Employee, tinjau policy serta tarif individual. Referensi kelompok pendapatan, benefit, dan potongan ada di bawah. Semua tarif baru tetap draft Compensation sampai melalui approval; menyimpan policy tidak menjalankan Payroll.</p>
+            <p>Pada scope Project, atur Metode Perhitungan Gaji dan Policy, lalu tetapkan gaji pokok default per Jabatan di panel Komponen Gaji. Menyimpan Policy langsung memperbarui konfigurasi Project di database dan merekam versi resmi. Pengaturan BPJS PPU 2026 dan PPh21 yang tersimpan valid langsung digunakan mesin kalkulasi saat Generate Payroll.</p>
           </div>
           <button class="btn primary" type="button" data-payroll-open-tab="gmiDesign">Buka Setup Payroll</button>
         </li>
         <li class="payroll-guide-step-card">
           <div>
             <strong>4. Preview Records, Penyesuaian &amp; Approval</strong>
-            <p>Pada <em>Records Existing</em>, preview slip gaji periode terpilih. Periksa rincian breakdown gross-to-net (hari kerja, potongan absen/telat, BPJS, PPh21, dan lembur terkunci). Lakukan penyesuaian akhir draft jika diperlukan, kemudian lakukan <strong>Approve</strong> sesuai hak akses operasional.</p>
+            <p>Pada <em>Records Existing</em>, preview slip gaji periode terpilih (berstatus draft untuk ditinjau). Periksa rincian breakdown gross-to-net (hari kerja, potongan absen/telat, BPJS, PPh21, dan lembur terkunci). Lakukan penyesuaian akhir draft Payroll jika diperlukan, kemudian lakukan <strong>Approve</strong> sesuai hak akses operasional.</p>
           </div>
           <button class="btn secondary" type="button" data-payroll-open-tab="gmiRecords">Preview Records Existing</button>
         </li>
@@ -134,7 +134,7 @@
           <div class="payroll-roadmap-item is-complete">
             <span class="payroll-roadmap-step">Tahap 2</span>
             <strong class="payroll-roadmap-title">Master Berversi</strong>
-            <span class="payroll-roadmap-badge" style="background:rgba(16,185,129,0.15);color:#10b981;">Draft Tersimpan</span>
+            <span class="payroll-roadmap-badge" style="background:rgba(16,185,129,0.15);color:#10b981;">Setup Tersimpan &amp; Siap Dihitung</span>
           </div>
           <div class="payroll-roadmap-item is-complete">
             <span class="payroll-roadmap-step">Tahap 3</span>

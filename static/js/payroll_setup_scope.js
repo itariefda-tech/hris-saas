@@ -1644,7 +1644,7 @@
 
 
 
-    reviewRows.replaceChildren(reviewMessage('Memuat draft review…'));
+    reviewRows.replaceChildren(reviewMessage('Memuat riwayat konfigurasi…'));
 
 
 
@@ -1652,11 +1652,11 @@
 
 
 
-      ? 'Memuat draft review untuk Project terpilih…'
+      ? 'Memuat riwayat konfigurasi untuk Project terpilih…'
 
 
 
-      : 'Memuat draft review seluruh Project tenant…';
+      : 'Memuat riwayat konfigurasi seluruh Project tenant…';
 
 
 
@@ -1724,7 +1724,7 @@
 
         if (activeScope === 'project') {
 
-          reviewBadge.textContent = 'Riwayat Draft: Project';
+          reviewBadge.textContent = 'Riwayat Setup: Project';
 
           reviewBadge.className = 'exec-badge-pill exec-badge-pill--blue';
 
@@ -1732,7 +1732,7 @@
 
           const emp = employees.find(item => String(item.id) === selectedEmployeeId);
 
-          reviewBadge.textContent = emp ? `Riwayat Draft: Employee (${emp.name || `ID ${emp.id}`})` : 'Riwayat Draft: Employee';
+          reviewBadge.textContent = emp ? `Riwayat Setup: Employee (${emp.name || `ID ${emp.id}`})` : 'Riwayat Setup: Employee';
 
           reviewBadge.className = 'exec-badge-pill exec-badge-pill--purple';
 
@@ -1748,9 +1748,9 @@
 
         const scopeEmptyMsg = activeScope === 'project'
 
-          ? (siteId ? 'Belum ada draft policy untuk Project terpilih pada periode ini.' : 'Belum ada draft policy Project pada periode ini.')
+          ? (siteId ? 'Belum ada riwayat setup policy untuk Project terpilih pada periode ini.' : 'Belum ada riwayat setup policy Project pada periode ini.')
 
-          : (selectedEmployeeId ? 'Belum ada draft policy untuk Employee ini pada periode ini.' : 'Belum ada draft policy Employee pada periode ini.');
+          : (selectedEmployeeId ? 'Belum ada riwayat setup policy untuk Employee ini pada periode ini.' : 'Belum ada riwayat setup policy Employee pada periode ini.');
 
 
 
@@ -1758,7 +1758,7 @@
 
 
 
-        reviewStatus.textContent = `Tidak ada draft review untuk scope ${activeScope === 'project' ? 'Project' : 'Employee'}${siteId ? ' di Project terpilih' : ''} pada periode ${period}.`;
+        reviewStatus.textContent = `Tidak ada riwayat setup untuk scope ${activeScope === 'project' ? 'Project' : 'Employee'}${siteId ? ' di Project terpilih' : ''} pada periode ${period}.`;
 
 
 
@@ -1830,7 +1830,7 @@
 
 
 
-      reviewStatus.textContent = `${drafts.length} draft policy ditemukan untuk ${siteId ? 'Project terpilih, ' : ''}periode ${period}. Semua nilai tetap berstatus draft review.`;
+      reviewStatus.textContent = `${drafts.length} draft policy ditemukan untuk ${siteId ? 'Project terpilih, ' : ''}periode ${period}. Konfigurasi tersimpan siap ditinjau dan digunakan untuk kalkulasi.`;
 
 
 
@@ -1842,11 +1842,11 @@
 
 
 
-      reviewRows.replaceChildren(reviewMessage('Draft review tidak dapat dimuat. Coba muat ulang.'));
+      reviewRows.replaceChildren(reviewMessage('Riwayat setup tidak dapat dimuat. Coba muat ulang.'));
 
 
 
-      reviewStatus.textContent = `Gagal memuat draft review: ${error.message}`;
+      reviewStatus.textContent = `Gagal memuat riwayat setup: ${error.message}`;
 
 
 

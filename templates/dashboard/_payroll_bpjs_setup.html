@@ -1,8 +1,18 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/payroll_bpjs_setup.css', v='20261103') }}">
 <section class="pd-sub-card bpjs-setup" id="pdBpjsSetup" aria-labelledby="pdBpjsTitle">
-  <div class="bpjs-setup__header">
-    <div><h4 id="pdBpjsTitle">BPJS Kesehatan &amp; Ketenagakerjaan</h4><p>Aturan resmi pemerintah 2026 · Pekerja Penerima Upah (PPU)</p></div>
-    <span class="exec-badge-pill" id="pdBpjsState">Belum lengkap</span>
+  <div class="bpjs-setup__header exec-card__header exec-card__header--green">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <div class="exec-card__icon exec-card__icon--green" style="width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+        </svg>
+      </div>
+      <div>
+        <h4 id="pdBpjsTitle" style="margin:0;font-size:15px;font-weight:750;">BPJS Kesehatan &amp; Ketenagakerjaan</h4>
+        <p style="margin:2px 0 0;color:var(--muted);font-size:12px;">Aturan resmi pemerintah 2026 · Pekerja Penerima Upah (PPU)</p>
+      </div>
+    </div>
+    <span class="exec-badge-pill exec-badge-pill--green" id="pdBpjsState">Belum lengkap</span>
   </div>
   <div class="bpjs-setup__body">
     <p class="field-hint" id="pdBpjsScopeHint">Project mengatur upah minimum dan kelas risiko. Kepesertaan serta upah BPJS diisi per Employee.</p>
@@ -14,7 +24,7 @@
           <option value="">Pilih wilayah provinsi (UMP 2026)...</option>
           <option value="MANUAL">Ketik manual / wilayah khusus...</option>
         </select>
-        <input class="input" id="pdBpjsRegion" data-bpjs-field="minimum_wage_region" maxlength="500" placeholder="Kabupaten/kota atau provinsi · wajib untuk Kesehatan aktif">
+        <input class="input" id="pdBpjsRegion" data-bpjs-field="minimum_wage_region" maxlength="500" placeholder="Kabupaten/kota atau provinsi · wajib untuk Kesehatan aktif" hidden>
       </div>
       <div class="form-row"><label class="label" for="pdBpjsMinimum">UMP / UMK 2026 (Rp / bulan)</label><input class="input" id="pdBpjsMinimum" data-bpjs-field="minimum_wage" type="number" min="0.01" max="12000000" step="0.01" placeholder="Sesuai keputusan wilayah · wajib untuk Kesehatan aktif"></div>
       <div class="form-row"><label class="label" for="pdBpjsMinimumRef">Rujukan keputusan upah minimum</label><input class="input" id="pdBpjsMinimumRef" data-bpjs-field="minimum_wage_reference" maxlength="500" placeholder="Nomor keputusan gubernur · wajib untuk Kesehatan aktif"></div>

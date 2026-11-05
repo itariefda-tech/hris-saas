@@ -43,6 +43,19 @@ code_references:
 
 # Payroll
 
+## Setup Policy, Persistensi Resmi & Model Kesiapan Perhitungan (Readiness Model)
+
+Setup Payroll mengadopsi model kesiapan operasional resmi (bukan draft percobaan/simpan sementara):
+
+1. **Setup Policy & Metode Perhitungan Project Langsung Aktif**:
+   Menyimpan konfigurasi pada scope Project langsung memperbarui kolom canonical `sites.payroll_calculation_scheme` di database dan mencatat revisi resmi berversi di `payroll_setup_configuration_revisions`. Nilai ini langsung dibaca oleh resolver kewenangan kalkulasi Payroll (`_calculate_payroll`) tanpa menunggu approval terpisah.
+2. **Setup BPJS PPU 2026 & PPh21 Tersimpan Langsung Dipakai**:
+   Konfigurasi BPJS dan PPh21 yang disimpan pada scope Project dan Employee dicatat sebagai revisi resmi. Jika parameter lengkap dan lolos validasi Finance (status ACTIVE), mesin Generate Payroll langsung menggunakan aturan resmi tersebut (`services/payroll_bpjs.py` dan `services/payroll_pph21.py`).
+3. **Pembedaan Istilah "Draft"**:
+   - **Bukan Draft**: Konfigurasi Policy, Skema Perhitungan Gaji, dan setup BPJS/PPh21 tidak lagi disebut sebagai "draft" di antarmuka operator, melainkan "Konfigurasi Tersimpan & Siap Dihitung".
+   - **Kompensasi / Tarif Posisi**: Tarif kompensasi baru tetap mengikuti siklus pengajuan (`DRAFT` → `PENDING_APPROVAL` → `APPROVED`) sebelum menjadi tarif efektif.
+   - **Payroll Run (Generate)**: Istilah *Draft* digunakan secara tepat dan kanonikal untuk hasil eksekusi *Generate Payroll* (slip gaji / payroll records berstatus `draft` untuk ditinjau oleh operator di panel Records Existing sebelum dilakukan aksi final `Approve`), serupa dengan status draft dokumen pada modul PKWT.
+
 ## PPh21 resmi 2026 — aturan, implementasi, dan verifikasi otomatis
 
 `services/payroll_pph21.py` owns `ID_PPH21_PP58_PMK168_2026_V1`.

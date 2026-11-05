@@ -632,7 +632,7 @@
 
     loadLatestButton.disabled = true;
 
-    show('Menyimpan versi draft policy…');
+    show('Menyimpan konfigurasi policy…');
 
     try {
 
@@ -644,7 +644,7 @@
 
       const body = await response.json();
 
-      if (!response.ok || !body.ok) throw new Error(body.reason || 'Draft policy gagal disimpan.');
+      if (!response.ok || !body.ok) throw new Error(body.reason || 'Konfigurasi policy gagal disimpan.');
 
       if (form.elements.period.value !== period) return;
 
@@ -669,7 +669,7 @@
 
         : 'Project terpilih';
 
-      show(`Draft policy tersimpan untuk ${targetLabel}. Status observed/open tetap memerlukan verifikasi dan belum mengaktifkan Payroll run.`);
+      show(`Konfigurasi policy tersimpan untuk ${targetLabel}. Metode perhitungan langsung aktif dan siap digunakan mesin Payroll.`);
 
       root.querySelector('#pdReviewReload')?.click();
 
