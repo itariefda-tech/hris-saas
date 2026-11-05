@@ -515,7 +515,7 @@
       "align": "justify"
     },
     {
-      "type": "body",
+      "type": "body_lvl2",
       "text": "Surat Teguran Tertulis diberikan oleh atasan langsung atau supervisor kepada <b>PIHAK KEDUA</b> , jika PIHAK KEDUA melakukan pelanggaran sangat ringan sebagai berikut  :",
       "align": "justify"
     },
@@ -561,7 +561,7 @@
       "align": "justify"
     },
     {
-      "type": "body",
+      "type": "body_lvl2",
       "text": "<b>PIHAK KEDUA</b> dapat dikenakan SP1 apabila melakukan pelanggaran ringan sebagai berikut:",
       "align": "justify"
     },
@@ -643,7 +643,7 @@
       "align": "justify"
     },
     {
-      "type": "body",
+      "type": "body_lvl2",
       "text": "<b>PIHAK KEDUA</b><b> dapat</b> dikenakan SP2 apabila melakukan pelanggaran sedang sebagai  berikut:",
       "align": "justify"
     },
@@ -683,7 +683,7 @@
       "align": "justify"
     },
     {
-      "type": "body",
+      "type": "body_lvl2",
       "text": "<b>PIHAK KEDUA</b> dikenakan SP3 apabila melakukan pelanggaran berat sebagai  berikut:",
       "align": "justify"
     },
@@ -753,7 +753,7 @@
       "align": "justify"
     },
     {
-      "type": "body",
+      "type": "body_lvl2",
       "text": "<b>PIHAK KEDUA</b> dapat diberikan sanksi Pemutusan Perjanjian Kerja tanpa kompensasi dalam bentuk apapun dengan alasan mendesak<b>, </b>apabila <b>PIHAK KEDUA</b> melakukan pelanggaran sangat berat sebagai berikut:",
       "align": "justify"
     },

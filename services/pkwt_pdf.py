@@ -169,8 +169,9 @@ def _build_styles(font_regular: str, font_bold: str) -> dict[str, ParagraphStyle
         "subheading": ParagraphStyle("PKSubHeading", parent=base, fontName=font_bold, fontSize=f_size, leading=f_lead, alignment=TA_CENTER, spaceBefore=0, spaceAfter=0, keepWithNext=True),
         "body": ParagraphStyle("PKBody", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_JUSTIFY, spaceAfter=0),
         "body_left": ParagraphStyle("PKBodyLeft", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_LEFT, spaceAfter=0),
+        "body_lvl2": ParagraphStyle("PKBodyLvl2", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_JUSTIFY, leftIndent=36, spaceAfter=0),
         "lvl1": ParagraphStyle("PKLvl1", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_JUSTIFY, leftIndent=18, bulletIndent=0, spaceAfter=0),
-        "lvl2": ParagraphStyle("PKLvl2", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_JUSTIFY, leftIndent=54, bulletIndent=36, spaceAfter=0),
+        "lvl2": ParagraphStyle("PKLvl2", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_JUSTIFY, leftIndent=36, bulletIndent=18, spaceAfter=0),
         "lvl3": ParagraphStyle("PKLvl3", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_JUSTIFY, leftIndent=54, bulletIndent=36, spaceAfter=0),
         "cell": ParagraphStyle("PKCell", parent=base, fontName=font_regular, fontSize=f_size, leading=f_lead, alignment=TA_LEFT),
         "cell_bold": ParagraphStyle("PKCellBold", parent=base, fontName=font_bold, fontSize=f_size, leading=f_lead, alignment=TA_LEFT),
@@ -243,6 +244,8 @@ def build_pkwt_pdf(context: dict, raw_wage_amount: object) -> tuple[bytes, dict]
 
     story = []
     just_broke = False
+    prev_was_lvl2 = False
+
     for idx, item in enumerate(items):
         itype = item.get("type", "body")
         text = item.get("text", "")
@@ -253,16 +256,20 @@ def build_pkwt_pdf(context: dict, raw_wage_amount: object) -> tuple[bytes, dict]
         if itype == "blank":
             if not just_broke:
                 story.append(Spacer(1, 13.4))
+            prev_was_lvl2 = False
         elif itype == "title":
             story.append(Paragraph(text, styles["title"]))
+            prev_was_lvl2 = False
         elif itype == "contract_no":
             story.append(Paragraph(text, styles["contract_no"]))
+            prev_was_lvl2 = False
         elif itype == "party1_table":
             p1_data = [
                 [Paragraph("i.", styles["cell"]), Paragraph("Nama", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph("Alkahfi Leonardi", styles["cell"])],
                 [Paragraph("", styles["cell"]), Paragraph("Jabatan", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph("HR Manager", styles["cell"])],
             ]
             story.append(Table(p1_data, colWidths=[15.0, 57.0, 6.0, print_w - 78.0], style=table_borderless))
+            prev_was_lvl2 = False
         elif itype == "party2_table":
             p2_data = [
                 [Paragraph("ii.", styles["cell"]), Paragraph("Nama", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(employee["name"], styles["cell"])],
@@ -271,30 +278,38 @@ def build_pkwt_pdf(context: dict, raw_wage_amount: object) -> tuple[bytes, dict]
                 [Paragraph("", styles["cell"]), Paragraph("Alamat", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(employee["address"], styles["cell"])],
             ]
             story.append(Table(p2_data, colWidths=[15.0, 57.0, 6.0, print_w - 78.0], style=table_borderless))
+            prev_was_lvl2 = False
         elif itype == "dates_table":
             t_data = [
-                [Paragraph("Mulai", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(_date_label(contract["start_date"]), styles["cell"]), Paragraph(date_in_indonesian_words(contract["start_date"]), styles["cell"])],
-                [Paragraph("Berakhir", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(_date_label(contract["end_date"]), styles["cell"]), Paragraph(date_in_indonesian_words(contract["end_date"]), styles["cell"])],
+                [Paragraph("", styles["cell"]), Paragraph("Mulai", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(_date_label(contract["start_date"]), styles["cell"]), Paragraph(date_in_indonesian_words(contract["start_date"]), styles["cell"])],
+                [Paragraph("", styles["cell"]), Paragraph("Berakhir", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(_date_label(contract["end_date"]), styles["cell"]), Paragraph(date_in_indonesian_words(contract["end_date"]), styles["cell"])],
             ]
-            story.append(Table(t_data, colWidths=[43.0, 6.0, 96.0, print_w - 145.0], style=table_borderless))
+            story.append(Table(t_data, colWidths=[18.0, 43.0, 6.0, 96.0, print_w - 163.0], style=table_borderless))
+            prev_was_lvl2 = False
         elif itype == "placement_table":
             t_data = [
                 [Paragraph("", styles["cell"]), Paragraph("Lokasi Penempatan", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(assignment["site"], styles["cell"])],
                 [Paragraph("", styles["cell"]), Paragraph("Jabatan / Pekerjaan", styles["cell"]), Paragraph(":", styles["cell"]), Paragraph(assignment["position"], styles["cell"])],
             ]
             story.append(Table(t_data, colWidths=[21.3, 106.3, 6.0, print_w - 133.6], style=table_borderless))
+            prev_was_lvl2 = False
         elif itype == "heading":
             story.append(Paragraph(text, styles["heading"]))
+            prev_was_lvl2 = False
         elif itype == "subheading":
             story.append(Paragraph(text, styles["subheading"]))
+            prev_was_lvl2 = False
         elif itype == "numbered":
             num = item.get("num", "")
             if re.match(r"^\d+\.", num):
                 story.append(Paragraph(text, styles["lvl1"], bulletText=num))
+                prev_was_lvl2 = False
             elif re.match(r"^[a-z]\.", num):
                 story.append(Paragraph(text, styles["lvl2"], bulletText=num))
+                prev_was_lvl2 = True
             else:
                 story.append(Paragraph(text, styles["lvl3"], bulletText=num))
+                prev_was_lvl2 = False
         elif itype == "sign_block":
             sign_block = []
             sign_meta = [
@@ -314,9 +329,14 @@ def build_pkwt_pdf(context: dict, raw_wage_amount: object) -> tuple[bytes, dict]
             sign_table = Table(sign_table_data, colWidths=[360.0, print_w - 360.0], style=table_borderless)
             sign_block.append(sign_table)
             story.append(KeepTogether(sign_block))
+            prev_was_lvl2 = False
         else:
-            p_style = styles["body"] if align == "justify" else styles["body_left"]
-            story.append(Paragraph(text, p_style))
+            if prev_was_lvl2 or itype == "body_lvl2":
+                story.append(Paragraph(text, styles["body_lvl2"]))
+            else:
+                p_style = styles["body"] if align == "justify" else styles["body_left"]
+                story.append(Paragraph(text, p_style))
+            prev_was_lvl2 = False
 
         if idx in _PAGE_SPLIT_INDICES:
             story.append(PageBreak())

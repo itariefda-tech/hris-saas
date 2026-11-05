@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from services.pkwt_pdf import PKWTPDFError, build_pkwt_pdf, parse_wage_amount
+from services.pkwt_pdf import PKWTPDFError, build_pkwt_pdf, parse_wage_amount, _build_styles, _font_names
 
 
 def _context():
@@ -121,3 +121,45 @@ def test_build_pkwt_pdf_produces_aligned_eight_page_layout():
         txt = page.extract_text()
         assert "Perjanjian Kerja Waktu Tertentu" in txt
         assert "PT . Group Mitra Indonesia" in txt
+
+
+def test_pkwt_pdf_pasal1_and_pasal9_alignment():
+    import io
+    import pypdf
+
+    font_regular, font_bold = _font_names()
+    styles = _build_styles(font_regular, font_bold)
+
+    # Style hierarchy asserts
+    assert styles["lvl1"].leftIndent == 18
+    assert styles["lvl1"].bulletIndent == 0
+    assert styles["lvl2"].leftIndent == 36
+    assert styles["lvl2"].bulletIndent == 18
+    assert styles["body_lvl2"].leftIndent == 36
+    assert styles["lvl3"].leftIndent == 54
+    assert styles["lvl3"].bulletIndent == 36
+
+    pdf, _ = build_pkwt_pdf(_context(), "5886853")
+    reader = pypdf.PdfReader(io.BytesIO(pdf))
+
+    # Page 1 contains Mulai and Berakhir
+    page1_text = reader.pages[0].extract_text()
+    assert "Mulai" in page1_text
+    assert "Berakhir" in page1_text
+
+    # Page 3 contains Pasal 9 items
+    page3_text = reader.pages[2].extract_text()
+    assert "Larangan-larangan bagi Karyawan" in page3_text
+    assert "Surat Teguran Tertulis" in page3_text
+    assert "Surat Teguran Tertulis diberikan oleh atasan langsung" in page3_text
+
+    # Check content stream operators on Page 3 for exact indents
+    stream3 = reader.pages[2].get_contents().get_data().decode("latin1")
+    # a. bullet at 18
+    assert "(a.) Tj" in stream3
+    assert "18 2.4 Tm" in stream3 or "18 15.8 Tm" in stream3
+    # Surat Teguran Tertulis text at 36
+    assert "36 2.4 Tm" in stream3 or "36 15.8 Tm" in stream3
+    # 1) bullet at 36 and text at 54
+    assert "(1\\)) Tj" in stream3
+    assert "54 2.4 Tm" in stream3 or "54 15.8 Tm" in stream3
