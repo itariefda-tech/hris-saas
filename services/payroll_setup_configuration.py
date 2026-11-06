@@ -2,6 +2,7 @@
 
 No schema installation on reads, no approval or final calculation authority here.
 """
+from copy import deepcopy
 from dataclasses import asdict
 from datetime import date, datetime, timezone, timedelta
 from pathlib import Path
@@ -482,6 +483,212 @@ class SetupConfigurationService:
             self.conn.commit(); return result
         except Exception:
             self.conn.rollback(); raise
+
+    def save_bulk_employee_policy_draft(self, actor_id, payload, request_key, employee_ids):
+        """Append employee-scoped policy drafts for multiple employees in one transaction."""
+        self._scope()
+        if not self.employee_policy_available():
+            raise SetupConfigurationError('SETUP_EMPLOYEE_POLICY_MIGRATION_REQUIRED', 503)
+        if self.conn.in_transaction:
+            raise SetupConfigurationError('SETUP_TRANSACTION_OPEN', 409)
+        if not self.conn.execute('SELECT 1 FROM users WHERE id=? AND tenant_id=?', (actor_id, self.tenant_id)).fetchone():
+            raise SetupConfigurationError('SETUP_ACTOR_SCOPE_DENIED', 403)
+        if not isinstance(employee_ids, (list, tuple, set)) or not employee_ids:
+            raise SetupConfigurationError('SETUP_EMPLOYEES_REQUIRED', 422)
+
+        clean_ids = []
+        for eid in employee_ids:
+            try:
+                val = int(eid)
+                if val <= 0:
+                    raise ValueError()
+                if val not in clean_ids:
+                    clean_ids.append(val)
+            except (ValueError, TypeError):
+                raise SetupConfigurationError('SETUP_EMPLOYEES_REQUIRED', 422)
+        if not clean_ids:
+            raise SetupConfigurationError('SETUP_EMPLOYEES_REQUIRED', 422)
+
+        required = {'period', 'settings', 'project_policy', 'components', 'reason'}
+        optional = {'payroll_calculation_scheme', 'expected_version', 'expected_project_version', 'employee_ids'}
+        if not isinstance(payload, dict) or not required <= set(payload) <= (required | optional):
+            raise SetupConfigurationError('SETUP_INVALID_PAYLOAD')
+
+        calculation_scheme = payload.get('payroll_calculation_scheme')
+        if calculation_scheme is not None and calculation_scheme not in PAYROLL_CALCULATION_SCHEMES:
+            raise SetupConfigurationError('PAYROLL_CALCULATION_SCHEME_INVALID', 422)
+
+        period = payload['period']
+        start, end = self._policy_period_dates(period)
+        for emp_id in clean_ids:
+            self._employee_scope(emp_id, period)
+
+        if not re.fullmatch(r'[A-Za-z0-9._:-]{8,200}', str(request_key)):
+            raise SetupConfigurationError('SETUP_REQUEST_KEY_REQUIRED')
+        reason = payload['reason']
+        if not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 1000:
+            raise SetupConfigurationError('SETUP_REASON_REQUIRED')
+
+        policy = payload['project_policy']
+        if not isinstance(policy, dict) or set(policy) not in (PROJECT_POLICY_FIELDS, PROJECT_POLICY_FIELDS | {'evidence'}) or any(
+                not isinstance(v, str) or len(v) > 500 for k, v in policy.items() if k != 'evidence'):
+            raise SetupConfigurationError('SETUP_INVALID_PROJECT_POLICY')
+        evidence = policy.get('evidence', policy_evidence_defaults())
+        if not isinstance(evidence, dict) or set(evidence) != set(POLICY_EVIDENCE_RULES):
+            raise SetupConfigurationError('SETUP_INVALID_POLICY_EVIDENCE')
+        for item in evidence.values():
+            if not isinstance(item, dict) or set(item) != {'classification', 'reference', 'source_version'} or any(
+                    not isinstance(value, str) or len(value) > 500 for value in item.values()):
+                raise SetupConfigurationError('SETUP_INVALID_POLICY_EVIDENCE')
+            if item['classification'] not in POLICY_EVIDENCE_CLASSES or (
+                    item['classification'] != 'UNRESOLVED' and
+                    (not item['reference'].strip() or not item['source_version'].strip())):
+                raise SetupConfigurationError('SETUP_INVALID_POLICY_EVIDENCE')
+        evidence_values = {'project_schedule': 'project_schedule_days', 'corp_rate': 'corp_rate_formula',
+                           'daily': 'daily_treatment', 'external_overtime': 'external_overtime_treatment'}
+        for rule, value_key in evidence_values.items():
+            if evidence[rule]['classification'] != 'UNRESOLVED' and policy[value_key] in ('', 'UNRESOLVED'):
+                raise SetupConfigurationError('SETUP_POLICY_EVIDENCE_VALUE_REQUIRED')
+        policy = {**policy, 'evidence': evidence}
+        for key in ('project_schedule_status', 'corp_rate_status', 'daily_status', 'external_overtime_status'):
+            if policy[key] not in POLICY_STATUSES:
+                raise SetupConfigurationError('SETUP_INVALID_PROJECT_POLICY')
+        if policy['corp_rate_formula'] not in ('UNRESOLVED', 'BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE') or policy['daily_treatment'] not in ('UNRESOLVED', 'ATTENDANCE_DUTY_BASED') or policy['external_overtime_treatment'] not in ('UNRESOLVED', 'SEPARATE_EARNING'):
+            raise SetupConfigurationError('SETUP_INVALID_PROJECT_POLICY')
+        days = policy['project_schedule_days']
+        if days and (not days.isascii() or not days.isdecimal() or not 1 <= int(days) <= 366):
+            raise SetupConfigurationError('SETUP_INVALID_PROJECT_SCHEDULE')
+        for value_key, status_key in (('project_schedule_days', 'project_schedule_status'), ('corp_rate_formula', 'corp_rate_status'), ('daily_treatment', 'daily_status'), ('external_overtime_treatment', 'external_overtime_status')):
+            if policy[status_key] != 'UNRESOLVED' and not policy[value_key] or policy[status_key] != 'UNRESOLVED' and policy[value_key] == 'UNRESOLVED':
+                raise SetupConfigurationError('SETUP_POLICY_STATUS_MISMATCH')
+            if policy[status_key] == 'USER_CONFIRMED' and not policy['source_reference'].strip():
+                raise SetupConfigurationError('SETUP_CONFIRMATION_REFERENCE_REQUIRED')
+
+        incoming = payload['settings']
+        editable = {'pay_date', 'tax_period', 'bpjs_period', 'rounding', 'absence_method', 'tax_method', 'tax_rule_reference', 'bpjs_rule_reference', 'bpjs_programs'}
+        if not isinstance(incoming, dict) or not editable <= set(incoming) <= editable | {'bpjs_policy', 'pph21_policy'} or any(not isinstance(v, str) or len(v) > 500 for k, v in incoming.items() if k not in ('bpjs_programs', 'bpjs_policy', 'pph21_policy')):
+            raise SetupConfigurationError('SETUP_INVALID_SETTINGS')
+
+        programs = incoming['bpjs_programs']
+        if not isinstance(programs, list) or len(programs) != len(PROGRAMS) or {p.get('program') for p in programs if isinstance(p, dict)} != set(PROGRAMS):
+            raise SetupConfigurationError('SETUP_BPJS_PROGRAMS_INCOMPLETE')
+        from services.payroll_setup import setup_decimal
+        for program in programs:
+            if set(program) != PROGRAM_FIELDS or any(not isinstance(v, str) or len(v) > 500 for v in program.values()):
+                raise SetupConfigurationError('SETUP_INVALID_BPJS_PROGRAM')
+            for key in ('employer_rate_percent', 'employee_rate_percent', 'minimum_base', 'maximum_base'):
+                if program[key]:
+                    setup_decimal(program[key], maximum='100' if 'percent' in key else '1000000000000')
+            if program['wage_basis'] not in ('UNRESOLVED', 'EMPLOYEE_MEMBERSHIP_WAGE', 'COMPONENT_RULE') or program['cap_mode'] not in ('UNRESOLVED', 'NONE', 'AMOUNT'):
+                raise SetupConfigurationError('SETUP_INVALID_BPJS_PROGRAM')
+            if program['cap_mode'] == 'AMOUNT' and not program['maximum_base'] or program['cap_mode'] != 'AMOUNT' and program['maximum_base']:
+                raise SetupConfigurationError('SETUP_INVALID_BPJS_CAP')
+            if program['minimum_base'] and program['maximum_base'] and Decimal(program['minimum_base']) > Decimal(program['maximum_base']):
+                raise SetupConfigurationError('SETUP_INVALID_BPJS_CAP')
+        for key in ('tax_period', 'bpjs_period'):
+            period_dates(incoming[key])
+        if incoming['pay_date']:
+            try:
+                if date.fromisoformat(incoming['pay_date']).isoformat() != incoming['pay_date']:
+                    raise ValueError()
+            except ValueError as exc:
+                raise SetupConfigurationError('SETUP_INVALID_PAY_DATE') from exc
+        for key, allowed in (('rounding', {'UNRESOLVED', 'HALF_UP_IDR'}), ('absence_method', {'UNRESOLVED', 'BASE_FIX_OT_DIVISOR'}), ('tax_method', {'UNRESOLVED', 'GROSS', 'NET', 'GROSS_UP'})):
+            if incoming[key] not in allowed:
+                raise SetupConfigurationError('SETUP_INVALID_SETTINGS')
+
+        components = payload['components']
+        if not isinstance(components, list) or len(components) != len(OTHER_CODES):
+            raise SetupConfigurationError('SETUP_COMPONENTS_INCOMPLETE')
+        seen = set()
+        for row in components:
+            if not isinstance(row, dict) or set(row) != {'code', 'mode', 'reference'} or row['code'] not in OTHER_CODES or row['code'] in seen:
+                raise SetupConfigurationError('SETUP_INVALID_COMPONENT')
+            seen.add(row['code'])
+            if not isinstance(row['reference'], str) or len(row['reference']) > 500:
+                raise SetupConfigurationError('SETUP_INVALID_COMPONENT')
+            modes = {'CANONICAL', 'UNRESOLVED'} if row['code'] in STATUTORY_CODES else {'CANONICAL', 'UNRESOLVED', 'INACTIVE'}
+            if row['code'] in ('ACTUAL_OT', 'UNPAID_ABSENCE'):
+                modes = {'CANONICAL'}
+            if row['code'] == 'WORKBOOK_TOTALS':
+                modes = {'REFERENCE'}
+            if row['mode'] not in modes:
+                raise SetupConfigurationError('SETUP_INVALID_COMPONENT_TREATMENT')
+
+        from services.payroll_scope import resolve_employee_ptkp
+        from services.payroll_bpjs import normalize as normalize_bpjs, BpjsError, RULE_VERSION as BPJS_VERSION, rules as bpjs_rules
+        from services.payroll_pph21 import normalize as normalize_tax, Pph21Error, RULE_VERSION as TAX_VERSION, month as tax_month
+
+        self.conn.execute('BEGIN IMMEDIATE')
+        try:
+            saved_count = 0
+            created_at = datetime.now(timezone.utc).isoformat()
+            project_default = self.latest(period)
+
+            for emp_id in clean_ids:
+                latest = self.latest_employee_policy(period, emp_id)
+                new_version = (latest['version_no'] if latest else 0) + 1
+                prev_id = latest['id'] if latest else None
+
+                emp_incoming = deepcopy(incoming)
+                if 'bpjs_policy' in emp_incoming:
+                    try:
+                        emp_incoming = {**emp_incoming, 'bpjs_policy': normalize_bpjs(emp_incoming['bpjs_policy'], employee=True),
+                                        'bpjs_rule_reference': BPJS_VERSION}
+                        bpjs_rules(emp_incoming['bpjs_period'], emp_incoming['bpjs_policy']['jkk_risk'])
+                    except BpjsError as exc:
+                        raise SetupConfigurationError(str(exc)) from exc
+
+                if 'pph21_policy' in emp_incoming:
+                    user_ptkp = (emp_incoming['pph21_policy'].get('ptkp') or '').strip().upper()
+                    if not user_ptkp or user_ptkp in ('AUTO', 'OTOMATIS', 'SESUAI DATA PTKP MASING-MASING EMPLOYEE (OTOMATIS)'):
+                        resolved_ptkp = resolve_employee_ptkp(self.conn, tenant_id=self.tenant_id, employee_id=emp_id, period=period)
+                        emp_incoming['pph21_policy']['ptkp'] = resolved_ptkp
+                    try:
+                        emp_incoming = {**emp_incoming, 'pph21_policy': normalize_tax(emp_incoming['pph21_policy'], employee=True),
+                                        'tax_rule_reference': TAX_VERSION}
+                        tax_month(emp_incoming['tax_period'])
+                    except Pph21Error as exc:
+                        raise SetupConfigurationError(str(exc)) from exc
+
+                emp_components = deepcopy(components)
+                if 'bpjs_policy' in emp_incoming:
+                    emp_components = [{**row, 'mode': 'CANONICAL', 'reference': emp_incoming['bpjs_policy']['rule_version']}
+                                      if CATALOGUE[row['code']].source == 'bpjs' else row for row in emp_components]
+                if 'pph21_policy' in emp_incoming:
+                    emp_components = [{**row, 'mode': 'CANONICAL', 'reference': emp_incoming['pph21_policy']['rule_version']}
+                                      if CATALOGUE[row['code']].source == 'tax' else row for row in emp_components]
+
+                normalized = {
+                    'period': period, 'expected_version': latest['version_no'] if latest else 0,
+                    'settings': emp_incoming, 'project_policy': policy,
+                    'components': sorted(emp_components, key=lambda row: row['code']),
+                    'reason': reason.strip(),
+                    'expected_project_version': project_default['version_no'] if project_default else 0
+                }
+                key_hash = hashlib.sha256(f"{request_key}:bulk:{emp_id}".encode()).hexdigest()
+                payload_hash = digest({'actor_id': actor_id, 'site_id': self.site_id, 'employee_id': emp_id, 'payload': normalized})
+                fingerprint = latest['source_fingerprint'] if latest else f'policy:{self.tenant_id}:{self.site_id}:employee:{emp_id}:{period}'
+                settings_to_store = {
+                    **(latest['settings'] if latest else empty_policy_settings(period, (start, end))),
+                    **emp_incoming, 'effective_from': start, 'effective_to': end, 'project_policy': policy
+                }
+
+                self.conn.execute('''INSERT INTO payroll_setup_employee_policy_revisions
+                    (tenant_id,site_id,employee_id,period,version_no,previous_revision_id,source_fingerprint,
+                     settings_json,components_json,rate_setups_json,reason,created_by_user_id,created_at,
+                     request_key_hash,payload_hash)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+                    (self.tenant_id, self.site_id, emp_id, period, new_version,
+                     prev_id, fingerprint, dump(settings_to_store), dump(normalized['components']),
+                     dump([]), reason.strip(), actor_id, created_at, key_hash, payload_hash))
+                saved_count += 1
+
+            self.conn.commit()
+            return saved_count
+        except Exception:
+            self.conn.rollback()
+            raise
 
     @staticmethod
     def list_review_drafts(conn, tenant_id, period, site_id=None):

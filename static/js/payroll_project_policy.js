@@ -75,7 +75,7 @@
 
   let lastLoadedPeriod = '';
 
-  let scopeTarget = {scope: 'project', employeeId: ''};
+  let scopeTarget = {scope: 'project', employeeId: '', mode: 'single', employeeIds: []};
 
   const policyFallbacks = {
 
@@ -209,11 +209,21 @@
 
     value.searchParams.delete('employee_id');
 
-    if (target.scope === 'employee' && target.employeeId) {
+    value.searchParams.delete('bulk');
+
+    if (target.scope === 'employee') {
 
       value.searchParams.set('site_id', siteId);
 
-      value.searchParams.set('employee_id', target.employeeId);
+      if (target.mode === 'bulk') {
+
+        value.searchParams.set('bulk', '1');
+
+      } else if (target.employeeId) {
+
+        value.searchParams.set('employee_id', target.employeeId);
+
+      }
 
     }
 
@@ -223,9 +233,17 @@
 
   const show = (message, error = false) => { status.hidden = false; status.textContent = message; status.setAttribute('role', error ? 'alert' : 'status'); };
 
-  const versionLabel = (saved, scope) => {
+  const versionLabel = (saved, scope, target = scopeTarget) => {
 
-    if (!saved) return scope === 'employee' ? 'Belum ada draft Employee' : 'Belum tersimpan';
+    if (scope === 'employee' && target.mode === 'bulk') {
+
+      const count = target.employeeIds?.length || 0;
+
+      return `Mode Bulk · ${count} Employee dipilih`;
+
+    }
+
+    if (!saved) return scope === 'employee' ? 'Belum ada data tersimpan' : 'Belum tersimpan';
 
     const savedAt = new Date(saved.created_at);
 
@@ -312,6 +330,16 @@
 
     renderComponents(data.component_catalogue, data.components, data.bpjs.rule_version, data.pph21.rule_version);
 
+    const saveBtn = form.querySelector('#pdPolicySave');
+    if (saveBtn) {
+      if (scopeTarget.scope === 'employee' && scopeTarget.mode === 'bulk') {
+        const count = scopeTarget.employeeIds?.length || 0;
+        saveBtn.textContent = `Simpan Setup Massal (${count} Employee)`;
+      } else {
+        saveBtn.textContent = 'Simpan Setup';
+      }
+    }
+
     policyDraftFields.hidden = false;
 
   }
@@ -324,18 +352,22 @@
 
     const target = {...scopeTarget};
 
-    if (target.scope === 'employee' && !target.employeeId) {
-
-      current = null;
-
-      policyDraftFields.hidden = true;
-
-      loadLatestButton.disabled = true;
-
-      show('Pilih Employee untuk memuat policy pada scope Employee.');
-
-      return;
-
+    if (target.scope === 'employee') {
+      if (target.mode === 'bulk') {
+        if (!target.employeeIds || target.employeeIds.length === 0) {
+          current = null;
+          policyDraftFields.hidden = true;
+          loadLatestButton.disabled = true;
+          show('Pilih minimal satu Employee pada daftar di atas untuk mengonfigurasi policy secara massal.');
+          return;
+        }
+      } else if (!target.employeeId) {
+        current = null;
+        policyDraftFields.hidden = true;
+        loadLatestButton.disabled = true;
+        show('Pilih Employee untuk memuat policy pada scope Employee.');
+        return;
+      }
     }
 
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) { policyDraftFields.hidden = true; show('Pilih bulan periode yang valid.', true); return; }
@@ -376,7 +408,7 @@
 
       form.querySelector('#pdPolicySave').disabled = !current.can_save;
 
-      setVersionBadge(versionLabel(current.saved, target.scope));
+      setVersionBadge(versionLabel(current.saved, target.scope, target));
 
       status.textContent = '';
 
@@ -480,28 +512,33 @@
 
     if (isDirty) isDirty = false;
 
+    const mode = event.detail?.mode === 'bulk' ? 'bulk' : 'single';
+    const employeeIds = Array.isArray(event.detail?.employee_ids) ? event.detail.employee_ids.map(String) : [];
     scopeTarget = {
-
       scope: event.detail?.scope === 'employee' ? 'employee' : 'project',
-
       employeeId: String(event.detail?.employee_id || ''),
-
+      mode: mode,
+      employeeIds: employeeIds,
     };
 
-    if (scopeTarget.scope === 'employee' && !scopeTarget.employeeId) {
-
-      ++generation;
-
-      current = null;
-
-      policyDraftFields.hidden = true;
-
-      loadLatestButton.disabled = true;
-
-      show('Pilih Employee untuk memuat policy pada scope Employee.');
-
-      return;
-
+    if (scopeTarget.scope === 'employee') {
+      if (scopeTarget.mode === 'bulk') {
+        if (scopeTarget.employeeIds.length === 0) {
+          ++generation;
+          current = null;
+          policyDraftFields.hidden = true;
+          loadLatestButton.disabled = true;
+          show('Pilih minimal satu Employee pada daftar di atas untuk mengonfigurasi policy secara massal.');
+          return;
+        }
+      } else if (!scopeTarget.employeeId) {
+        ++generation;
+        current = null;
+        policyDraftFields.hidden = true;
+        loadLatestButton.disabled = true;
+        show('Pilih Employee untuk memuat policy pada scope Employee.');
+        return;
+      }
     }
 
     load();
@@ -587,12 +624,17 @@
 
     const target = {...scopeTarget};
 
-    if (target.scope === 'employee' && !target.employeeId) {
-
-      show('Pilih Employee sebelum menyimpan policy.', true);
-
-      return;
-
+    if (target.scope === 'employee') {
+      if (target.mode === 'bulk') {
+        if (!target.employeeIds || target.employeeIds.length === 0) {
+          show('Pilih minimal satu Employee sebelum menyimpan policy.', true);
+          return;
+        }
+        payload.employee_ids = target.employeeIds.map(Number);
+      } else if (!target.employeeId) {
+        show('Pilih Employee sebelum menyimpan policy.', true);
+        return;
+      }
     }
 
     const requestUrl = url(target, period);
@@ -650,6 +692,14 @@
 
       current = body.data;
 
+      if (target.scope === 'employee' && target.mode === 'bulk') {
+        const count = body.data?.bulk_saved_count || target.employeeIds.length;
+        show(`Konfigurasi policy massal berhasil tersimpan untuk ${count} Employee. Policy resmi masuk kalkulasi Payroll.`);
+        setVersionBadge(`Bulk Saved · ${count} Employee`);
+        isDirty = false;
+        return;
+      }
+
       window.PayrollBpjsSetup.render(current, target);
       window.PayrollPph21Setup.render(current, target);
 
@@ -661,7 +711,7 @@
 
       renderPolicyNoteStates();
 
-      setVersionBadge(versionLabel(current.saved, target.scope));
+      setVersionBadge(versionLabel(current.saved, target.scope, target));
 
       const targetLabel = target.scope === 'employee'
 

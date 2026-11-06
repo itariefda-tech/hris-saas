@@ -185,41 +185,58 @@
               </span>
 
               <div>
-
-                <strong class="pd-employee-scope-title">Pilih Karyawan Penempatan</strong>
-
-                <p class="pd-employee-scope-subtitle">Pilih Employee untuk melihat rekap Attendance &amp; mengonfigurasi policy individual.</p>
-
+                <strong class="pd-employee-scope-title" id="pdEmployeeScopeTitle">Pilih Karyawan Penempatan</strong>
+                <p class="pd-employee-scope-subtitle" id="pdEmployeeScopeSubtitle">Pilih Employee untuk melihat rekap Attendance &amp; mengonfigurasi policy individual.</p>
               </div>
-
             </div>
-
-            <span class="exec-badge-pill exec-badge-pill--purple">Employee Scope</span>
-
+            <span class="exec-badge-pill exec-badge-pill--purple" id="pdEmployeeScopeBadge">Employee Scope</span>
           </div>
 
-          <div class="pd-employee-scope-controls">
-
-            <div class="form-row pd-employee-select-row">
-
-              <label class="label" for="pdScopeEmployeeSelect">Employee</label>
-
-              <div class="pd-employee-select-wrapper">
-
-                <select class="input" id="pdScopeEmployeeSelect" {% if not payroll_selected_project %}disabled{% endif %}>
-
-                  <option value="">Pilih Employee</option>
-
-                </select>
-
-                <span id="pdEmployeePtkpBadge" class="exec-badge-pill exec-badge-pill--blue" style="font-size:12px;font-weight:700;display:none;"></span>
-
-                <button type="button" class="btn secondary" id="pdScopeEmployeeRetry" hidden>Muat ulang daftar Employee</button>
-
+          <div class="pd-employee-mode-cluster" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:12px 0 16px;padding:12px 16px;border:1px solid var(--border);border-radius:12px;background:color-mix(in srgb, var(--panel) 60%, var(--border));">
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+              <span class="label" style="font-size:11.5px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin:0;">Pilihan Mode:</span>
+              <div class="pd-segmented-control" role="radiogroup" aria-label="Mode Pemilihan Employee">
+                <label class="pd-segmented-option">
+                  <input type="radio" name="pd_employee_mode" value="single" checked>
+                  <span>1 Employee (Individual)</span>
+                </label>
+                <label class="pd-segmented-option">
+                  <input type="radio" name="pd_employee_mode" value="bulk">
+                  <span>Bulk Employee</span>
+                </label>
               </div>
-
             </div>
+            <div id="pdEmployeeModeStatusBadge" class="exec-badge-pill exec-badge-pill--blue">1 Employee Aktif</div>
+          </div>
 
+          <div class="pd-employee-scope-controls" id="pdEmployeeSingleContainer">
+            <div class="form-row pd-employee-select-row">
+              <label class="label" for="pdScopeEmployeeSelect">Employee</label>
+              <div class="pd-employee-select-wrapper">
+                <select class="input" id="pdScopeEmployeeSelect" {% if not payroll_selected_project %}disabled{% endif %}>
+                  <option value="">Pilih Employee</option>
+                </select>
+                <span id="pdEmployeePtkpBadge" class="exec-badge-pill exec-badge-pill--blue" style="font-size:12px;font-weight:700;display:none;"></span>
+                <button type="button" class="btn secondary" id="pdScopeEmployeeRetry" hidden>Muat ulang daftar Employee</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="pd-employee-bulk-container" id="pdEmployeeBulkContainer" hidden>
+            <div class="pd-employee-bulk-head">
+              <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:750;cursor:pointer;margin:0;">
+                <input type="checkbox" id="pdEmployeeBulkSelectAll" style="width:17px;height:17px;margin:0;accent-color:var(--accent);">
+                <span>Pilih semua Employee</span>
+              </label>
+              <div style="display:flex;align-items:center;gap:10px;">
+                <span class="pd-employee-bulk-count" id="pdEmployeeBulkCount" aria-live="polite" style="font-size:12.5px;font-weight:750;color:var(--accent);">0 dipilih</span>
+                <input type="text" class="input sm" id="pdEmployeeBulkSearch" placeholder="Cari nama / PTKP..." style="height:32px;font-size:12px;width:170px;border-radius:8px;padding:4px 8px;">
+              </div>
+            </div>
+            <div class="pd-employee-bulk-list" id="pdEmployeeBulkList" role="group" aria-label="Daftar Karyawan Bulk">
+              <!-- Rendered via JS -->
+            </div>
+            <div class="pd-employee-bulk-empty" id="pdEmployeeBulkEmpty" hidden style="padding:14px;color:var(--muted);text-align:center;font-size:13px;">Tidak ada Employee yang tersedia pada periode ini.</div>
           </div>
 
           <p id="pdScopeEmployeeStatus" class="field-hint" role="status" aria-live="polite">{% if payroll_selected_project %}Pilih Employee untuk melihat rekap Attendance.{% else %}Pilih Project pada filter di atas terlebih dahulu.{% endif %}</p>

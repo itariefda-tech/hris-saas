@@ -129,11 +129,18 @@ def test_v8_policy_evidence_is_versioned_without_approval(configured_setup):
     assert loaded['project_policy']['evidence']['daily']['reference'] == '41_Engine_Master!ENG-07'
 
 
-def policy_api(fixture,method='GET',body=None,key='',site=50300,employee_id=None):
+def policy_api(fixture,method='GET',body=None,key='',site=50300,employee_id=None,employee_ids=None):
     application,actor,_,_=fixture
     if employee_id is not None and body is not None and 'expected_project_version' not in body:
         body = {**body, 'expected_project_version': 0}
-    scope = '&scope=employee&employee_id='+str(employee_id) if employee_id is not None else '&scope=project'
+    if employee_ids is not None:
+        scope = '&scope=employee'
+        if body is not None and 'employee_ids' not in body:
+            body = {**body, 'employee_ids': employee_ids}
+    elif employee_id is not None:
+        scope = '&scope=employee&employee_id='+str(employee_id)
+    else:
+        scope = '&scope=project'
     with application.test_request_context(f'/api/payroll/setup/policy?site_id={site}&period=2026-07{scope}',method=method,json=body,headers={'Idempotency-Key':key}):
         p.session['user']={'tenant_id':actor.tenant_id}
         return application.make_response(application.view_functions['payroll_project_policy']())
@@ -297,6 +304,47 @@ def test_employee_policy_scope_saves_immutable_independent_revisions_and_review(
     conn.rollback()
     denied=policy_api(fixture,employee_id=50500,site=other_site)
     assert denied.status_code==403
+
+
+def test_bulk_employee_policy_scope_saves_revisions_and_resolves_ptkp(configured_setup):
+    fixture, _, conn, _, _, _ = configured_setup
+    conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300")
+    conn.commit()
+
+    payload = policy_payload()
+    payload['settings']['tax_method'] = 'GROSS'
+    payload['employee_ids'] = [50500, 50501]
+
+    res = policy_api(fixture, 'POST', payload, 'bulk-policy-50500-50501-v1', employee_ids=[50500, 50501])
+    assert res.status_code == 200, res.get_json()
+    data = res.get_json()['data']
+    assert data['bulk_saved_count'] == 2
+    assert set(data['employee_ids']) == {50500, 50501}
+    assert data['mode'] == 'bulk'
+
+    revs = conn.execute("SELECT employee_id, version_no FROM payroll_setup_employee_policy_revisions WHERE tenant_id=50100 AND site_id=50300 AND period='2026-07'").fetchall()
+    by_emp = {r[0]: r[1] for r in revs}
+    assert set(by_emp) == {50500, 50501}
+    assert by_emp[50500] == 1
+    assert by_emp[50501] == 1
+
+    review = review_api(fixture)
+    assert review.status_code == 200
+    emp_drafts = [d for d in review.get_json()['data']['drafts'] if d['scope'] == 'EMPLOYEE']
+    assert len(emp_drafts) == 2
+
+
+def test_bulk_employee_policy_rejects_empty_or_unscoped_employees(configured_setup):
+    fixture, _, conn, _, _, other_site = configured_setup
+    payload = policy_payload()
+
+    res_empty = policy_api(fixture, 'POST', payload, 'bulk-empty-v1', employee_ids=[])
+    assert res_empty.status_code == 422
+    assert res_empty.get_json()['reason'] == 'SETUP_EMPLOYEES_REQUIRED'
+
+    res_unscoped = policy_api(fixture, 'POST', payload, 'bulk-unscoped-v1', employee_ids=[99999])
+    assert res_unscoped.status_code == 403
+    assert res_unscoped.get_json()['reason'] == 'SETUP_EMPLOYEE_SCOPE_DENIED'
 
 
 def test_employee_policy_uses_project_default_until_employee_override(configured_setup):

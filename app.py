@@ -10695,20 +10695,78 @@ def create_app() -> Flask:
         if scope not in ("project", "employee"):
             return jsonify(ok=False, reason="SETUP_INVALID_SCOPE"), 422
         employee_id = None
+        employee_ids = None
+        body = request.get_json(silent=True) if writing else None
         if scope == "employee":
-            raw_employee_id = request.args.get("employee_id", "")
-            if not raw_employee_id.isascii() or not raw_employee_id.isdecimal() or int(raw_employee_id) <= 0:
-                return jsonify(ok=False, reason="SETUP_EMPLOYEE_REQUIRED"), 422
-            employee_id = int(raw_employee_id)
+            has_explicit_bulk = (isinstance(body, dict) and "employee_ids" in body) or ("employee_ids" in request.args) or (request.args.get("bulk") == "1") or (request.args.get("mode") == "bulk")
+            if has_explicit_bulk:
+                raw_employee_ids = (body.get("employee_ids") if isinstance(body, dict) else None)
+                if raw_employee_ids is None and "employee_ids" in request.args:
+                    raw_employee_ids = request.args.getlist("employee_ids")
+                if writing or raw_employee_ids is not None:
+                    if not isinstance(raw_employee_ids, list):
+                        return jsonify(ok=False, reason="SETUP_EMPLOYEES_REQUIRED"), 422
+                    try:
+                        employee_ids = [int(x) for x in raw_employee_ids if str(x).isdigit() and int(x) > 0]
+                    except (ValueError, TypeError):
+                        employee_ids = []
+                    if not employee_ids:
+                        return jsonify(ok=False, reason="SETUP_EMPLOYEES_REQUIRED"), 422
+            else:
+                raw_employee_id = request.args.get("employee_id", "")
+                if not raw_employee_id.isascii() or not raw_employee_id.isdecimal() or int(raw_employee_id) <= 0:
+                    return jsonify(ok=False, reason="SETUP_EMPLOYEE_REQUIRED"), 422
+                employee_id = int(raw_employee_id)
         elif request.args.get("employee_id"):
             return jsonify(ok=False, reason="SETUP_INVALID_SCOPE"), 422
         if writing and not request.is_json:
             return jsonify(ok=False, reason="SETUP_JSON_REQUIRED"), 400
-        body = request.get_json(silent=True) if writing else None
         period = body.get("period") if isinstance(body, dict) else request.args.get("period")
         previous_calculation_scheme = project.get("payroll_calculation_scheme") or PAYROLL_SCHEME_PRORATED
         conn = _db_connect()
         try:
+            if employee_ids is not None:
+                service = SetupConfigurationService(conn, tenant_id, project["id"],
+                    {"tenant_id": tenant_id, "site_id": project["id"], "fingerprint": f'policy:{tenant_id}:{project["id"]}:bulk:{period}'})
+                if writing:
+                    saved_count = service.save_bulk_employee_policy_draft(
+                        int(user.id), body, request.headers.get("Idempotency-Key", ""), employee_ids=employee_ids)
+                    data = {
+                        "bulk_saved_count": saved_count,
+                        "employee_ids": employee_ids,
+                        "scope": "employee",
+                        "mode": "bulk",
+                        "period": period,
+                    }
+                    response = jsonify(ok=True, data=data)
+                    response.headers["Cache-Control"] = "no-store"
+                    return response
+                else:
+                    conn.execute("PRAGMA query_only=ON")
+                    conn.execute("BEGIN")
+                    data = service.policy_contract(period, employee_id=None)
+                    data["project"] = {"id": project["id"], "name": project["name"],
+                        "payroll_cutoff_scheme": project.get("payroll_cutoff_scheme") or "MONTH_END"}
+                    data["scope"] = "employee"
+                    data["mode"] = "bulk"
+                    data["can_save"] = bool(service.employee_policy_available() and _tenant_user_has_permission(user, "manage_payroll"))
+                    response = jsonify(ok=True, data=data)
+                    response.headers["Cache-Control"] = "no-store"
+                    return response
+            elif scope == "employee" and employee_id is None:
+                service = SetupConfigurationService(conn, tenant_id, project["id"],
+                    {"tenant_id": tenant_id, "site_id": project["id"], "fingerprint": f'policy:{tenant_id}:{project["id"]}:bulk:{period}'})
+                conn.execute("PRAGMA query_only=ON")
+                conn.execute("BEGIN")
+                data = service.policy_contract(period, employee_id=None)
+                data["project"] = {"id": project["id"], "name": project["name"],
+                    "payroll_cutoff_scheme": project.get("payroll_cutoff_scheme") or "MONTH_END"}
+                data["scope"] = "employee"
+                data["mode"] = "bulk"
+                data["can_save"] = bool(service.employee_policy_available() and _tenant_user_has_permission(user, "manage_payroll"))
+                response = jsonify(ok=True, data=data)
+                response.headers["Cache-Control"] = "no-store"
+                return response
             if employee_id is None:
                 row = conn.execute('''SELECT source_fingerprint FROM payroll_setup_configuration_revisions
                     WHERE tenant_id=? AND site_id=? AND period=? ORDER BY version_no DESC LIMIT 1''',

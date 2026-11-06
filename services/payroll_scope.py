@@ -1,12 +1,55 @@
 """Read-only Payroll cohorts from dated canonical Assignment and Site identity."""
 
 
-def project_employees(conn, *, tenant_id, site_id, period_start, period_end):
-    has_finance = bool(conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='employee_payroll_finance_profiles'").fetchone())
+def resolve_employee_ptkp(conn, *, tenant_id, employee_id, period):
+    period_key = str(period)[:7] if period else ""
     has_history = bool(conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='employee_ptkp_history'").fetchone())
+    has_finance = bool(conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='employee_payroll_finance_profiles'").fetchone())
+    ptkp = None
+    if has_history and period_key:
+        h = conn.execute("""SELECT ptkp_status FROM employee_ptkp_history
+            WHERE employee_id=? AND tenant_id=? AND deleted_at IS NULL
+              AND effective_month <= ?
+              AND (effective_month_end IS NULL OR effective_month_end = '' OR effective_month_end >= ?)
+            ORDER BY effective_month DESC, id DESC LIMIT 1""",
+            (employee_id, tenant_id, period_key, period_key)).fetchone()
+        if h and h[0]:
+            ptkp = str(h[0]).strip().upper()
+    if not ptkp and has_history:
+        h2 = conn.execute("""SELECT ptkp_status FROM employee_ptkp_history
+            WHERE employee_id=? AND tenant_id=? AND deleted_at IS NULL
+            ORDER BY effective_month DESC, id DESC LIMIT 1""",
+            (employee_id, tenant_id)).fetchone()
+        if h2 and h2[0]:
+            ptkp = str(h2[0]).strip().upper()
+    if not ptkp and has_finance:
+        f = conn.execute("SELECT ptkp_status FROM employee_payroll_finance_profiles WHERE employee_id=? AND deleted_at IS NULL", (employee_id,)).fetchone()
+        if f and f[0]:
+            ptkp = str(f[0]).strip().upper()
+    if not ptkp:
+        r = conn.execute("SELECT status_nikah, number_of_dependents FROM employees WHERE id=? AND tenant_id=?", (employee_id, tenant_id)).fetchone()
+        if r:
+            mar = str(r['status_nikah'] or '').strip().lower() in ('married', 'menikah', 'kawin')
+            dep = max(0, min(3, int(r['number_of_dependents'] or 0)))
+            sp = 0
+            if has_finance:
+                s_row = conn.execute("SELECT spouse_has_income FROM employee_payroll_finance_profiles WHERE employee_id=? AND deleted_at IS NULL", (employee_id,)).fetchone()
+                if s_row and s_row[0]:
+                    sp = 1
+            if not mar:
+                ptkp = f"TK/{dep}"
+            elif sp == 1:
+                ptkp = f"K/I/{dep}"
+            else:
+                ptkp = f"K/{dep}"
+        else:
+            ptkp = "TK/0"
+    return ptkp or "TK/0"
 
+
+def project_employees(conn, *, tenant_id, site_id, period_start, period_end):
     rows = conn.execute(
-        """SELECT e.id, e.name, e.email, e.status_nikah, e.number_of_dependents FROM employees e
+        """SELECT e.id, e.name, e.email FROM employees e
            WHERE e.tenant_id=? AND EXISTS (
                SELECT 1 FROM assignments a JOIN sites s ON s.id=a.site_id
                WHERE a.employee_id=e.id AND a.tenant_id=e.tenant_id
@@ -18,40 +61,10 @@ def project_employees(conn, *, tenant_id, site_id, period_start, period_end):
         (tenant_id, site_id, period_end, period_start),
     ).fetchall()
 
-    period_key = str(period_start)[:7] if period_start else ""
     result = []
     for r in rows:
         item = dict(id=r['id'], name=r['name'], email=r['email'])
-        ptkp = None
-        if has_history:
-            if period_key:
-                h = conn.execute("""SELECT ptkp_status FROM employee_ptkp_history
-                    WHERE employee_id=? AND tenant_id=? AND deleted_at IS NULL
-                      AND effective_month <= ?
-                      AND (effective_month_end IS NULL OR effective_month_end = '' OR effective_month_end >= ?)
-                    ORDER BY effective_month DESC, id DESC LIMIT 1""",
-                    (r['id'], tenant_id, period_key, period_key)).fetchone()
-                if h and h[0]: ptkp = str(h[0]).strip().upper()
-            if not ptkp:
-                h2 = conn.execute("""SELECT ptkp_status FROM employee_ptkp_history
-                    WHERE employee_id=? AND tenant_id=? AND deleted_at IS NULL
-                    ORDER BY effective_month DESC, id DESC LIMIT 1""",
-                    (r['id'], tenant_id)).fetchone()
-                if h2 and h2[0]: ptkp = str(h2[0]).strip().upper()
-        if not ptkp and has_finance:
-            f = conn.execute("SELECT ptkp_status FROM employee_payroll_finance_profiles WHERE employee_id=? AND deleted_at IS NULL", (r['id'],)).fetchone()
-            if f and f[0]: ptkp = str(f[0]).strip().upper()
-        if not ptkp:
-            mar = str(r['status_nikah'] or '').strip().lower() in ('married', 'menikah', 'kawin')
-            dep = max(0, min(3, int(r['number_of_dependents'] or 0)))
-            sp = 0
-            if has_finance:
-                s_row = conn.execute("SELECT spouse_has_income FROM employee_payroll_finance_profiles WHERE employee_id=? AND deleted_at IS NULL", (r['id'],)).fetchone()
-                if s_row and s_row[0]: sp = 1
-            if not mar: ptkp = f"TK/{dep}"
-            elif sp == 1: ptkp = f"K/I/{dep}"
-            else: ptkp = f"K/{dep}"
-        item['ptkp_status'] = ptkp
+        item['ptkp_status'] = resolve_employee_ptkp(conn, tenant_id=tenant_id, employee_id=r['id'], period=period_start)
         result.append(item)
     return result
 

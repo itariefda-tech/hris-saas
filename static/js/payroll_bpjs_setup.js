@@ -133,11 +133,14 @@
       snapshot = data.bpjs;
       canSave = data.can_save;
       employeeScope = target.scope === 'employee';
+      const isBulk = employeeScope && target.mode === 'bulk';
       root.querySelector('#pdBpjsEmployeeFields').hidden = !employeeScope;
       root.querySelector('[data-bpjs-employee-column]').hidden = !employeeScope;
-      root.querySelector('#pdBpjsScopeHint').textContent = employeeScope
-        ? 'Pengaturan untuk Employee dan periode terpilih. Nilai awal mengikuti Project; setelah disimpan, pengaturan berlaku khusus untuk Employee ini.'
-        : 'Project menyediakan default wilayah, upah minimum dan kelas risiko. Kepesertaan serta upah BPJS ditetapkan pada scope Employee.';
+      root.querySelector('#pdBpjsScopeHint').textContent = isBulk
+        ? 'Pengaturan massal untuk beberapa Employee sekaligus. Nilai upah yang dilaporkan akan diterapkan untuk seluruh Employee yang dipilih.'
+        : (employeeScope
+          ? 'Pengaturan untuk Employee dan periode terpilih. Nilai awal mengikuti Project; setelah disimpan, pengaturan berlaku khusus untuk Employee ini.'
+          : 'Project menyediakan default wilayah, upah minimum dan kelas risiko. Kepesertaan serta upah BPJS ditetapkan pada scope Employee.');
       fields.forEach(el => { el.value = snapshot.policy[el.dataset.bpjsField]; el.disabled = !data.can_save; });
 
       const provinces = snapshot.provincial_minimum_wages || [];
@@ -169,10 +172,17 @@
         syncPicker();
       }
       const membership = snapshot.membership || {};
-      root.querySelector('#pdBpjsMembership').textContent = `Kesehatan: ${membership.bpjs_health_number || 'nomor belum tersedia'} · ${membership.bpjs_health_status || 'status belum tersedia'} | Ketenagakerjaan: ${membership.bpjs_employment_number || 'nomor belum tersedia'} · ${membership.bpjs_employment_status || 'status belum tersedia'}`;
+      const membershipEl = root.querySelector('#pdBpjsMembership');
       const link = root.querySelector('#pdBpjsFinanceLink');
-      if (data.employee_finance_url) link.href = data.employee_finance_url;
-      else link.removeAttribute('href');
+      if (isBulk) {
+        membershipEl.textContent = 'Mode Bulk: Upah dan kepesertaan yang diatur di bawah ini akan diterapkan sekaligus ke semua Employee yang dipilih.';
+        link.hidden = true;
+      } else {
+        membershipEl.textContent = `Kesehatan: ${membership.bpjs_health_number || 'nomor belum tersedia'} · ${membership.bpjs_health_status || 'status belum tersedia'} | Ketenagakerjaan: ${membership.bpjs_employment_number || 'nomor belum tersedia'} · ${membership.bpjs_employment_status || 'status belum tersedia'}`;
+        link.hidden = false;
+        if (data.employee_finance_url) link.href = data.employee_finance_url;
+        else link.removeAttribute('href');
+      }
       const body = root.querySelector('#pdBpjsRules'); body.replaceChildren();
       snapshot.programs.forEach(rule => {
         const row = node('tr'); row.dataset.bpjsProgram = rule.program;

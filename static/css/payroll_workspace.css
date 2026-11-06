@@ -3272,6 +3272,69 @@ html[data-theme="light"] .payroll-workspace .pd-employee-scope-icon {
 
 }
 
+/* ── Bulk Employee Selection List (Payroll Scope) ── */
+.payroll-workspace .pd-employee-bulk-container {
+  margin-top: 10px;
+}
+.payroll-workspace .pd-employee-bulk-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+  background: color-mix(in srgb, var(--panel) 75%, var(--border));
+}
+.payroll-workspace .pd-employee-bulk-list {
+  max-height: 280px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 0 0 12px 12px;
+  background: var(--panel);
+}
+.payroll-workspace .pd-employee-bulk-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.payroll-workspace .pd-employee-bulk-option:last-child {
+  border-bottom: 0;
+}
+.payroll-workspace .pd-employee-bulk-option:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.payroll-workspace .pd-employee-bulk-option input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.payroll-workspace .pd-employee-bulk-name {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 750;
+  color: var(--text);
+}
+.payroll-workspace .pd-employee-bulk-meta {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.payroll-workspace .pd-employee-bulk-ptkp {
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.03em;
+}
+
 /* ── Rekap Attendance KPI Cards (Employee Mode) ── */
 
 .payroll-workspace .pd-attendance-panel {

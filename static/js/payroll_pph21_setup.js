@@ -145,12 +145,17 @@
   window.PayrollPph21Setup={
     render(data,target) {
       view=data.pph21; employee=target.scope==='employee';canSave=!!data.can_save;
+      const isBulk = employee && target.mode === 'bulk';
       currentTarget=target;
       companyOption=view?.employer_option || null;
       projectName=(data.project && data.project.name) ? data.project.name.trim().toUpperCase() : '';
       if(!view) { root.hidden=true;return; } root.hidden=false;
       root.querySelector('#pdPph21Employee').hidden=!employee;
-      root.querySelector('#pdPph21ScopeHint').textContent=employee?'Setup pajak untuk Employee dan masa terpilih. Hasil bulanan/tahunan tersedia pada rincian Generate; saldo kumulatif harus ditelaah satu pemberi kerja lintas Project.':'Project menyediakan default pemberi kerja dan metode. Klasifikasi, PTKP, penghasilan dan saldo pajak diisi khusus pada scope Employee.';
+      root.querySelector('#pdPph21ScopeHint').textContent=isBulk
+        ? 'Setup pajak massal untuk seluruh Employee yang dipilih pada masa ini. Status PTKP dipertahankan otomatis sesuai profil/histori masing-masing Employee.'
+        : (employee
+          ? 'Setup pajak untuk Employee dan masa terpilih. Hasil bulanan/tahunan tersedia pada rincian Generate; saldo kumulatif harus ditelaah satu pemberi kerja lintas Project.'
+          : 'Project menyediakan default pemberi kerja dan metode. Klasifikasi, PTKP, penghasilan dan saldo pajak diisi khusus pada scope Employee.');
       fields.forEach(el=>{el.value=view.policy[el.dataset.pphField];el.disabled=!canSave;});
 
       // Set up employer dropdown toggle and default value
@@ -182,8 +187,28 @@
 
       root.querySelector('#pdTaxDaily').value=view.policy.daily_payments.map(row=>`${row.gross};${row.days}`).join('\n');
       const f=view.finance||{};
-      root.querySelector('#pdTaxFinance').textContent=`Identitas pajak: ${f.tax_number||'belum tersedia'} · PTKP Finance: ${f.ptkp_status||'belum tersedia'}`;
-      const link=root.querySelector('#pdTaxFinanceLink');if(data.employee_finance_url)link.href=data.employee_finance_url;else link.removeAttribute('href');
+      const taxFinanceEl = root.querySelector('#pdTaxFinance');
+      const link=root.querySelector('#pdTaxFinanceLink');
+      const copyFinanceBtn = root.querySelector('#pdTaxCopyFinance');
+      const ptkpInput = root.querySelector('#pdTaxPtkp');
+      const taxCategory = root.querySelector('#pdTaxCategory');
+      const dailyRow = root.querySelector('#pdTaxDailyRow');
+
+      if (isBulk) {
+        taxFinanceEl.textContent = 'Mode Bulk: Status PTKP masing-masing Employee dipertahankan otomatis sesuai data profil/histori master data.';
+        link.hidden = true;
+        copyFinanceBtn.hidden = true;
+        ptkpInput.value = 'Sesuai PTKP masing-masing Employee (Otomatis)';
+        ptkpInput.readOnly = true;
+        taxCategory.textContent = 'TER mengikuti PTKP masing-masing Employee';
+        if (dailyRow) dailyRow.hidden = true;
+      } else {
+        taxFinanceEl.textContent = `Identitas pajak: ${f.tax_number||'belum tersedia'} · PTKP Finance: ${f.ptkp_status||'belum tersedia'}`;
+        link.hidden = false;
+        copyFinanceBtn.hidden = false;
+        if(data.employee_finance_url)link.href=data.employee_finance_url;else link.removeAttribute('href');
+      }
+
       const pending=root.querySelector('#pdPph21Pending');pending.replaceChildren();
       if(view.pending.length){const list=node('ul');view.pending.forEach(message=>list.append(node('li',message)));pending.append(list);}
       root.querySelector('#pdPph21State').textContent=view.ready?(employee?'Setup lengkap':'Default Project tersimpan'):'Perlu dilengkapi';
@@ -193,8 +218,7 @@
       Object.entries(view.monthly_rules).forEach(([c,rows])=>{const details=node('details');details.append(node('summary',`Bulanan · tabel TER ${c}`),rulesTable(['Bruto sampai dengan (Rp)','Tarif %'],rows.map(row=>[row.upper==null?'Di atas batas terakhir':rupiah(row.upper),row.percent])));rules.append(details);});
       rules.append(node('h5','Tahunan · tarif progresif Pasal 17'),rulesTable(['PKP sampai dengan (Rp)','Tarif marginal %'],view.annual_brackets.map(row=>[row.upper==null?'Di atas Rp5 miliar':rupiah(row.upper),row.percent])));
       selectTab(tabs[0]);conditions();this.setBusy(false);root.querySelector('#pdPph21Unsaved').hidden=true;
-      if (employee && target.employeeId) {
-        const ptkpInput = root.querySelector('#pdTaxPtkp');
+      if (employee && target.employeeId && !isBulk) {
         if (!ptkpInput.value || ptkpInput.value.trim() === '') {
           syncPtkpFromApi(false);
         }
@@ -204,7 +228,11 @@
       if(!view || !/^2026-/.test(root.querySelector('#pdPolicyTaxPeriod').value))return undefined;
       if(!employee)return {...view.policy,...Object.fromEntries(fields.filter(el=>['facility'].includes(el.dataset.pphField)).map(el=>[el.dataset.pphField,el.value.trim()])),employer_reference:employer.value.trim()};
       const daily=root.querySelector('#pdTaxDaily').value.trim();
-      return {...view.policy,...Object.fromEntries(fields.map(el=>[el.dataset.pphField,el.value.trim()])),employer_reference:employer.value.trim(),daily_payments:daily?daily.split(/\r?\n/).filter(s=>s.trim()).map(line=>{const pair=line.split(';');return {gross:pair.length===2?pair[0].trim():'INVALID',days:pair[1]?.trim()||''};}):[]};
+      const readFields = Object.fromEntries(fields.map(el=>[el.dataset.pphField,el.value.trim()]));
+      if (currentTarget?.mode === 'bulk' || (readFields.ptkp && (readFields.ptkp.includes('Otomatis') || readFields.ptkp.includes('Employee')))) {
+        readFields.ptkp = 'AUTO';
+      }
+      return {...view.policy,...readFields,employer_reference:employer.value.trim(),daily_payments:daily?daily.split(/\r?\n/).filter(s=>s.trim()).map(line=>{const pair=line.split(';');return {gross:pair.length===2?pair[0].trim():'INVALID',days:pair[1]?.trim()||''};}):[]};
     },
     setBusy(busy) {
       root.querySelectorAll('input,select,textarea,#pdTaxCopyFinance').forEach(el=>{el.disabled=busy||!canSave;});
