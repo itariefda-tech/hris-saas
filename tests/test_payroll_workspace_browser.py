@@ -156,7 +156,7 @@ def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace
     assert page.locator('#btnSavePayrollProfile').inner_text() == 'Saved Profile'
     assert page.locator('#btnLoadSavedPayrollProfile').inner_text() == 'Load Saved'
     assert page.locator('#btnGeneratePayroll').inner_text() == 'Generate'
-    assert page.locator('#payrollTaxStatus option[value="TK2"], #payrollTaxStatus option[value="TK3"]').count() == 2
+    assert page.locator('#payrollTaxStatus').count() == 0
     assert page.locator('#payrollIsThrPeriod').locator('xpath=ancestor::*[contains(@class,"payroll-generate-only-section")]').count() == 1
     assert 'Log Saved' in page.locator('#payrollProfileSaveStatus').inner_text()
     page.locator('#btnPayrollProfileInfo').click()
@@ -169,7 +169,6 @@ def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace
     page.locator("#potonganAbsen").fill("0")
     page.locator('[data-payroll-deduction="loan"]').fill("350000")
     page.locator("#payrollOvertimeRate").fill("90000")
-    page.locator("#payrollTaxStatus").select_option("TK1")
     assert page.locator('#btnGeneratePayroll').is_disabled()
     assert 'belum disimpan' in page.locator('#payrollProfileSaveStatus').inner_text()
     posted = []

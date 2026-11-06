@@ -500,7 +500,7 @@
 
 
 
-      tax_status: document.getElementById('payrollTaxStatus')?.value || '',
+      tax_status: document.getElementById('payrollTaxStatus')?.value || window._currentEmployeeProfileTaxStatus || '',
 
 
 
@@ -565,7 +565,8 @@
 
 
 
-    document.getElementById('payrollTaxStatus').value = profile.tax_status || '';
+    if (document.getElementById('payrollTaxStatus')) document.getElementById('payrollTaxStatus').value = profile.tax_status || '';
+    window._currentEmployeeProfileTaxStatus = profile.tax_status || '';
 
 
 
@@ -600,6 +601,7 @@
                 ptkpBadge.className = 'exec-badge-pill exec-badge-pill--blue';
                 const taxInput = document.getElementById('payrollTaxStatus');
                 if (taxInput && !taxInput.value) taxInput.value = val;
+                window._currentEmployeeProfileTaxStatus = val;
               }
             })
             .catch(() => {});
