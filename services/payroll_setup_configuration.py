@@ -632,6 +632,10 @@ class SetupConfigurationService:
 
                 emp_incoming = deepcopy(incoming)
                 if 'bpjs_policy' in emp_incoming:
+                    if latest and latest.get('settings', {}).get('bpjs_policy', {}).get('health_extra_dependents'):
+                        if not emp_incoming['bpjs_policy'].get('health_extra_dependents'):
+                            emp_incoming['bpjs_policy']['health_extra_dependents'] = latest['settings']['bpjs_policy']['health_extra_dependents']
+                            emp_incoming['bpjs_policy']['health_family_consent'] = latest['settings']['bpjs_policy'].get('health_family_consent', '')
                     try:
                         emp_incoming = {**emp_incoming, 'bpjs_policy': normalize_bpjs(emp_incoming['bpjs_policy'], employee=True),
                                         'bpjs_rule_reference': BPJS_VERSION}

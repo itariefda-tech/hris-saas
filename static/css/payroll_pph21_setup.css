@@ -1,6 +1,6 @@
 /* ── Employer source toggle (segmented 2-radio) ── */
-.pd-setup-scope { margin:0 0 8px; }
-.pd-segmented-control {
+.pph21-setup .pd-setup-scope { margin:0 0 8px; }
+.pph21-setup .pd-segmented-control {
   display: inline-flex;
   gap: 0;
   border: 1.5px solid var(--border);
@@ -8,7 +8,7 @@
   overflow: hidden;
   background: color-mix(in srgb, var(--panel) 80%, var(--border));
 }
-.pd-segmented-option {
+.pph21-setup .pd-segmented-option {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -21,22 +21,22 @@
   transition: background 0.15s, color 0.15s;
   border-right: 1.5px solid var(--border);
 }
-.pd-segmented-option:last-child { border-right: none; }
-.pd-segmented-option input[type="radio"] { display: none; }
-.pd-segmented-option:has(input:checked) {
+.pph21-setup .pd-segmented-option:last-child { border-right: none; }
+.pph21-setup .pd-segmented-option input[type="radio"] { display: none; }
+.pph21-setup .pd-segmented-option:has(input:checked) {
   background: linear-gradient(135deg, #2563eb, #1d4ed8);
   color: #fff;
 }
-.pd-segmented-option:hover:not(:has(input:checked)) {
+.pph21-setup .pd-segmented-option:hover:not(:has(input:checked)) {
   background: color-mix(in srgb, var(--panel) 60%, var(--border));
   color: var(--text);
 }
-.pd-segmented-option:has(input:disabled) { opacity: 0.45; cursor: not-allowed; }
-html[data-theme="light"] .pd-segmented-control {
+.pph21-setup .pd-segmented-option:has(input:disabled) { opacity: 0.45; cursor: not-allowed; }
+html[data-theme="light"] .pph21-setup .pd-segmented-control {
   background: #f1f5f9;
   border-color: #cbd5e1;
 }
-html[data-theme="light"] .pd-segmented-option { border-color: #cbd5e1; }
+html[data-theme="light"] .pph21-setup .pd-segmented-option { border-color: #cbd5e1; }
 
 /* ── Tab nav ── */
 .pph21-tabs { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 16px; }

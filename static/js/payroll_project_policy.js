@@ -315,6 +315,17 @@
 
     for (const key of policyFields) form.elements[key].value = data.project_policy[key] || '';
 
+    const projectDaily = data.project_policy?.daily_treatment;
+    if (form.elements['daily_treatment']) {
+      if (projectDaily && projectDaily !== '') {
+        form.elements['daily_treatment'].value = (projectDaily === 'UNRESOLVED' && !data.saved)
+          ? 'ATTENDANCE_DUTY_BASED'
+          : projectDaily;
+      } else {
+        form.elements['daily_treatment'].value = 'ATTENDANCE_DUTY_BASED';
+      }
+    }
+
 
 
     for (const key of settingsFields) form.elements[key].value = data.settings[key] || '';
@@ -630,7 +641,6 @@
           show('Pilih minimal satu Employee sebelum menyimpan policy.', true);
           return;
         }
-        payload.employee_ids = target.employeeIds.map(Number);
       } else if (!target.employeeId) {
         show('Pilih Employee sebelum menyimpan policy.', true);
         return;
@@ -640,25 +650,22 @@
     const requestUrl = url(target, period);
 
     const payload = {
-
       period, expected_version: current.saved?.version_no || 0,
-
       project_policy: {...Object.fromEntries(policyFields.map(key => [key, form.elements[key].value.trim()])),
         evidence: current.project_policy.evidence},
-
       payroll_calculation_scheme: calculationScheme?.value || 'PRORATED_ATTENDANCE',
-
       settings: {...Object.fromEntries(settingsFields.map(key => [key, form.elements[key].value.trim()])),
-
         bpjs_programs:current.settings.bpjs_programs, bpjs_policy:window.PayrollBpjsSetup.read(), pph21_policy:window.PayrollPph21Setup.read()},
-
       components:readComponents(),
-
       reason: (form.elements.reason?.value || '').trim() || 'Pembaruan policy payroll',
-
     };
 
-    if (target.scope === 'employee') payload.expected_project_version = current.project_default_version || 0;
+    if (target.scope === 'employee') {
+      payload.expected_project_version = current.project_default_version || 0;
+      if (target.mode === 'bulk') {
+        payload.employee_ids = target.employeeIds.map(Number);
+      }
+    }
 
     if (!payload.reason) { payload.reason = 'Pembaruan policy payroll'; }
 

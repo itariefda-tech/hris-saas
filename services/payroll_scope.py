@@ -49,7 +49,7 @@ def resolve_employee_ptkp(conn, *, tenant_id, employee_id, period):
 
 def project_employees(conn, *, tenant_id, site_id, period_start, period_end):
     rows = conn.execute(
-        """SELECT e.id, e.name, e.email FROM employees e
+        """SELECT e.id, e.name, e.email, e.status_nikah, e.number_of_dependents FROM employees e
            WHERE e.tenant_id=? AND EXISTS (
                SELECT 1 FROM assignments a JOIN sites s ON s.id=a.site_id
                WHERE a.employee_id=e.id AND a.tenant_id=e.tenant_id
@@ -63,7 +63,13 @@ def project_employees(conn, *, tenant_id, site_id, period_start, period_end):
 
     result = []
     for r in rows:
-        item = dict(id=r['id'], name=r['name'], email=r['email'])
+        item = dict(
+            id=r['id'],
+            name=r['name'],
+            email=r['email'],
+            status_nikah=r['status_nikah'] or '',
+            number_of_dependents=int(r['number_of_dependents'] or 0),
+        )
         item['ptkp_status'] = resolve_employee_ptkp(conn, tenant_id=tenant_id, employee_id=r['id'], period=period_start)
         result.append(item)
     return result

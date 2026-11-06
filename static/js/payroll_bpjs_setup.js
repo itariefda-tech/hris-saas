@@ -9,6 +9,7 @@
   let snapshot = null;
   let employeeScope = false;
   let canSave = false;
+  let currentTarget = null;
   const node = (tag, text) => { const el = document.createElement(tag); if (text != null) el.textContent = text; return el; };
   const statuses = () => Object.fromEntries([...root.querySelectorAll('[data-bpjs-participation]')].map(el => [el.dataset.bpjsParticipation, el.value]));
 
@@ -133,6 +134,7 @@
       snapshot = data.bpjs;
       canSave = data.can_save;
       employeeScope = target.scope === 'employee';
+      currentTarget = target;
       const isBulk = employeeScope && target.mode === 'bulk';
       root.querySelector('#pdBpjsEmployeeFields').hidden = !employeeScope;
       root.querySelector('[data-bpjs-employee-column]').hidden = !employeeScope;
@@ -142,6 +144,62 @@
           ? 'Pengaturan untuk Employee dan periode terpilih. Nilai awal mengikuti Project; setelah disimpan, pengaturan berlaku khusus untuk Employee ini.'
           : 'Project menyediakan default wilayah, upah minimum dan kelas risiko. Kepesertaan serta upah BPJS ditetapkan pada scope Employee.');
       fields.forEach(el => { el.value = snapshot.policy[el.dataset.bpjsField]; el.disabled = !data.can_save; });
+
+      const familyInput = root.querySelector('#pdBpjsFamily');
+      const familyConsentInput = root.querySelector('#pdBpjsFamilyConsent');
+      const familyHint = root.querySelector('#pdBpjsFamilyHint');
+      const familyConsentHint = root.querySelector('#pdBpjsFamilyConsentHint');
+      const personalMsg = 'Nilai ditampilkan atau diinput pilih Employee personal';
+
+      if (isBulk) {
+        if (familyInput) {
+          familyInput.disabled = true;
+          familyInput.value = '';
+          familyInput.classList.add('pd-input-personal-disabled');
+          familyInput.dataset.originalPlaceholder = familyInput.dataset.originalPlaceholder || familyInput.placeholder;
+          familyInput.placeholder = personalMsg;
+        }
+        if (familyConsentInput) {
+          familyConsentInput.disabled = true;
+          familyConsentInput.value = '';
+          familyConsentInput.classList.add('pd-input-personal-disabled');
+          familyConsentInput.dataset.originalPlaceholder = familyConsentInput.dataset.originalPlaceholder || familyConsentInput.placeholder;
+          familyConsentInput.placeholder = personalMsg;
+        }
+        if (familyHint) {
+          familyHint.dataset.originalText = familyHint.dataset.originalText || familyHint.textContent;
+          familyHint.textContent = personalMsg;
+          familyHint.classList.add('pd-personal-hint-active');
+        }
+        if (familyConsentHint) {
+          familyConsentHint.dataset.originalText = familyConsentHint.dataset.originalText || familyConsentHint.textContent;
+          familyConsentHint.textContent = personalMsg;
+          familyConsentHint.classList.add('pd-personal-hint-active');
+          familyConsentHint.hidden = false;
+        }
+      } else {
+        if (familyInput) {
+          familyInput.classList.remove('pd-input-personal-disabled');
+          if (familyInput.dataset.originalPlaceholder !== undefined) {
+            familyInput.placeholder = familyInput.dataset.originalPlaceholder;
+          }
+        }
+        if (familyConsentInput) {
+          familyConsentInput.classList.remove('pd-input-personal-disabled');
+          if (familyConsentInput.dataset.originalPlaceholder !== undefined) {
+            familyConsentInput.placeholder = familyConsentInput.dataset.originalPlaceholder;
+          }
+        }
+        if (familyHint && familyHint.dataset.originalText) {
+          familyHint.textContent = familyHint.dataset.originalText;
+          familyHint.classList.remove('pd-personal-hint-active');
+        }
+        if (familyConsentHint && familyConsentHint.dataset.originalText) {
+          familyConsentHint.textContent = familyConsentHint.dataset.originalText;
+          familyConsentHint.classList.remove('pd-personal-hint-active');
+          familyConsentHint.hidden = true;
+        }
+      }
 
       const provinces = snapshot.provincial_minimum_wages || [];
       const syncPicker = () => {
@@ -229,12 +287,23 @@
     },
     read() {
       if (!snapshot.programs.length) return undefined;
-      return {...snapshot.policy,
+      const res = {...snapshot.policy,
         ...Object.fromEntries(fields.map(el => [el.dataset.bpjsField, el.value.trim()])),
         participation: employeeScope ? statuses() : snapshot.policy.participation};
+      if (employeeScope && currentTarget?.mode === 'bulk') {
+        res.health_extra_dependents = 0;
+        res.health_family_consent = '';
+      }
+      return res;
     },
     setBusy(busy) {
-      root.querySelectorAll('input, select').forEach(el => { el.disabled = busy || !canSave; });
+      root.querySelectorAll('input, select').forEach(el => {
+        if (currentTarget?.mode === 'bulk' && (el.id === 'pdBpjsFamily' || el.id === 'pdBpjsFamilyConsent')) {
+          el.disabled = true;
+        } else {
+          el.disabled = busy || !canSave;
+        }
+      });
     }
   };
 })();

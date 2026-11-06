@@ -68,12 +68,22 @@
     draftDirty = false;
     if (baseTemplateStatus) baseTemplateStatus.textContent = 'Nilai kontrak individual; tidak mengubah Saved Profile atau Generate Existing.';
     clearFields();
-    button.hidden = detail.scope !== 'employee';
-    if (submitButton) submitButton.hidden = detail.scope !== 'employee';
+    button.hidden = detail.scope !== 'employee' || detail.mode === 'bulk';
+    if (submitButton) submitButton.hidden = detail.scope !== 'employee' || detail.mode === 'bulk';
     if (retryButton) retryButton.hidden = true;
-    if (status) status.hidden = detail.scope !== 'employee';
+    if (status) status.hidden = detail.scope !== 'employee' || detail.mode === 'bulk';
     if (detail.scope !== 'employee') return;
     fields.forEach(({id}) => { const input = form.querySelector('#' + id); if (input) input.closest('[data-compensation-draft-field]').hidden = false; });
+    if (detail.mode === 'bulk') {
+      const lessSalary = form.querySelector('#payrollLessSalaryEmployee');
+      if (lessSalary) {
+        lessSalary.disabled = true;
+        lessSalary.value = '';
+        lessSalary.classList.add('pd-input-personal-disabled');
+        lessSalary.placeholder = 'Nilai ditampilkan atau diinput pilih Employee personal';
+      }
+      return;
+    }
     if (!context.employeeId || !siteId || !/^\d{4}-(0[1-9]|1[0-2])$/.test(context.period)) {
       setStatus('Pilih Employee dan periode terlebih dahulu.');
       setBusy(false);

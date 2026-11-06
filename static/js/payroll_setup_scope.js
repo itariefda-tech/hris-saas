@@ -294,26 +294,47 @@
 
 
 
-    profileCard.querySelectorAll('[data-employee-component]').forEach(el => {
+    const PERSONAL_COMPONENTS = ['LOAN', 'POTONGAN_LAIN', 'BACKPAY_CANDIDATE', 'LOGISTICS_REGISTRATION'];
+    const personalMsg = 'Nilai ditampilkan atau diinput pilih Employee personal';
 
+    profileCard.querySelectorAll('[data-employee-component]').forEach(el => {
       el.hidden = activeScope !== 'employee';
+      const isPersonal = el.dataset.personalField === 'true' || PERSONAL_COMPONENTS.includes(el.dataset.employeeComponent);
+      const hint = el.querySelector('.field-hint');
 
       el.querySelectorAll('input, select').forEach(inp => {
-
-        inp.disabled = activeScope !== 'employee' || !selectedEmployeeId;
-
+        if (activeScope === 'employee' && employeeMode === 'bulk' && isPersonal) {
+          inp.disabled = true;
+          inp.value = '';
+          inp.classList.add('pd-input-personal-disabled');
+          inp.dataset.originalPlaceholder = inp.dataset.originalPlaceholder ?? inp.placeholder;
+          inp.placeholder = personalMsg;
+        } else {
+          inp.disabled = activeScope !== 'employee' || !hasEmployeeTarget;
+          inp.classList.remove('pd-input-personal-disabled');
+          if (inp.dataset.originalPlaceholder !== undefined) {
+            inp.placeholder = inp.dataset.originalPlaceholder;
+          }
+        }
       });
 
+      if (hint) {
+        if (activeScope === 'employee' && employeeMode === 'bulk' && isPersonal) {
+          hint.dataset.originalText = hint.dataset.originalText ?? hint.textContent;
+          hint.textContent = personalMsg;
+          hint.classList.add('pd-personal-hint-active');
+          hint.hidden = false;
+        } else if (hint.dataset.originalText) {
+          hint.textContent = hint.dataset.originalText;
+          hint.classList.remove('pd-personal-hint-active');
+        }
+      }
     });
 
-
-
     const salaryBaseInput = profileCard.querySelector('#salaryBase');
-
     if (salaryBaseInput) {
-
-      salaryBaseInput.required = activeScope === 'employee';
-
+      salaryBaseInput.required = activeScope === 'employee' && employeeMode === 'single';
+      salaryBaseInput.disabled = activeScope !== 'employee' || !hasEmployeeTarget;
     }
 
 
@@ -1939,9 +1960,19 @@
       const id = String(employee.id);
       const name = employee.name || 'Employee';
       const ptkp = employee.ptkp_status || '-';
-      const email = employee.email || '';
+      const rawMarital = (employee.status_nikah || '').trim();
+      let maritalLabel = 'Belum Menikah';
+      if (rawMarital) {
+        const s = rawMarital.toLowerCase();
+        if (['married', 'menikah', 'kawin', 'k'].includes(s)) maritalLabel = 'Menikah';
+        else if (['single', 'lajang', 'belum menikah', 'belum_kawin', 'tk'].includes(s)) maritalLabel = 'Belum Menikah';
+        else if (['divorced', 'cerai', 'janda', 'duda'].includes(s)) maritalLabel = 'Cerai';
+        else maritalLabel = rawMarital.charAt(0).toUpperCase() + rawMarital.slice(1);
+      }
+      const depCount = Math.max(0, parseInt(employee.number_of_dependents ?? 0, 10) || 0);
+      const depLabel = `${depCount} Tanggungan`;
 
-      if (term && !name.toLowerCase().includes(term) && !ptkp.toLowerCase().includes(term) && !id.includes(term) && !email.toLowerCase().includes(term)) {
+      if (term && !name.toLowerCase().includes(term) && !ptkp.toLowerCase().includes(term) && !maritalLabel.toLowerCase().includes(term) && !depLabel.toLowerCase().includes(term)) {
         return;
       }
       visibleCount++;
@@ -1971,7 +2002,7 @@
       strong.textContent = name;
       const meta = document.createElement('span');
       meta.className = 'pd-employee-bulk-meta';
-      meta.textContent = `ID: ${id}${email ? ' · ' + email : ''}`;
+      meta.textContent = `${maritalLabel} · ${depLabel}`;
       info.append(strong, meta);
 
       const tags = document.createElement('div');

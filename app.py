@@ -11405,7 +11405,7 @@ def create_app() -> Flask:
                         base_data["potongan_telat_rate"] = fallback["potongan_telat_rate"]
                     if fallback.get("potongan_absen_rate") and not base_data.get("potongan_absen_rate"):
                         base_data["potongan_absen_rate"] = fallback["potongan_absen_rate"]
-            if not base_data.get("tax_status"):
+            if base_data and not base_data.get("tax_status"):
                 emp_obj = _employee_by_email(employee_email, only_active=False)
                 if emp_obj:
                     p_conn = _db_connect()

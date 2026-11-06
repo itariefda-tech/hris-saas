@@ -194,6 +194,10 @@
       const taxCategory = root.querySelector('#pdTaxCategory');
       const dailyRow = root.querySelector('#pdTaxDailyRow');
 
+      const dailyInput = root.querySelector('#pdTaxDaily');
+      const dailyHint = root.querySelector('#pdTaxDailyHint');
+      const personalMsg = 'Nilai ditampilkan atau diinput pilih Employee personal';
+
       if (isBulk) {
         taxFinanceEl.textContent = 'Mode Bulk: Status PTKP masing-masing Employee dipertahankan otomatis sesuai data profil/histori master data.';
         link.hidden = true;
@@ -201,12 +205,33 @@
         ptkpInput.value = 'Sesuai PTKP masing-masing Employee (Otomatis)';
         ptkpInput.readOnly = true;
         taxCategory.textContent = 'TER mengikuti PTKP masing-masing Employee';
-        if (dailyRow) dailyRow.hidden = true;
+        if (dailyInput) {
+          dailyInput.disabled = true;
+          dailyInput.value = '';
+          dailyInput.classList.add('pd-input-personal-disabled');
+          dailyInput.dataset.originalPlaceholder = dailyInput.dataset.originalPlaceholder || dailyInput.placeholder;
+          dailyInput.placeholder = personalMsg;
+        }
+        if (dailyHint) {
+          dailyHint.dataset.originalText = dailyHint.dataset.originalText || dailyHint.textContent;
+          dailyHint.textContent = personalMsg;
+          dailyHint.classList.add('pd-personal-hint-active');
+        }
       } else {
         taxFinanceEl.textContent = `Identitas pajak: ${f.tax_number||'belum tersedia'} · PTKP Finance: ${f.ptkp_status||'belum tersedia'}`;
         link.hidden = false;
         copyFinanceBtn.hidden = false;
         if(data.employee_finance_url)link.href=data.employee_finance_url;else link.removeAttribute('href');
+        if (dailyInput) {
+          dailyInput.classList.remove('pd-input-personal-disabled');
+          if (dailyInput.dataset.originalPlaceholder !== undefined) {
+            dailyInput.placeholder = dailyInput.dataset.originalPlaceholder;
+          }
+        }
+        if (dailyHint && dailyHint.dataset.originalText) {
+          dailyHint.textContent = dailyHint.dataset.originalText;
+          dailyHint.classList.remove('pd-personal-hint-active');
+        }
       }
 
       const pending=root.querySelector('#pdPph21Pending');pending.replaceChildren();
@@ -227,7 +252,7 @@
     read() {
       if(!view || !/^2026-/.test(root.querySelector('#pdPolicyTaxPeriod').value))return undefined;
       if(!employee)return {...view.policy,...Object.fromEntries(fields.filter(el=>['facility'].includes(el.dataset.pphField)).map(el=>[el.dataset.pphField,el.value.trim()])),employer_reference:employer.value.trim()};
-      const daily=root.querySelector('#pdTaxDaily').value.trim();
+      const daily= (currentTarget?.mode === 'bulk') ? '' : root.querySelector('#pdTaxDaily').value.trim();
       const readFields = Object.fromEntries(fields.map(el=>[el.dataset.pphField,el.value.trim()]));
       if (currentTarget?.mode === 'bulk' || (readFields.ptkp && (readFields.ptkp.includes('Otomatis') || readFields.ptkp.includes('Employee')))) {
         readFields.ptkp = 'AUTO';
@@ -235,7 +260,13 @@
       return {...view.policy,...readFields,employer_reference:employer.value.trim(),daily_payments:daily?daily.split(/\r?\n/).filter(s=>s.trim()).map(line=>{const pair=line.split(';');return {gross:pair.length===2?pair[0].trim():'INVALID',days:pair[1]?.trim()||''};}):[]};
     },
     setBusy(busy) {
-      root.querySelectorAll('input,select,textarea,#pdTaxCopyFinance').forEach(el=>{el.disabled=busy||!canSave;});
+      root.querySelectorAll('input,select,textarea,#pdTaxCopyFinance').forEach(el=>{
+        if (currentTarget?.mode === 'bulk' && (el.id === 'pdTaxDaily' || el.id === 'pdTaxPtkp' || el.id === 'pdTaxCopyFinance')) {
+          el.disabled = true;
+        } else {
+          el.disabled=busy||!canSave;
+        }
+      });
       if(employerSource) employerSource.disabled=busy||!canSave;
     }
   };
