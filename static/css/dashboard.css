@@ -673,11 +673,22 @@ html[data-theme="light"] .sidebar .nav .nav-child-link[aria-current="page"]::bef
     border-color:rgba(226,232,240,.95);
     box-shadow:0 3px 12px rgba(148,163,184,.1), 0 1px 2px rgba(148,163,184,.05);
   }
+  /* Submenu parent buttons: subtly differentiated color when sidebar is collapsed */
+  .shell.sidebar-collapsed .nav .nav-parent-button:not(.active):not(:hover):not(:focus-visible){
+    background: color-mix(in srgb, var(--panel) 82%, var(--accent) 10%) !important;
+    border-color: color-mix(in srgb, var(--accent) 28%, var(--border)) !important;
+  }
+  html[data-theme="light"] .shell.sidebar-collapsed .nav .nav-parent-button:not(.active):not(:hover):not(:focus-visible){
+    background: color-mix(in srgb, var(--accent) 7%, #ffffff) !important;
+    border-color: color-mix(in srgb, var(--accent) 25%, #cbd5e1) !important;
+    color: #1e293b !important;
+  }
   .shell.sidebar-collapsed .brand-mark,
   .shell.sidebar-collapsed .brand-title,
   .shell.sidebar-collapsed .nav-label,
-  .shell.sidebar-collapsed .nav-section-label{
-    display:none;
+  .shell.sidebar-collapsed .nav-section-label,
+  .shell.sidebar-collapsed .nav-disclosure-chevron{
+    display:none !important;
   }
   .shell.sidebar-collapsed .nav-disclosure{
     width:42px;
@@ -5942,6 +5953,9 @@ html:not([data-sidebar-style="modern"])[data-theme="light"] .sidebar-mode-status
 html:not([data-sidebar-style="modern"]) .nav-disclosure-chevron{
   display: none;
 }
+.shell.sidebar-collapsed .nav-disclosure-chevron{
+  display: none !important;
+}
 html:not([data-sidebar-style="modern"]) .brand-badge-modern{
   display: none !important;
 }
@@ -6299,6 +6313,9 @@ html[data-sidebar-style="modern"][data-theme="light"] .nav-section-label{
 
 /* 6. Collapsed Sidebar Modern Overrides (min-width 901px) */
 @media (min-width: 901px){
+  html[data-sidebar-style="modern"] .shell.sidebar-collapsed .nav-disclosure-chevron{
+    display: none !important;
+  }
   html[data-sidebar-style="modern"] .shell.sidebar-collapsed .nav > a,
   html[data-sidebar-style="modern"] .shell.sidebar-collapsed .nav-parent-button{
     width: 42px !important;
@@ -6318,6 +6335,32 @@ html[data-sidebar-style="modern"][data-theme="light"] .nav-section-label{
     border: 1.5px solid rgba(226, 232, 240, 0.95) !important;
     color: #475569 !important;
     box-shadow: 0 2px 6px rgba(148, 163, 184, 0.08) !important;
+  }
+  /* Submenu parent buttons: subtly differentiated color when collapsed */
+  html[data-sidebar-style="modern"] .shell.sidebar-collapsed .nav-parent-button:not(.active):not(:hover){
+    background: color-mix(in srgb, var(--panel) 82%, var(--accent) 12%) !important;
+    border: 1.5px solid color-mix(in srgb, var(--accent) 28%, var(--border)) !important;
+    color: #cbd5e1 !important;
+  }
+  html[data-sidebar-style="modern"][data-theme="light"] .shell.sidebar-collapsed .nav-parent-button:not(.active):not(:hover){
+    background: color-mix(in srgb, var(--accent) 7%, #ffffff) !important;
+    border: 1.5px solid color-mix(in srgb, var(--accent) 25%, #cbd5e1) !important;
+    color: #1e293b !important;
+  }
+  html[data-sidebar-style="modern"][data-theme="silver_line"] .shell.sidebar-collapsed .nav-parent-button:not(.active):not(:hover){
+    background: color-mix(in srgb, var(--accent) 7%, #ffffff) !important;
+    border: 1.5px solid color-mix(in srgb, var(--accent) 25%, #cbd5e1) !important;
+    color: #1e293b !important;
+  }
+  html[data-sidebar-style="modern"][data-theme="sage_calm"] .shell.sidebar-collapsed .nav-parent-button:not(.active):not(:hover){
+    background: color-mix(in srgb, var(--accent) 7%, #ffffff) !important;
+    border: 1.5px solid color-mix(in srgb, var(--accent) 25%, #cbd5e1) !important;
+    color: #14281f !important;
+  }
+  html[data-sidebar-style="modern"][data-theme="noir_warm"] .shell.sidebar-collapsed .nav-parent-button:not(.active):not(:hover){
+    background: color-mix(in srgb, var(--panel) 80%, var(--accent) 12%) !important;
+    border: 1.5px solid color-mix(in srgb, var(--accent) 32%, var(--border)) !important;
+    color: #fff7ed !important;
   }
   html[data-sidebar-style="modern"] .shell.sidebar-collapsed .nav > a:hover,
   html[data-sidebar-style="modern"] .shell.sidebar-collapsed .nav-parent-button:hover{

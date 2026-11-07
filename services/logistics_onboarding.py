@@ -34,9 +34,9 @@ DEFAULT_LOGISTICS_ITEMS = [
     {"code": "sepatu_pdl", "name": "Sepatu PDL", "category": "UNIFORM_SHOES", "has_size": True},
     {"code": "sepatu_pdl_safety", "name": "Sepatu PDL Safety", "category": "UNIFORM_SHOES", "has_size": True},
     {"code": "sepatu_pdl_secwan", "name": "Sepatu PDL Secwan", "category": "UNIFORM_SHOES", "has_size": True},
-    {"code": "kaos_dalam", "name": "Kaos Dalam", "category": "UNIFORM_SHOES", "has_size": False},
-    {"code": "kopel_hitam_lalin", "name": "Kopel Hitam Lalin", "category": "UNIFORM_SHOES", "has_size": False},
-    {"code": "kopel_putih_lalin", "name": "Kopel Putih Lalin", "category": "UNIFORM_SHOES", "has_size": False},
+    {"code": "kaos_dalam", "name": "Kaos Dalam", "category": "UNIFORM_SHOES", "has_size": True},
+    {"code": "kopel_hitam_lalin", "name": "Kopel Hitam Lalin", "category": "UNIFORM_SHOES", "has_size": True},
+    {"code": "kopel_putih_lalin", "name": "Kopel Putih Lalin", "category": "UNIFORM_SHOES", "has_size": True},
 
     # Kategori 2: Aksesoris & Atribut (ACCESSORIES)
     {"code": "kopel_hitam", "name": "Kopel Hitam", "category": "ACCESSORIES", "has_size": False},
