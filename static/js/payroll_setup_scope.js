@@ -388,65 +388,31 @@
 
 
     const scopeBadge = document.getElementById('pdPolicyScopeBadge');
-
-
+    const activeBadge = document.getElementById('pdPolicyActiveBadge');
 
     if (scopeBadge) {
-
-
-
       if (activeScope === 'employee') {
-
-
-
         const emp = employees.find(item => String(item.id) === selectedEmployeeId);
-
-
-
         if (emp) {
-
-
-
           scopeBadge.textContent = `Scope: Employee (${emp.name || `ID ${emp.id}`})`;
-
-
-
           scopeBadge.className = 'exec-badge-pill exec-badge-pill--purple';
-
-
-
+          scopeBadge.title = `Policy individual untuk ${emp.name || `ID ${emp.id}`}`;
         } else {
-
-
-
           scopeBadge.textContent = 'Scope: Employee (Pilih Karyawan)';
-
-
-
           scopeBadge.className = 'exec-badge-pill exec-badge-pill--amber';
-
-
-
+          scopeBadge.title = 'Pilih karyawan untuk mengonfigurasi policy individual';
         }
-
-
-
       } else {
-
-
-
-        scopeBadge.textContent = 'Scope: Project (Fallback)';
-
-
-
+        scopeBadge.textContent = 'Default policy';
         scopeBadge.className = 'exec-badge-pill exec-badge-pill--blue';
-
-
-
+        scopeBadge.title = 'Fallback default policy untuk seluruh personil Project';
       }
+    }
 
-
-
+    if (activeBadge) {
+      activeBadge.textContent = 'Active';
+      activeBadge.className = 'exec-badge-pill exec-badge-pill--green';
+      activeBadge.title = 'Metode ini langsung aktif pada Project dan digunakan oleh kalkulasi Generate Payroll periode ini.';
     }
 
 

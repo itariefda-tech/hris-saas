@@ -154,9 +154,9 @@
 
       <div class="pd-header-badges" style="display:flex;align-items:center;gap:8px;margin-left:auto;">
 
-        <span id="pdPolicyScopeBadge" class="exec-badge-pill exec-badge-pill--blue">Scope: Project</span>
+        <span id="pdPolicyScopeBadge" class="exec-badge-pill exec-badge-pill--blue" title="Fallback default policy untuk seluruh personil Project">Default policy</span>
 
-        <span class="exec-badge-pill exec-badge-pill--blue">Policy</span>
+        <span id="pdPolicyActiveBadge" class="exec-badge-pill exec-badge-pill--green" title="Metode ini langsung aktif pada Project dan digunakan oleh kalkulasi Generate Payroll periode ini.">Active</span>
 
       </div>
 
@@ -337,7 +337,6 @@
               <option value="PRORATED_ATTENDANCE">Prorated berdasarkan kehadiran</option>
               <option value="FULL_MONTHLY_DEDUCTION">Gaji bulanan penuh dikurangi potongan</option>
             </select>
-            <small class="field-hint" style="color:var(--accent,#2563eb);font-weight:600;display:block;margin-top:4px;">Metode ini langsung aktif pada Project dan digunakan oleh kalkulasi Generate Payroll periode ini.</small>
           </div>
 
           <div id="pdPolicyDraftFields" hidden>
