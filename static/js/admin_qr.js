@@ -1,5 +1,5 @@
 const clientSelect = document.getElementById("qrClientSelect");
-const siteSelect = document.getElementById("qrSiteSelect");
+const siteSelect = document.getElementById("qrSiteSelect") || document.getElementById("projectScopeSelect") || document.querySelector("select[name='site_id']");
 const statusEl = document.getElementById("qrStatus");
 const expiryEl = document.getElementById("qrExpiry");
 const remainingEl = document.getElementById("qrRemaining");
@@ -38,7 +38,7 @@ function setOptionVisibility(option, visible){
 }
 
 function updateSiteOptions(resetSite = false){
-  if (!siteSelect) return;
+  if (!siteSelect || !clientSelect) return;
   const clientId = clientSelect?.value || "";
   Array.from(siteSelect.options).forEach((option) => {
     if (!option.value) {
@@ -93,22 +93,20 @@ function updateCountdown(){
 }
 
 async function fetchPayload(){
-  if (!clientSelect || isFetching) return;
-  const clientId = clientSelect.value;
+  if (isFetching) return;
   const siteId = siteSelect?.value || "";
-  if (!clientId) {
-    clearQr("Pilih client untuk membuat QR.");
-    return;
-  }
   if (!siteId) {
-    clearQr("Pilih site untuk membuat QR.");
+    clearQr("Pilih Project untuk membuat QR.", false);
     return;
   }
   isFetching = true;
   if (refreshBtn) refreshBtn.disabled = true;
   setStatus("Memuat QR...");
   try {
-    const params = new URLSearchParams({ client_id: clientId, site_id: siteId });
+    const params = new URLSearchParams({ site_id: siteId });
+    if (clientSelect && clientSelect.value) {
+      params.set("client_id", clientSelect.value);
+    }
     const res = await fetch(`/dashboard/admin/qr/payload?${params.toString()}`);
     const data = await res.json();
     if (!res.ok || !data.ok) {
@@ -166,7 +164,13 @@ copyBtn?.addEventListener("click", async () => {
 if (tickTimer) clearInterval(tickTimer);
 tickTimer = window.setInterval(updateCountdown, 1000 * 30);
 
-if (clientSelect) {
+if (siteSelect) {
+  if (siteSelect.value) {
+    fetchPayload();
+  } else {
+    clearQr("Pilih Project untuk membuat QR.", false);
+  }
+} else if (clientSelect) {
   updateSiteOptions(false);
   fetchPayload();
 }

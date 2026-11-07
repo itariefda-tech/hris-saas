@@ -9,69 +9,29 @@
 
 {% block body %}
 <div class="qr-workspace-shell">
-  <!-- Panel 1: Filter Scope & Operational Context -->
-  <div class="card exec-card qr-scope-card">
-    <header class="exec-card__header exec-card__header--purple">
-      <div class="exec-card__title-wrap">
-        <div class="exec-card__icon exec-card__icon--purple">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <rect x="3" y="3" width="7" height="7"></rect>
-            <rect x="14" y="3" width="7" height="7"></rect>
-            <rect x="14" y="14" width="7" height="7"></rect>
-            <rect x="3" y="14" width="7" height="7"></rect>
-          </svg>
-        </div>
-        <div>
-          <h3 class="exec-card__title">Lokasi &amp; Konteks QR Absensi</h3>
-          <p class="exec-card__subtitle">Pilih Client dan Site operasional untuk menghasilkan dynamic token presensi</p>
-        </div>
-      </div>
-      <div class="exec-badge-pill exec-badge-pill--purple">Dynamic QR Token</div>
-    </header>
-    <div class="exec-card__body">
-      <div class="qr-scope-toolbar">
-        <div class="form-row">
-          <label for="qrClientSelect">Client Operasional</label>
-          <select id="qrClientSelect" class="input" {% if not clients %}disabled{% endif %}>
-            {% if not clients %}
-            <option value="">Belum ada client</option>
-            {% endif %}
-            {% for client in clients %}
-            <option value="{{ client.id }}" {% if selected_client_id and selected_client_id|string == client.id|string %}selected{% endif %}>
-              {{ client.name }}
-            </option>
-            {% endfor %}
-          </select>
-        </div>
-
-        <div class="form-row">
-          <label for="qrSiteSelect">Site / Penempatan</label>
-          <select id="qrSiteSelect" class="input" {% if not sites %}disabled{% endif %}>
-            {% if not sites %}
-            <option value="">Belum ada site</option>
-            {% else %}
-            <option value="">Pilih site</option>
-            {% endif %}
-            {% for site in sites %}
-            <option
-              value="{{ site.id }}"
-              data-client-id="{{ site.client_id or '' }}"
-              {% if selected_site_id and selected_site_id|string == site.id|string %}selected{% endif %}
-            >
-              {{ site.client_name or '-' }} - {{ site.name }}
-            </option>
-            {% endfor %}
-          </select>
-        </div>
-
-        <div class="qr-meta-card">
-          <span class="qr-meta-title">Masa Berlaku Token</span>
-          <div class="qr-expiry" id="qrExpiry">-</div>
-          <div class="qr-remaining" id="qrRemaining">-</div>
-        </div>
-      </div>
-    </div>
-  </div>
+  <!-- Panel 1: Filter Project Shared UI -->
+  {% from "dashboard/components/_project_scope_filter.html" import project_scope_filter %}
+  {{ project_scope_filter(
+      sites=sites or [],
+      selected_site=selected_site or selected_site_id,
+      title="Lokasi Operasional / Project Scope",
+      subtitle="Pilih Project operasional untuk memuat dan menghasilkan dynamic token presensi Barcode & QR",
+      card_class="exec-card qr-scope-card work-rules-project-filter-panel",
+      card_aria_label="Filter Project Barcode & QR",
+      form_action=url_for('admin.qr_page'),
+      form_id="qrProjectFilterForm",
+      form_class="project-scope-form qr-project-filter-form",
+      form_attrs='data-qr-project-filter-form',
+      select_id="qrSiteSelect",
+      select_name="site_id",
+      select_attrs='data-qr-site-filter',
+      select_aria_label="Pilih Project",
+      empty_label="Pilih Project Operasional",
+      badge_html='<div class="exec-badge-pill exec-badge-pill--purple"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg> Dynamic QR Token</div>',
+      show_active_badge=(selected_site is not none or (selected_site_id is not none and selected_site_id != '')),
+      preserve_request_args=false,
+      onchange="this.form.submit()"
+  ) }}
 
   <!-- Panel 2: 4-Grid Modern Executive KPI Cards -->
   <div class="qr-kpis" aria-label="Ringkasan validasi QR">
@@ -81,9 +41,9 @@
       <span>Presensi dua arah</span>
     </article>
     <article class="qr-kpi qr-kpi--green">
-      <span>Siklus Token</span>
-      <strong>12 Jam</strong>
-      <span>Rotasi dinamis berkala</span>
+      <span>Masa Berlaku Token</span>
+      <strong id="qrRemaining">-</strong>
+      <span id="qrExpiry">Siklus rotasi 12 jam</span>
     </article>
     <article class="qr-kpi qr-kpi--amber">
       <span>Verifikasi Radius</span>

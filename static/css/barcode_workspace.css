@@ -315,6 +315,20 @@ html[data-theme="light"] .qr-kpi {
   color: var(--muted);
 }
 
+.qr-kpi--green #qrRemaining {
+  color: #10b981;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-theme="light"] .qr-kpi--green #qrRemaining {
+  color: #059669;
+}
+
+.qr-kpi--green #qrExpiry {
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+}
+
 /* ── Panel 3: QR Station Card ── */
 .qr-station-body {
   display: flex;

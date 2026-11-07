@@ -90177,19 +90177,30 @@ def admin_bp() -> Blueprint:
         if client_scope:
             client_row = _get_client_by_id(client_scope)
             clients = [dict(client_row)] if client_row else []
-            sites = _list_sites_by_client(client_scope)
+            sites = _list_sites_for_user_scope(user, client_scope)
         else:
             clients = _clients()
-            sites = _list_sites()
+            sites = _list_sites_for_user_scope(user, None)
+        site_id_raw = (request.args.get("site_id") or "").strip()
+        selected_site = None
+        if site_id_raw.isdigit():
+            target_id = int(site_id_raw)
+            selected_site = next(
+                (s for s in sites if int(s.get("id") or 0) == target_id),
+                None,
+            )
+        elif "site_id" not in request.args:
+            selected_site = _attendance_default_project(sites) or (sites[0] if sites else None)
+        selected_site_id = str(selected_site["id"]) if selected_site and selected_site.get("id") else request.args.get("site_id")
         selected_client_id = request.args.get("client_id")
-        selected_site_id = request.args.get("site_id")
         return render_template(
             "dashboard/admin_qr.html",
             user=user,
             clients=clients,
             sites=sites,
-            selected_client_id=selected_client_id,
+            selected_site=selected_site,
             selected_site_id=selected_site_id,
+            selected_client_id=selected_client_id,
         )
 
     @bp.route("/qr/payload", methods=["GET"])
