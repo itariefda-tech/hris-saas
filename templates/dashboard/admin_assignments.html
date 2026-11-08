@@ -64,6 +64,43 @@
   .assignment-requirements-list li { padding-left:2px; line-height:1.45; }
   .assignment-requirements-note { margin-top:14px !important; padding:11px 12px; border:1px solid rgba(56,189,248,.32); border-radius:9px; background:rgba(56,189,248,.10); color:var(--text) !important; font-size:13px; line-height:1.45; }
   html[data-theme="light"] .assignment-requirements-dialog { background:linear-gradient(145deg, #ffffff 0%, #f8fafc 100%); border-color:rgba(226, 232, 240, 0.95); box-shadow:0 28px 76px rgba(15,23,42,.18); }
+  /* Assignment Edit Modal & Panel Isolation Fix */
+  .modal[id^="assignment-edit-"],
+  .modal.show {
+    z-index: 250 !important;
+  }
+  .modal[id^="assignment-edit-"] .modal-card {
+    position: relative;
+    z-index: 251;
+    max-width: 680px;
+    margin: auto;
+  }
+  /* Bulk Toolbar & Selection */
+  .assignment-bulk-col, .assignment-bulk-cell {
+    width: 64px;
+    text-align: center;
+    vertical-align: middle;
+  }
+  .bulk-header-selection {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    user-select: none;
+  }
+  .assignment-bulk-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 18px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--panel) 90%, var(--accent) 10%);
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+    margin-bottom: 14px;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.08);
+  }
   @media (max-width: 900px) { .assignment-filter-row { grid-template-columns:minmax(220px, .8fr) minmax(0, 1fr); } }
   @media (max-width: 900px) { .assignment-form-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 620px) {
@@ -185,7 +222,7 @@
         {% endif %}
       </div>
     </fieldset>
-    <div class="form-row">
+    <div class="form-row" style="display:none;" hidden>
       <label class="label" for="assignment-site">Project :</label>
       <input type="hidden" name="site_id" value="{{ project_context.site_id if project_context else (assignment_filters.site_id or '') }}" id="assignment-site-hidden" data-assignment-site-input />
       <span class="input" id="assignment-site" data-project-fixed-site style="display:flex;align-items:center;background:color-mix(in srgb, var(--panel) 75%, var(--border));font-weight:700;">
@@ -292,7 +329,7 @@
   {% if project_context %}
   <header class="project-panel-heading project-panel-heading--list">
     <div><span class="project-panel-eyebrow">Assignment Register</span><h3>Daftar Assignment</h3><p>Riwayat penempatan Employee yang berada dalam scope Project ini.</p></div>
-    <span class="project-list-count">{{ assignments|length }} data</span>
+    <span class="project-list-count">{{ total_assignments|default(assignments|length) }} data</span>
   </header>
   {% else %}
   <header class="tso-card-head tso-card-head--green exec-card__header exec-card__header--green">
@@ -304,7 +341,7 @@
       {% if assignment_filters.site_id and selected_site %}
       <span class="project-scope-chip" style="font-size:12px;font-weight:700;">{{ selected_site.name }}</span>
       {% endif %}
-      <span class="exec-badge-pill exec-badge-pill--green">{{ assignments|length }} Penempatan</span>
+      <span class="exec-badge-pill exec-badge-pill--green">{{ total_assignments|default(assignments|length) }} Penempatan</span>
     </div>
   </header>
   {% endif %}
@@ -344,6 +381,21 @@
         <label>Mulai<input class="input" type="date" name="period_start" value="{{ assignment_filters.period_start or '' }}" /></label>
         <label>Akhir<input class="input" type="date" name="period_end" value="{{ assignment_filters.period_end or '' }}" /></label>
       </div>
+      <div class="assignment-filter-control" style="min-width:170px;">
+        <select class="input" id="assignment-filter-position" name="position_id" aria-label="Filter Jabatan">
+          <option value="">Semua Jabatan</option>
+          {% for pos in assignment_positions %}
+          <option value="{{ pos.id }}" {% if assignment_filters.position_id == pos.id %}selected{% endif %}>{{ pos.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="assignment-filter-control" style="min-width:130px;">
+        <select class="input" id="assignment-filter-status" name="status" aria-label="Filter Status">
+          <option value="">Semua Status</option>
+          <option value="ACTIVE" {% if assignment_filters.status == 'ACTIVE' %}selected{% endif %}>ACTIVE</option>
+          <option value="ENDED" {% if assignment_filters.status == 'ENDED' %}selected{% endif %}>ENDED</option>
+        </select>
+      </div>
       <div class="btn-row assignment-filter-actions">
         <button class="btn primary" type="submit">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
@@ -356,10 +408,53 @@
     </div>
   </form>
 
+  <div class="assignment-bulk-toolbar" id="assignmentBulkToolbar" hidden style="display:none;">
+    <div style="display:flex; align-items:center; gap:10px;">
+      <span class="badge" style="background:var(--accent); color:#fff; font-weight:700; padding:4px 10px; border-radius:20px;" id="assignmentBulkCountBadge">0 dipilih</span>
+      <span class="muted" style="font-size:12px;" id="assignmentBulkScopeText">Halaman ini</span>
+    </div>
+    <div style="display:flex; align-items:center; gap:8px;">
+      <button class="btn secondary" type="button" id="assignmentBulkBtnEnd" style="color:var(--amber, #f59e0b); font-weight:600;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>
+        <span>Akhiri (End)</span>
+      </button>
+      <button class="btn secondary" type="button" id="assignmentBulkBtnArchive" style="color:var(--danger, #ef4444); font-weight:600;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
+        <span>Arsipkan (Archive)</span>
+      </button>
+      <button class="btn secondary" type="button" id="assignmentBulkBtnCancel">Batal</button>
+    </div>
+  </div>
+
+  <form id="assignmentBulkActionForm" method="post" action="{{ url_for('admin.project_assignments_bulk' if project_context else 'admin.assignments_bulk', project_site_id=project_context.site_id if project_context else none) }}" style="display:none;" hidden>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <input type="hidden" name="action" id="assignmentBulkFormAction" value="" />
+    <input type="hidden" name="scope_all" id="assignmentBulkFormScopeAll" value="0" />
+    <input type="hidden" name="client_id" value="{{ assignment_filters.client_id or '' }}" />
+    <input type="hidden" name="site_id" value="{{ project_context.site_id if project_context else (assignment_filters.site_id or '') }}" />
+    <input type="hidden" name="status" value="{{ assignment_filters.status or '' }}" />
+    <input type="hidden" name="position_id" value="{{ assignment_filters.position_id or '' }}" />
+    <input type="hidden" name="employee_id" value="{{ assignment_filters.employee_id or '' }}" />
+    <input type="hidden" name="period_start" value="{{ assignment_filters.period_start or '' }}" />
+    <input type="hidden" name="period_end" value="{{ assignment_filters.period_end or '' }}" />
+    <div id="assignmentBulkSelectedIdsContainer"></div>
+  </form>
+
   <div class="assignment-table-wrap project-table-wrap{% if project_context %} project-assignment-table-wrap project-table-card{% endif %}">
   <table class="table table-wide assignment-table{% if project_context %} project-table{% endif %}" aria-label="Daftar assignment">
     <thead>
       <tr>
+        <th class="assignment-bulk-col" style="width:72px; text-align:center; padding:8px 4px;">
+          <div class="bulk-header-selection" style="display:inline-flex; align-items:center; justify-content:center; gap:6px; font-size:11px; font-weight:700;">
+            <label title="Pilih semua di halaman ini" style="display:inline-flex; align-items:center; cursor:pointer;" aria-label="Pilih semua di halaman ini">
+              <input type="checkbox" id="assignmentBulkSelectPage" data-assignment-bulk-page style="width:16px; height:16px; margin:0; accent-color:var(--accent); cursor:pointer;" />
+            </label>
+            <span style="color:var(--muted); opacity:0.6; user-select:none;">|</span>
+            <label title="Pilih seluruh penempatan di semua halaman" style="display:inline-flex; align-items:center; cursor:pointer;" aria-label="Pilih seluruh penempatan di semua halaman">
+              <input type="checkbox" id="assignmentBulkSelectAll" data-assignment-bulk-all style="width:16px; height:16px; margin:0; accent-color:var(--accent); cursor:pointer;" />
+            </label>
+          </div>
+        </th>
         <th>Pegawai<br><span class="attendance-head-sub">Periode</span></th>
         <th>Client<br><span class="attendance-head-sub">{{ 'Project' if project_context else 'Site' }}</span></th>
         <th>Status<br><span class="attendance-head-sub">Jabatan</span></th>
@@ -368,10 +463,13 @@
     </thead>
     <tbody>
       {% if not assignments %}
-      <tr><td colspan="4" class="muted">Belum ada assignment.</td></tr>
+      <tr><td colspan="5" class="muted">Belum ada assignment.</td></tr>
       {% endif %}
       {% for a in assignments %}
       <tr data-assignment-row="{{ a.id }}" data-assignment-employee-id="{{ a.employee_id or '' }}" data-assignment-client-id="{{ a.client_id or '' }}" data-assignment-site-id="{{ a.site_id or '' }}">
+        <td class="assignment-bulk-cell" style="text-align:center; padding:8px 4px; vertical-align:middle;">
+          <input type="checkbox" name="assignment_ids" value="{{ a.id }}" data-assignment-bulk-item style="width:16px; height:16px; margin:0; accent-color:var(--accent); cursor:pointer;" aria-label="Pilih assignment {{ a.employee_name or a.id }}" />
+        </td>
         <td>
           <div class="attendance-cell-pair">
             <div class="attendance-cell-main">
@@ -430,7 +528,7 @@
   </div>
   <nav class="assignment-pagination" aria-label="Paginasi Assignment">
     {% if assignment_previous_url %}<a class="btn secondary" href="{{ assignment_previous_url }}">before</a>{% endif %}
-    <span>Halaman {{ assignment_page }}</span>
+    <span>Halaman {{ assignment_page }} dari {{ total_pages|default(1) }} (Total {{ total_assignments|default(assignments|length) }} penempatan)</span>
     {% if assignment_next_url %}<a class="btn secondary" href="{{ assignment_next_url }}">next</a>{% endif %}
   </nav>
   </div>
@@ -653,6 +751,7 @@
     const closeButtons = document.querySelectorAll("[data-modal-close]");
     openButtons.forEach((btn) => {
       btn.addEventListener("click", () => {
+        btn.closest("details")?.removeAttribute("open");
         const targetId = btn.getAttribute("data-modal-open");
         const modal = document.getElementById(targetId);
         if (!modal) return;
@@ -676,6 +775,14 @@
         }
       });
     });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        document.querySelectorAll(".modal.show").forEach((modal) => {
+          modal.setAttribute("aria-hidden", "true");
+          modal.classList.remove("show");
+        });
+      }
+    });
     const dropdowns = document.querySelectorAll(".dropdown");
     dropdowns.forEach((drop) => {
       drop.addEventListener("toggle", () => {
@@ -698,6 +805,130 @@
         drop.removeAttribute("open");
       });
     });
+
+    // Bulk action controller
+    const pageCheckbox = document.getElementById("assignmentBulkSelectPage");
+    const allCheckbox = document.getElementById("assignmentBulkSelectAll");
+    const itemCheckboxes = document.querySelectorAll("[data-assignment-bulk-item]");
+    const bulkToolbar = document.getElementById("assignmentBulkToolbar");
+    const bulkCountBadge = document.getElementById("assignmentBulkCountBadge");
+    const bulkScopeText = document.getElementById("assignmentBulkScopeText");
+    const bulkForm = document.getElementById("assignmentBulkActionForm");
+    const bulkFormAction = document.getElementById("assignmentBulkFormAction");
+    const bulkFormScopeAll = document.getElementById("assignmentBulkFormScopeAll");
+    const bulkSelectedIdsContainer = document.getElementById("assignmentBulkSelectedIdsContainer");
+    const btnEnd = document.getElementById("assignmentBulkBtnEnd");
+    const btnArchive = document.getElementById("assignmentBulkBtnArchive");
+    const btnCancel = document.getElementById("assignmentBulkBtnCancel");
+
+    const totalInScope = {{ total_assignments|default(assignments|length) }};
+
+    function updateBulkUI() {
+      const selectedItems = Array.from(itemCheckboxes).filter(cb => cb.checked);
+      const isAllScope = allCheckbox && allCheckbox.checked;
+
+      if (isAllScope) {
+        if (bulkToolbar) {
+          bulkToolbar.hidden = false;
+          bulkToolbar.style.display = "flex";
+        }
+        if (bulkCountBadge) bulkCountBadge.textContent = totalInScope + " dipilih";
+        if (bulkScopeText) bulkScopeText.textContent = "Semua halaman (" + totalInScope + " total penempatan)";
+        if (pageCheckbox) pageCheckbox.checked = true;
+      } else if (selectedItems.length > 0) {
+        if (bulkToolbar) {
+          bulkToolbar.hidden = false;
+          bulkToolbar.style.display = "flex";
+        }
+        if (bulkCountBadge) bulkCountBadge.textContent = selectedItems.length + " dipilih";
+        if (bulkScopeText) bulkScopeText.textContent = "Halaman ini";
+        if (pageCheckbox) {
+          pageCheckbox.checked = selectedItems.length === itemCheckboxes.length && itemCheckboxes.length > 0;
+        }
+        if (allCheckbox) allCheckbox.checked = false;
+      } else {
+        if (bulkToolbar) {
+          bulkToolbar.hidden = true;
+          bulkToolbar.style.display = "none";
+        }
+        if (pageCheckbox) pageCheckbox.checked = false;
+        if (allCheckbox) allCheckbox.checked = false;
+      }
+    }
+
+    if (pageCheckbox) {
+      pageCheckbox.addEventListener("change", () => {
+        if (allCheckbox && allCheckbox.checked) {
+          allCheckbox.checked = false;
+        }
+        const checkState = pageCheckbox.checked;
+        itemCheckboxes.forEach(cb => { cb.checked = checkState; });
+        updateBulkUI();
+      });
+    }
+
+    if (allCheckbox) {
+      allCheckbox.addEventListener("change", () => {
+        const checkState = allCheckbox.checked;
+        if (pageCheckbox) pageCheckbox.checked = checkState;
+        itemCheckboxes.forEach(cb => { cb.checked = checkState; });
+        updateBulkUI();
+      });
+    }
+
+    itemCheckboxes.forEach(cb => {
+      cb.addEventListener("change", () => {
+        if (allCheckbox && allCheckbox.checked) {
+          allCheckbox.checked = false;
+        }
+        updateBulkUI();
+      });
+    });
+
+    if (btnCancel) {
+      btnCancel.addEventListener("click", () => {
+        if (pageCheckbox) pageCheckbox.checked = false;
+        if (allCheckbox) allCheckbox.checked = false;
+        itemCheckboxes.forEach(cb => { cb.checked = false; });
+        updateBulkUI();
+      });
+    }
+
+    function submitBulk(actionName) {
+      const isAllScope = allCheckbox && allCheckbox.checked;
+      const selected = Array.from(itemCheckboxes).filter(cb => cb.checked).map(cb => cb.value);
+      if (!isAllScope && selected.length === 0) {
+        alert("Pilih minimal satu penempatan.");
+        return;
+      }
+      const countLabel = isAllScope ? totalInScope + " penempatan di semua halaman" : selected.length + " penempatan";
+      const actionLabel = actionName === "end" ? "mengakhiri (End)" : "mengarsipkan (Archive)";
+      if (!confirm("Apakah Anda yakin ingin " + actionLabel + " " + countLabel + "?")) {
+        return;
+      }
+      if (bulkFormAction) bulkFormAction.value = actionName;
+      if (bulkFormScopeAll) bulkFormScopeAll.value = isAllScope ? "1" : "0";
+      if (bulkSelectedIdsContainer) {
+        bulkSelectedIdsContainer.innerHTML = "";
+        if (!isAllScope) {
+          selected.forEach(id => {
+            const input = document.createElement("input");
+            input.type = "hidden";
+            input.name = "assignment_ids";
+            input.value = id;
+            bulkSelectedIdsContainer.appendChild(input);
+          });
+        }
+      }
+      if (bulkForm) bulkForm.submit();
+    }
+
+    if (btnEnd) {
+      btnEnd.addEventListener("click", () => submitBulk("end"));
+    }
+    if (btnArchive) {
+      btnArchive.addEventListener("click", () => submitBulk("archive"));
+    }
   })();
 </script>
 {% endblock %}

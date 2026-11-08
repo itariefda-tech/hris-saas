@@ -16455,6 +16455,8 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.assignments_update": "manage_project",
         "admin.assignments_end": "manage_project",
         "admin.assignments_delete": "manage_project",
+        "admin.assignments_bulk": "manage_project",
+        "admin.project_assignments_bulk": "manage_project",
         "admin.rosters": "manage_schedule",
         "admin.rosters_table": "manage_schedule",
         "admin.rosters_add": "manage_schedule",
@@ -19351,6 +19353,8 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.assignments_update": "assignments",
         "admin.assignments_end": "assignments",
         "admin.assignments_delete": "assignments",
+        "admin.assignments_bulk": "assignments",
+        "admin.project_assignments_bulk": "assignments",
         "admin.rosters": "rosters",
         "admin.rosters_table": "rosters",
         "admin.rosters_add": "rosters",
@@ -34138,6 +34142,7 @@ def _list_assignments(
     period_start: str | None = None,
     period_end: str | None = None,
     employee_id: int | None = None,
+    position_id: int | None = None,
 ) -> list[dict]:
     start = time.perf_counter()
     if limit is None and ADMIN_LIST_LIMIT > 0:
@@ -34171,6 +34176,7 @@ def _list_assignments(
                 NULL AS work_mode_policy_id,
                 NULL AS work_mode_key,
                 NULL AS default_work_mode,
+                a.position_id,
                 a.job_title,
                 a.start_date,
                 a.end_date,
@@ -34215,6 +34221,9 @@ def _list_assignments(
         if status:
             clauses.append("a.status = ?")
             params.append(status)
+        if position_id:
+            clauses.append("(a.position_id = ? OR (a.position_id IS NULL AND lower(trim(a.job_title)) = (SELECT lower(trim(name)) FROM positions WHERE id = ?)))")
+            params.extend([int(position_id), int(position_id)])
         if period_start and period_end:
             clauses.extend(
                 [
@@ -34233,6 +34242,81 @@ def _list_assignments(
         rows = [dict(row) for row in cur.fetchall()]
         _perf_log("list_assignments", start, f"rows={len(rows)}")
         return rows
+    finally:
+        conn.close()
+
+
+def _count_assignments(
+    employee_email: str | None = None,
+    client_id: int | None = None,
+    site_id: int | None = None,
+    tenant_id: int | None = None,
+    status: str | None = None,
+    period_start: str | None = None,
+    period_end: str | None = None,
+    employee_id: int | None = None,
+    position_id: int | None = None,
+) -> int:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "assignments"):
+            return 0
+        base_query = """
+            SELECT COUNT(1) AS cnt
+            FROM assignments a
+            LEFT JOIN users u ON u.id = a.employee_user_id
+            JOIN sites s ON s.id = a.site_id
+            LEFT JOIN clients c ON c.id = s.client_id
+            LEFT JOIN clients assignment_client ON assignment_client.id = a.client_id
+            LEFT JOIN employees e ON e.id = a.employee_id
+            LEFT JOIN employee_employments ee
+              ON ee.employee_id = e.id AND ee.deleted_at IS NULL
+        """
+        clauses = []
+        params: list = []
+        if employee_id is not None:
+            clauses.append("a.employee_id = ?")
+            params.append(employee_id)
+        if employee_email:
+            clauses.append("lower(COALESCE(NULLIF(ee.work_email, ''), NULLIF(e.email, ''), u.email, '')) LIKE ?")
+            params.append(f"%{employee_email.strip().lower()}%")
+        if client_id:
+            clauses.append("s.client_id = ?")
+            params.append(client_id)
+        if site_id:
+            clauses.append("a.site_id = ?")
+            params.append(site_id)
+        if tenant_id is not None:
+            clauses.extend(
+                [
+                    "a.tenant_id = ?",
+                    "(a.employee_user_id IS NULL OR (u.id IS NOT NULL AND u.tenant_id = a.tenant_id))",
+                    "COALESCE(s.tenant_id, c.tenant_id) = a.tenant_id",
+                    "(c.id IS NULL OR c.tenant_id = a.tenant_id)",
+                    "(a.client_id IS NULL OR (assignment_client.id IS NOT NULL AND assignment_client.tenant_id = a.tenant_id AND a.client_id = s.client_id))",
+                    "(a.employee_id IS NULL OR (e.id IS NOT NULL AND e.tenant_id = a.tenant_id))",
+                ]
+            )
+            params.append(int(tenant_id))
+        if status:
+            clauses.append("a.status = ?")
+            params.append(status)
+        if position_id:
+            clauses.append("(a.position_id = ? OR (a.position_id IS NULL AND lower(trim(a.job_title)) = (SELECT lower(trim(name)) FROM positions WHERE id = ?)))")
+            params.extend([int(position_id), int(position_id)])
+        if period_start and period_end:
+            clauses.extend(
+                [
+                    "date(a.start_date) <= date(?)",
+                    "date(COALESCE(NULLIF(a.end_date, ''), '9999-12-31')) >= date(?)",
+                ]
+            )
+            params.extend([period_end, period_start])
+        if clauses:
+            base_query += " WHERE " + " AND ".join(clauses)
+        cur = conn.execute(base_query, tuple(params))
+        row = cur.fetchone()
+        return int(row["cnt"] if isinstance(row, dict) else row[0]) if row else 0
     finally:
         conn.close()
 
@@ -91472,6 +91556,19 @@ def admin_bp() -> Blueprint:
             except ValueError:
                 abort(400)
 
+        selected_position_id = None
+        if request.args.get("position_id"):
+            try:
+                selected_position_id = int(request.args["position_id"])
+                if selected_position_id <= 0:
+                    selected_position_id = None
+            except ValueError:
+                selected_position_id = None
+
+        selected_status = (request.args.get("status") or "").strip().upper()
+        if selected_status not in {"ACTIVE", "ENDED"}:
+            selected_status = None
+
         can_list_assignments = bool(
             tenant_id is not None
             and (
@@ -91479,25 +91576,41 @@ def admin_bp() -> Blueprint:
                 or (selected_client_id and (list_scope == "client" or selected_site_id))
             )
         )
+        total_assignments = _count_assignments(
+            employee_id=selected_employee_id,
+            client_id=selected_client_id,
+            site_id=selected_site_id,
+            tenant_id=tenant_id,
+            status=selected_status,
+            position_id=selected_position_id,
+            period_start=period_start,
+            period_end=period_end,
+        ) if can_list_assignments else 0
+        total_pages = max(1, math.ceil(total_assignments / 10))
         assignment_page = max(1, request.args.get("page", 1, type=int))
+        if assignment_page > total_pages and total_assignments > 0:
+            assignment_page = total_pages
         assignments = _list_assignments(
             employee_id=selected_employee_id,
-            limit=11,
+            limit=10,
             offset=(assignment_page - 1) * 10,
             client_id=selected_client_id,
             site_id=selected_site_id,
             tenant_id=tenant_id,
+            status=selected_status,
+            position_id=selected_position_id,
             period_start=period_start,
             period_end=period_end,
         ) if can_list_assignments else []
-        assignment_has_next = len(assignments) > 10
-        assignments = assignments[:10]
+        assignment_has_next = assignment_page < total_pages
         page_args = {
             "tab": "list", "scope": list_scope,
             "employee_id": selected_employee_id, "period_start": period_start, "period_end": period_end,
             "client_id": selected_client_id, "site_id": selected_site_id,
             "date_mode": date_mode, "filter_date": filter_date,
             "filter_month": filter_month, "filter_year": filter_year,
+            "position_id": selected_position_id or "",
+            "status": selected_status or "",
         }
         employee_readiness = _assignment_employee_candidates(user, tenant_id=tenant_id)
         assignment_positions = _assignment_structure_positions(user, tenant_id=tenant_id)
@@ -91559,6 +91672,8 @@ def admin_bp() -> Blueprint:
             clients=clients,
             sites=sites,
             assignments=assignments,
+            total_assignments=total_assignments,
+            total_pages=total_pages,
             assignment_page=assignment_page,
             assignment_previous_url=url_for("admin.project_assignments" if project_context else "admin.assignments", **page_args, page=assignment_page - 1) if assignment_page > 1 else None,
             assignment_next_url=url_for("admin.project_assignments" if project_context else "admin.assignments", **page_args, page=assignment_page + 1) if assignment_has_next else None,
@@ -91574,6 +91689,8 @@ def admin_bp() -> Blueprint:
                 "filter_date": filter_date,
                 "filter_month": filter_month,
                 "filter_year": filter_year,
+                "position_id": selected_position_id,
+                "status": selected_status,
             },
             assignment_filter_years=range(date.today().year + 5, date.today().year - 16, -1),
             assignment_work_mode_options=_list_operational_work_mode_policies(tenant_id, include_global=True) if tenant_id else _list_operational_work_mode_policies(),
@@ -95603,6 +95720,106 @@ def admin_bp() -> Blueprint:
             details={"before": current},
         )
         flash("Assignment diarsipkan.")
+        return redirect(_project_action_return("admin.assignments"))
+
+    @bp.route("/projects/<int:project_site_id>/assignments/bulk-action", methods=["POST"], endpoint="project_assignments_bulk")
+    @bp.route("/assignments/bulk-action", methods=["POST"], endpoint="assignments_bulk")
+    def assignments_bulk(project_site_id=None):
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        project_context = None
+        if project_site_id is not None or "project_site_id" in request.args or "project_site_id" in request.form:
+            eff_site_id = project_site_id or request.args.get("project_site_id") or request.form.get("project_site_id")
+            try:
+                eff_site_id = int(eff_site_id)
+            except (ValueError, TypeError):
+                abort(400)
+            project_context = _resolve_project_workspace_context(user, eff_site_id)
+        action = (request.form.get("action") or "").strip().lower()
+        if action not in {"end", "archive"}:
+            flash("Aksi bulk tidak valid.")
+            return redirect(_project_action_return("admin.assignments"))
+
+        scope_all = request.form.get("scope_all", "0").strip().lower() in {"1", "true", "yes"}
+        target_ids = []
+        tenant_id = _resolve_tenant_id_for_user(user)
+        client_scope = _client_admin_client_id(user)
+
+        if scope_all:
+            raw_client_id = int((request.form.get("client_id") or "").strip() or 0) or None
+            raw_site_id = int((request.form.get("site_id") or "").strip() or 0) or None
+            if project_context:
+                raw_site_id = project_context.site_id
+                raw_client_id = project_context.client_id
+            elif client_scope:
+                raw_client_id = client_scope
+            status_filter = (request.form.get("status") or "").strip() or None
+            pos_id = int((request.form.get("position_id") or "").strip() or 0) or None
+            period_start = (request.form.get("period_start") or "").strip() or None
+            period_end = (request.form.get("period_end") or "").strip() or None
+            emp_id = int((request.form.get("employee_id") or "").strip() or 0) or None
+
+            matching_rows = _list_assignments(
+                employee_id=emp_id,
+                limit=10000,
+                offset=0,
+                client_id=raw_client_id,
+                site_id=raw_site_id,
+                tenant_id=tenant_id,
+                status=status_filter,
+                position_id=pos_id,
+                period_start=period_start,
+                period_end=period_end,
+            )
+            target_ids = [int(r["id"]) for r in matching_rows if r.get("id")]
+        else:
+            raw_ids = request.form.getlist("assignment_ids")
+            for rid in raw_ids:
+                try:
+                    target_ids.append(int(rid))
+                except (ValueError, TypeError):
+                    pass
+
+        if not target_ids:
+            flash("Tidak ada penempatan yang dipilih untuk diproses.")
+            return redirect(_project_action_return("admin.assignments"))
+
+        success_count = 0
+        for aid in target_ids:
+            current = _get_assignment_by_id(aid)
+            if not current or not _tenant_scope_allows_assignment(user, current):
+                continue
+            if user and user.role == "client_admin":
+                _require_client_admin_site(user, current.get("site_id"))
+            if project_context and int(current.get("site_id") or 0) != project_context.site_id:
+                continue
+
+            if action == "end":
+                if current.get("status") != "ENDED":
+                    _end_assignment(aid)
+                    _log_audit_event(
+                        entity_type="assignment",
+                        entity_id=aid,
+                        action="END",
+                        actor=user,
+                        summary=f"Assignment ditutup secara bulk untuk id {aid}.",
+                        details={"before": current, "end_date": _today_key(), "bulk": True},
+                    )
+                    success_count += 1
+            elif action == "archive":
+                _archive_assignment(aid, actor=user, reason="Bulk archive by user")
+                _log_audit_event(
+                    entity_type="assignment",
+                    entity_id=aid,
+                    action="ARCHIVE",
+                    actor=user,
+                    summary=f"Assignment diarsipkan secara bulk untuk id {aid}.",
+                    details={"before": current, "bulk": True},
+                )
+                success_count += 1
+
+        action_verb = "diakhiri" if action == "end" else "diarsipkan"
+        flash(f"{success_count} penempatan berhasil {action_verb}.")
         return redirect(_project_action_return("admin.assignments"))
 
     @bp.route("/policies/create", methods=["POST"])
