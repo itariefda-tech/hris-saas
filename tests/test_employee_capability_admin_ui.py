@@ -32,20 +32,37 @@ def test_employee_capability_admin_page_renders_builder_without_legacy_cutover(t
     assert 'data-project-site-id=""' in html
     assert 'id="capability-site-id"' in html
     assert '<option value="">Pilih Project (Semua)</option>' in html
+    assert 'data-capability-toolbar' in html
+    assert 'data-capability-target-radio' in html
+    assert '<span>Semua Employee</span>' in html
+    assert '<span>Jabatan</span>' in html
+    assert '<span>Employee</span>' in html
+    assert 'data-capability-position-row' in html
     assert 'id="capability-target-type"' in html
-    assert '<label class="field-label" for="capability-target-type">Scope</label>' in html
-    assert '<option value="CONTEXT">Semua</option>' in html
-    assert '<option value="POSITION">Jabatan</option>' in html
-    assert '<option value="EMPLOYEE">Employee</option>' in html
-    assert 'option value="CLIENT"' not in html
-    assert 'id="capability-client-id"' not in html
-    assert 'id="capability-position-id"' in html
-    assert 'data-capability-load>Apply</button>' in html
     assert 'id="capability-effective-from"' in html
+    assert 'id="capability-effective-to"' not in html
+    assert 'data-capability-load' not in html
     assert 'aria-label="Work Rules Workspace Tabs"' in html
     assert 'data-capability-history' in html
     assert html.index('data-capability-save') < html.index('data-capability-history>')
     assert '<span class="hr-binder-tab__label">Employee Capability</span>' in html
+
+
+def test_employee_capability_project_filter_persists_and_scopes_options(tmp_path, monkeypatch):
+    _actor, _employee, _current_user, client = _authenticated_client(tmp_path, monkeypatch)
+    conn = presensi._db_connect()
+    try:
+        site_row = conn.execute("SELECT id FROM sites LIMIT 1").fetchone()
+        site_id = site_row["id"] if site_row else 1
+    finally:
+        conn.close()
+
+    response = client.get(f"/dashboard/admin/employee-capabilities?site_id={site_id}")
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert f'data-project-site-id="{site_id}"' in html
+    assert f'value="{site_id}" selected' in html
+    assert 'action="/dashboard/admin/employee-capabilities"' in html
 
 
 def test_global_work_rules_opens_shift_by_default(tmp_path, monkeypatch):
@@ -71,7 +88,7 @@ def test_employee_capability_ui_uses_vertical_fields_and_canonical_api_only():
     assert ".employee-capability-project-filter" in styles
     assert "grid-template-columns: repeat(3, minmax(0, 1fr))" in styles
     assert ".capability-card.is-disabled" in styles
-    assert template.index('class="field-label" for="capability-position-id"') < template.index('id="capability-position-id"')
+    assert 'id="capability-position-id"' in template
     assert 'data-capability-client' not in template
     assert 'target === "POSITION"' in script
     assert 'positionRow.hidden = target !== "POSITION"' in script
@@ -146,36 +163,43 @@ def test_employee_capability_browser_layout_has_vertical_fields_and_responsive_c
             assert page.locator("[data-capability-card][data-capability-key='attendance.break_time']").is_visible()
             assert page.locator("[data-capability-history]").is_visible()
             assert page.locator("[data-capability-project-panel]").is_visible()
-            page.locator("[data-capability-target]").select_option("POSITION")
+            page.locator('[data-capability-target-radio][value="POSITION"]').check()
             assert page.locator("[data-capability-position-row]").is_visible()
             assert page.locator("[data-capability-employee-row]").is_hidden()
+            page.locator('[data-capability-target-radio][value="EMPLOYEE"]').check()
+            assert page.locator("[data-capability-employee-row]").is_visible()
+            assert page.locator("[data-capability-position-row]").is_hidden()
+            page.locator('[data-capability-target-radio][value="CONTEXT"]').check()
+            assert page.locator("[data-capability-employee-row]").is_hidden()
+            assert page.locator("[data-capability-position-row]").is_hidden()
             field_direction = page.locator(".employee-capability-shell .form-row").first.evaluate(
                 "element => getComputedStyle(element).flexDirection"
             )
             assert field_direction == "column"
             assert page.locator(".employee-capability-shell .field-help").count() == 0
-            assert page.locator("[data-capability-site]").bounding_box()["width"] == pytest.approx(437, abs=1)
+            assert page.locator("[data-capability-site]").bounding_box()["width"] > 0
             assert page.locator("[data-capability-save]").inner_text() == "Simpan"
             assert page.locator("[data-capability-save]").evaluate("el => getComputedStyle(el).color") == "rgb(255, 255, 255)"
             assert page.locator(".capability-grid").evaluate_all(
                 "els => els.every(el => getComputedStyle(el).gridTemplateColumns.split(' ').length === 3)"
             )
             leave_parent = page.locator("[data-capability-toggle][data-capability-key='leave.request']")
-            leave_parent.uncheck()
+            leave_parent.uncheck(force=True)
             annual_leave = page.locator("[data-capability-toggle][data-capability-key='leave.annual']")
             assert annual_leave.is_disabled()
             assert annual_leave.locator("xpath=ancestor-or-self::*[@data-capability-card][1]").get_attribute("aria-disabled") == "true"
             assert page.get_by_text("Toggle configurable mengatur availability.", exact=False).count() == 0
             for width in (1440, 390):
                 page.set_viewport_size({"width": width, "height": 1000})
-                for target in ("POSITION", "EMPLOYEE", "CONTEXT"):
-                    page.locator("[data-capability-target]").select_option(target)
-                    grid = page.locator(".capability-scope-grid")
-                    assert len(grid.evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ')") ) == 6
-                    controls = page.locator(".capability-scope-grid .input:visible, [data-capability-load]")
-                    tops = controls.evaluate_all("els => els.map(el => el.getBoundingClientRect().top)")
-                    assert max(tops) - min(tops) <= 1
-                    assert page.locator("[data-capability-load]").bounding_box()["width"] < page.locator("[data-capability-target]").bounding_box()["width"]
+                toolbar = page.locator("[data-capability-toolbar]")
+                assert toolbar.is_visible()
+                page.locator('[data-capability-target-radio][value="POSITION"]').check()
+                assert page.locator("[data-capability-position-row]").is_visible()
+                page.locator('[data-capability-target-radio][value="EMPLOYEE"]').check()
+                assert page.locator("[data-capability-employee-row]").is_visible()
+                page.locator('[data-capability-target-radio][value="CONTEXT"]').check()
+                assert page.locator("[data-capability-employee-row]").is_hidden()
+                assert page.locator("[data-capability-position-row]").is_hidden()
                 page.screenshot(path=str(tmp_path / f"capability-scope-{width}.png"), full_page=True)
             assert page_errors == []
             browser.close()

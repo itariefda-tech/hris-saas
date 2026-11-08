@@ -14,6 +14,7 @@
     '/dashboard/admin/rosters',
     '/dashboard/admin/rosters/add',
     '/dashboard/admin/policies',
+    '/dashboard/admin/employee-capabilities',
     '/dashboard/admin/timesheets',
     '/dashboard/admin/overtime',
     '/dashboard/admin/work-time/review',

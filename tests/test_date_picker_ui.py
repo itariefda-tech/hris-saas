@@ -13,4 +13,4 @@ def test_assignment_and_policy_effective_dates_use_native_date_pickers():
     assert 'id="assignment-start" type="date" name="start_date"' in assignment
     assert 'id="assignment-end" type="date" name="end_date"' in assignment
     assert 'id="capability-effective-from" type="date"' in capabilities
-    assert 'id="capability-effective-to" type="date"' in capabilities
+    assert 'id="capability-effective-to"' not in capabilities

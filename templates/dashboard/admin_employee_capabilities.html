@@ -51,6 +51,7 @@
   {{ project_scope_filter(
       sites=capability_sites,
       selected_site=capability_project_site_id|default('', true),
+      form_action=url_for('admin.employee_capabilities'),
       title="Lokasi Operasional / Project Scope",
       subtitle="Pilih Project untuk membatasi ruang lingkup pengaturan Employee Capability",
       card_class="card employee-capability-project-panel exec-card work-rules-project-filter-panel",
@@ -108,60 +109,108 @@
     </div>
   </div>
 
-  <section class="card employee-capability-panel employee-capability-scope-panel exec-card tso-card" aria-label="Pengaturan scope capability" tabindex="0">
-    <div class="tso-card-head tso-card-head--purple">
-      <div>
-        <h3>Scope &amp; Masa Berlaku</h3>
-        <div class="muted">Pilih tingkat penerapan pengaturan fasilitas: Tenant, Jabatan, atau Employee.</div>
+  <div class="capability-scope-toolbar pd-context-navigation pd-filter-toolbar proj-op-filter-bar" data-capability-toolbar>
+    <div class="pd-filter-toolbar__cluster capability-filter-toolbar__cluster">
+      
+      <!-- Field 1: Masa Berlaku (Field pertama) -->
+      <div class="form-row pd-filter-item pd-filter-item--period capability-filter-item capability-filter-item--period">
+        <label class="label" for="capability-effective-from">
+          <svg class="pd-filter-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+            <line x1="16" y1="2" x2="16" y2="6"></line>
+            <line x1="8" y1="2" x2="8" y2="6"></line>
+            <line x1="3" y1="10" x2="21" y2="10"></line>
+          </svg>
+          <span>Masa Berlaku</span>
+        </label>
+        <div class="pd-filter-control">
+          <input class="input pd-filter-input" id="capability-effective-from" type="date" data-capability-effective-from value="{{ capability_today }}" aria-label="Masa Berlaku" required />
+        </div>
       </div>
-      <div class="tso-actions">
-        <span class="capability-revision" data-capability-revision>Belum dimuat</span>
+
+      <div class="pd-filter-divider capability-filter-divider" aria-hidden="true"></div>
+
+      <!-- Field 2: Scope Toggle -->
+      <div class="form-row pd-filter-item pd-filter-item--scope capability-filter-item capability-filter-item--scope">
+        <label class="label" id="capabilityScopeToggleLabel">
+          <svg class="pd-filter-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+            <polyline points="2 17 12 22 22 17"></polyline>
+            <polyline points="2 12 12 17 22 12"></polyline>
+          </svg>
+          <span>Scope Konfigurasi</span>
+        </label>
+        <fieldset class="pd-setup-scope capability-setup-scope" id="capabilitySetupScope" aria-labelledby="capabilityScopeToggleLabel">
+          <div class="pd-setup-scope__options pd-segmented-control capability-segmented-control">
+            <label class="pd-setup-scope__option pd-segmented-option capability-segmented-option" data-capability-scope-option="CONTEXT">
+              <input type="radio" name="capability_target" value="CONTEXT" data-capability-target-radio checked />
+              <span>Semua Employee</span>
+            </label>
+            <label class="pd-setup-scope__option pd-segmented-option capability-segmented-option" data-capability-scope-option="POSITION">
+              <input type="radio" name="capability_target" value="POSITION" data-capability-target-radio />
+              <span>Jabatan</span>
+            </label>
+            <label class="pd-setup-scope__option pd-segmented-option capability-segmented-option" data-capability-scope-option="EMPLOYEE">
+              <input type="radio" name="capability_target" value="EMPLOYEE" data-capability-target-radio />
+              <span>Employee</span>
+            </label>
+          </div>
+        </fieldset>
+        <input type="hidden" id="capability-target-type" data-capability-target value="CONTEXT" />
+        <input type="hidden" value="{% if capability_project_site_id %}SITE{% else %}TENANT{% endif %}" data-capability-scope />
       </div>
+
+      <!-- Position Picker (Tampil saat toggle Jabatan terpilih) -->
+      <div class="form-row pd-filter-item capability-filter-item capability-filter-item--position" data-capability-position-row hidden>
+        <label class="label" for="capability-position-id">
+          <svg class="pd-filter-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
+            <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
+          </svg>
+          <span>Pilih Jabatan</span>
+        </label>
+        <div class="pd-filter-control">
+          <select class="input pd-filter-input capability-select-input" id="capability-position-id" data-capability-position disabled>
+            <option value="">Pilih Jabatan</option>
+            {% for pos in capability_positions %}
+            <option value="{{ pos.id }}">{{ pos.name }}{% if pos.position_code %} ({{ pos.position_code }}){% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <!-- Employee Picker (Tampil saat toggle Employee terpilih) -->
+      <div class="form-row pd-filter-item capability-filter-item capability-filter-item--employee" data-capability-employee-row hidden>
+        <label class="label" for="capability-employee-id">
+          <svg class="pd-filter-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+          </svg>
+          <span>Pilih Employee</span>
+        </label>
+        <div class="pd-filter-control">
+          <select class="input pd-filter-input capability-select-input" id="capability-employee-id" data-capability-employee disabled>
+            <option value="">Pilih Employee</option>
+            {% for employee in capability_employees %}
+            <option value="{{ employee.employee_id }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.name or employee.email }}{% if employee.email %} · {{ employee.email }}{% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
     </div>
-    <div class="exec-card__body">
-    <div class="capability-form-grid capability-scope-grid">
-      <div class="form-row capability-scope-type">
-        <label class="field-label" for="capability-target-type">Scope</label>
-        <select class="input" id="capability-target-type" data-capability-target>
-          <option value="CONTEXT">Semua</option>
-          <option value="POSITION">Jabatan</option>
-          <option value="EMPLOYEE">Employee</option>
-        </select>
-        <input type="hidden" value="TENANT" data-capability-scope />
-      </div>
 
-      <div class="form-row" data-capability-position-row hidden>
-        <label class="field-label" for="capability-position-id">Jabatan</label>
-        <select class="input" id="capability-position-id" data-capability-position>
-          <option value="">Pilih Jabatan</option>
-          {% for position in capability_positions %}<option value="{{ position.id }}">{{ position.name }}{% if position.position_code %} · {{ position.position_code }}{% endif %}</option>{% endfor %}
-        </select>
+    <!-- Meta Right side: Mode indicator badge + status -->
+    <div class="pd-filter-toolbar__meta capability-filter-toolbar__meta">
+      <div class="pd-filter-status-card capability-filter-status-card">
+        <span class="pd-filter-status-dot capability-filter-status-dot"></span>
+        <span class="pd-filter-status-title">Mode:</span>
+        <span class="pd-filter-status-val" id="capabilityToolbarScopeDisplay" data-capability-mode-display>{% if capability_project_site_id %}Project Level{% else %}Tenant Level{% endif %}</span>
       </div>
-
-      <div class="form-row" data-capability-employee-row hidden>
-        <label class="field-label" for="capability-employee-id">Employee</label>
-        <select class="input" id="capability-employee-id" data-capability-employee>
-          <option value="">Pilih Employee</option>
-          {% for employee in capability_employees %}<option value="{{ employee.employee_id }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.name or employee.email }}{% if employee.email %} · {{ employee.email }}{% endif %}</option>{% endfor %}
-        </select>
-      </div>
-
-      <div class="form-row capability-scope-from">
-        <label class="field-label" for="capability-effective-from">Berlaku mulai</label>
-        <input class="input" id="capability-effective-from" type="date" data-capability-effective-from value="{{ capability_today }}" />
-      </div>
-
-      <div class="form-row capability-scope-to">
-        <label class="field-label" for="capability-effective-to">Berlaku sampai <span class="optional-label">opsional</span></label>
-        <input class="input" id="capability-effective-to" type="date" data-capability-effective-to />
-      </div>
-      <div class="capability-actions">
-        <button class="btn secondary" type="button" data-capability-load>Apply</button>
-        <span class="capability-load-state muted" data-capability-load-state role="status" aria-live="polite"></span>
-      </div>
+      <span class="capability-revision-badge" data-capability-revision hidden></span>
+      <span class="capability-load-state muted" data-capability-status-state role="status" aria-live="polite"></span>
     </div>
-    </div>
-  </section>
+  </div>
 
   <section class="card employee-capability-panel exec-card tso-card" aria-labelledby="capability-list-heading">
     <div class="tso-card-head tso-card-head--purple">

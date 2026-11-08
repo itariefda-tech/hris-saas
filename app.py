@@ -94755,12 +94755,23 @@ def admin_bp() -> Blueprint:
             else _resolve_tenant_id_for_user(user)
         )
         sites = []
-        if project_context is None:
+        selected_site_id = None
+        if project_context is not None:
+            selected_site_id = int(project_context.site_id)
+        else:
             sites = _admin_policy_context_for_user(user).get("sites", [])
+            raw_site = request.args.get("site_id")
+            if raw_site is not None and str(raw_site).strip() != "":
+                raw_str = str(raw_site).strip()
+                if raw_str.isdigit():
+                    cand_id = int(raw_str)
+                    if any(int(s.get("id") if isinstance(s, dict) else getattr(s, "id", None)) == cand_id for s in sites):
+                        selected_site_id = cand_id
+
         positions = _employee_capability_position_options(tenant_id)
         employees = _list_roster_employee_options(
             tenant_id=tenant_id,
-            site_id=project_context.site_id if project_context is not None else None,
+            site_id=selected_site_id,
         )
         capability_catalog = [
             {
@@ -94803,9 +94814,7 @@ def admin_bp() -> Blueprint:
             capability_positions=positions,
             capability_employees=employees,
             capability_tenant_id=tenant_id,
-            capability_project_site_id=(
-                project_context.site_id if project_context is not None else None
-            ),
+            capability_project_site_id=selected_site_id,
             capability_today=_today_key(),
             capability_cutover_active=capability_cutover_active,
             employee_capability_cutover_active=capability_cutover_active,

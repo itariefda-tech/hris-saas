@@ -6,6 +6,8 @@
 
   var scopeInput = root.querySelector("[data-capability-scope]");
   var targetInput = root.querySelector("[data-capability-target]");
+  var targetRadios = Array.prototype.slice.call(root.querySelectorAll("[data-capability-target-radio]"));
+  var modeDisplay = root.querySelector("[data-capability-mode-display]");
   var siteInput = root.querySelector("[data-capability-site]");
   var positionInput = root.querySelector("[data-capability-position]");
   var employeeInput = root.querySelector("[data-capability-employee]");
@@ -13,7 +15,7 @@
   var effectiveToInput = root.querySelector("[data-capability-effective-to]");
   var loadButton = root.querySelector("[data-capability-load]");
   var saveButton = root.querySelector("[data-capability-save]");
-  var loadState = root.querySelector("[data-capability-load-state]");
+  var loadState = root.querySelector("[data-capability-status-state], [data-capability-load-state]");
   var revisionBadge = root.querySelector("[data-capability-revision]");
   var saveSummary = root.querySelector("[data-capability-save-summary]");
   var historyBody = root.querySelector("[data-capability-history]");
@@ -23,6 +25,7 @@
   var state = { settingId: null, revision: null, loaded: false, baseline: {}, decisions: {} };
 
   function setMessage(message, kind) {
+    if (!loadState) return;
     loadState.textContent = message;
     loadState.classList.toggle("is-error", kind === "error");
     loadState.classList.toggle("is-success", kind === "success");
@@ -35,6 +38,12 @@
 
   function selectedSiteId() {
     return selectedNumber(siteInput) || selectedNumber({ value: root.dataset.projectSiteId });
+  }
+
+  function currentTarget() {
+    var checkedRadio = root.querySelector("[data-capability-target-radio]:checked");
+    if (checkedRadio) return checkedRadio.value;
+    return targetInput ? targetInput.value : "CONTEXT";
   }
 
   function optionMatches(option, attribute, expected) {
@@ -53,11 +62,13 @@
     });
   }
 
-  function syncScopeFields() {
-    var target = targetInput.value;
+  function syncScopeFields(autoLoad) {
+    var target = currentTarget();
     var siteId = selectedSiteId();
     var positionRow = root.querySelector("[data-capability-position-row]");
     var employeeRow = root.querySelector("[data-capability-employee-row]");
+
+    if (targetInput) targetInput.value = target;
 
     scopeInput.value = target === "POSITION"
       ? "POSITION"
@@ -66,22 +77,55 @@
         : siteId
           ? "SITE"
           : "TENANT";
-    positionRow.hidden = target !== "POSITION";
-    employeeRow.hidden = target !== "EMPLOYEE";
-    positionInput.disabled = target !== "POSITION";
-    employeeInput.disabled = target !== "EMPLOYEE";
-    filterOptions(employeeInput, function (option) {
-      return optionMatches(option, "data-site-id", siteId);
-    });
+
+    if (modeDisplay) {
+      if (target === "POSITION") {
+        modeDisplay.textContent = "Jabatan Level";
+      } else if (target === "EMPLOYEE") {
+        modeDisplay.textContent = "Employee Level";
+      } else {
+        modeDisplay.textContent = siteId ? "Project Level" : "Tenant Level";
+      }
+    }
+
+    if (positionRow) positionRow.hidden = target !== "POSITION";
+    if (employeeRow) employeeRow.hidden = target !== "EMPLOYEE";
+    if (positionInput) positionInput.disabled = target !== "POSITION";
+    if (employeeInput) {
+      employeeInput.disabled = target !== "EMPLOYEE";
+      filterOptions(employeeInput, function (option) {
+        return optionMatches(option, "data-site-id", siteId);
+      });
+    }
     invalidateLoadedState();
+
+    if (autoLoad !== false) {
+      if (target === "POSITION") {
+        if (selectedNumber(positionInput)) {
+          loadCapabilities();
+        } else {
+          setMessage("", "");
+        }
+      } else if (target === "EMPLOYEE") {
+        if (selectedNumber(employeeInput)) {
+          loadCapabilities();
+        } else {
+          setMessage("", "");
+        }
+      } else {
+        loadCapabilities();
+      }
+    }
   }
 
   function validateContext() {
     var scope = scopeInput.value;
     if (scope === "POSITION" && !selectedNumber(positionInput)) return "Pilih Jabatan terlebih dahulu.";
     if (scope === "EMPLOYEE" && !selectedNumber(employeeInput)) return "Pilih Employee terlebih dahulu.";
-    if (!effectiveFromInput.value) return "Tanggal berlaku mulai wajib diisi.";
-    if (effectiveToInput.value && effectiveToInput.value < effectiveFromInput.value) return "Tanggal selesai tidak boleh sebelum tanggal mulai.";
+    if (!effectiveFromInput || !effectiveFromInput.value) return "Tanggal berlaku mulai wajib diisi.";
+    if (effectiveToInput && effectiveToInput.value && effectiveToInput.value < effectiveFromInput.value) {
+      return "Tanggal selesai tidak boleh sebelum tanggal mulai.";
+    }
     return "";
   }
 
@@ -157,7 +201,7 @@
   function updateDirtyState() {
     if (!state.loaded) {
       saveButton.disabled = true;
-      saveSummary.textContent = "Apply sebelum mengubah capability.";
+      saveSummary.textContent = "Pilih scope untuk memuat capability.";
       return;
     }
     var current = collectValues();
@@ -171,8 +215,11 @@
     state.settingId = null;
     state.revision = null;
     state.decisions = {};
-    revisionBadge.textContent = "Belum dimuat";
-    if (historyBody) historyBody.innerHTML = '<tr><td colspan="4" class="muted">Klik Apply untuk memuat log perubahan pada scope ini.</td></tr>';
+    if (revisionBadge) {
+      revisionBadge.textContent = "";
+      revisionBadge.hidden = true;
+    }
+    if (historyBody) historyBody.innerHTML = '<tr><td colspan="4" class="muted">Memuat data capability...</td></tr>';
     if (historyCount) historyCount.textContent = "Belum dimuat";
     updateDirtyState();
   }
@@ -259,7 +306,7 @@
       setMessage(invalid, "error");
       return;
     }
-    loadButton.disabled = true;
+    if (loadButton) loadButton.disabled = true;
     setMessage("Memuat keputusan effective...", "");
     try {
       var payload = contextPayload();
@@ -283,15 +330,27 @@
       state.revision = editable.revision;
       state.loaded = true;
       state.baseline = collectValues();
-      revisionBadge.textContent = state.revision ? "Revision " + state.revision : "Setting baru";
+      if (revisionBadge) {
+        if (state.revision) {
+          revisionBadge.textContent = "Revision " + state.revision;
+          revisionBadge.hidden = false;
+        } else {
+          revisionBadge.textContent = "";
+          revisionBadge.hidden = true;
+        }
+      }
       await loadHistory();
-      setMessage(body.data.mismatch_count ? body.data.mismatch_count + " perbedaan terhadap regulasi legacy terdeteksi." : "Status effective berhasil dimuat.", "success");
+      if (body.data.mismatch_count) {
+        setMessage(body.data.mismatch_count + " perbedaan terhadap regulasi legacy terdeteksi.", "success");
+      } else {
+        setMessage("", "");
+      }
       updateDirtyState();
     } catch (error) {
       invalidateLoadedState();
       setMessage(error.message || "Status capability gagal dimuat.", "error");
     } finally {
-      loadButton.disabled = false;
+      if (loadButton) loadButton.disabled = false;
     }
   }
 
@@ -302,12 +361,12 @@
       return;
     }
     if (!state.loaded) {
-      setMessage("Apply sebelum menyimpan.", "error");
+      setMessage("Pilih scope sebelum menyimpan.", "error");
       return;
     }
     var payload = contextPayload();
     payload.effective_from = effectiveFromInput.value;
-    payload.effective_to = effectiveToInput.value || null;
+    payload.effective_to = effectiveToInput ? (effectiveToInput.value || null) : null;
     payload.status = "active";
     payload.capabilities = collectValues();
     if (state.settingId) {
@@ -339,12 +398,53 @@
     }
   }
 
-  targetInput.addEventListener("change", syncScopeFields);
-  if (siteInput) siteInput.addEventListener("change", syncScopeFields);
-  positionInput.addEventListener("change", invalidateLoadedState);
-  employeeInput.addEventListener("change", invalidateLoadedState);
-  effectiveFromInput.addEventListener("change", invalidateLoadedState);
-  effectiveToInput.addEventListener("change", updateDirtyState);
+  targetRadios.forEach(function (radio) {
+    radio.addEventListener("change", function () {
+      if (radio.checked) {
+        if (targetInput) targetInput.value = radio.value;
+        syncScopeFields(true);
+      }
+    });
+  });
+
+  if (targetInput) {
+    targetInput.addEventListener("change", function () {
+      targetRadios.forEach(function (r) {
+        r.checked = (r.value === targetInput.value);
+      });
+      syncScopeFields(true);
+    });
+  }
+
+  if (siteInput) siteInput.addEventListener("change", function () {
+    syncScopeFields(true);
+  });
+
+  if (positionInput) {
+    positionInput.addEventListener("change", function () {
+      invalidateLoadedState();
+      if (positionInput.value) loadCapabilities();
+    });
+  }
+
+  if (employeeInput) {
+    employeeInput.addEventListener("change", function () {
+      invalidateLoadedState();
+      if (employeeInput.value) loadCapabilities();
+    });
+  }
+
+  if (effectiveFromInput) {
+    effectiveFromInput.addEventListener("change", function () {
+      invalidateLoadedState();
+      if (effectiveFromInput.value) loadCapabilities();
+    });
+  }
+
+  if (effectiveToInput) {
+    effectiveToInput.addEventListener("change", updateDirtyState);
+  }
+
   toggles.forEach(function (toggle) {
     toggle.addEventListener("change", function () {
       updateCard(toggle, { enabled: toggle.checked, requested_enabled: toggle.checked });
@@ -352,8 +452,13 @@
       updateDirtyState();
     });
   });
-  loadButton.addEventListener("click", loadCapabilities);
+
+  if (loadButton) {
+    loadButton.addEventListener("click", loadCapabilities);
+  }
   saveButton.addEventListener("click", saveCapabilities);
-  syncScopeFields();
+
+  syncScopeFields(false);
   syncLeaveRequestDependents();
+  loadCapabilities();
 }());

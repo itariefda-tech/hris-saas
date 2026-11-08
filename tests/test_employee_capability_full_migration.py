@@ -94,9 +94,10 @@ def test_full_migration_preserves_attendance_and_retires_legacy_availability(tmp
     assert b"employee-capability-hero" not in capability_page.data
     assert b"employee-capability-notice" not in capability_page.data
     assert re.search(
-        rb'<span class="hr-binder-tab__index">04</span>\s*'
+        rb'<span class="hr-binder-tab__index">04</span>.*?'
         rb'<span class="hr-binder-tab__label">Employee Capability</span>',
         capability_page.data,
+        re.DOTALL,
     )
 
     conn = presensi._db_connect()

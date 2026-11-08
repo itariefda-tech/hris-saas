@@ -81,7 +81,7 @@ def test_employee_policy_scope_has_dependent_client_site_employee_fields():
     assert 'data-policy-form' not in source
 
     cap_source = (root / "templates/dashboard/admin_employee_capabilities.html").read_text(encoding="utf-8")
-    assert '<option value="EMPLOYEE">Employee</option>' in cap_source
+    assert 'value="EMPLOYEE"' in cap_source
     assert 'id="capability-employee-id"' in cap_source
     assert 'data-site-id="{{ employee.site_id or \'\' }}"' in cap_source
 
@@ -136,8 +136,8 @@ def test_policy_expiry_is_opt_in_and_empty_value_returns_to_off():
 
     cap_source = (root / "templates/dashboard/admin_employee_capabilities.html").read_text(encoding="utf-8")
     assert 'id="capability-effective-from"' in cap_source
-    assert 'id="capability-effective-to"' in cap_source
-    assert 'Berlaku sampai <span class="optional-label">opsional</span>' in cap_source
+    assert 'id="capability-effective-to"' not in cap_source
+    assert 'Berlaku sampai' not in cap_source
 
 
 def test_policy_status_warns_within_thirty_days_of_expiry():
