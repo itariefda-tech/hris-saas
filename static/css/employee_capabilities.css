@@ -656,18 +656,40 @@ html[data-theme="light"] .employee-capability-shell .capability-filter-item--per
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2) !important;
 }
 
-.employee-capability-shell .capability-filter-item--position .pd-filter-input,
-.employee-capability-shell .capability-filter-item--employee .pd-filter-input {
-  min-width: 240px !important;
+.employee-capability-shell .capability-filter-item--position .pd-filter-input {
+  width: 180px !important;
+  min-width: 150px !important;
+  max-width: 190px !important;
   height: 40px !important;
   border-radius: 10px !important;
   border: 1.5px solid var(--border) !important;
   font-size: 13.5px !important;
   font-weight: 600 !important;
-  padding: 0 14px !important;
+  padding: 0 12px !important;
   background: var(--panel) !important;
   color: var(--text) !important;
   box-sizing: border-box !important;
+  text-overflow: ellipsis !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+}
+
+.employee-capability-shell .capability-filter-item--employee .pd-filter-input {
+  width: 195px !important;
+  min-width: 165px !important;
+  max-width: 210px !important;
+  height: 40px !important;
+  border-radius: 10px !important;
+  border: 1.5px solid var(--border) !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  padding: 0 12px !important;
+  background: var(--panel) !important;
+  color: var(--text) !important;
+  box-sizing: border-box !important;
+  text-overflow: ellipsis !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
 }
 
 .employee-capability-shell .capability-setup-scope {
@@ -743,6 +765,45 @@ html[data-theme="dark"] .employee-capability-shell .capability-segmented-option:
   color: #93c5fd !important;
   border-color: rgba(59, 130, 246, 0.4) !important;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25) !important;
+}
+
+/* ── Capability Scope Alert (Outside below scope card) ── */
+.employee-capability-shell .capability-scope-alert {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  padding: 12px 18px !important;
+  border-radius: 14px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  line-height: 1.4 !important;
+  border: 1px solid var(--border) !important;
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%) !important;
+  color: var(--text) !important;
+  box-sizing: border-box !important;
+  margin: 0 !important;
+}
+
+.employee-capability-shell .capability-scope-alert[hidden] {
+  display: none !important;
+}
+
+.employee-capability-shell .capability-scope-alert.is-error {
+  border-color: rgba(239, 68, 68, 0.4) !important;
+  background: rgba(239, 68, 68, 0.1) !important;
+  color: #ef4444 !important;
+}
+
+.employee-capability-shell .capability-scope-alert.is-warning {
+  border-color: rgba(245, 158, 11, 0.4) !important;
+  background: rgba(245, 158, 11, 0.1) !important;
+  color: #f59e0b !important;
+}
+
+.employee-capability-shell .capability-scope-alert.is-success {
+  border-color: rgba(16, 185, 129, 0.4) !important;
+  background: rgba(16, 185, 129, 0.1) !important;
+  color: #10b981 !important;
 }
 
 .employee-capability-shell .capability-filter-toolbar__meta {

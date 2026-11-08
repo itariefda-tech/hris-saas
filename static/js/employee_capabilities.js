@@ -26,8 +26,16 @@
 
   function setMessage(message, kind) {
     if (!loadState) return;
+    if (!message) {
+      loadState.textContent = "";
+      loadState.hidden = true;
+      loadState.classList.remove("is-error", "is-success", "is-warning");
+      return;
+    }
     loadState.textContent = message;
+    loadState.hidden = false;
     loadState.classList.toggle("is-error", kind === "error");
+    loadState.classList.toggle("is-warning", kind === "warning");
     loadState.classList.toggle("is-success", kind === "success");
   }
 
@@ -341,7 +349,7 @@
       }
       await loadHistory();
       if (body.data.mismatch_count) {
-        setMessage(body.data.mismatch_count + " perbedaan terhadap regulasi legacy terdeteksi.", "success");
+        setMessage(body.data.mismatch_count + " perbedaan terhadap regulasi legacy terdeteksi.", "warning");
       } else {
         setMessage("", "");
       }

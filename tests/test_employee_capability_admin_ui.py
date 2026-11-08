@@ -42,6 +42,8 @@ def test_employee_capability_admin_page_renders_builder_without_legacy_cutover(t
     assert 'id="capability-effective-from"' in html
     assert 'id="capability-effective-to"' not in html
     assert 'data-capability-load' not in html
+    assert 'capability-scope-alert' in html
+    assert 'capability-filter-toolbar__meta' not in html
     assert 'aria-label="Work Rules Workspace Tabs"' in html
     assert 'data-capability-history' in html
     assert html.index('data-capability-save') < html.index('data-capability-history>')
@@ -88,6 +90,8 @@ def test_employee_capability_ui_uses_vertical_fields_and_canonical_api_only():
     assert ".employee-capability-project-filter" in styles
     assert "grid-template-columns: repeat(3, minmax(0, 1fr))" in styles
     assert ".capability-card.is-disabled" in styles
+    assert ".capability-scope-alert" in styles
+    assert "max-width: 210px" in styles
     assert 'id="capability-position-id"' in template
     assert 'data-capability-client' not in template
     assert 'target === "POSITION"' in script

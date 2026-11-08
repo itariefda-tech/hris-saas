@@ -199,18 +199,10 @@
       </div>
 
     </div>
-
-    <!-- Meta Right side: Mode indicator badge + status -->
-    <div class="pd-filter-toolbar__meta capability-filter-toolbar__meta">
-      <div class="pd-filter-status-card capability-filter-status-card">
-        <span class="pd-filter-status-dot capability-filter-status-dot"></span>
-        <span class="pd-filter-status-title">Mode:</span>
-        <span class="pd-filter-status-val" id="capabilityToolbarScopeDisplay" data-capability-mode-display>{% if capability_project_site_id %}Project Level{% else %}Tenant Level{% endif %}</span>
-      </div>
-      <span class="capability-revision-badge" data-capability-revision hidden></span>
-      <span class="capability-load-state muted" data-capability-status-state role="status" aria-live="polite"></span>
-    </div>
   </div>
+
+  <!-- Alert Container (Di luar, persis di bawah kartu scope) -->
+  <div class="capability-scope-alert" id="capabilityScopeAlert" data-capability-status-state role="status" aria-live="polite" hidden></div>
 
   <section class="card employee-capability-panel exec-card tso-card" aria-labelledby="capability-list-heading">
     <div class="tso-card-head tso-card-head--purple">
