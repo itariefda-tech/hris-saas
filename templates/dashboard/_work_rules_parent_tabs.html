@@ -1,3 +1,36 @@
+<style>
+  html.hide-work-rules-kpis .work-rules-kpis {
+    display: none !important;
+  }
+  html.hide-work-rules-kpis .work-rules-kpi-toggle-btn,
+  html.hide-work-rules-kpis .org-kpi-toggle-btn {
+    opacity: 0.75 !important;
+    border-color: var(--border) !important;
+    background: color-mix(in srgb, var(--panel) 40%, var(--border)) !important;
+  }
+  html.hide-work-rules-kpis .work-rules-kpi-toggle-btn .work-rules-kpi-toggle-btn__badge,
+  html.hide-work-rules-kpis .org-kpi-toggle-btn .org-kpi-toggle-btn__badge {
+    background: color-mix(in srgb, var(--panel) 60%, var(--border)) !important;
+    color: var(--muted) !important;
+    box-shadow: none !important;
+  }
+  html.hide-work-rules-kpis .work-rules-kpi-toggle-btn .work-rules-kpi-toggle-btn__status,
+  html.hide-work-rules-kpis .org-kpi-toggle-btn .org-kpi-toggle-btn__status {
+    color: var(--muted) !important;
+    font-weight: 700 !important;
+  }
+</style>
+<script>
+  (function() {
+    try {
+      if (localStorage.getItem('work_rules_kpi_state') === 'off') {
+        document.documentElement.classList.add('hide-work-rules-kpis');
+      } else {
+        document.documentElement.classList.remove('hide-work-rules-kpis');
+      }
+    } catch (e) {}
+  })();
+</script>
 {% set work_rules_tab = namespace(index=1) %}
 <nav class="tabs hr-binder-tabs work-rules-parent-tabs" aria-label="Work Rules Workspace Tabs" data-legacy-route-label="Schedule Rules">
   {% if user.role == "hr_superadmin" %}
@@ -28,4 +61,81 @@
   </a>
   {% set work_rules_tab.index = work_rules_tab.index + 1 %}
   {% endif %}
+
+  <button type="button"
+          class="work-rules-kpi-toggle-btn org-kpi-toggle-btn"
+          id="workRulesKpiToggleBtn"
+          aria-pressed="true"
+          title="Tampilkan / Sembunyikan KPI">
+    <span class="work-rules-kpi-toggle-btn__badge org-kpi-toggle-btn__badge">KPI</span>
+    <span class="work-rules-kpi-toggle-btn__status org-kpi-toggle-btn__status" id="workRulesKpiToggleStatus">ON</span>
+  </button>
+  <script>
+    (function() {
+      try {
+        if (localStorage.getItem('work_rules_kpi_state') === 'off' || document.documentElement.classList.contains('hide-work-rules-kpis')) {
+          var b = document.getElementById('workRulesKpiToggleBtn');
+          var s = document.getElementById('workRulesKpiToggleStatus');
+          if (b) { b.setAttribute('data-state', 'off'); b.setAttribute('aria-pressed', 'false'); }
+          if (s) { s.textContent = 'OFF'; }
+        }
+      } catch(e) {}
+    })();
+  </script>
 </nav>
+<script>
+  (function() {
+    var STORAGE_KEY = 'work_rules_kpi_state';
+    
+    function updateKpiButton(isOff) {
+      var btn = document.getElementById('workRulesKpiToggleBtn');
+      var statusLabel = document.getElementById('workRulesKpiToggleStatus');
+      if (btn) {
+        btn.setAttribute('data-state', isOff ? 'off' : 'on');
+        btn.setAttribute('aria-pressed', isOff ? 'false' : 'true');
+      }
+      if (statusLabel) {
+        statusLabel.textContent = isOff ? 'OFF' : 'ON';
+      }
+    }
+
+    function initKpiToggle() {
+      var isOff = false;
+      try {
+        isOff = localStorage.getItem(STORAGE_KEY) === 'off';
+      } catch (e) {}
+
+      if (isOff) {
+        document.documentElement.classList.add('hide-work-rules-kpis');
+      } else {
+        document.documentElement.classList.remove('hide-work-rules-kpis');
+      }
+      updateKpiButton(isOff);
+
+      var btn = document.getElementById('workRulesKpiToggleBtn');
+      if (btn && !btn.dataset.bound) {
+        btn.dataset.bound = 'true';
+        btn.addEventListener('click', function(e) {
+          e.preventDefault();
+          var currentlyOff = document.documentElement.classList.contains('hide-work-rules-kpis');
+          var nextIsOff = !currentlyOff;
+          
+          if (nextIsOff) {
+            document.documentElement.classList.add('hide-work-rules-kpis');
+            try { localStorage.setItem(STORAGE_KEY, 'off'); } catch (err) {}
+          } else {
+            document.documentElement.classList.remove('hide-work-rules-kpis');
+            try { localStorage.setItem(STORAGE_KEY, 'on'); } catch (err) {}
+          }
+          updateKpiButton(nextIsOff);
+        });
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initKpiToggle);
+    } else {
+      initKpiToggle();
+    }
+  })();
+</script>

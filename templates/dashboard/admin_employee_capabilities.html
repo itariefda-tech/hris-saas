@@ -6,6 +6,39 @@
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_capabilities.css') }}?v={{ boot_id|default('') }}" />
 <link rel="stylesheet" href="{{ url_for('static', filename='css/work_rules_workspace.css') }}?v={{ boot_id|default('') }}" />
+<style>
+  html.hide-work-rules-kpis .work-rules-kpis {
+    display: none !important;
+  }
+  html.hide-work-rules-kpis .work-rules-kpi-toggle-btn,
+  html.hide-work-rules-kpis .org-kpi-toggle-btn {
+    opacity: 0.75 !important;
+    border-color: var(--border) !important;
+    background: color-mix(in srgb, var(--panel) 40%, var(--border)) !important;
+  }
+  html.hide-work-rules-kpis .work-rules-kpi-toggle-btn .work-rules-kpi-toggle-btn__badge,
+  html.hide-work-rules-kpis .org-kpi-toggle-btn .org-kpi-toggle-btn__badge {
+    background: color-mix(in srgb, var(--panel) 60%, var(--border)) !important;
+    color: var(--muted) !important;
+    box-shadow: none !important;
+  }
+  html.hide-work-rules-kpis .work-rules-kpi-toggle-btn .work-rules-kpi-toggle-btn__status,
+  html.hide-work-rules-kpis .org-kpi-toggle-btn .org-kpi-toggle-btn__status {
+    color: var(--muted) !important;
+    font-weight: 700 !important;
+  }
+</style>
+<script>
+  (function() {
+    try {
+      if (localStorage.getItem('work_rules_kpi_state') === 'off') {
+        document.documentElement.classList.add('hide-work-rules-kpis');
+      } else {
+        document.documentElement.classList.remove('hide-work-rules-kpis');
+      }
+    } catch (e) {}
+  })();
+</script>
 <script src="{{ url_for('static', filename='js/employee_capabilities.js') }}?v={{ boot_id|default('') }}" defer></script>
 {% endblock %}
 
