@@ -26,6 +26,7 @@ a material rollout, external-proof, legacy-convergence, or workflow gap remains.
 Employee Capability has an explicit, backup-gated physical policy-storage migration.
 Existing databases must follow the [maintenance runbook](08-REFERENCE/employee-capability-storage-migration.md)
 before starting this code. Local copy/drop rehearsals do not certify live migration or UAT.
+Halaman modul legacy Policies pada Work Rules telah dieliminasi dan seluruh pengaturan fasilitas dipusatkan pada Employee Capability (`admin.employee_capabilities`), dengan navigasi Work Rules terdiri dari: Shift, Break Time, Holiday, dan Employee Capability. Akses ke URL legacy Policies secara otomatis diarahkan ke Employee Capability.
 
 | Module | Status | Canonical document | Current boundary / open gate |
 |---|---|---|---|

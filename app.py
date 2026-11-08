@@ -94869,14 +94869,14 @@ def admin_bp() -> Blueprint:
             requested_policy_child_tab = request.args.get("policy_child_tab") or "list"
             requested_shift_tab = request.args.get("shift_tab") or "shift-setup"
         if (
-            (capability_cutover_active or not _legacy_employee_policy_writes_enabled())
-            and requested_policy_tab != "shift"
-            and requested_policy_child_tab in {"create", "list", "leave-policy"}
+            (requested_policy_tab == "policies" and requested_policy_child_tab != "break-management")
+            or (requested_policy_tab != "shift" and requested_policy_child_tab in {"create", "list", "leave-policy"})
         ):
-            if capability_cutover_active and user.role == "hr_superadmin":
+            target_site_id = site_id if project_context else request.args.get("site_id", type=int)
+            if user.role == "hr_superadmin":
                 return redirect(url_for(
                     "admin.project_employee_capabilities" if project_context else "admin.employee_capabilities",
-                    **({"site_id": project_context.site_id} if project_context else {}),
+                    **({"site_id": project_context.site_id} if project_context else ({"site_id": target_site_id} if target_site_id else {})),
                 ))
             if project_context:
                 return redirect(url_for(
@@ -94889,6 +94889,7 @@ def admin_bp() -> Blueprint:
                 "admin.policies",
                 tab="shift",
                 shift_tab="shift-setup",
+                **({"site_id": target_site_id} if target_site_id else {}),
             ))
         prefill_site_id = site_id if project_context else request.args.get("site_id", type=int)
         prefill_site = next(

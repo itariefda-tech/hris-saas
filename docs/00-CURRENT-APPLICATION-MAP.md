@@ -207,10 +207,10 @@ Shift master + Work Mode policy ── authoring input                   │
 | Assignment | Create | Single compatibility + atomic bulk Employee | ACTIVE | HR Management → Assignment | `AssignmentService` |
 | Assignment | List/Edit | Scoped filtering and replacement-history edit | ACTIVE | Assignment → List | `assignments` |
 | PKWT | Contract | List/create/edit/transition/document | ACTIVE-PARTIAL | Assignment → PKWT | `PkwtService`, `employee_contracts` |
-| Work Rules | Attendance regulations | Client/Site/Employee scope, preserved on storage migration | ACTIVE | Employee Capability; compatibility authoring before tenant cutover | `employee_capability_attendance_rules` |
+| Work Rules | Attendance regulations | Client/Site/Employee scope, preserved on storage migration | ACTIVE | Employee Capability (halaman legacy Attendance Policy dieliminasi; seluruh fitur dicover oleh Employee Capability) | `employee_capability_attendance_rules` |
 | Work Rules | Shift master | Explicit Client/Site/Employee owner | ACTIVE | Work Rules → Shift | `shifts` |
 | Work Rules | Holiday | Tenant/Client/Site CRUD | ACTIVE | Work Rules → Holiday Calendar | `holidays` |
-| Work Rules | Leave configuration history | Employee Capability owns availability after cutover | ACTIVE | Employee Capability; compatibility authoring before tenant cutover | `employee_capability_leave_rules` |
+| Work Rules | Leave configuration history | Employee Capability owns availability after cutover | ACTIVE | Employee Capability (halaman legacy Leave Policy dieliminasi; seluruh jenis cuti/izin dicover oleh Employee Capability) | `employee_capability_leave_rules` |
 | Work Rules | Break time | Scoped CRUD/archive | ACTIVE | Work Rules → Break Time | `break_schedules` |
 | Work Rules | Employee Capability | Tenant/Site/Position/Employee facility availability | ACTIVE | Work Rules → Employee Capability | `employee_capability_settings`, `employee_capability_values` |
 | Work Schedule | Roster Harian | Per-Employee/bulk preview and apply | ACTIVE | Work Schedule → Roster Harian | `employee_rosters` |
@@ -383,7 +383,7 @@ Admin sidebar [permission/module/add-on conditional]
 │   └── Company | Clients | Sites | Structure
 ├── HR Management
 │   ├── Assignment: Assignment | PKWT
-│   ├── Work Rules: Shift | Break Time | Holiday | Employee Capability (Policies compatibility before cutover)
+│   ├── Work Rules: Shift | Break Time | Holiday | Employee Capability (halaman legacy Policies dieliminasi, digantikan Employee Capability)
 │   ├── Work Schedule: Roster Harian | Roster Group | Daftar Roster | Penggantian*
 │   └── Work Time: Timesheet | Overtime | Perlu Ditangani | Rekonsiliasi
 ├── Employee
@@ -457,8 +457,8 @@ This table lists operator-visible screens and groups data-only GET endpoints sep
 | Edit Employee URL | `/dashboard/admin/employees/<id>/edit` | `admin.employees_edit` | redirect ke Detail tab Update | Employee action | HIDDEN-COMPATIBILITY |
 | Movement & Status | `/dashboard/admin/employees/movement-status` | movement page | `dashboard/employees/movement_status.html` | Employee workflow permissions | ACTIVE |
 | Employee Import URL | `/dashboard/admin/employees/import` | import workspace | compatibility redirect/template | Import entitlement | COMPATIBILITY |
-| Work Rules | `/dashboard/admin/policies` | `admin.policies` | `dashboard/admin_policies.html` | `manage_policies` | ACTIVE |
-| Employee Capability | `/dashboard/admin/employee-capabilities` | `admin.employee_capabilities` | `dashboard/admin_employee_capabilities.html` | `manage_policies` + HR Superadmin | ACTIVE; Work Rules binder |
+| Work Rules | `/dashboard/admin/policies` | `admin.policies` | `dashboard/admin_policies.html` | `manage_policies` | ACTIVE; Shift Setup, Break Time, Holiday Calendar (tab Policies dieliminasi, redirect ke Employee Capability) |
+| Employee Capability | `/dashboard/admin/employee-capabilities` | `admin.employee_capabilities` | `dashboard/admin_employee_capabilities.html` | `manage_policies` + HR Superadmin | ACTIVE; Work Rules binder tab 04 |
 | Work Schedule | `/dashboard/admin/rosters` | `admin.rosters` | `dashboard/admin_rosters.html` | `manage_assignments` | ACTIVE |
 | Publication Detail | `/dashboard/admin/rosters/publications/<key>` | publication detail | `dashboard/roster_publication_detail.html` | Scoped roster permission | ACTIVE |
 | Attendance | `/dashboard/admin/attendance` | `admin.attendance` | `dashboard/admin_attendance.html` | `view_attendance` | ACTIVE |
@@ -572,7 +572,7 @@ concrete action/detail rules registered in `app.url_map`, not an invented wildca
 | GET/POST | `/dashboard/admin/assignments...` | assignment handlers | Assignment | `manage_assignments`, tenant/site scope | Assignment binder; ACTIVE |
 | GET/POST/PATCH | `/api/employment-contracts...`, `/api/employees/<id>/employment-contracts...` | PKWT handlers | PKWT | explicit PKWT permissions | PKWT binder; ACTIVE-PARTIAL |
 | POST | `/dashboard/admin/employees/<id>/employment/contracts` | generic Employee `EmploymentService.create_contract` | Employee/Employment | Employee action permissions | ACTIVE for generic history; rejects `contract_type=PKWT` so PKWT remains service-owned |
-| GET/POST | `/dashboard/admin/policies...` | policy/shift/leave policy handlers | Work Rules | `manage_policies` | Work Rules; ACTIVE |
+| GET/POST | `/dashboard/admin/policies...` | shift/break/holiday handlers; legacy policy routes redirect to Employee Capability | Work Rules | `manage_policies` | Work Rules; ACTIVE |
 | GET/POST | `/dashboard/admin/employee-capabilities`, `/api/admin/employee-capabilities/...` | capability builder/read/write | Work Rules / Employee Capability | HR Superadmin or API actor scope + tenant/resource guard | ACTIVE |
 | GET/POST/PUT/PATCH/DELETE | `/api/{break-schedules,holidays}...` | master CRUD | Work Rules | admin role/permission/scope | Work Rules; ACTIVE |
 | GET/POST | `/dashboard/admin/rosters...` | roster, group, rotation, coverage handlers | Work Schedule | assignment/coverage permissions + scope | Work Schedule; ACTIVE-PARTIAL |

@@ -71,12 +71,8 @@ def test_leave_policy_can_disable_annual_leave_for_outsource_scope(tmp_path, mon
             session["csrf_token"] = "csrf-test"
 
         page_response = client.get("/dashboard/admin/policies?tab=policies&policy_child_tab=leave-policy")
-        assert page_response.status_code == 200
-        page_html = page_response.get_data(as_text=True)
-        assert 'id="attendance-policy"' in page_html
-        assert 'id="leave-policy-section"' in page_html
-        assert 'id="policy-effective-preview"' in page_html
-        assert "Annual Leave / Cuti Tahunan" in page_html
+        assert page_response.status_code == 302
+        assert "/dashboard/admin/employee-capabilities" in page_response.headers["Location"]
 
         save_response = client.post(
             "/dashboard/admin/policies/leave-policy/save",
@@ -104,8 +100,8 @@ def test_leave_policy_can_disable_annual_leave_for_outsource_scope(tmp_path, mon
         assert save_response.headers["Location"].endswith("policy_child_tab=list&site_id=50300#leave-policy-section")
         policy_id = presensi._list_leave_policies(actor)[0]["id"]
         saved_page = client.get("/dashboard/admin/policies?tab=policies&policy_child_tab=leave-policy")
-        assert saved_page.status_code == 200
-        assert f'data-modal-open="leave-policy-edit-{policy_id}"' in saved_page.get_data(as_text=True)
+        assert saved_page.status_code == 302
+        assert "/dashboard/admin/employee-capabilities" in saved_page.headers["Location"]
 
         current_user["user"] = employee
         with client.session_transaction() as session:
@@ -209,14 +205,20 @@ def test_policy_workspace_preview_resolves_attendance_and_leave_independently(tm
             "/dashboard/admin/policies?tab=policies&policy_child_tab=list"
             "&site_id=50300&preview_employee_id=50500&preview_date=2026-07-18"
         )
-        assert response.status_code == 200
-        html = response.get_data(as_text=True)
-        assert f"Policy #{attendance_id}" in html
-        assert f"Policy #{leave_policy['id']}" in html
-        assert "GPS OFF" in html
-        assert "QR ON" in html
-        assert "Annual Leave / Cuti Tahunan OFF" in html
-        assert "Izin &amp; cuti" in html
+        assert response.status_code == 302
+        assert "/dashboard/admin/employee-capabilities" in response.headers["Location"]
+        resolved_attendance = presensi._resolve_attendance_policy(
+            site_id=50300, client_id=50200, shift_id=None, as_of_date="2026-07-18",
+        )
+        resolved_leave = presensi._resolve_leave_policy_for_context(
+            employee_id=50500, client_id=50200, site_id=50300, tenant_id=50100, date_key="2026-07-18",
+        )
+        assert resolved_attendance["policy_id"] == attendance_id
+        assert resolved_attendance["allow_gps"] == 0
+        assert resolved_attendance["allow_qr"] == 1
+        assert resolved_leave["id"] == leave_policy["id"]
+        assert resolved_leave["annual_enabled"] == 0
+        assert resolved_leave["sick_enabled"] == 1
 
 
 def test_policy_update_cannot_take_another_tenants_record(tmp_path, monkeypatch):

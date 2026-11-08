@@ -9,8 +9,9 @@ import app as presensi
 def test_create_attendance_policy_labels_do_not_end_with_colon():
     root = Path(__file__).resolve().parents[1]
     source = (root / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
-    form = source.split('data-policy-form>', 1)[1].split('</form>', 1)[0]
-    labels = re.findall(r'<label[^>]*>(.*?)</label>', form, flags=re.DOTALL)
+    assert "data-policy-form" not in source
+    cap_source = (root / "templates/dashboard/admin_employee_capabilities.html").read_text(encoding="utf-8")
+    labels = re.findall(r'<label[^>]*>(.*?)</label>', cap_source, flags=re.DOTALL)
     assert labels
     assert all(not re.sub(r'<[^>]+>', '', label).strip().endswith(':') for label in labels)
 
@@ -76,28 +77,21 @@ def test_filled_policy_duration_still_overrides_shift_setup():
 def test_employee_policy_scope_has_dependent_client_site_employee_fields():
     root = Path(__file__).resolve().parents[1]
     source = (root / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
+    assert 'id="policy-employee"' not in source
+    assert 'data-policy-form' not in source
 
-    assert '{"value": "EMPLOYEE", "label": "Employee"}' in source
-    assert 'id="policy-employee" name="employee_id" disabled' in source
-    assert 'data-client-id="{{ s.client_id or \'\' }}"' in source
-    assert 'data-site-id="{{ employee.site_id or \'\' }}"' in source
-    assert 'siteSelect.disabled = false;' in source
-    assert 'filterOptions(employeeSelect, "siteId", siteId)' in source
-    assert 'employeeSelect.disabled = scope !== "EMPLOYEE" || !siteId' in source
-    assert 'option.disabled = !matches;' in source
-    assert 'option.style.display = matches ? "" : "none";' in source
+    cap_source = (root / "templates/dashboard/admin_employee_capabilities.html").read_text(encoding="utf-8")
+    assert '<option value="EMPLOYEE">Employee</option>' in cap_source
+    assert 'id="capability-employee-id"' in cap_source
+    assert 'data-site-id="{{ employee.site_id or \'\' }}"' in cap_source
 
 
 def test_leave_policy_scope_reuses_policy_dependency_behavior():
     root = Path(__file__).resolve().parents[1]
     source = (root / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
-
-    assert 'select[id^=\'policy-scope\'], select[id^=\'leave-policy-scope\']' in source
-    assert 'const isLeavePolicy = scopeSelect.id.startsWith("leave-policy-scope");' in source
-    assert 'const fieldPrefix = isLeavePolicy ? "leave-policy" : "policy";' in source
-    assert 'if (clientSelect) clientSelect.disabled = false;' in source
-    assert 'siteSelect.disabled = false;' in source
-    assert 'if (employeeSelect) employeeSelect.disabled = scope !== "EMPLOYEE" || !siteId;' in source
+    assert 'leave-policy-scope' not in source
+    assert 'const isLeavePolicy =' not in source
+    assert 'id="leave-policy-section"' not in source
 
 
 def test_break_time_scope_uses_policy_dependency_behavior():
@@ -118,38 +112,32 @@ def test_policy_ui_only_exposes_dashboard_feature_controls():
 
     assert 'name="work_duration_minutes"' not in admin_source
     assert 'name="work_duration_minutes"' not in client_source
-    assert "Policies mengontrol fitur dan akses pada Employee Dashboard" in admin_source
-    assert "Tambahkan policy untuk mengatur fitur Employee Dashboard" in admin_source
+    assert "Policies mengontrol fitur dan akses pada Employee Dashboard" not in admin_source
+    assert "Tambahkan policy untuk mengatur fitur Employee Dashboard" not in admin_source
+    assert "Shift setup, break management, dan holiday calendar" in admin_source
 
 
 def test_policy_information_uses_help_modal_and_opposed_form_actions():
     root = Path(__file__).resolve().parents[1]
     source = (root / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
-    form = source.split('data-policy-form>', 1)[1].split('</form>', 1)[0]
 
-    assert 'data-modal-open="policyInfoModal"' in form
-    assert 'aria-label="Buka informasi Policies"' in form
-    assert 'type="submit">Simpan</button>' in form
-    assert "policy-form-actions" in form
-    assert 'id="policyInfoModal"' in source
-    assert 'role="dialog" aria-modal="true"' in source
-    assert 'data-modal-close' in source
-    assert '<div class="alert info"' not in form
+    assert 'id="policyInfoModal"' not in source
+    assert 'data-policy-form' not in source
 
 
 def test_policy_expiry_is_opt_in_and_empty_value_returns_to_off():
     root = Path(__file__).resolve().parents[1]
     source = (root / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
 
-    assert 'name="expiry_enabled" value="0" data-policy-expiry-value' in source
-    assert 'data-policy-expiry-field hidden' in source
-    assert 'name="effective_to"' in source
-    assert 'id="policy-from" type="date" name="effective_from"' in source
-    assert 'id="policy-to" type="date" name="effective_to"' in source
-    assert "Default OFF — policy berlaku sampai diganti." not in source
-    assert "Jika dibiarkan kosong saat submit" not in source
-    assert "if (!input.value.trim()) applyExpiryState(false);" in source
-    assert 'input.disabled = !enabled' in source
+    assert 'name="expiry_enabled"' not in source
+    assert 'data-policy-expiry-value' not in source
+    assert 'id="policy-from"' not in source
+    assert 'id="policy-to"' not in source
+
+    cap_source = (root / "templates/dashboard/admin_employee_capabilities.html").read_text(encoding="utf-8")
+    assert 'id="capability-effective-from"' in cap_source
+    assert 'id="capability-effective-to"' in cap_source
+    assert 'Berlaku sampai <span class="optional-label">opsional</span>' in cap_source
 
 
 def test_policy_status_warns_within_thirty_days_of_expiry():
@@ -176,42 +164,46 @@ def test_policy_binary_answers_use_accessible_toggle_controls():
     )
 
     for name in binary_names:
-        assert f'name="{name}"' in source
-        assert not re.search(
-            rf'<select[^>]*name="{re.escape(name)}"',
-            source,
-        )
-    assert source.count('role="switch"') >= 12
-    assert 'data-policy-binary-value' in source
-    assert 'data-policy-binary-toggle' in source
-    assert 'toggle.setAttribute("aria-checked", enabled ? "true" : "false")' in source
-    assert 'toggle.setAttribute("aria-label", `${fieldLabel}: ${stateLabel}`)' in source
+        assert f'name="{name}"' not in source
+
+    catalog_keys = {c[0] for c in presensi.EMPLOYEE_CAPABILITY_CATALOG}
+    capability_keys = (
+        "attendance.gps",
+        "attendance.selfie",
+        "attendance.qr",
+        "attendance.auto_checkout",
+        "patrol.guard_tour",
+        "patrol.ops",
+    )
+    for key in capability_keys:
+        assert key in catalog_keys
+
+    cap_source = (root / "templates/dashboard/admin_employee_capabilities.html").read_text(encoding="utf-8")
+    assert 'data-capability-toggle' in cap_source
+    assert 'class="capability-switch"' in cap_source
 
 
 def test_create_policy_form_uses_three_column_desktop_grid():
     root = Path(__file__).resolve().parents[1]
     source = (root / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
 
-    assert 'class="form-grid policy-form-grid"' in source
-    assert ".policy-form-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); }" in source
-    assert "@media (max-width: 680px)" in source
+    assert 'policy-form-grid' not in source
+    assert 'id="attendance-policy"' not in source
 
 
 def test_leave_policy_forms_match_break_time_auto_fit_field_grid():
     root = Path(__file__).resolve().parents[1]
     source = (root / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
 
-    assert source.count('class="form-grid leave-policy-form-grid"') == 2
-    assert ".leave-policy-form-grid { grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); }" in source
-    assert ".leave-policy-form-grid .form-row { grid-template-columns:1fr; gap:8px; align-items:normal; }" in source
-    assert 'class="modal-card modal-large" role="dialog" aria-modal="true" aria-labelledby="leave-policy-edit-title-' in source
+    assert 'leave-policy-form-grid' not in source
+    assert 'id="leave-policy-section"' not in source
 
 
 def test_leave_policy_save_buttons_align_left():
     root = Path(__file__).resolve().parents[1]
     source = (root / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
 
-    assert ".leave-policy-form-grid .btn-fixed-100 { margin-left:0; }" in source
+    assert 'leave-policy-form-grid' not in source
 
 
 def test_work_mode_is_information_dialog_outside_binder_tabs():

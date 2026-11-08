@@ -21,7 +21,6 @@ def test_dashboard_dropdown_menu_uses_viewport_floating_layer():
 def test_action_dropdown_templates_keep_menu_as_direct_details_child():
     template_paths = [
         ROOT / "templates/dashboard/admin_assignments.html",
-        ROOT / "templates/dashboard/admin_policies.html",
         ROOT / "templates/organization/clients/index.html",
         ROOT / "templates/organization/locations/index.html",
     ]

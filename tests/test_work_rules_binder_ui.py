@@ -18,12 +18,12 @@ def test_work_rules_parent_tabs_keep_combined_policies_and_schedule_setup_togeth
     template = (ROOT / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
     tabs = (ROOT / "templates/dashboard/_work_rules_parent_tabs.html").read_text(encoding="utf-8")
 
-    for label in ("Policies", "Shift", "Break Time", "Holiday", "Employee Capability"):
+    for label in ("Shift", "Break Time", "Holiday", "Employee Capability"):
         assert f">{label}</span>" in tabs
-    assert tabs.index('>Shift</span>') < tabs.index('>Break Time</span>') < tabs.index('>Holiday</span>') < tabs.index('>Employee Capability</span>') < tabs.index('>Policies</span>')
+    assert tabs.index('>Shift</span>') < tabs.index('>Break Time</span>') < tabs.index('>Holiday</span>') < tabs.index('>Employee Capability</span>')
+    assert '>Policies</span>' not in tabs
     assert '>Leave Policy</span>' not in template
     assert 'aria-label="Work Rules Workspace Tabs"' in tabs
-    assert '{% if not employee_capability_cutover_active and legacy_employee_policy_writes_enabled %}' in tabs
     assert '{% include "dashboard/_work_rules_parent_tabs.html" %}' in template
     assert ">Break Management</span>" not in template
     assert ">Shift Setup</span>" not in template
@@ -33,13 +33,15 @@ def test_work_rules_parent_tabs_keep_combined_policies_and_schedule_setup_togeth
     assert 'data-project-filter' in template
 
 
-def test_attendance_and_leave_forms_render_in_the_same_policy_workspace():
+def test_legacy_policies_module_page_is_eliminated_from_work_rules():
     template = (ROOT / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
 
-    assert template.count('policy_child_tab in ["create", "list", "leave-policy"]') == 3
-    assert template.index('id="attendance-policy"') < template.index('class="table table-wide policy-list-table"') < template.index('id="leave-policy-section"')
-    assert 'id="policy-effective-preview"' in template
-    assert 'id="leave-policy-create"' in template
+    assert 'policy_child_tab in ["create", "list", "leave-policy"]' not in template
+    assert 'id="attendance-policy"' not in template
+    assert 'class="table table-wide policy-list-table"' not in template
+    assert 'id="leave-policy-section"' not in template
+    assert 'id="policy-effective-preview"' not in template
+    assert 'id="leave-policy-create"' not in template
     assert ">Daftar Policy</span>" not in template
 
 
@@ -59,12 +61,9 @@ def test_in_form_project_fields_are_hidden_across_work_rules_sections():
     # Shift create form has hidden project field
     assert 'policy-scope-site-row" style="display:none;"><label class="label">Project</label><select class="input" name="site_id" data-shift-owner-site' in admin_policies
 
-    # Attendance policy create form has hidden project field
-    assert 'class="form-row policy-scope-site-row" style="display:none;"' in admin_policies
-    assert 'id="policy-site" name="site_id"' in admin_policies
-
-    # Leave policy create form has hidden project field
-    assert 'id="leave-policy-site" name="site_id"' in admin_policies
+    # Legacy attendance and leave policy forms are eliminated
+    assert 'id="policy-site"' not in admin_policies
+    assert 'id="leave-policy-site"' not in admin_policies
 
     # Holiday calendar panel has hidden project field
     assert 'class="field-group policy-scope-site-row" style="display:none;"' in holiday_panel
