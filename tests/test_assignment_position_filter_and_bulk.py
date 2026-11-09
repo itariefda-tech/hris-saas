@@ -17,17 +17,17 @@ def test_static_template_assignment_bulk_and_position_filter():
     assert "assignmentBulkToolbar" in assign_src
     assert "assignmentBulkActionForm" in assign_src
 
-    # 2. Position and status filters
+    # 2. Position filter on list and target project dropdown
     assert 'name="position_id"' in assign_src
     assert 'id="assignment-filter-position"' in assign_src
     assert 'name="status"' in assign_src
-    assert 'id="assignment-filter-status"' in assign_src
+    assert 'id="assignment-list-filter-project"' in assign_src
+    assert 'data-assignment-list-site-filter' in assign_src
 
-    # 3. Project row in Buat Assignment panel is hidden but preserved
+    # 3. Target project in Buat Assignment panel is visible before Jabatan
     assert 'id="assignment-site"' in assign_src
     assert 'data-assignment-site-input' in assign_src
-    assert 'hidden' in assign_src
-    assert 'display:none;' in assign_src
+    assert 'data-assignment-site-select' in assign_src
 
     # 4. Total count in badges and pagination
     assert "total_assignments" in assign_src

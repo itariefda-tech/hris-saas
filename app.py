@@ -91675,6 +91675,7 @@ def admin_bp() -> Blueprint:
             total_assignments=total_assignments,
             total_pages=total_pages,
             assignment_page=assignment_page,
+            page_args=page_args,
             assignment_previous_url=url_for("admin.project_assignments" if project_context else "admin.assignments", **page_args, page=assignment_page - 1) if assignment_page > 1 else None,
             assignment_next_url=url_for("admin.project_assignments" if project_context else "admin.assignments", **page_args, page=assignment_page + 1) if assignment_has_next else None,
             pkwt_employees=pkwt_employees,

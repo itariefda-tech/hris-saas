@@ -13,19 +13,18 @@ def test_static_template_shared_filter_and_form_cleanups():
     logistics_src = (ROOT / "templates/dashboard/_logistics_assignment_workspace.html").read_text(encoding="utf-8")
     admin_pkwt_src = (ROOT / "templates/dashboard/admin_pkwt.html").read_text(encoding="utf-8")
 
-    # 1. All templates use project_scope_filter
+    # 1. PKWT & Logistics templates use project_scope_filter
     assert 'project_scope_filter(' in assign_src
     assert 'project_scope_filter(' in admin_pkwt_src
     assert 'assignmentProjectFilterForm' in assign_src
 
-    # 2. Assignment create form does not have <select name="site_id"> for new assignments
-    assert '<select class="input" id="assignment-site" name="site_id"' not in assign_src
-    assert '<input type="hidden" name="site_id"' in assign_src
+    # 2. Assignment create form has target <select name="site_id"> restored per user request
+    assert '<select class="input" id="assignment-site" name="site_id"' in assign_src
 
-    # 3. Assignment list filter does not have Scope radio toggle or client/site selectors
+    # 3. Assignment list filter has dedicated Project filter dropdown without redundant Scope radio toggle
     assert '<legend class="label">Scope</legend>' not in assign_src
-    assert 'data-assignment-filter-client' not in assign_src
-    assert 'data-assignment-filter-site' not in assign_src
+    assert 'id="assignment-list-filter-project"' in assign_src
+    assert 'data-assignment-list-site-filter' in assign_src
 
     # 4. Logistics create form does not have <select name="site_id">
     assert '<select class="input" name="site_id"' not in logistics_src
@@ -144,25 +143,25 @@ def client_with_sites(tmp_path, monkeypatch):
 
 
 def test_shared_filter_assignment_tab_unfiltered_and_filtered(client_with_sites):
-    # 1. Unfiltered request
+    # 1. Unfiltered request: assignment tab has target project select and list project filter
     res = client_with_sites.get("/dashboard/admin/assignments")
     assert res.status_code == 200
     html = res.get_data(as_text=True)
-    assert 'id="assignmentProjectFilterForm"' in html
-    assert 'id="assignment-project-filter"' in html
-    assert 'Pilih Project (Semua)' in html
+    assert 'id="assignmentProjectFilterForm"' not in html
+    assert 'id="assignment-site"' in html
+    assert 'id="assignment-list-filter-project"' in html
+    assert 'Semua Project' in html
     # Both assignments listed
     assert 'Project Alpha Site' in html
     assert 'Project Beta Site' in html
 
-    # 2. Filtered by site_id=101
+    # 2. Filtered by site_id=101 via assignment list filter
     res_filtered = client_with_sites.get("/dashboard/admin/assignments?site_id=101")
     assert res_filtered.status_code == 200
     html_filtered = res_filtered.get_data(as_text=True)
-    assert 'Project Aktif:' in html_filtered
+    assert 'id="assignmentProjectFilterForm"' not in html_filtered
+    assert 'id="assignment-list-filter-project"' in html_filtered
     assert 'Project Alpha Site' in html_filtered
-    # Target site fixed in create form
-    assert 'value="101"' in html_filtered
 
 
 def test_shared_filter_pkwt_tab_filters_employees_by_project(client_with_sites):

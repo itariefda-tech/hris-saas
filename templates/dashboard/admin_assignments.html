@@ -170,17 +170,17 @@
     border-color: #2563eb !important;
     color: #2563eb !important;
   }
-  .assignment-list-filter { display:grid; gap:14px; margin-bottom:16px; }
-  .assignment-filter-row { display:grid; grid-template-columns:minmax(250px, .75fr) minmax(220px, 1fr) minmax(220px, 1fr); gap:12px; align-items:end; }
+  .assignment-list-filter { display:block; margin-bottom:16px; }
+  .assignment-filter-row { display:flex; align-items:flex-end; gap:12px; flex-wrap:wrap; width:100%; }
   .assignment-filter-toggle { min-width:0; margin:0; padding:10px 12px; border:1px solid var(--border); border-radius:10px; }
   .assignment-filter-toggle label { display:inline-flex; align-items:center; gap:5px; margin-right:12px; }
   .assignment-filter-control { min-width:0; }
-  .assignment-filter-actions { justify-content:flex-start; flex-wrap:nowrap; width:max-content; margin-top:0; }
-  .assignment-filter-actions > .btn { flex:0 0 auto; width:auto; min-width:76px; padding-inline:14px; }
+  .assignment-table thead th,
+  .assignment-table th { text-align:center !important; }
   .assignment-filter-empty { padding:12px 0; }
   .assignment-workspace { display:grid; gap:18px; }
   .assignment-workspace > .card { margin:0; }
-  .assignment-form-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:9px; }
+  .assignment-form-grid { grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px; }
   .assignment-readiness-kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin:12px 0; }
   .assignment-readiness-kpis > div { padding:12px; border:1px solid var(--border); border-radius:10px; }
   .assignment-readiness-kpis dt { color:var(--muted); font-size:13px; }
@@ -193,12 +193,12 @@
   @media (max-width:600px) { .assignment-readiness-list { grid-template-columns:1fr; } }
   .assignment-pagination { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
   .assignment-pagination .btn { flex:0 0 auto; width:auto; min-width:0; padding:5px 10px; }
-  @media (min-width: 901px) {
-    #assignment-create-form { grid-template-columns:repeat(4, minmax(0, 1fr)) auto; }
-    #assignment-create-form .assignment-form-actions { grid-column:auto; align-self:end; }
-    #assignment-create-form .assignment-form-actions .form-inline { flex-wrap:nowrap; gap:8px; }
-    #assignment-create-form .assignment-form-actions .form-inline > .btn { flex:0 0 auto; }
-  }
+  #assignment-create-form { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px; }
+  @media (max-width: 900px) { #assignment-create-form { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 620px) { #assignment-create-form { grid-template-columns:1fr; } }
+  #assignment-create-form .assignment-form-actions { grid-column:1 / -1; align-self:end; }
+  #assignment-create-form .assignment-form-actions .form-inline { flex-wrap:nowrap; gap:8px; }
+  #assignment-create-form .assignment-form-actions .form-inline > .btn { flex:0 0 auto; }
   .assignment-form-grid .form-row { display:grid; grid-template-columns:1fr; gap:5px; align-items:normal; }
   .assignment-form-grid .form-row .label { font-size:12px; color:var(--muted); font-weight:700; }
   .assignment-form-grid .assignment-form-actions { grid-column:1 / -1; }
@@ -612,33 +612,6 @@
 {% set assignment_tab = 'pkwt' if requested_assignment_tab == 'pkwt' else ('logistics' if requested_assignment_tab == 'logistics' else 'assignment') %}
 {% if not project_context %}
 <div class="hr-settings-shell">
-  {% from "dashboard/components/_project_scope_filter.html" import project_scope_filter %}
-  {% set cur_site_id = assignment_filters.site_id if (assignment_filters is defined and assignment_filters and assignment_filters.site_id) else (request.args.get('site_id') if (request is defined and request and request.args) else none) %}
-  {{ project_scope_filter(
-      sites=sites or [],
-      selected_site=selected_site or cur_site_id,
-      title="Lokasi Operasional / Project Scope",
-      subtitle="Pilih Project untuk memuat penempatan, kontrak PKWT, dan logistik kepegawaian",
-      card_class="exec-card assignment-scope-card work-rules-project-filter-panel",
-      card_aria_label="Filter Project Assignment",
-      form_action=url_for('admin.assignments'),
-      form_id="assignmentProjectFilterForm",
-      form_class="work-rules-project-filter-grid",
-      form_attrs='data-assignment-project-filter-form',
-      select_id="assignment-project-filter",
-      select_name="site_id",
-      select_attrs='data-assignment-project-filter',
-      select_aria_label="Pilih Project",
-      empty_label="Pilih Project (Semua)",
-      badge_html='<div class="exec-badge-pill exec-badge-pill--blue"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M12 11h.01M9 15h6"/></svg> Workforce Scope</div>',
-      hidden_inputs=[{'name': 'tab', 'value': assignment_tab|default('assignment')}],
-      preserve_request_args=(request is defined and request and request.args is defined),
-      exclude_args=['site_id', 'tab'],
-      show_active_badge=(cur_site_id is not none and cur_site_id != ''),
-      active_badge_default="Semua Project",
-      onchange="this.form.submit()",
-      work_mode_note=false
-  ) }}
 {% endif %}
 <div class="{% if project_context %}project-binder-frame{% else %}card hr-binder{% endif %}">
 {% if not project_context %}
@@ -740,35 +713,32 @@
         {% set bulk_ns = namespace(visible=0) %}
         {% for e in employees %}
         {% set emp_proj = (e.project_or_division_name or '')|lower %}
-        {% set is_match = not selected_site or not emp_proj or emp_proj == (selected_site.name|lower) or emp_proj == ((selected_site.client_name or '')|lower) or (selected_site.name|lower) in emp_proj or emp_proj in (selected_site.name|lower) %}
-        {% if is_match %}{% set bulk_ns.visible = bulk_ns.visible + 1 %}{% endif %}
-        <label class="assignment-employee-bulk-option" data-assignment-employee-option data-employee-project="{{ emp_proj }}" {% if not is_match %}hidden style="display:none;"{% endif %}>
-          <input type="checkbox" name="employee_ids" value="{{ e.employee_id }}" data-assignment-employee-checkbox {% if not is_match %}disabled{% endif %} />
+        {% set bulk_ns.visible = bulk_ns.visible + 1 %}
+        <label class="assignment-employee-bulk-option" data-assignment-employee-option data-employee-project="{{ emp_proj }}">
+          <input type="checkbox" name="employee_ids" value="{{ e.employee_id }}" data-assignment-employee-checkbox />
           <span class="assignment-employee-bulk-name"><strong>{{ e.full_name or '-' }}</strong></span>
           <span class="assignment-employee-bulk-division">{{ e.project_or_division_name or '-' }}<br>Tanggal gabung: {{ e.join_date|ddmmyyyy if e.join_date else '-' }}</span>
         </label>
         {% else %}
         <div class="assignment-employee-bulk-empty">Tidak ada pegawai yang tersedia untuk Assignment baru.</div>
         {% endfor %}
-        {% if employees and bulk_ns.visible == 0 %}
-        <div class="assignment-employee-bulk-empty">Tidak ada pegawai yang tersedia khusus untuk Project terpilih.</div>
-        {% endif %}
       </div>
     </fieldset>
-    <div class="form-row" style="display:none;" hidden>
+    <div class="form-row">
       <label class="label" for="assignment-site">Project :</label>
-      <input type="hidden" name="site_id" value="{{ project_context.site_id if project_context else (assignment_filters.site_id or '') }}" id="assignment-site-hidden" data-assignment-site-input />
+      {% if project_context %}
+      <input type="hidden" name="site_id" value="{{ project_context.site_id }}" id="assignment-site-hidden" data-assignment-site-input />
       <span class="input" id="assignment-site" data-project-fixed-site style="display:flex;align-items:center;background:color-mix(in srgb, var(--panel) 75%, var(--border));font-weight:700;">
-        {% if project_context %}
-          {{ project_context.site_name }}
-        {% elif selected_site %}
-          {{ selected_site.name }}
-        {% elif assignment_filters.site_id %}
-          Project #{{ assignment_filters.site_id }}
-        {% else %}
-          <span class="muted" style="font-weight:normal;">Pilih Project pada filter di atas terlebih dahulu</span>
-        {% endif %}
+        {{ project_context.site_name }}
       </span>
+      {% else %}
+      <select class="input" id="assignment-site" name="site_id" required data-assignment-site-select data-assignment-site-input>
+        <option value="" {% if not (selected_site or assignment_filters.site_id) %}selected{% endif %}>Pilih Project / Site</option>
+        {% for s in sites %}
+        <option value="{{ s.id }}" {% if (selected_site and selected_site.id == s.id) or (assignment_filters.site_id == s.id|string) %}selected{% endif %}>{{ s.name }}{% if s.client_name and s.client_name != s.name %} ({{ s.client_name }}){% endif %}</option>
+        {% endfor %}
+      </select>
+      {% endif %}
     </div>
     <div class="form-row">
       <label class="label" for="assignment-job-title">Jabatan :</label>
@@ -880,13 +850,22 @@
   <form class="assignment-list-filter{% if project_context %} project-workforce-filter{% else %} assignment-list-filter--single{% endif %}" method="get" action="{{ url_for('admin.project_assignments', site_id=project_context.site_id) if project_context else url_for('admin.assignments') }}" data-assignment-list-filter>
     <input type="hidden" name="tab" value="list" />
     {% if assignment_filters.employee_id %}
-    <p class="muted">Konteks Payroll: Employee #{{ assignment_filters.employee_id }}. Reset untuk melihat semua Employee.</p>
+    <p class="muted">Konteks Payroll: Employee #{{ assignment_filters.employee_id }}.</p>
     <input type="hidden" name="employee_id" value="{{ assignment_filters.employee_id }}" />
     {% endif %}
-    {% if not project_context %}
-    <input type="hidden" name="site_id" value="{{ assignment_filters.site_id or '' }}" />
-    {% endif %}
     <div class="assignment-filter-row">
+      {% if not project_context %}
+      <div class="assignment-filter-control assignment-filter-project" style="min-width:200px;">
+        <select class="input" id="assignment-list-filter-project" name="site_id" aria-label="Filter Project" data-assignment-list-site-filter>
+          <option value="">Semua Project</option>
+          {% for s in sites %}
+          <option value="{{ s.id }}" {% if assignment_filters.site_id == s.id|string %}selected{% endif %}>{{ s.name }}{% if s.client_name and s.client_name != s.name %} ({{ s.client_name }}){% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% else %}
+      <input type="hidden" name="site_id" value="{{ project_context.site_id }}" />
+      {% endif %}
       <fieldset class="assignment-filter-toggle">
         <legend class="label">Periode</legend>
         <label><input type="radio" name="date_mode" value="range" {% if assignment_filters.date_mode == 'range' %}checked{% endif %} /> Rentang</label>
@@ -920,46 +899,30 @@
           {% endfor %}
         </select>
       </div>
-      <div class="assignment-filter-control" style="min-width:130px;">
-        <select class="input" id="assignment-filter-status" name="status" aria-label="Filter Status">
-          <option value="">Semua Status</option>
-          <option value="ACTIVE" {% if assignment_filters.status == 'ACTIVE' %}selected{% endif %}>ACTIVE</option>
-          <option value="ENDED" {% if assignment_filters.status == 'ENDED' %}selected{% endif %}>ENDED</option>
-        </select>
-      </div>
-      <div class="btn-row assignment-filter-actions">
-        <button class="btn primary" type="submit">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-          <span>Apply</span>
+      <div class="assignment-column-selector" data-component="ColumnSelector" data-column-selector style="margin-left:auto;">
+        <button class="btn secondary assignment-column-trigger icon-btn" type="button" data-column-selector-toggle aria-expanded="false" aria-controls="assignmentColumnSelectorPanel" aria-label="Kelola Kolom" title="Kelola Kolom (Column Visibility)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 6h16M4 12h16M4 18h16M8 6v12M14 6v12"/>
+          </svg>
         </button>
-        <a class="btn secondary assignment-filter-reset" href="{{ url_for('admin.project_assignments', site_id=project_context.site_id) if project_context else url_for('admin.assignments', tab='list') }}" aria-label="Reset filter assignment" title="Reset filter">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/></svg>
-        </a>
-        <div class="assignment-column-selector" data-component="ColumnSelector" data-column-selector>
-          <button class="btn secondary assignment-column-trigger icon-btn" type="button" data-column-selector-toggle aria-expanded="false" aria-controls="assignmentColumnSelectorPanel" aria-label="Kelola Kolom" title="Kelola Kolom (Column Visibility)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M4 6h16M4 12h16M4 18h16M8 6v12M14 6v12"/>
-            </svg>
-          </button>
-          <div class="assignment-column-selector-panel" id="assignmentColumnSelectorPanel" hidden data-column-selector-panel role="menu" aria-label="Pilih Kolom Tampil">
-            <div class="assignment-column-panel-title">Kelola Kolom</div>
-            {% set assignment_column_options = [
-              ("no", "No"),
-              ("name", "Nama Employee"),
-              ("nip", "NIP"),
-              ("period", "Periode"),
-              ("position", "Jabatan"),
-              ("client", "Client"),
-              ("site", "Project / Site"),
-              ("status", "Status")
-            ] %}
-            {% for col_key, col_label in assignment_column_options %}
-            <label class="assignment-column-option">
-              <input type="checkbox" value="{{ col_key }}" checked data-column-selector-option role="menuitemcheckbox" />
-              <span>{{ col_label }}</span>
-            </label>
-            {% endfor %}
-          </div>
+        <div class="assignment-column-selector-panel" id="assignmentColumnSelectorPanel" hidden data-column-selector-panel role="menu" aria-label="Pilih Kolom Tampil">
+          <div class="assignment-column-panel-title">Kelola Kolom</div>
+          {% set assignment_column_options = [
+            ("no", "No"),
+            ("name", "Nama Employee"),
+            ("nip", "NIP"),
+            ("period", "Periode"),
+            ("position", "Jabatan"),
+            ("client", "Client"),
+            ("site", "Project / Site"),
+            ("status", "Status")
+          ] %}
+          {% for col_key, col_label in assignment_column_options %}
+          <label class="assignment-column-option">
+            <input type="checkbox" value="{{ col_key }}" checked data-column-selector-option role="menuitemcheckbox" />
+            <span>{{ col_label }}</span>
+          </label>
+          {% endfor %}
         </div>
       </div>
     </div>
@@ -1013,12 +976,12 @@
           </div>
         </th>
         <th class="assignment-col-no" data-column-key="no" style="width:56px; min-width:56px; text-align:center;">No</th>
-        <th class="assignment-col-name" data-column-key="name" style="min-width:200px;">Nama Employee</th>
-        <th class="assignment-col-nip" data-column-key="nip" style="min-width:140px;">NIP</th>
-        <th class="assignment-col-period" data-column-key="period" style="min-width:180px;">Periode</th>
-        <th class="assignment-col-position" data-column-key="position" style="min-width:160px;">Jabatan</th>
-        <th class="assignment-col-client" data-column-key="client" style="min-width:100px;">Client</th>
-        <th class="assignment-col-site" data-column-key="site" style="min-width:220px;">{{ 'Project' if project_context else 'Site' }}</th>
+        <th class="assignment-col-name" data-column-key="name" style="min-width:200px; text-align:center;">Nama Employee</th>
+        <th class="assignment-col-nip" data-column-key="nip" style="min-width:140px; text-align:center;">NIP</th>
+        <th class="assignment-col-period" data-column-key="period" style="min-width:180px; text-align:center;">Periode</th>
+        <th class="assignment-col-position" data-column-key="position" style="min-width:160px; text-align:center;">Jabatan</th>
+        <th class="assignment-col-client" data-column-key="client" style="min-width:100px; text-align:center;">Client</th>
+        <th class="assignment-col-site" data-column-key="site" style="min-width:220px; text-align:center;">{{ 'Project' if project_context else 'Site' }}</th>
         <th class="assignment-col-status" data-column-key="status" style="min-width:110px; text-align:center;">Status</th>
         <th class="assignment-col-action" style="width:72px; min-width:72px; text-align:center;">Aksi</th>
       </tr>
@@ -1085,16 +1048,94 @@
     </tbody>
   </table>
   </div>
-  <nav class="assignment-pagination" aria-label="Paginasi Assignment">
-    {% if assignment_previous_url %}<a class="btn secondary" href="{{ assignment_previous_url }}">before</a>{% endif %}
-    <span>Halaman {{ assignment_page }} dari {{ total_pages|default(1) }} (Total {{ total_assignments|default(assignments|length) }} penempatan)</span>
-    {% if assignment_next_url %}<a class="btn secondary" href="{{ assignment_next_url }}">next</a>{% endif %}
-  </nav>
+  <div class="assignment-table-footer" style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-top:16px; padding:12px 18px; border-radius:12px; border:1px solid var(--border); background:color-mix(in srgb, var(--panel) 95%, var(--accent) 3%);">
+    <div class="assignment-list-summary" style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
+      <span class="label" style="font-size:11px; font-weight:750; text-transform:uppercase; letter-spacing:0.05em; color:var(--muted);">Employee List</span>
+      <span class="muted" style="font-size:13px; font-weight:600;">{{ total_assignments|default(assignments|length) }} employee ditemukan</span>
+    </div>
+    {% if total_pages and total_pages > 1 %}
+    <nav class="employee-pagination assignment-pagination" aria-label="Assignment pagination" style="display:flex; gap:6px; align-items:center; justify-content:flex-end; flex-wrap:wrap;">
+      {% set start_page = assignment_page - 2 if assignment_page > 2 else 1 %}
+      {% set end_page = assignment_page + 3 if assignment_page + 2 < total_pages else total_pages + 1 %}
+      {% if assignment_previous_url %}
+      <a class="btn secondary" href="{{ assignment_previous_url }}" style="height:32px; padding:0 12px; font-size:12px; font-weight:700;">Previous</a>
+      {% endif %}
+      {% for p in range(start_page, end_page) %}
+      <a class="btn secondary{% if p == assignment_page %} active{% endif %}" {% if p == assignment_page %}aria-current="page" style="height:32px; min-width:32px; padding:0 10px; font-size:12px; font-weight:800; background:linear-gradient(135deg, #2563eb, #1d4ed8); color:#ffffff; border-color:#1d4ed8; pointer-events:none;"{% else %}style="height:32px; min-width:32px; padding:0 10px; font-size:12px; font-weight:700;"{% endif %} href="{{ url_for('admin.project_assignments' if project_context else 'admin.assignments', page=p, **page_args) }}">{{ p }}</a>
+      {% endfor %}
+      {% if assignment_next_url %}
+      <a class="btn secondary" href="{{ assignment_next_url }}" style="height:32px; padding:0 12px; font-size:12px; font-weight:700;">Next</a>
+      {% endif %}
+    </nav>
+    {% elif total_pages == 1 and assignments %}
+    <nav class="employee-pagination assignment-pagination" aria-label="Assignment pagination" style="display:flex; gap:6px; align-items:center; justify-content:flex-end;">
+      <span class="btn secondary active" aria-current="page" style="height:32px; min-width:32px; padding:0 10px; font-size:12px; font-weight:800; background:linear-gradient(135deg, #2563eb, #1d4ed8); color:#ffffff; border-color:#1d4ed8;">1</span>
+    </nav>
+    {% endif %}
+  </div>
   </div>
 </div>
 {% elif assignment_tab == "pkwt" %}
+{% if not project_context %}
+  {% from "dashboard/components/_project_scope_filter.html" import project_scope_filter %}
+  {% set cur_site_id = assignment_filters.site_id if (assignment_filters is defined and assignment_filters and assignment_filters.site_id) else (request.args.get('site_id') if (request is defined and request and request.args) else none) %}
+  {{ project_scope_filter(
+      sites=sites or [],
+      selected_site=selected_site or cur_site_id,
+      title="Lokasi Operasional / Project Scope",
+      subtitle="Pilih Project untuk memuat kontrak PKWT kepegawaian",
+      card_class="exec-card assignment-scope-card work-rules-project-filter-panel",
+      card_aria_label="Filter Project PKWT",
+      form_action=url_for('admin.assignments'),
+      form_id="assignmentProjectFilterForm",
+      form_class="work-rules-project-filter-grid",
+      form_attrs='data-assignment-project-filter-form',
+      select_id="assignment-project-filter",
+      select_name="site_id",
+      select_attrs='data-assignment-project-filter',
+      select_aria_label="Pilih Project",
+      empty_label="Pilih Project (Semua)",
+      badge_html='<div class="exec-badge-pill exec-badge-pill--purple"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg> PKWT Scope</div>',
+      hidden_inputs=[{'name': 'tab', 'value': 'pkwt'}],
+      preserve_request_args=(request is defined and request and request.args is defined),
+      exclude_args=['site_id', 'tab'],
+      show_active_badge=(cur_site_id is not none and cur_site_id != ''),
+      active_badge_default="Semua Project",
+      onchange="this.form.submit()",
+      work_mode_note=false
+  ) }}
+{% endif %}
 {% include "dashboard/_pkwt_assignment_workspace.html" %}
 {% elif assignment_tab == "logistics" %}
+{% if not project_context %}
+  {% from "dashboard/components/_project_scope_filter.html" import project_scope_filter %}
+  {% set cur_site_id = assignment_filters.site_id if (assignment_filters is defined and assignment_filters and assignment_filters.site_id) else (request.args.get('site_id') if (request is defined and request and request.args) else none) %}
+  {{ project_scope_filter(
+      sites=sites or [],
+      selected_site=selected_site or cur_site_id,
+      title="Lokasi Operasional / Project Scope",
+      subtitle="Pilih Project untuk memuat logistik kepegawaian",
+      card_class="exec-card assignment-scope-card work-rules-project-filter-panel",
+      card_aria_label="Filter Project Logistik",
+      form_action=url_for('admin.assignments'),
+      form_id="assignmentProjectFilterForm",
+      form_class="work-rules-project-filter-grid",
+      form_attrs='data-assignment-project-filter-form',
+      select_id="assignment-project-filter",
+      select_name="site_id",
+      select_attrs='data-assignment-project-filter',
+      select_aria_label="Pilih Project",
+      empty_label="Pilih Project (Semua)",
+      badge_html='<div class="exec-badge-pill exec-badge-pill--purple"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="1" y="3" width="15" height="13"></rect><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon><circle cx="5.5" cy="18.5" r="2.5"></circle><circle cx="18.5" cy="18.5" r="2.5"></circle></svg> Logistik Scope</div>',
+      hidden_inputs=[{'name': 'tab', 'value': 'logistics'}],
+      preserve_request_args=(request is defined and request and request.args is defined),
+      exclude_args=['site_id', 'tab'],
+      show_active_badge=(cur_site_id is not none and cur_site_id != ''),
+      active_badge_default="Semua Project",
+      onchange="this.form.submit()",
+      work_mode_note=false
+  ) }}
+{% endif %}
 {% include "dashboard/_logistics_assignment_workspace.html" %}
 {% endif %}
   </div>
@@ -1237,6 +1278,7 @@
           employeeSelectAll.indeterminate = selected > 0 && selected < visibleBoxes.length;
         }
       };
+      if (siteInput) siteInput.addEventListener("change", syncEmployeeBulk);
       employeeBoxes.forEach((box) => box.addEventListener("change", syncEmployeeBulk));
       employeeSelectAll?.addEventListener("change", () => {
         const visibleBoxes = employeeBoxes.filter((box) => !box.disabled && !box.closest('.assignment-employee-bulk-option')?.hidden);
@@ -1290,8 +1332,48 @@
           row.querySelectorAll("input,select").forEach(input => { input.disabled = !active; });
         });
       };
-      dateModeInputs.forEach((input) => input.addEventListener("change", syncDateMode));
+      dateModeInputs.forEach((input) => {
+        input.addEventListener("change", () => {
+          syncDateMode();
+          listFilter.submit();
+        });
+      });
       syncDateMode();
+
+      // Auto-submit on change for project, position, year, date, month
+      const autoSubmitControls = listFilter.querySelectorAll(
+        'select[name="site_id"], select[name="position_id"], select[name="filter_year"], input[name="filter_date"], input[name="filter_month"]'
+      );
+      autoSubmitControls.forEach((ctl) => {
+        ctl.addEventListener("change", () => {
+          listFilter.submit();
+        });
+      });
+
+      // Range auto-submit when both dates filled
+      const rangeStart = listFilter.querySelector('input[name="period_start"]');
+      const rangeEnd = listFilter.querySelector('input[name="period_end"]');
+      if (rangeStart && rangeEnd) {
+        const triggerRange = () => {
+          if (rangeStart.value && rangeEnd.value) {
+            listFilter.submit();
+          }
+        };
+        rangeStart.addEventListener("change", triggerRange);
+        rangeEnd.addEventListener("change", triggerRange);
+      }
+
+      // Sync/follow project selection from create panel to list filter
+      const createSiteSelect = document.getElementById("assignment-site");
+      const listSiteSelect = document.getElementById("assignment-list-filter-project");
+      if (createSiteSelect && listSiteSelect) {
+        createSiteSelect.addEventListener("change", () => {
+          if (createSiteSelect.value) {
+            listSiteSelect.value = createSiteSelect.value;
+            listFilter.submit();
+          }
+        });
+      }
     }
     const cockpitNav = document.querySelector('.assignment-cockpit-nav');
     if (cockpitNav) {

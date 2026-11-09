@@ -35,7 +35,7 @@ def test_assignment_form_uses_the_pkwt_grid_and_label_standard():
 
     assert 'class="form-grid assignment-form-grid" id="assignment-create-form"' in assignment
     assert 'class="form-grid assignment-form-grid" method="post" action="{{ url_for(\'admin.assignments_update\', assignment_id=a.id, project_site_id=project_context.site_id if project_context else none) }}"' in assignment
-    assert ".assignment-form-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:9px; }" in assignment
+    assert ".assignment-form-grid { grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px; }" in assignment
     assert ".assignment-form-grid .form-row { display:grid; grid-template-columns:1fr; gap:5px; align-items:normal; }" in assignment
     assert ".assignment-form-grid .form-row .label { font-size:12px; color:var(--muted); font-weight:700; }" in assignment
 
