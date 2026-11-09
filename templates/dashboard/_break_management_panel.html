@@ -38,13 +38,13 @@
     <div class="policy-scope-header break-scope-header">
       <div class="field-group policy-scope-field break-scope-field">
         <fieldset class="assignment-filter-toggle policy-scope-toggle"><legend class="label">Scope</legend>{% for option in break_schedule_scopes if not project_context or option.value in ['SITE', 'EMPLOYEE'] %}<label><input type="radio" name="break_scope_ui" value="{{ option.value }}" {% if (project_prefill_site_id and option.value == 'SITE') or (not project_prefill_site_id and loop.first) %}checked{% endif %} data-break-scope-radio> {{ option.label }}</label>{% endfor %}</fieldset>
-        <select class="input policy-scope-source" id="breakScope" name="scope_type" required aria-hidden="true" tabindex="-1">
+        <select class="policy-scope-source" id="breakScope" name="scope_type" required aria-hidden="true" tabindex="-1" style="display:none !important;">
           {% for option in break_schedule_scopes if not project_context or option.value in ['SITE', 'EMPLOYEE'] %}
           <option value="{{ option.value }}" {% if project_prefill_site_id and option.value == 'SITE' %}selected{% endif %}>{{ option.label }}</option>
           {% endfor %}
         </select>
       </div>
-      <div class="field-group" data-break-employee-group {% if not project_prefill_site_id or break_schedule_scopes[0].value != 'EMPLOYEE' %}style="display:none;"{% endif %}>
+      <div class="field-group is-hidden" data-break-employee-group style="display:none !important;">
         <label class="label" for="breakEmployee">Employee</label>
         <select class="input" id="breakEmployee" name="employee_id" disabled>
           <option value="">Pilih employee</option>
@@ -54,7 +54,7 @@
         </select>
       </div>
     </div>
-    <div class="field-group policy-scope-site-row" style="display:none;">
+    <div class="field-group policy-scope-site-row" style="display:none !important;">
       <label class="label" for="breakSite">{{ policy_site_label }}</label>
       <select class="input" id="breakSite" name="site_id">
         {% if not project_context %}<option value="">Pilih {{ policy_site_label|lower }}</option>{% endif %}
@@ -293,9 +293,16 @@
     clientSelect.disabled = false;
     siteSelect.disabled = false;
     employeeSelect.disabled = scope !== 'EMPLOYEE' || !siteId;
-    const employeeGroup = employeeSelect.closest('.field-group');
+    const employeeGroup = employeeSelect.closest('[data-break-employee-group]') || employeeSelect.closest('.field-group');
     if (employeeGroup) {
-      employeeGroup.style.display = (scope === 'EMPLOYEE') ? '' : 'none';
+      if (scope === 'EMPLOYEE') {
+        employeeGroup.style.removeProperty('display');
+        employeeGroup.style.display = 'flex';
+        employeeGroup.classList.remove('is-hidden');
+      } else {
+        employeeGroup.style.setProperty('display', 'none', 'important');
+        employeeGroup.classList.add('is-hidden');
+      }
     }
     if (employeeSelect.disabled) employeeSelect.value = '';
   }
@@ -358,6 +365,13 @@
         setStatus(error.message);
       }
     }
+  });
+  root.querySelectorAll('[data-break-scope-radio]').forEach((radio) => {
+    radio.addEventListener('change', () => {
+      if (!radio.checked) return;
+      scopeSelect.value = radio.value;
+      syncScope();
+    });
   });
   scopeSelect.addEventListener('change', syncScope);
   clientSelect.addEventListener('change', syncScope);

@@ -38,10 +38,10 @@
     <div class="policy-scope-header holiday-scope-header">
       <div class="field-group policy-scope-field">
         <fieldset class="assignment-filter-toggle policy-scope-toggle"><legend class="label">Scope</legend>{% if not project_context %}<label><input type="radio" name="holiday_scope_ui" value="TENANT" {% if not project_prefill_site_id %}checked{% endif %} data-holiday-scope-radio> Semua</label>{% endif %}<label><input type="radio" name="holiday_scope_ui" value="SITE" {% if project_prefill_site_id %}checked{% endif %} data-holiday-scope-radio> Project</label></fieldset>
-        <select class="input policy-scope-source" id="holidayScope" name="scope_type" required aria-hidden="true" tabindex="-1">{% if not project_context %}<option value="TENANT" {% if not project_prefill_site_id %}selected{% endif %}>Semua</option>{% endif %}<option value="SITE" {% if project_prefill_site_id %}selected{% endif %}>Project</option></select>
+        <select class="policy-scope-source" id="holidayScope" name="scope_type" required aria-hidden="true" tabindex="-1" style="display:none !important;">{% if not project_context %}<option value="TENANT" {% if not project_prefill_site_id %}selected{% endif %}>Semua</option>{% endif %}<option value="SITE" {% if project_prefill_site_id %}selected{% endif %}>Project</option></select>
       </div>
     </div>
-    <div class="field-group policy-scope-site-row" style="display:none;">
+    <div class="field-group policy-scope-site-row" style="display:none !important;">
       <label class="label" for="holidaySite">Project</label>
       <select class="input" id="holidaySite" name="site_id" {% if not project_prefill_site_id %}disabled{% endif %}>
         {% if not project_context %}<option value="">Pilih Project</option>{% endif %}

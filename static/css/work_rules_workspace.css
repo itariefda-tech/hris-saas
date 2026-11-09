@@ -1392,21 +1392,47 @@ html[data-theme="light"] .policy-section-jump a:hover {
   margin-bottom: 4px !important;
 }
 
-.break-management-workspace [data-break-form] > .policy-scope-site-row,
-.holiday-calendar-workspace [data-holiday-form] > .policy-scope-site-row {
-  grid-column: 1 / -1 !important;
+.break-management-workspace [data-break-employee-group],
+.break-scope-header [data-break-employee-group] {
+  max-width: 320px !important;
+  min-width: 220px !important;
+  width: 100% !important;
 }
 
-.break-management-workspace [data-break-form] .field-group,
-.holiday-calendar-workspace [data-holiday-form] .field-group {
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 6px !important;
-  min-width: 0 !important;
-  width: 100% !important;
-  max-width: none !important;
-  box-sizing: border-box !important;
-  margin: 0 !important;
+.break-management-workspace [data-break-form] > .policy-scope-site-row,
+.holiday-calendar-workspace [data-holiday-form] > .policy-scope-site-row,
+.break-management-workspace .policy-scope-site-row,
+.holiday-calendar-workspace .policy-scope-site-row,
+.policy-scope-site-row {
+  display: none !important;
+}
+
+.break-management-workspace select.policy-scope-source,
+.holiday-calendar-workspace select.policy-scope-source,
+select.policy-scope-source,
+.policy-scope-source {
+  display: none !important;
+}
+
+.break-management-workspace [data-break-employee-group].is-hidden,
+.break-management-workspace [data-break-form] [data-break-employee-group].is-hidden,
+.break-management-workspace [data-break-employee-group][style*="display: none"],
+.break-management-workspace [data-break-form] [data-break-employee-group][style*="display: none"],
+.break-management-workspace [data-break-employee-group][style*="display:none"],
+.break-management-workspace [data-break-form] [data-break-employee-group][style*="display:none"] {
+  display: none !important;
+}
+
+.break-management-workspace [data-break-form] .field-group:not(.policy-scope-site-row):not(.is-hidden),
+.holiday-calendar-workspace [data-holiday-form] .field-group:not(.policy-scope-site-row):not(.is-hidden) {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
+  margin: 0;
 }
 
 .break-management-workspace [data-break-form] .field-group > .label,
