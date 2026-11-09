@@ -132,7 +132,7 @@
     text-transform: uppercase !important;
     color: var(--muted) !important;
     border-bottom: 2px solid var(--border) !important;
-    padding: 10px 14px !important;
+    padding: 8px 12px !important;
     white-space: nowrap !important;
     vertical-align: middle !important;
   }
@@ -142,9 +142,9 @@
     border-bottom: 2px solid #cbd5e1 !important;
   }
   .assignment-table tbody td {
-    padding: 11px 14px !important;
-    font-size: 13.5px !important;
-    line-height: 1.4 !important;
+    padding: 7px 12px !important;
+    font-size: 13px !important;
+    line-height: 1.35 !important;
     vertical-align: middle !important;
     white-space: nowrap !important;
     border-bottom: 1px solid var(--border) !important;
@@ -159,17 +159,216 @@
     transition: background-color 0.15s ease;
     border-bottom: 1px solid var(--border);
   }
+  .assignment-table tbody tr:nth-child(odd) td {
+    background: var(--panel) !important;
+  }
   .assignment-table tbody tr:nth-child(even) td {
     background: color-mix(in srgb, var(--panel, #101a30) 93%, #ffffff 7%) !important;
   }
   .assignment-table tbody tr:hover td {
     background: color-mix(in srgb, var(--accent, #38bdf8) 12%, var(--panel, #101a30) 88%) !important;
   }
+  html[data-theme="light"] .assignment-table tbody tr:nth-child(odd) td {
+    background: #ffffff !important;
+  }
   html[data-theme="light"] .assignment-table tbody tr:nth-child(even) td {
-    background: #f8fafc !important;
+    background: #f1f6fc !important;
   }
   html[data-theme="light"] .assignment-table tbody tr:hover td {
-    background: #edf4fe !important;
+    background: #e2eeff !important;
+  }
+  .assignment-table [hidden] {
+    display: none !important;
+  }
+  /* Column Management Button & Floating Panel */
+  .assignment-column-selector {
+    position: relative;
+    display: inline-flex;
+  }
+  .assignment-column-trigger {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 40px !important;
+    min-width: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    padding: 0 !important;
+    border-radius: 10px !important;
+    border: 1.5px solid var(--border) !important;
+    background: color-mix(in srgb, var(--panel) 80%, var(--border)) !important;
+    color: var(--muted) !important;
+    cursor: pointer !important;
+    transition: all 0.15s ease !important;
+  }
+  .assignment-column-trigger:hover,
+  .assignment-column-trigger:focus-visible,
+  .assignment-column-trigger[aria-expanded="true"] {
+    border-color: var(--accent) !important;
+    color: var(--accent) !important;
+    background: color-mix(in srgb, var(--panel) 70%, var(--accent) 15%) !important;
+    outline: none !important;
+  }
+  html[data-theme="light"] .assignment-column-trigger {
+    background: #f1f5f9 !important;
+    border-color: #cbd5e1 !important;
+    color: #475569 !important;
+  }
+  html[data-theme="light"] .assignment-column-trigger:hover,
+  html[data-theme="light"] .assignment-column-trigger[aria-expanded="true"] {
+    background: #e2e8f0 !important;
+    border-color: var(--accent) !important;
+    color: var(--accent) !important;
+  }
+  .assignment-column-selector-panel {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 120;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 210px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--panel);
+    box-shadow: 0 16px 36px rgba(0,0,0,0.25);
+  }
+  .assignment-column-selector-panel[hidden] {
+    display: none !important;
+  }
+  html[data-theme="light"] .assignment-column-selector-panel {
+    background: #ffffff;
+    border-color: #cbd5e1;
+    box-shadow: 0 16px 36px rgba(15,23,42,0.14);
+  }
+  .assignment-column-panel-title {
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    padding: 0 4px 6px 4px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 4px;
+  }
+  html[data-theme="light"] .assignment-column-panel-title {
+    border-bottom-color: #e2e8f0;
+    color: #64748b;
+  }
+  .assignment-column-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    cursor: pointer;
+    transition: background 0.12s ease;
+    user-select: none;
+  }
+  .assignment-column-option:hover {
+    background: color-mix(in srgb, var(--panel) 75%, var(--border));
+  }
+  html[data-theme="light"] .assignment-column-option:hover {
+    background: #f1f5f9;
+  }
+  .assignment-column-option input[type="checkbox"] {
+    width: 15px;
+    height: 15px;
+    margin: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  /* Sleek Action Button (Ukuran wajar, icon vertical 3-dots) */
+  .assignment-action-dropdown {
+    position: relative;
+    display: inline-flex;
+    vertical-align: middle;
+  }
+  .assignment-action-trigger {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 28px !important;
+    min-width: 28px !important;
+    height: 28px !important;
+    min-height: 28px !important;
+    padding: 0 !important;
+    border-radius: 8px !important;
+    border: 1px solid var(--border) !important;
+    background: color-mix(in srgb, var(--panel) 85%, var(--border)) !important;
+    color: var(--muted) !important;
+    cursor: pointer !important;
+    list-style: none !important;
+    transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  }
+  .assignment-action-trigger::-webkit-details-marker {
+    display: none !important;
+  }
+  .assignment-action-trigger:hover,
+  .assignment-action-trigger:focus-visible,
+  .assignment-action-dropdown[open] .assignment-action-trigger {
+    border-color: var(--accent) !important;
+    background: color-mix(in srgb, var(--panel) 75%, var(--accent) 15%) !important;
+    color: var(--accent) !important;
+    outline: none !important;
+    box-shadow: 0 2px 8px rgba(37,99,235,0.2) !important;
+    transform: translateY(-1px);
+  }
+  html[data-theme="light"] .assignment-action-trigger {
+    background: #f1f5f9 !important;
+    border-color: #cbd5e1 !important;
+    color: #475569 !important;
+  }
+  html[data-theme="light"] .assignment-action-trigger:hover,
+  html[data-theme="light"] .assignment-action-trigger:focus-visible,
+  html[data-theme="light"] .assignment-action-dropdown[open] .assignment-action-trigger {
+    background: #e2e8f0 !important;
+    border-color: #2563eb !important;
+    color: #2563eb !important;
+  }
+  .assignment-action-dropdown .dropdown-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    z-index: 100;
+    min-width: 140px;
+    padding: 6px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  html[data-theme="light"] .assignment-action-dropdown .dropdown-menu {
+    background: #ffffff;
+    border-color: #cbd5e1;
+    box-shadow: 0 10px 25px rgba(15,23,42,0.12);
+  }
+  .assignment-action-dropdown .dropdown-menu .btn {
+    width: 100%;
+    justify-content: flex-start;
+    height: 32px;
+    padding: 0 10px;
+    font-size: 12.5px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text);
+  }
+  .assignment-action-dropdown .dropdown-menu .btn:hover {
+    background: color-mix(in srgb, var(--accent) 15%, transparent);
+    color: var(--accent);
+  }
+  html[data-theme="light"] .assignment-action-dropdown .dropdown-menu .btn:hover {
+    background: #edf4fe;
+    color: #2563eb;
   }
   /* Specific Cell Typography */
   .assignment-straight-idx {
@@ -515,6 +714,32 @@
         <a class="btn secondary assignment-filter-reset" href="{{ url_for('admin.project_assignments', site_id=project_context.site_id) if project_context else url_for('admin.assignments', tab='list') }}" aria-label="Reset filter assignment" title="Reset filter">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/></svg>
         </a>
+        <div class="assignment-column-selector" data-component="ColumnSelector" data-column-selector>
+          <button class="btn secondary assignment-column-trigger icon-btn" type="button" data-column-selector-toggle aria-expanded="false" aria-controls="assignmentColumnSelectorPanel" aria-label="Kelola Kolom" title="Kelola Kolom (Column Visibility)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 6h16M4 12h16M4 18h16M8 6v12M14 6v12"/>
+            </svg>
+          </button>
+          <div class="assignment-column-selector-panel" id="assignmentColumnSelectorPanel" hidden data-column-selector-panel role="menu" aria-label="Pilih Kolom Tampil">
+            <div class="assignment-column-panel-title">Kelola Kolom</div>
+            {% set assignment_column_options = [
+              ("no", "No"),
+              ("name", "Nama Employee"),
+              ("nip", "NIP"),
+              ("period", "Periode"),
+              ("position", "Jabatan"),
+              ("client", "Client"),
+              ("site", "Project / Site"),
+              ("status", "Status")
+            ] %}
+            {% for col_key, col_label in assignment_column_options %}
+            <label class="assignment-column-option">
+              <input type="checkbox" value="{{ col_key }}" checked data-column-selector-option role="menuitemcheckbox" />
+              <span>{{ col_label }}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
       </div>
     </div>
   </form>
@@ -552,7 +777,7 @@
   </form>
 
   <div class="assignment-table-wrap project-table-wrap{% if project_context %} project-assignment-table-wrap project-table-card{% endif %}">
-  <table class="table table-wide assignment-table{% if project_context %} project-table{% endif %}" aria-label="Daftar assignment">
+  <table class="table table-wide assignment-table{% if project_context %} project-table{% endif %}" data-column-selector-table aria-label="Daftar assignment">
     <thead>
       <tr>
         <th class="assignment-bulk-col" style="width:68px; min-width:68px; text-align:center;">
@@ -566,14 +791,14 @@
             </label>
           </div>
         </th>
-        <th class="assignment-col-no" style="width:56px; min-width:56px; text-align:center;">No</th>
-        <th class="assignment-col-name" style="min-width:200px;">Nama Employee</th>
-        <th class="assignment-col-nip" style="min-width:140px;">NIP</th>
-        <th class="assignment-col-period" style="min-width:180px;">Periode</th>
-        <th class="assignment-col-position" style="min-width:160px;">Jabatan</th>
-        <th class="assignment-col-client" style="min-width:100px;">Client</th>
-        <th class="assignment-col-site" style="min-width:220px;">{{ 'Project' if project_context else 'Site' }}</th>
-        <th class="assignment-col-status" style="min-width:110px; text-align:center;">Status</th>
+        <th class="assignment-col-no" data-column-key="no" style="width:56px; min-width:56px; text-align:center;">No</th>
+        <th class="assignment-col-name" data-column-key="name" style="min-width:200px;">Nama Employee</th>
+        <th class="assignment-col-nip" data-column-key="nip" style="min-width:140px;">NIP</th>
+        <th class="assignment-col-period" data-column-key="period" style="min-width:180px;">Periode</th>
+        <th class="assignment-col-position" data-column-key="position" style="min-width:160px;">Jabatan</th>
+        <th class="assignment-col-client" data-column-key="client" style="min-width:100px;">Client</th>
+        <th class="assignment-col-site" data-column-key="site" style="min-width:220px;">{{ 'Project' if project_context else 'Site' }}</th>
+        <th class="assignment-col-status" data-column-key="status" style="min-width:110px; text-align:center;">Status</th>
         <th class="assignment-col-action" style="width:72px; min-width:72px; text-align:center;">Aksi</th>
       </tr>
     </thead>
@@ -586,38 +811,40 @@
         <td class="assignment-bulk-cell" style="text-align:center; vertical-align:middle;">
           <input type="checkbox" name="assignment_ids" value="{{ a.id }}" data-assignment-bulk-item style="width:16px; height:16px; margin:0; accent-color:var(--accent); cursor:pointer;" aria-label="Pilih assignment {{ a.employee_name or a.id }}" />
         </td>
-        <td class="assignment-col-no" style="text-align:center;">
+        <td class="assignment-col-no" data-column-key="no" style="text-align:center;">
           <span class="assignment-straight-idx" title="No. Urut">{{ (assignment_page - 1) * 10 + loop.index }}</span>
         </td>
-        <td class="assignment-col-name">
+        <td class="assignment-col-name" data-column-key="name">
           <strong class="assignment-straight-name" title="{{ a.employee_name or a.employee_email }}">{{ a.employee_name or a.employee_email }}</strong>
         </td>
-        <td class="assignment-col-nip">
+        <td class="assignment-col-nip" data-column-key="nip">
           <span class="assignment-straight-nip" title="NIP Pegawai">{{ a.employee_number or '-' }}</span>
         </td>
-        <td class="assignment-col-period">
+        <td class="assignment-col-period" data-column-key="period">
           <span class="assignment-straight-date" title="Periode Assignment">
             {{ a.start_date|ddmmyyyy if a.start_date else '-' }}{% if a.end_date %} - {{ a.end_date|ddmmyyyy }}{% endif %}
           </span>
         </td>
-        <td class="assignment-col-position">
+        <td class="assignment-col-position" data-column-key="position">
           <span class="assignment-straight-pos" title="Jabatan">{{ a.job_title or '-' }}</span>
         </td>
-        <td class="assignment-col-client">
+        <td class="assignment-col-client" data-column-key="client">
           <span class="assignment-straight-client" title="Client">{{ a.client_name or '-' }}</span>
         </td>
-        <td class="assignment-col-site">
+        <td class="assignment-col-site" data-column-key="site">
           <span class="assignment-straight-site" title="Project / Site">{{ a.site_name or '-' }}</span>
         </td>
-        <td class="assignment-col-status" style="text-align:center;">
+        <td class="assignment-col-status" data-column-key="status" style="text-align:center;">
           <span class="assignment-status-badge {{ a.status }}">{{ a.status }}</span>
         </td>
         <td class="assignment-col-action" style="text-align:center;">
-          <details class="dropdown">
-            <summary class="btn secondary icon-btn" aria-label="Aksi">
-              <span></span>
-              <span></span>
-              <span></span>
+          <details class="dropdown assignment-action-dropdown">
+            <summary class="assignment-action-trigger" aria-label="Aksi" title="Opsi Penempatan">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="5" r="1.5" fill="currentColor"/>
+                <circle cx="12" cy="12" r="1.5" fill="currentColor"/>
+                <circle cx="12" cy="19" r="1.5" fill="currentColor"/>
+              </svg>
             </summary>
             <div class="dropdown-menu">
               <button class="btn secondary" type="button" data-modal-open="assignment-edit-{{ a.id }}">Edit</button>
@@ -916,6 +1143,92 @@
         drop.removeAttribute("open");
       });
     });
+
+    // Column Selector controller
+    const columnSelector = document.querySelector('[data-component="ColumnSelector"]');
+    if (columnSelector) {
+      const storageKey = 'hris.assignmentList.ColumnSelector.v1';
+      const table = document.querySelector('[data-column-selector-table]');
+      const toggleButton = columnSelector.querySelector('[data-column-selector-toggle]');
+      const selectorPanel = columnSelector.querySelector('[data-column-selector-panel]');
+      const options = Array.from(columnSelector.querySelectorAll('[data-column-selector-option]'));
+
+      const readVisibleColumns = () => {
+        try {
+          const stored = JSON.parse(localStorage.getItem(storageKey) || 'null');
+          if (Array.isArray(stored)) {
+            const knownColumns = new Set(options.map((option) => option.value));
+            const visibleColumns = stored.filter((columnKey) => knownColumns.has(columnKey));
+            if (visibleColumns.length) return new Set(visibleColumns);
+          }
+        } catch (error) {
+          localStorage.removeItem(storageKey);
+        }
+        return new Set(options.map((option) => option.value));
+      };
+
+      const writeVisibleColumns = () => {
+        const visibleColumns = options
+          .filter((option) => option.checked)
+          .map((option) => option.value);
+        localStorage.setItem(storageKey, JSON.stringify(visibleColumns));
+      };
+
+      const applyColumns = () => {
+        const visibleColumns = new Set(
+          options
+            .filter((option) => option.checked)
+            .map((option) => option.value)
+        );
+        table?.querySelectorAll('[data-column-key]').forEach((cell) => {
+          const colKey = cell.getAttribute('data-column-key');
+          cell.hidden = !visibleColumns.has(colKey);
+        });
+      };
+
+      const syncOptionStates = () => {
+        options.forEach((option) => {
+          option.setAttribute('aria-checked', option.checked ? 'true' : 'false');
+        });
+      };
+
+      const initialVisibleColumns = readVisibleColumns();
+      options.forEach((option) => {
+        option.checked = initialVisibleColumns.has(option.value);
+      });
+      syncOptionStates();
+      applyColumns();
+
+      toggleButton?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!selectorPanel) return;
+        const willOpen = selectorPanel.hidden;
+        selectorPanel.hidden = !willOpen;
+        toggleButton.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      });
+
+      options.forEach((option) => {
+        option.addEventListener('change', () => {
+          if (!options.some((item) => item.checked)) option.checked = true;
+          syncOptionStates();
+          writeVisibleColumns();
+          applyColumns();
+        });
+      });
+
+      document.addEventListener('click', (event) => {
+        if (!selectorPanel || selectorPanel.hidden || columnSelector.contains(event.target)) return;
+        selectorPanel.hidden = true;
+        toggleButton?.setAttribute('aria-expanded', 'false');
+      });
+
+      document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || !selectorPanel || selectorPanel.hidden) return;
+        selectorPanel.hidden = true;
+        toggleButton?.setAttribute('aria-expanded', 'false');
+        toggleButton?.focus();
+      });
+    }
 
     // Bulk action controller
     const pageCheckbox = document.getElementById("assignmentBulkSelectPage");

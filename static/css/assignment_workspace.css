@@ -898,7 +898,7 @@ html[data-theme="light"] .pkwt-table-wrap {
 
 .assignment-table th,
 .pkwt-table th {
-  padding: 13px 16px !important;
+  padding: 8px 12px !important;
   border-bottom: 1.5px solid var(--border) !important;
   text-align: left !important;
   font-size: 11.5px !important;
@@ -918,10 +918,10 @@ html[data-theme="light"] .pkwt-table th {
 
 .assignment-table td,
 .pkwt-table td {
-  padding: 11px 16px !important;
+  padding: 7px 12px !important;
   border-bottom: 1px solid var(--border) !important;
-  font-size: 13.5px !important;
-  line-height: 1.45 !important;
+  font-size: 13px !important;
+  line-height: 1.35 !important;
   vertical-align: middle !important;
   white-space: nowrap !important;
 }
@@ -932,10 +932,17 @@ html[data-theme="light"] .pkwt-table td {
   color: #1e293b !important;
 }
 
+.assignment-table [hidden] {
+  display: none !important;
+}
+
 /* Zebra striping — dekor tiap row beda warna */
 .assignment-table tbody tr {
   transition: background-color 0.15s ease;
   border-bottom: 1px solid var(--border);
+}
+.assignment-table tbody tr:nth-child(odd) td {
+  background: var(--panel) !important;
 }
 .assignment-table tbody tr:nth-child(even) td {
   background: color-mix(in srgb, var(--panel, #101a30) 93%, #ffffff 7%) !important;
@@ -944,11 +951,14 @@ html[data-theme="light"] .pkwt-table td {
   background: color-mix(in srgb, var(--accent, #38bdf8) 12%, var(--panel, #101a30) 88%) !important;
 }
 
+html[data-theme="light"] .assignment-table tbody tr:nth-child(odd) td {
+  background: #ffffff !important;
+}
 html[data-theme="light"] .assignment-table tbody tr:nth-child(even) td {
-  background: #f8fafc !important;
+  background: #f1f6fc !important;
 }
 html[data-theme="light"] .assignment-table tbody tr:hover td {
-  background: #edf4fe !important;
+  background: #e2eeff !important;
 }
 
 /* Status Badges */

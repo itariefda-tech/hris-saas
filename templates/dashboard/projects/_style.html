@@ -1166,6 +1166,17 @@
   html[data-theme="light"] .project-pkwt-workspace .pkwt-table-wrap {
     border-color: #cbd5e1 !important;
   }
+  .project-assignment-table-wrap .project-table th {
+    padding: 8px 12px !important;
+  }
+  .project-assignment-table-wrap .project-table td {
+    padding: 7px 12px !important;
+    font-size: 13px !important;
+    line-height: 1.35 !important;
+  }
+  .project-assignment-table-wrap .project-table [hidden] {
+    display: none !important;
+  }
   html[data-theme="light"] .project-assignment-table-wrap .project-table th,
   html[data-theme="light"] .project-pkwt-workspace .pkwt-table th {
     background: #f1f5f9 !important;
@@ -1178,18 +1189,24 @@
     color: #1e293b !important;
   }
   /* Zebra striping — dekor tiap row beda warna */
+  .project-assignment-table-wrap .project-table tbody tr:nth-child(odd) td {
+    background: var(--panel) !important;
+  }
   .project-assignment-table-wrap .project-table tbody tr:nth-child(even) td {
     background: color-mix(in srgb, var(--panel, #101a30) 93%, #ffffff 7%) !important;
   }
   .project-assignment-table-wrap .project-table tbody tr:hover td {
     background: color-mix(in srgb, var(--accent, #38bdf8) 12%, var(--panel, #101a30) 88%) !important;
   }
+  html[data-theme="light"] .project-assignment-table-wrap .project-table tbody tr:nth-child(odd) td {
+    background: #ffffff !important;
+  }
   html[data-theme="light"] .project-assignment-table-wrap .project-table tbody tr:nth-child(even) td {
-    background: #f8fafc !important;
+    background: #f1f6fc !important;
   }
   html[data-theme="light"] .project-assignment-table-wrap .project-table tbody tr:hover td,
   html[data-theme="light"] .project-pkwt-workspace .pkwt-table tbody tr:hover td {
-    background: #edf4fe !important;
+    background: #e2eeff !important;
   }
   html[data-theme="light"] .project-pkwt-workspace .pkwt-badge {
     background: rgba(148, 163, 184, 0.22) !important;

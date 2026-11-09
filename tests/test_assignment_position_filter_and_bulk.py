@@ -51,6 +51,24 @@ def test_static_template_assignment_bulk_and_position_filter():
     assert "assignment-col-action" in assign_src
     assert "assignment-table tbody tr:nth-child(even) td" in assign_src
 
+    # 7. Column management & compact row padding
+    assert 'data-component="ColumnSelector"' in assign_src
+    assert 'data-column-selector-toggle' in assign_src
+    assert 'data-column-selector-panel' in assign_src
+    assert 'data-column-selector-table' in assign_src
+    assert 'data-column-key="no"' in assign_src
+    assert 'data-column-key="position"' in assign_src
+    assert 'hris.assignmentList.ColumnSelector.v1' in assign_src
+    assert 'assignment-action-trigger' in assign_src
+    assert 'padding: 7px 12px !important;' in assign_src
+    assert 'padding: 8px 12px !important;' in assign_src
+
+    ws_css = (ROOT / "static/css/assignment_workspace.css").read_text(encoding="utf-8")
+    assert "padding: 7px 12px !important;" in ws_css
+
+    proj_style = (ROOT / "templates/dashboard/projects/_style.html").read_text(encoding="utf-8")
+    assert "padding: 7px 12px !important;" in proj_style
+
 
 @pytest.fixture
 def test_client(tmp_path, monkeypatch):
