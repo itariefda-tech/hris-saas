@@ -1177,9 +1177,19 @@
     border-bottom: 1px solid #e2e8f0 !important;
     color: #1e293b !important;
   }
+  /* Zebra striping — dekor tiap row beda warna */
+  .project-assignment-table-wrap .project-table tbody tr:nth-child(even) td {
+    background: color-mix(in srgb, var(--panel, #101a30) 93%, #ffffff 7%) !important;
+  }
+  .project-assignment-table-wrap .project-table tbody tr:hover td {
+    background: color-mix(in srgb, var(--accent, #38bdf8) 12%, var(--panel, #101a30) 88%) !important;
+  }
+  html[data-theme="light"] .project-assignment-table-wrap .project-table tbody tr:nth-child(even) td {
+    background: #f8fafc !important;
+  }
   html[data-theme="light"] .project-assignment-table-wrap .project-table tbody tr:hover td,
   html[data-theme="light"] .project-pkwt-workspace .pkwt-table tbody tr:hover td {
-    background: rgba(37, 99, 235, 0.04) !important;
+    background: #edf4fe !important;
   }
   html[data-theme="light"] .project-pkwt-workspace .pkwt-badge {
     background: rgba(148, 163, 184, 0.22) !important;

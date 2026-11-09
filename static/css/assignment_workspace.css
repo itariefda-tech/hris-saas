@@ -918,11 +918,12 @@ html[data-theme="light"] .pkwt-table th {
 
 .assignment-table td,
 .pkwt-table td {
-  padding: 13px 16px !important;
+  padding: 11px 16px !important;
   border-bottom: 1px solid var(--border) !important;
   font-size: 13.5px !important;
   line-height: 1.45 !important;
   vertical-align: middle !important;
+  white-space: nowrap !important;
 }
 
 html[data-theme="light"] .assignment-table td,
@@ -931,9 +932,23 @@ html[data-theme="light"] .pkwt-table td {
   color: #1e293b !important;
 }
 
-html[data-theme="light"] .assignment-table tbody tr:hover,
-html[data-theme="light"] .pkwt-table tbody tr:hover {
-  background: rgba(248, 250, 252, 0.8) !important;
+/* Zebra striping — dekor tiap row beda warna */
+.assignment-table tbody tr {
+  transition: background-color 0.15s ease;
+  border-bottom: 1px solid var(--border);
+}
+.assignment-table tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--panel, #101a30) 93%, #ffffff 7%) !important;
+}
+.assignment-table tbody tr:hover td {
+  background: color-mix(in srgb, var(--accent, #38bdf8) 12%, var(--panel, #101a30) 88%) !important;
+}
+
+html[data-theme="light"] .assignment-table tbody tr:nth-child(even) td {
+  background: #f8fafc !important;
+}
+html[data-theme="light"] .assignment-table tbody tr:hover td {
+  background: #edf4fe !important;
 }
 
 /* Status Badges */

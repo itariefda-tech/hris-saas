@@ -37,6 +37,20 @@ def test_static_template_assignment_bulk_and_position_filter():
     assert ".modal[id^=\"assignment-edit-\"]" in assign_src
     assert "z-index: 250 !important;" in assign_src
 
+    # 6. Straight mode 1-row table & zebra decor (1 col 1 value, no stacked attendance-cell-pair)
+    assert "attendance-cell-pair" not in assign_src
+    assert "attendance-head-sub" not in assign_src
+    assert "assignment-col-no" in assign_src
+    assert "assignment-col-name" in assign_src
+    assert "assignment-col-nip" in assign_src
+    assert "assignment-col-period" in assign_src
+    assert "assignment-col-position" in assign_src
+    assert "assignment-col-client" in assign_src
+    assert "assignment-col-site" in assign_src
+    assert "assignment-col-status" in assign_src
+    assert "assignment-col-action" in assign_src
+    assert "assignment-table tbody tr:nth-child(even) td" in assign_src
+
 
 @pytest.fixture
 def test_client(tmp_path, monkeypatch):

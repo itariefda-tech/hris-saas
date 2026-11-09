@@ -77,9 +77,11 @@
   }
   /* Bulk Toolbar & Selection */
   .assignment-bulk-col, .assignment-bulk-cell {
-    width: 64px;
-    text-align: center;
-    vertical-align: middle;
+    width: 68px;
+    min-width: 68px;
+    text-align: center !important;
+    vertical-align: middle !important;
+    padding: 8px 4px !important;
   }
   .bulk-header-selection {
     display: inline-flex;
@@ -100,6 +102,115 @@
     border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
     margin-bottom: 14px;
     box-shadow: 0 4px 14px rgba(0,0,0,0.08);
+  }
+  /* Assignment Straight Mode Table — Single Row Mode & Zebra Decor */
+  .assignment-table-wrap {
+    display: block;
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.06);
+    margin-bottom: 16px;
+    scrollbar-width: thin;
+  }
+  .assignment-table {
+    width: 100%;
+    min-width: 1080px;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: auto;
+  }
+  .assignment-table thead th {
+    background: color-mix(in srgb, var(--panel) 88%, var(--border)) !important;
+    font-size: 11.5px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.05em !important;
+    text-transform: uppercase !important;
+    color: var(--muted) !important;
+    border-bottom: 2px solid var(--border) !important;
+    padding: 10px 14px !important;
+    white-space: nowrap !important;
+    vertical-align: middle !important;
+  }
+  html[data-theme="light"] .assignment-table thead th {
+    background: #f1f5f9 !important;
+    color: #475569 !important;
+    border-bottom: 2px solid #cbd5e1 !important;
+  }
+  .assignment-table tbody td {
+    padding: 11px 14px !important;
+    font-size: 13.5px !important;
+    line-height: 1.4 !important;
+    vertical-align: middle !important;
+    white-space: nowrap !important;
+    border-bottom: 1px solid var(--border) !important;
+    color: var(--text) !important;
+  }
+  html[data-theme="light"] .assignment-table tbody td {
+    border-bottom: 1px solid #e2e8f0 !important;
+    color: #1e293b !important;
+  }
+  /* Zebra striping — dekor tiap row beda warna */
+  .assignment-table tbody tr {
+    transition: background-color 0.15s ease;
+    border-bottom: 1px solid var(--border);
+  }
+  .assignment-table tbody tr:nth-child(even) td {
+    background: color-mix(in srgb, var(--panel, #101a30) 93%, #ffffff 7%) !important;
+  }
+  .assignment-table tbody tr:hover td {
+    background: color-mix(in srgb, var(--accent, #38bdf8) 12%, var(--panel, #101a30) 88%) !important;
+  }
+  html[data-theme="light"] .assignment-table tbody tr:nth-child(even) td {
+    background: #f8fafc !important;
+  }
+  html[data-theme="light"] .assignment-table tbody tr:hover td {
+    background: #edf4fe !important;
+  }
+  /* Specific Cell Typography */
+  .assignment-straight-idx {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 6px;
+    background: rgba(148, 163, 184, 0.16);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 800;
+  }
+  .assignment-straight-name {
+    font-weight: 750;
+    color: var(--text);
+  }
+  .assignment-straight-nip {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .assignment-straight-date {
+    color: var(--muted);
+    font-size: 13px;
+  }
+  html[data-theme="light"] .assignment-straight-date {
+    color: #64748b;
+  }
+  .assignment-straight-pos {
+    font-weight: 600;
+    color: var(--text);
+  }
+  .assignment-straight-client {
+    font-weight: 650;
+    color: var(--text);
+  }
+  .assignment-straight-site {
+    color: var(--text);
   }
   @media (max-width: 900px) { .assignment-filter-row { grid-template-columns:minmax(220px, .8fr) minmax(0, 1fr); } }
   @media (max-width: 900px) { .assignment-form-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
@@ -444,7 +555,7 @@
   <table class="table table-wide assignment-table{% if project_context %} project-table{% endif %}" aria-label="Daftar assignment">
     <thead>
       <tr>
-        <th class="assignment-bulk-col" style="width:72px; text-align:center; padding:8px 4px;">
+        <th class="assignment-bulk-col" style="width:68px; min-width:68px; text-align:center;">
           <div class="bulk-header-selection" style="display:inline-flex; align-items:center; justify-content:center; gap:6px; font-size:11px; font-weight:700;">
             <label title="Pilih semua di halaman ini" style="display:inline-flex; align-items:center; cursor:pointer;" aria-label="Pilih semua di halaman ini">
               <input type="checkbox" id="assignmentBulkSelectPage" data-assignment-bulk-page style="width:16px; height:16px; margin:0; accent-color:var(--accent); cursor:pointer;" />
@@ -455,53 +566,53 @@
             </label>
           </div>
         </th>
-        <th>Pegawai<br><span class="attendance-head-sub">Periode</span></th>
-        <th>Client<br><span class="attendance-head-sub">{{ 'Project' if project_context else 'Site' }}</span></th>
-        <th>Status<br><span class="attendance-head-sub">Jabatan</span></th>
-        <th>Aksi</th>
+        <th class="assignment-col-no" style="width:56px; min-width:56px; text-align:center;">No</th>
+        <th class="assignment-col-name" style="min-width:200px;">Nama Employee</th>
+        <th class="assignment-col-nip" style="min-width:140px;">NIP</th>
+        <th class="assignment-col-period" style="min-width:180px;">Periode</th>
+        <th class="assignment-col-position" style="min-width:160px;">Jabatan</th>
+        <th class="assignment-col-client" style="min-width:100px;">Client</th>
+        <th class="assignment-col-site" style="min-width:220px;">{{ 'Project' if project_context else 'Site' }}</th>
+        <th class="assignment-col-status" style="min-width:110px; text-align:center;">Status</th>
+        <th class="assignment-col-action" style="width:72px; min-width:72px; text-align:center;">Aksi</th>
       </tr>
     </thead>
     <tbody>
       {% if not assignments %}
-      <tr><td colspan="5" class="muted">Belum ada assignment.</td></tr>
+      <tr><td colspan="10" class="muted" style="text-align:center; padding:24px 14px;">Belum ada assignment.</td></tr>
       {% endif %}
       {% for a in assignments %}
       <tr data-assignment-row="{{ a.id }}" data-assignment-employee-id="{{ a.employee_id or '' }}" data-assignment-client-id="{{ a.client_id or '' }}" data-assignment-site-id="{{ a.site_id or '' }}">
-        <td class="assignment-bulk-cell" style="text-align:center; padding:8px 4px; vertical-align:middle;">
+        <td class="assignment-bulk-cell" style="text-align:center; vertical-align:middle;">
           <input type="checkbox" name="assignment_ids" value="{{ a.id }}" data-assignment-bulk-item style="width:16px; height:16px; margin:0; accent-color:var(--accent); cursor:pointer;" aria-label="Pilih assignment {{ a.employee_name or a.id }}" />
         </td>
-        <td>
-          <div class="attendance-cell-pair">
-            <div class="attendance-cell-main">
-              <strong>{{ a.employee_name or a.employee_email }}</strong>
-            </div>
-            <div class="attendance-cell-sub">
-              {{ a.employee_number or '-' }}
-              <span class="assignment-period"> · {{ a.start_date|ddmmyyyy }}{% if a.end_date %} - {{ a.end_date|ddmmyyyy }}{% endif %}</span>
-            </div>
-          </div>
+        <td class="assignment-col-no" style="text-align:center;">
+          <span class="assignment-straight-idx" title="No. Urut">{{ (assignment_page - 1) * 10 + loop.index }}</span>
         </td>
-        <td>
-          <div class="attendance-cell-pair">
-            <div class="attendance-cell-main">
-              <strong>{{ a.client_name or '-' }}</strong>
-            </div>
-            <div class="attendance-cell-sub">
-              <strong>{{ a.site_name or '-' }}</strong>
-            </div>
-          </div>
+        <td class="assignment-col-name">
+          <strong class="assignment-straight-name" title="{{ a.employee_name or a.employee_email }}">{{ a.employee_name or a.employee_email }}</strong>
         </td>
-        <td>
-          <div class="attendance-cell-pair">
-            <div class="attendance-cell-main">
-              <span class="assignment-status-badge {{ a.status }}">{{ a.status }}</span>
-            </div>
-            <div class="attendance-cell-sub">
-              <strong>{{ a.job_title or '-' }}</strong>
-            </div>
-          </div>
+        <td class="assignment-col-nip">
+          <span class="assignment-straight-nip" title="NIP Pegawai">{{ a.employee_number or '-' }}</span>
         </td>
-        <td>
+        <td class="assignment-col-period">
+          <span class="assignment-straight-date" title="Periode Assignment">
+            {{ a.start_date|ddmmyyyy if a.start_date else '-' }}{% if a.end_date %} - {{ a.end_date|ddmmyyyy }}{% endif %}
+          </span>
+        </td>
+        <td class="assignment-col-position">
+          <span class="assignment-straight-pos" title="Jabatan">{{ a.job_title or '-' }}</span>
+        </td>
+        <td class="assignment-col-client">
+          <span class="assignment-straight-client" title="Client">{{ a.client_name or '-' }}</span>
+        </td>
+        <td class="assignment-col-site">
+          <span class="assignment-straight-site" title="Project / Site">{{ a.site_name or '-' }}</span>
+        </td>
+        <td class="assignment-col-status" style="text-align:center;">
+          <span class="assignment-status-badge {{ a.status }}">{{ a.status }}</span>
+        </td>
+        <td class="assignment-col-action" style="text-align:center;">
           <details class="dropdown">
             <summary class="btn secondary icon-btn" aria-label="Aksi">
               <span></span>
@@ -511,11 +622,11 @@
             <div class="dropdown-menu">
               <button class="btn secondary" type="button" data-modal-open="assignment-edit-{{ a.id }}">Edit</button>
               <form method="post" action="{{ url_for('admin.assignments_end', assignment_id=a.id, project_site_id=project_context.site_id if project_context else none) }}" onsubmit="return confirm('Akhiri assignment ini?');">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                 <button class="btn secondary" type="submit">End</button>
               </form>
               <form method="post" action="{{ url_for('admin.assignments_delete', assignment_id=a.id, project_site_id=project_context.site_id if project_context else none) }}" onsubmit="return confirm('Arsipkan assignment ini?');">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                 <button class="btn secondary" type="submit">Archive</button>
               </form>
             </div>
