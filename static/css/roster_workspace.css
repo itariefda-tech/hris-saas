@@ -1163,12 +1163,45 @@ html[data-theme="light"] .card.roster-list-panel {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   flex-wrap: wrap;
-  padding: 14px 22px;
+  padding: 10px 20px;
   border-bottom: 1px solid var(--border);
   background: color-mix(in srgb, var(--panel) 96%, var(--accent) 2%);
   margin: 0;
+  overflow: visible !important;
+}
+
+.roster-list-head .roster-list-head__title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.roster-list-head .roster-toolbar {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 6px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  margin-left: auto !important;
+  flex: 1 1 auto !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.roster-list-head .roster-toolbar-controls {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  width: auto !important;
+  margin-left: auto !important;
+  gap: 6px !important;
+  flex-wrap: wrap !important;
 }
 
 .card.roster-list-panel > .roster-selection-toolbar,
@@ -1295,9 +1328,10 @@ html[data-theme="light"] .roster-method-toggle .tab-btn.hr-binder-tab.active {
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
-  padding: 0 16px !important;
+  padding: 0 !important;
   margin: 0 !important;
   box-sizing: border-box !important;
+  width: 100% !important;
 }
 
 /* Daily Authoring Card Inside */
