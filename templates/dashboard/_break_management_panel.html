@@ -32,10 +32,10 @@
     </div>
   </div>
   <div class="exec-card__body">
-  <form class="form-grid" data-break-form>
+  <form class="form-grid break-management-form" data-break-form>
     <input type="hidden" name="id" />
     <input type="hidden" name="client_id" id="breakClient" value="{{ project_prefill_client_id or '' }}" />
-    <div class="policy-scope-header">
+    <div class="policy-scope-header break-scope-header">
       <div class="field-group policy-scope-field break-scope-field">
         <fieldset class="assignment-filter-toggle policy-scope-toggle"><legend class="label">Scope</legend>{% for option in break_schedule_scopes if not project_context or option.value in ['SITE', 'EMPLOYEE'] %}<label><input type="radio" name="break_scope_ui" value="{{ option.value }}" {% if (project_prefill_site_id and option.value == 'SITE') or (not project_prefill_site_id and loop.first) %}checked{% endif %} data-break-scope-radio> {{ option.label }}</label>{% endfor %}</fieldset>
         <select class="input policy-scope-source" id="breakScope" name="scope_type" required aria-hidden="true" tabindex="-1">
@@ -44,9 +44,14 @@
           {% endfor %}
         </select>
       </div>
-      <div class="field-group policy-scope-name-field">
-        <label class="label" for="breakName">Nama break</label>
-        <input class="input" id="breakName" name="name" required autocomplete="off" />
+      <div class="field-group" data-break-employee-group {% if not project_prefill_site_id or break_schedule_scopes[0].value != 'EMPLOYEE' %}style="display:none;"{% endif %}>
+        <label class="label" for="breakEmployee">Employee</label>
+        <select class="input" id="breakEmployee" name="employee_id" disabled>
+          <option value="">Pilih employee</option>
+          {% for employee in policy_employees or [] %}
+          <option value="{{ employee.employee_id }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.nik or '-' }} - {{ employee.name or employee.email }}</option>
+          {% endfor %}
+        </select>
       </div>
     </div>
     <div class="field-group policy-scope-site-row" style="display:none;">
@@ -58,14 +63,9 @@
         {% endfor %}
       </select>
     </div>
-    <div class="field-group" data-break-employee-group {% if not project_prefill_site_id or break_schedule_scopes[0].value != 'EMPLOYEE' %}style="display:none;"{% endif %}>
-      <label class="label" for="breakEmployee">Employee</label>
-      <select class="input" id="breakEmployee" name="employee_id" disabled>
-        <option value="">Pilih employee</option>
-        {% for employee in policy_employees or [] %}
-        <option value="{{ employee.employee_id }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.nik or '-' }} - {{ employee.name or employee.email }}</option>
-        {% endfor %}
-      </select>
+    <div class="field-group policy-scope-name-field">
+      <label class="label" for="breakName">Nama break</label>
+      <input class="input" id="breakName" name="name" required autocomplete="off" />
     </div>
     <div class="field-group">
       <label class="label" for="breakShift">Shift</label>
@@ -137,6 +137,7 @@
 </section>
 
 <section class="card exec-card tso-card">
+  <div class="card-header-actions break-list-header" style="display:none;" aria-hidden="true"></div>
   <div class="tso-card-head tso-card-head--amber">
     <div>
       <h3>Daftar Break Schedule</h3>

@@ -40,10 +40,6 @@
         <fieldset class="assignment-filter-toggle policy-scope-toggle"><legend class="label">Scope</legend>{% if not project_context %}<label><input type="radio" name="holiday_scope_ui" value="TENANT" {% if not project_prefill_site_id %}checked{% endif %} data-holiday-scope-radio> Semua</label>{% endif %}<label><input type="radio" name="holiday_scope_ui" value="SITE" {% if project_prefill_site_id %}checked{% endif %} data-holiday-scope-radio> Project</label></fieldset>
         <select class="input policy-scope-source" id="holidayScope" name="scope_type" required aria-hidden="true" tabindex="-1">{% if not project_context %}<option value="TENANT" {% if not project_prefill_site_id %}selected{% endif %}>Semua</option>{% endif %}<option value="SITE" {% if project_prefill_site_id %}selected{% endif %}>Project</option></select>
       </div>
-      <div class="field-group policy-scope-name-field">
-        <label class="label" for="holidayName">Nama Holiday</label>
-        <input class="input" id="holidayName" name="name" required autocomplete="off" />
-      </div>
     </div>
     <div class="field-group policy-scope-site-row" style="display:none;">
       <label class="label" for="holidaySite">Project</label>
@@ -53,6 +49,10 @@
         <option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}" {% if project_prefill_site_id == site.id %}selected{% endif %}>{{ site.name }}</option>
         {% endfor %}
       </select>
+    </div>
+    <div class="field-group policy-scope-name-field">
+      <label class="label" for="holidayName">Nama Holiday</label>
+      <input class="input" id="holidayName" name="name" required autocomplete="off" />
     </div>
     <div class="field-group">
       <label class="label" for="holidayDate">Tanggal</label>
@@ -108,6 +108,7 @@
 </section>
 
 <section class="card exec-card tso-card">
+  <div class="card-header-actions holiday-list-header" style="display:none;" aria-hidden="true"></div>
   <div class="tso-card-head tso-card-head--green">
     <div>
       <h3>Daftar Holiday</h3>

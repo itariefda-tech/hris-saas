@@ -1364,6 +1364,93 @@ html[data-theme="light"] .policy-section-jump a:hover {
   color: #0f172a;
 }
 
+/* ── Break Schedule & Holiday Calendar Form Grids ── */
+.break-management-workspace [data-break-form],
+.break-management-form {
+  display: grid !important;
+  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+  gap: 12px 10px !important;
+}
+
+.holiday-calendar-workspace [data-holiday-form],
+.holiday-calendar-form {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 12px 10px !important;
+}
+
+.break-management-workspace [data-break-form] > .policy-scope-header,
+.holiday-calendar-workspace [data-holiday-form] > .policy-scope-header,
+.break-scope-header,
+.holiday-scope-header {
+  grid-column: 1 / -1 !important;
+  display: flex !important;
+  align-items: flex-start !important;
+  justify-content: flex-start !important;
+  gap: 16px !important;
+  width: 100% !important;
+  margin-bottom: 4px !important;
+}
+
+.break-management-workspace [data-break-form] > .policy-scope-site-row,
+.holiday-calendar-workspace [data-holiday-form] > .policy-scope-site-row {
+  grid-column: 1 / -1 !important;
+}
+
+.break-management-workspace [data-break-form] .field-group,
+.holiday-calendar-workspace [data-holiday-form] .field-group {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  max-width: none !important;
+  box-sizing: border-box !important;
+  margin: 0 !important;
+}
+
+.break-management-workspace [data-break-form] .field-group > .label,
+.holiday-calendar-workspace [data-holiday-form] .field-group > .label {
+  display: block !important;
+  margin: 0 !important;
+  font-size: 11px !important;
+  font-weight: 750 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.04em !important;
+  color: var(--muted) !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+.break-management-workspace [data-break-form] .field-group > .input,
+.holiday-calendar-workspace [data-holiday-form] .field-group > .input {
+  display: block !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+  height: 40px !important;
+  border-radius: 10px !important;
+  border: 1.5px solid var(--border) !important;
+  font-size: 13px !important;
+}
+
+@media (max-width: 1080px) {
+  .break-management-workspace [data-break-form],
+  .break-management-form {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 680px) {
+  .break-management-workspace [data-break-form],
+  .break-management-form,
+  .holiday-calendar-workspace [data-holiday-form],
+  .holiday-calendar-form {
+    grid-template-columns: 1fr !important;
+  }
+}
+
 /* ==========================================================================
    RESPONSIVE BREAKPOINTS (Matching Work Time Workspace)
    ========================================================================== */
