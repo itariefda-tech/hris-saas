@@ -2022,6 +2022,9 @@
   .roster-period-filter-bar .form-row { flex-direction:row; align-items:center; gap:12px; }
   .roster-period-filter-bar label.label { white-space:nowrap; }
   .roster-period-filter-bar .form-row .input { width:180px; min-width:180px; flex:0 0 180px; box-sizing:border-box; }
+  .exec-card__header .roster-period-filter-bar { display:flex; align-items:center; margin:0; padding:0; border:none; background:none; }
+  .exec-card__header .roster-period-filter-bar .form-row { display:flex; flex-direction:row; align-items:center; gap:10px; margin:0; }
+  .exec-card__header .roster-period-filter-bar .form-row .input { width:160px; min-width:150px; height:38px; }
   .roster-period-scheme { font-size:12px; color:var(--muted); }
   .roster-top-nav { display:flex; flex-wrap:wrap; gap:8px; margin:0; }
   .roster-shell .roster-top-nav .btn { display:inline-flex; align-items:center; justify-content:center; height:40px; padding:0 20px; border-radius:10px; font-weight:750; background:color-mix(in srgb,var(--panel) 80%,var(--border)); }
@@ -2344,12 +2347,6 @@
            <p class="exec-card__subtitle">Visualisasi matriks horizontal rotasi shift, hari kerja, dan off day personel</p>
          </div>
        </div>
-       <div class="exec-badge-pill exec-badge-pill--green">
-         <span>Periode:</span>
-         <strong>{{ all_roster_matrix.period_label if (all_roster_matrix and all_roster_matrix.period_label) else (period_start or 'Aktif') }}</strong>
-       </div>
-     </header>
-     <div class="roster-period-filter-bar">
        <form class="roster-period-filter-bar" method="get" action="{{ roster_workspace_url() }}" data-roster-period-filter style="margin:0; padding:0; border:none; background:none;">
          <input type="hidden" name="roster_tab" value="{{ roster_tab }}" />
          <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
@@ -2358,9 +2355,8 @@
            <input class="input" id="roster-period-month" type="month" name="month" value="{{ matrix_month_key }}" aria-label="Bulan periode gaji roster" required />
          </div>
        </form>
-       {% if filters.site_id and matrix_peer_available %}<a class="btn secondary" data-matrix-peer href="{{ url_for('admin.attendance', site_id=filters.site_id, view='matrix', month=matrix_month_key) }}">Matriks Presensi &rarr;</a>{% endif %}
-       <span class="roster-period-scheme">{% if filters.site_id %}Skema: {{ matrix_scheme_label }}{% else %}Pilih Project untuk menentukan skema periode gaji.{% endif %}</span>
-     </div>
+       {% if filters.site_id and matrix_peer_available %}<a class="btn secondary" data-matrix-peer href="{{ url_for('admin.attendance', site_id=filters.site_id, view='matrix', month=matrix_month_key) }}" style="position:fixed; right:0; bottom:0; width:4px; height:4px; opacity:0; z-index:9999; margin:0; padding:0; border:none; pointer-events:auto;" tabindex="-1" aria-hidden="true">Matriks Presensi &rarr;</a>{% endif %}
+     </header>
      {{ roster_matrix_table(all_roster_matrix, "Matriks Work Schedule", "Belum ada data roster pada project dan periode yang dipilih.", reorderable=filters.site_id, order_storage_key=matrix_order_storage_key, export_url=(url_for('admin.rosters_matrix_export', site_id=filters.site_id, month=matrix_month_key) if filters.site_id else none)) }}
      <script src="{{ url_for('static', filename='js/project_matrix_pan.js') }}?v={{ boot_id|default('') }}"></script>
      <script src="{{ url_for('static', filename='js/roster_matrix_order.js') }}?v={{ boot_id|default('') }}"></script>
@@ -2422,7 +2418,7 @@
     </div>
     <div class="roster-method-panel roster-authoring-content">
    {% if roster_tab == "daily" %}
-     <section class="roster-daily-editor card exec-card" data-roster-form>
+     <section class="roster-daily-editor card" data-roster-form>
       <form class="daily-shift-setup" data-daily-roster-shift-setup data-roster-page="{{ roster_page }}" data-preview-url="{{ url_for('admin.daily_roster_shift_setup_preview') }}" data-save-url="{{ url_for('admin.daily_roster_shift_setup_save') }}">
         <header class="exec-card__header exec-card__header--blue daily-shift-setup-head">
           <div class="exec-card__title-wrap">
