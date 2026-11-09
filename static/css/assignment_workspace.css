@@ -404,6 +404,186 @@ html[data-theme="light"] .exec-badge-pill--purple {
   border-color: #ddd6fe !important;
 }
 
+/* ── Standalone Assignment KPI Decks & Toggle State ── */
+html.hide-assignment-kpis .assignment-kpi-wrap,
+html.hide-assignment-kpis .assignment-readiness-kpis {
+  display: none !important;
+}
+
+.assignment-kpi-wrap {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 0px;
+}
+
+.assignment-kpi-wrap .assignment-readiness-kpis,
+.assignment-kpi-wrap .project-kpis {
+  margin-top: 0 !important;
+  margin-bottom: 16px !important;
+}
+
+/* ── KPI Toggle Button Standard ── */
+.assignment-kpi-toggle-btn,
+.org-kpi-toggle-btn {
+  margin-left: auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  min-height: 28px !important;
+  height: 28px !important;
+  padding: 2px 8px 2px 5px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--border) !important;
+  background: color-mix(in srgb, var(--panel) 75%, var(--border)) !important;
+  color: var(--text) !important;
+  font-size: 11px !important;
+  font-weight: 750 !important;
+  cursor: pointer !important;
+  transition: background 0.18s ease, border-color 0.18s ease, opacity 0.18s ease, box-shadow 0.18s ease, transform 0.15s ease !important;
+  flex-shrink: 0 !important;
+  user-select: none !important;
+  text-decoration: none !important;
+  box-sizing: border-box !important;
+}
+
+.assignment-kpi-toggle-btn:hover,
+.org-kpi-toggle-btn:hover {
+  transform: translateY(-1px) !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05) !important;
+}
+
+.assignment-kpi-toggle-btn .org-kpi-toggle-btn__badge,
+.org-kpi-toggle-btn__badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 20px !important;
+  height: 16px !important;
+  padding: 0 4px !important;
+  border-radius: 5px !important;
+  font-size: 8.5px !important;
+  font-weight: 850 !important;
+  letter-spacing: 0.04em !important;
+  line-height: 1 !important;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 5px rgba(37, 99, 235, 0.25) !important;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease !important;
+  box-sizing: border-box !important;
+}
+
+.assignment-kpi-toggle-btn .org-kpi-toggle-btn__status,
+.org-kpi-toggle-btn__status {
+  font-size: 9.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.04em !important;
+  line-height: 1 !important;
+  color: #1d4ed8 !important;
+  transition: color 0.18s ease !important;
+}
+
+.assignment-kpi-toggle-btn[data-state="on"],
+.assignment-kpi-toggle-btn:not([data-state="off"]),
+.org-kpi-toggle-btn[data-state="on"],
+.org-kpi-toggle-btn:not([data-state="off"]) {
+  border-color: rgba(37, 99, 235, 0.35) !important;
+  background: rgba(37, 99, 235, 0.08) !important;
+}
+
+.assignment-kpi-toggle-btn[data-state="off"],
+.org-kpi-toggle-btn[data-state="off"] {
+  opacity: 0.75 !important;
+  border-color: var(--border) !important;
+  background: color-mix(in srgb, var(--panel) 40%, var(--border)) !important;
+}
+
+.assignment-kpi-toggle-btn[data-state="off"] .org-kpi-toggle-btn__badge,
+.org-kpi-toggle-btn[data-state="off"] .org-kpi-toggle-btn__badge {
+  background: color-mix(in srgb, var(--panel) 60%, var(--border)) !important;
+  color: var(--muted) !important;
+  box-shadow: none !important;
+}
+
+.assignment-kpi-toggle-btn[data-state="off"] .org-kpi-toggle-btn__status,
+.org-kpi-toggle-btn[data-state="off"] .org-kpi-toggle-btn__status {
+  color: var(--muted) !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .assignment-kpi-toggle-btn[data-state="on"],
+html[data-theme="dark"] .assignment-kpi-toggle-btn:not([data-state="off"]),
+html[data-theme="dark"] .org-kpi-toggle-btn[data-state="on"],
+html[data-theme="dark"] .org-kpi-toggle-btn:not([data-state="off"]) {
+  border-color: rgba(59, 130, 246, 0.4) !important;
+  background: rgba(59, 130, 246, 0.16) !important;
+}
+
+html[data-theme="dark"] .assignment-kpi-toggle-btn[data-state="on"] .org-kpi-toggle-btn__status,
+html[data-theme="dark"] .assignment-kpi-toggle-btn:not([data-state="off"]) .org-kpi-toggle-btn__status,
+html[data-theme="dark"] .org-kpi-toggle-btn[data-state="on"] .org-kpi-toggle-btn__status,
+html[data-theme="dark"] .org-kpi-toggle-btn:not([data-state="off"]) .org-kpi-toggle-btn__status {
+  color: #60a5fa !important;
+}
+
+html[data-theme="dark"] .assignment-kpi-toggle-btn[data-state="off"],
+html[data-theme="dark"] .org-kpi-toggle-btn[data-state="off"] {
+  background: color-mix(in srgb, var(--panel) 85%, var(--border)) !important;
+  border-color: color-mix(in srgb, var(--border) 80%, transparent) !important;
+}
+
+/* Ineligible Employees List & Shortcut Buttons */
+.assignment-readiness-card-head {
+  display: flex !important;
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+}
+
+.assignment-readiness-card-name {
+  font-size: 13.5px !important;
+  font-weight: 750 !important;
+  color: var(--text) !important;
+  line-height: 1.35 !important;
+  overflow-wrap: anywhere !important;
+}
+
+.assignment-readiness-detail-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 26px !important;
+  min-width: 26px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 !important;
+  border-radius: 7px !important;
+  border: 1px solid var(--border) !important;
+  background: color-mix(in srgb, var(--panel) 80%, var(--border)) !important;
+  color: var(--muted) !important;
+  cursor: pointer !important;
+  flex-shrink: 0 !important;
+  transition: all 0.15s ease !important;
+}
+
+.assignment-readiness-detail-btn:hover {
+  border-color: var(--accent) !important;
+  color: var(--accent) !important;
+  background: color-mix(in srgb, var(--panel) 70%, var(--accent) 15%) !important;
+  transform: translateY(-1px) !important;
+}
+
+html[data-theme="light"] .assignment-readiness-detail-btn {
+  background: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  color: #475569 !important;
+}
+
+html[data-theme="light"] .assignment-readiness-detail-btn:hover {
+  background: #e2e8f0 !important;
+  border-color: #2563eb !important;
+  color: #2563eb !important;
+}
+
 /* ── 4. Canonical 4-Column KPI Decks ── */
 .assignment-readiness-kpis,
 .project-kpis.assignment-kpis,

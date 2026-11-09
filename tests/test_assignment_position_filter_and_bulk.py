@@ -65,8 +65,29 @@ def test_static_template_assignment_bulk_and_position_filter():
     assert 'padding: 7px 12px !important;' in assign_src
     assert 'padding: 8px 12px !important;' in assign_src
 
+    # 8. Standalone KPI deck, on/off toggle button, and ineligible employee shortcut buttons
+    assert 'class="assignment-kpi-wrap"' in assign_src
+    assert 'id="assignmentKpiWrap"' in assign_src
+    assert 'assignmentKpiToggleBtn' in assign_src
+    assert 'org-kpi-toggle-btn__badge' in assign_src
+    assert 'org-kpi-toggle-btn__status' in assign_src
+    assert 'data-assignment-kpi-toggle' in assign_src
+    assert 'initAssignmentKpiToggle' in assign_src
+    assert 'assignment_kpi_state' in assign_src
+    assert 'assignment-readiness-detail-btn' in assign_src
+    assert 'admin.employees_detail' in assign_src
+
+    # Verify KPI wrap is placed before add-assignment panel
+    kpi_pos = assign_src.find('id="assignmentKpiWrap"')
+    add_panel_pos = assign_src.find('id="add-assignment"')
+    assert kpi_pos != -1 and add_panel_pos != -1
+    assert kpi_pos < add_panel_pos
+
     ws_css = (ROOT / "static/css/assignment_workspace.css").read_text(encoding="utf-8")
     assert "padding: 7px 12px !important;" in ws_css
+    assert "html.hide-assignment-kpis .assignment-kpi-wrap" in ws_css
+    assert ".assignment-kpi-toggle-btn" in ws_css
+    assert ".assignment-readiness-detail-btn" in ws_css
 
     proj_style = (ROOT / "templates/dashboard/projects/_style.html").read_text(encoding="utf-8")
     assert "padding: 7px 12px !important;" in proj_style

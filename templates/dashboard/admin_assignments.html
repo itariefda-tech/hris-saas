@@ -5,7 +5,171 @@
 
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/assignment_workspace.css') }}?v={{ boot_id|default('') }}" />
+<script>
+  (function() {
+    try {
+      if (localStorage.getItem('assignment_kpi_state') === 'off') {
+        document.documentElement.classList.add('hide-assignment-kpis');
+      } else {
+        document.documentElement.classList.remove('hide-assignment-kpis');
+      }
+    } catch (e) {}
+  })();
+</script>
 <style>
+  html.hide-assignment-kpis .assignment-kpi-wrap,
+  html.hide-assignment-kpis .assignment-readiness-kpis {
+    display: none !important;
+  }
+  .assignment-kpi-wrap {
+    margin-bottom: 0px;
+  }
+  .assignment-kpi-wrap .project-kpis {
+    margin-bottom: 0px !important;
+  }
+  .assignment-kpi-toggle-btn,
+  .org-kpi-toggle-btn {
+    margin-left: auto !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 5px !important;
+    min-height: 28px !important;
+    height: 28px !important;
+    padding: 2px 8px 2px 5px !important;
+    border-radius: 8px !important;
+    border: 1px solid var(--border) !important;
+    background: color-mix(in srgb, var(--panel) 75%, var(--border)) !important;
+    color: var(--text) !important;
+    font-size: 11px !important;
+    font-weight: 750 !important;
+    cursor: pointer !important;
+    transition: background 0.18s ease, border-color 0.18s ease, opacity 0.18s ease, box-shadow 0.18s ease, transform 0.15s ease !important;
+    flex-shrink: 0 !important;
+    user-select: none !important;
+    text-decoration: none !important;
+    box-sizing: border-box !important;
+  }
+  .assignment-kpi-toggle-btn:hover,
+  .org-kpi-toggle-btn:hover {
+    transform: translateY(-1px) !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05) !important;
+  }
+  .assignment-kpi-toggle-btn .org-kpi-toggle-btn__badge,
+  .org-kpi-toggle-btn__badge {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    min-width: 20px !important;
+    height: 16px !important;
+    padding: 0 4px !important;
+    border-radius: 5px !important;
+    font-size: 8.5px !important;
+    font-weight: 850 !important;
+    letter-spacing: 0.04em !important;
+    line-height: 1 !important;
+    background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
+    color: #ffffff !important;
+    box-shadow: 0 2px 5px rgba(37, 99, 235, 0.25) !important;
+    transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease !important;
+    box-sizing: border-box !important;
+  }
+  .assignment-kpi-toggle-btn .org-kpi-toggle-btn__status,
+  .org-kpi-toggle-btn__status {
+    font-size: 9.5px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.04em !important;
+    line-height: 1 !important;
+    color: #1d4ed8 !important;
+    transition: color 0.18s ease !important;
+  }
+  .assignment-kpi-toggle-btn[data-state="on"],
+  .assignment-kpi-toggle-btn:not([data-state="off"]),
+  .org-kpi-toggle-btn[data-state="on"],
+  .org-kpi-toggle-btn:not([data-state="off"]) {
+    border-color: rgba(37, 99, 235, 0.35) !important;
+    background: rgba(37, 99, 235, 0.08) !important;
+  }
+  .assignment-kpi-toggle-btn[data-state="off"],
+  .org-kpi-toggle-btn[data-state="off"] {
+    opacity: 0.75 !important;
+    border-color: var(--border) !important;
+    background: color-mix(in srgb, var(--panel) 40%, var(--border)) !important;
+  }
+  .assignment-kpi-toggle-btn[data-state="off"] .org-kpi-toggle-btn__badge,
+  .org-kpi-toggle-btn[data-state="off"] .org-kpi-toggle-btn__badge {
+    background: color-mix(in srgb, var(--panel) 60%, var(--border)) !important;
+    color: var(--muted) !important;
+    box-shadow: none !important;
+  }
+  .assignment-kpi-toggle-btn[data-state="off"] .org-kpi-toggle-btn__status,
+  .org-kpi-toggle-btn[data-state="off"] .org-kpi-toggle-btn__status {
+    color: var(--muted) !important;
+    font-weight: 700 !important;
+  }
+  html[data-theme="dark"] .assignment-kpi-toggle-btn[data-state="on"],
+  html[data-theme="dark"] .assignment-kpi-toggle-btn:not([data-state="off"]),
+  html[data-theme="dark"] .org-kpi-toggle-btn[data-state="on"],
+  html[data-theme="dark"] .org-kpi-toggle-btn:not([data-state="off"]) {
+    border-color: rgba(59, 130, 246, 0.4) !important;
+    background: rgba(59, 130, 246, 0.16) !important;
+  }
+  html[data-theme="dark"] .assignment-kpi-toggle-btn[data-state="on"] .org-kpi-toggle-btn__status,
+  html[data-theme="dark"] .assignment-kpi-toggle-btn:not([data-state="off"]) .org-kpi-toggle-btn__status,
+  html[data-theme="dark"] .org-kpi-toggle-btn[data-state="on"] .org-kpi-toggle-btn__status,
+  html[data-theme="dark"] .org-kpi-toggle-btn:not([data-state="off"]) .org-kpi-toggle-btn__status {
+    color: #60a5fa !important;
+  }
+  html[data-theme="dark"] .assignment-kpi-toggle-btn[data-state="off"],
+  html[data-theme="dark"] .org-kpi-toggle-btn[data-state="off"] {
+    background: color-mix(in srgb, var(--panel) 85%, var(--border)) !important;
+    border-color: color-mix(in srgb, var(--border) 80%, transparent) !important;
+  }
+  .assignment-readiness-card-head {
+    display: flex !important;
+    align-items: flex-start !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+  }
+  .assignment-readiness-card-name {
+    font-size: 13.5px !important;
+    font-weight: 750 !important;
+    color: var(--text) !important;
+    line-height: 1.35 !important;
+    overflow-wrap: anywhere !important;
+  }
+  .assignment-readiness-detail-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 26px !important;
+    min-width: 26px !important;
+    height: 26px !important;
+    min-height: 26px !important;
+    padding: 0 !important;
+    border-radius: 7px !important;
+    border: 1px solid var(--border) !important;
+    background: color-mix(in srgb, var(--panel) 80%, var(--border)) !important;
+    color: var(--muted) !important;
+    cursor: pointer !important;
+    flex-shrink: 0 !important;
+    transition: all 0.15s ease !important;
+  }
+  .assignment-readiness-detail-btn:hover {
+    border-color: var(--accent) !important;
+    color: var(--accent) !important;
+    background: color-mix(in srgb, var(--panel) 70%, var(--accent) 15%) !important;
+    transform: translateY(-1px) !important;
+  }
+  html[data-theme="light"] .assignment-readiness-detail-btn {
+    background: #f1f5f9 !important;
+    border-color: #cbd5e1 !important;
+    color: #475569 !important;
+  }
+  html[data-theme="light"] .assignment-readiness-detail-btn:hover {
+    background: #e2e8f0 !important;
+    border-color: #2563eb !important;
+    color: #2563eb !important;
+  }
   .assignment-list-filter { display:grid; gap:14px; margin-bottom:16px; }
   .assignment-filter-row { display:grid; grid-template-columns:minmax(250px, .75fr) minmax(220px, 1fr) minmax(220px, 1fr); gap:12px; align-items:end; }
   .assignment-filter-toggle { min-width:0; margin:0; padding:10px 12px; border:1px solid var(--border); border-radius:10px; }
@@ -496,11 +660,51 @@
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="1" y="3" width="15" height="13"></rect><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon><circle cx="5.5" cy="18.5" r="2.5"></circle><circle cx="18.5" cy="18.5" r="2.5"></circle></svg>
       <span class="hr-binder-tab__index">{{ "%02d"|format(assignment_parent_index.value) }}</span><span class="hr-binder-tab__label">Logistik & Registrasi</span>
     </a>
+    <button type="button"
+            class="assignment-kpi-toggle-btn org-kpi-toggle-btn"
+            id="assignmentKpiToggleBtn"
+            data-assignment-kpi-toggle
+            aria-pressed="true"
+            title="Tampilkan / Sembunyikan KPI">
+      <span class="assignment-kpi-toggle-btn__badge org-kpi-toggle-btn__badge">KPI</span>
+      <span class="assignment-kpi-toggle-btn__status org-kpi-toggle-btn__status" id="assignmentKpiToggleStatus">ON</span>
+    </button>
   </nav>
+{% else %}
+  <div class="assignment-project-nav-row" style="display:flex;justify-content:flex-end;align-items:center;margin-bottom:12px;">
+    <button type="button"
+            class="assignment-kpi-toggle-btn org-kpi-toggle-btn"
+            id="assignmentKpiToggleBtnProject"
+            data-assignment-kpi-toggle
+            aria-pressed="true"
+            title="Tampilkan / Sembunyikan KPI">
+      <span class="assignment-kpi-toggle-btn__badge org-kpi-toggle-btn__badge">KPI</span>
+      <span class="assignment-kpi-toggle-btn__status org-kpi-toggle-btn__status">ON</span>
+    </button>
+  </div>
 {% endif %}
   <div class="hr-binder-panel">
 {% if assignment_tab == "assignment" %}
 <div class="assignment-workspace">
+{% set kpi = namespace(status=0, fields=0, assigned=0) %}
+{% for e in excluded_employees %}
+  {% set flags = namespace(status=false, fields=false) %}
+  {% for reason in e.exclusion_reasons %}
+    {% if reason.code in ['employee_not_activated', 'employee_root_inactive', 'employment_status_not_activatable'] %}{% set flags.status = true %}{% endif %}
+    {% if reason.code.startswith('critical_') %}{% set flags.fields = true %}{% endif %}
+  {% endfor %}
+  {% if flags.status %}{% set kpi.status = kpi.status + 1 %}{% endif %}
+  {% if flags.fields %}{% set kpi.fields = kpi.fields + 1 %}{% endif %}
+  {% if e.has_active_assignment %}{% set kpi.assigned = kpi.assigned + 1 %}{% endif %}
+{% endfor %}
+<section class="assignment-kpi-wrap" id="assignmentKpiWrap" aria-label="Ringkasan Kesiapan Assignment">
+  <dl class="assignment-readiness-kpis project-kpis assignment-kpis">
+    <div class="project-kpi"><dt><span>Total Employee</span></dt><dd data-assignment-kpi="total">{{ excluded_employees|length }}</dd><span>Total dalam scope</span></div>
+    <div class="project-kpi"><dt><span>Status Belum Memenuhi</span></dt><dd data-assignment-kpi="status">{{ kpi.status }}</dd><span>Perlu tindakan status</span></div>
+    <div class="project-kpi"><dt><span>Field Utama Belum Lengkap</span></dt><dd data-assignment-kpi="fields">{{ kpi.fields }}</dd><span>Profil kritis belum valid</span></div>
+    <div class="project-kpi"><dt><span>Sudah Ada Assignment</span></dt><dd data-assignment-kpi="assigned">{{ kpi.assigned }}</dd><span>Penempatan aktif/terjadwal</span></div>
+  </dl>
+</section>
 <div class="card exec-card assignment-card" id="add-assignment">
     {% if project_context %}
     <header class="project-panel-heading">
@@ -607,51 +811,49 @@
         <p class="assignment-requirements-note"><strong>Catatan:</strong> Kelengkapan profil minimal 3 dari 6 section bukan lagi syarat Assignment. Kelengkapan data tetap disarankan untuk dilanjutkan pada profil Employee.</p>
       </section>
     </div>
-    {% set kpi = namespace(status=0, fields=0, assigned=0) %}
-    {% for e in excluded_employees %}
-      {% set flags = namespace(status=false, fields=false) %}
-      {% for reason in e.exclusion_reasons %}
-        {% if reason.code in ['employee_not_activated', 'employee_root_inactive', 'employment_status_not_activatable'] %}{% set flags.status = true %}{% endif %}
-        {% if reason.code.startswith('critical_') %}{% set flags.fields = true %}{% endif %}
-      {% endfor %}
-      {% if flags.status %}{% set kpi.status = kpi.status + 1 %}{% endif %}
-      {% if flags.fields %}{% set kpi.fields = kpi.fields + 1 %}{% endif %}
-      {% if e.has_active_assignment %}{% set kpi.assigned = kpi.assigned + 1 %}{% endif %}
-    {% endfor %}
-    <section aria-labelledby="assignment-readiness-heading" style="margin-top:16px;">
-      <h3 id="assignment-readiness-heading">Employee belum bisa diassignment</h3>
-      <dl class="assignment-readiness-kpis project-kpis">
-        <div class="project-kpi"><dt><span>Total Employee</span></dt><dd data-assignment-kpi="total">{{ excluded_employees|length }}</dd><span>Total dalam scope</span></div>
-        <div class="project-kpi"><dt><span>Status Belum Memenuhi</span></dt><dd data-assignment-kpi="status">{{ kpi.status }}</dd><span>Perlu tindakan status</span></div>
-        <div class="project-kpi"><dt><span>Field Utama Belum Lengkap</span></dt><dd data-assignment-kpi="fields">{{ kpi.fields }}</dd><span>Profil kritis belum valid</span></div>
-        <div class="project-kpi"><dt><span>Sudah Ada Assignment</span></dt><dd data-assignment-kpi="assigned">{{ kpi.assigned }}</dd><span>Penempatan aktif/terjadwal</span></div>
-      </dl>
-      <p class="muted small">Satu Employee dapat memiliki beberapa alasan. Total menghitung Employee unik dalam scope akses Anda. Akun login belum terdaftar atau nonaktif bukan penghalang Assignment.</p>
     {% set ineligible_employees = excluded_employees|rejectattr('assignment_eligible')|list %}
     {% if ineligible_employees %}
-    <details>
-      <summary><strong>{{ ineligible_employees|length }} Employee belum memenuhi syarat Assignment</strong></summary>
-      <div class="assignment-readiness-list">
-        {% for e in ineligible_employees %}
-        <div class="assignment-readiness-card" data-assignment-excluded-employee="{{ e.employee_id }}">
-          <strong>{{ e.full_name or e.employee_number }} · {{ e.employee_number or '-' }}</strong>
-          <span class="muted">
-            {{ e.employment_status|upper }} · {{ e.completeness.done }}/{{ e.completeness.total }} section
-            · {% if e.account.status == 'active' %}Akun aktif{% elif e.account.status == 'not_available' %}Akun belum tersedia{% elif e.account.status == 'inactive' %}Akun nonaktif{% else %}Akun ambigu{% endif %}
-          </span>
-          <ul>
-            {% for reason in e.exclusion_reasons if reason.code != 'employee_already_has_active_assignment' %}
-            <li>{{ reason.message }}</li>
-            {% endfor %}
-          </ul>
+    <section class="assignment-ineligible-section" aria-labelledby="assignment-ineligible-heading" style="margin-top:16px;">
+      <details class="assignment-ineligible-details">
+        <summary id="assignment-ineligible-heading"><strong>{{ ineligible_employees|length }} Employee belum memenuhi syarat Assignment</strong></summary>
+        <p class="muted small" style="margin: 8px 0 12px 0;">Satu Employee dapat memiliki beberapa alasan. Total menghitung Employee unik dalam scope akses Anda. Akun login belum terdaftar atau nonaktif bukan penghalang Assignment.</p>
+        <div class="assignment-readiness-list">
+          {% for e in ineligible_employees %}
+          <div class="assignment-readiness-card" data-assignment-excluded-employee="{{ e.employee_id }}">
+            <div class="assignment-readiness-card-head">
+              <strong class="assignment-readiness-card-name">{{ e.full_name or e.employee_number }} · {{ e.employee_number or '-' }}</strong>
+              <a class="btn secondary assignment-readiness-detail-btn"
+                 href="{{ url_for('admin.employees_detail', employee_id=e.employee_id) }}"
+                 target="_blank"
+                 rel="noopener noreferrer"
+                 title="Buka detail profil {{ e.full_name or e.employee_number }}"
+                 aria-label="Buka detail profil {{ e.full_name or e.employee_number }}">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                  <polyline points="15 3 21 3 21 9"></polyline>
+                  <line x1="10" y1="14" x2="21" y2="3"></line>
+                </svg>
+              </a>
+            </div>
+            <span class="muted">
+              {{ e.employment_status|upper }} · {{ e.completeness.done }}/{{ e.completeness.total }} section
+              · {% if e.account.status == 'active' %}Akun aktif{% elif e.account.status == 'not_available' %}Akun belum tersedia{% elif e.account.status == 'inactive' %}Akun nonaktif{% else %}Akun ambigu{% endif %}
+            </span>
+            <ul>
+              {% for reason in e.exclusion_reasons if reason.code != 'employee_already_has_active_assignment' %}
+              <li>{{ reason.message }}</li>
+              {% endfor %}
+            </ul>
+          </div>
+          {% endfor %}
         </div>
-        {% endfor %}
-      </div>
-    </details>
-    {% else %}
-      <p class="muted">Tidak ada Employee yang belum memenuhi syarat Assignment dalam scope akses Anda.</p>
-    {% endif %}
+      </details>
     </section>
+    {% else %}
+    <section class="assignment-ineligible-section" style="margin-top:16px;">
+      <p class="muted">Tidak ada Employee yang belum memenuhi syarat Assignment dalam scope akses Anda.</p>
+    </section>
+    {% endif %}
     </div>
 </div>
 <div class="card exec-card assignment-card{% if project_context %} project-table-card{% endif %}" id="assignment-list">
@@ -1411,6 +1613,64 @@
     }
     if (btnArchive) {
       btnArchive.addEventListener("click", () => submitBulk("archive"));
+    }
+  })();
+</script>
+<script>
+  (function() {
+    var STORAGE_KEY = 'assignment_kpi_state';
+
+    function updateAssignmentKpiButtons(isOff) {
+      var buttons = document.querySelectorAll('[data-assignment-kpi-toggle], .assignment-kpi-toggle-btn');
+      buttons.forEach(function(btn) {
+        btn.setAttribute('data-state', isOff ? 'off' : 'on');
+        btn.setAttribute('aria-pressed', isOff ? 'false' : 'true');
+        var statusLabel = btn.querySelector('.org-kpi-toggle-btn__status');
+        if (statusLabel) {
+          statusLabel.textContent = isOff ? 'OFF' : 'ON';
+        }
+      });
+    }
+
+    function initAssignmentKpiToggle() {
+      var isOff = false;
+      try {
+        isOff = localStorage.getItem(STORAGE_KEY) === 'off';
+      } catch (e) {}
+
+      if (isOff) {
+        document.documentElement.classList.add('hide-assignment-kpis');
+      } else {
+        document.documentElement.classList.remove('hide-assignment-kpis');
+      }
+      updateAssignmentKpiButtons(isOff);
+
+      var buttons = document.querySelectorAll('[data-assignment-kpi-toggle], .assignment-kpi-toggle-btn');
+      buttons.forEach(function(btn) {
+        if (!btn.dataset.bound) {
+          btn.dataset.bound = 'true';
+          btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            var currentlyOff = document.documentElement.classList.contains('hide-assignment-kpis');
+            var nextIsOff = !currentlyOff;
+
+            if (nextIsOff) {
+              document.documentElement.classList.add('hide-assignment-kpis');
+              try { localStorage.setItem(STORAGE_KEY, 'off'); } catch (err) {}
+            } else {
+              document.documentElement.classList.remove('hide-assignment-kpis');
+              try { localStorage.setItem(STORAGE_KEY, 'on'); } catch (err) {}
+            }
+            updateAssignmentKpiButtons(nextIsOff);
+          });
+        }
+      });
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initAssignmentKpiToggle);
+    } else {
+      initAssignmentKpiToggle();
     }
   })();
 </script>
