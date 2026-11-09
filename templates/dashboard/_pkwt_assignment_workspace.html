@@ -1,5 +1,70 @@
 <style>
-  .pkwt-shell{display:grid;gap:18px}.pkwt-panel{display:grid;gap:18px;margin:0 !important;padding:0 !important}.project-pkwt-kpis{margin-bottom:0 !important}.pkwt-form,.pkwt-detail{display:grid;gap:14px}.pkwt-shell>.pkwt-note:empty{display:none}.pkwt-panel[hidden],.pkwt-detail[hidden]{display:none}.pkwt-card{border:1px solid color-mix(in srgb,var(--accent) 15%,var(--border));border-radius:16px;padding:20px 22px;background:color-mix(in srgb,var(--panel) 92%,var(--accent) 4%);box-shadow:0 4px 16px rgba(0,0,0,.04);box-sizing:border-box;margin:0 !important}html[data-theme="light"] .pkwt-card{background:linear-gradient(145deg,#ffffff 0%,#f8fafc 100%);border-color:rgba(226,232,240,.95);box-shadow:0 3px 12px rgba(148,163,184,.08),0 1px 2px rgba(148,163,184,.05)}.pkwt-card h3{margin:0}.pkwt-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.pkwt-create-form{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.pkwt-create-form .pkwt-fields{display:contents}.pkwt-create-form .pkwt-actions{grid-column:1 / -1}.pkwt-field{display:grid;gap:5px}.pkwt-field label{font-size:12px;color:var(--muted);font-weight:700}.pkwt-actions{display:flex;gap:8px;flex-wrap:wrap}.pkwt-filter-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:4px}.pkwt-filter-row .input{width:300px;min-width:300px;max-width:300px;flex:0 1 300px}.pkwt-filter-row .btn{flex:0 0 auto}.pkwt-column-manager{position:relative;margin-left:auto}.pkwt-column-manager summary{list-style:none}.pkwt-column-manager summary::-webkit-details-marker{display:none}.pkwt-column-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:20;display:grid;gap:8px;min-width:230px;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--panel);box-shadow:0 12px 28px rgba(15,23,42,.18)}.pkwt-column-menu label{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700}.pkwt-table-wrap{width:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}.pkwt-table{width:100%;min-width:860px;border-collapse:collapse;table-layout:auto}.pkwt-table th,.pkwt-table td{padding:10px 12px;border-bottom:1px solid var(--border);text-align:left;font-size:14px;line-height:1.4;white-space:nowrap;vertical-align:top}.pkwt-table th{font-weight:800}.pkwt-table [data-pkwt-col][hidden]{display:none}.pkwt-head-sub,.pkwt-cell-sub{display:block;margin-top:3px;color:var(--muted);font-size:12px;font-weight:600}.pkwt-cell-main{display:block;font-weight:700}.pkwt-cell-pair{min-width:110px}.pkwt-badge{display:inline-flex;padding:4px 8px;border-radius:999px;background:rgba(148,163,184,.17);font-weight:800}.pkwt-badge.EXPIRING{color:#f59e0b}.pkwt-badge.ACTIVE{color:#22c55e}.pkwt-badge.EXPIRED,.pkwt-badge.ENDED,.pkwt-badge.STOPPED{color:#ef4444}.pkwt-note{font-size:12px;color:var(--muted);min-height:20px}.pkwt-detail-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.pkwt-detail-grid div{padding:9px;border:1px solid var(--border);border-radius:9px;display:grid;gap:3px}.pkwt-detail-grid small{color:var(--muted)}@media(max-width:900px){.pkwt-create-form{grid-template-columns:repeat(2,minmax(0,1fr))}.pkwt-fields,.pkwt-detail-grid{grid-template-columns:1fr}.pkwt-column-manager{margin-left:0}}@media(max-width:600px){.pkwt-create-form{grid-template-columns:1fr}}
+  .pkwt-shell{display:grid;gap:18px}.pkwt-panel{display:grid;gap:18px;margin:0 !important;padding:0 !important}.project-pkwt-kpis{margin-bottom:0 !important}.pkwt-form,.pkwt-detail{display:grid;gap:14px}.pkwt-shell>.pkwt-note:empty{display:none}.pkwt-panel[hidden],.pkwt-detail[hidden]{display:none}.pkwt-card{border:1px solid color-mix(in srgb,var(--accent) 15%,var(--border));border-radius:16px;padding:20px 22px;background:color-mix(in srgb,var(--panel) 92%,var(--accent) 4%);box-shadow:0 4px 16px rgba(0,0,0,.04);box-sizing:border-box;margin:0 !important}html[data-theme="light"] .pkwt-card{background:linear-gradient(145deg,#ffffff 0%,#f8fafc 100%);border-color:rgba(226,232,240,.95);box-shadow:0 3px 12px rgba(148,163,184,.08),0 1px 2px rgba(148,163,184,.05)}.pkwt-card h3{margin:0}.pkwt-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.pkwt-create-form{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.pkwt-create-form .pkwt-fields{display:contents}.pkwt-create-form .pkwt-actions{grid-column:1 / -1}.pkwt-field{display:grid;gap:5px}.pkwt-field label{font-size:12px;color:var(--muted);font-weight:700}.pkwt-actions{display:flex;gap:8px;flex-wrap:wrap}
+  /* PKWT Filter Toolbar */
+  .pkwt-filter-row{display:flex !important;align-items:center !important;gap:10px !important;flex-wrap:nowrap !important;overflow-x:auto !important;padding:12px 16px !important;border-radius:14px !important;border:1px solid var(--border) !important;background:var(--panel) !important;margin-bottom:16px !important;box-sizing:border-box !important}
+  html[data-theme="light"] .pkwt-filter-row{background:linear-gradient(145deg,#ffffff 0%,#f8fafc 100%) !important;border-color:rgba(226,232,240,.95) !important;box-shadow:0 2px 10px rgba(148,163,184,.08) !important}
+  .pkwt-filter-row input[data-pkwt-search]{flex:0 1 280px !important;min-width:200px !important;max-width:320px !important;height:40px !important;border-radius:10px !important;font-size:13.5px !important}
+  .pkwt-filter-row select[data-pkwt-filter]{flex:0 0 160px !important;min-width:140px !important;height:40px !important;border-radius:10px !important;font-size:13.5px !important}
+  .pkwt-filter-row button[data-pkwt-refresh]{height:40px !important;padding:0 14px !important;border-radius:10px !important;flex:0 0 auto !important;display:inline-flex !important;align-items:center !important;gap:6px !important}
+  /* Column Management Button & Floating Panel */
+  .pkwt-column-selector{position:relative;display:inline-flex}
+  .assignment-column-trigger{display:inline-flex !important;align-items:center !important;justify-content:center !important;width:40px !important;min-width:40px !important;height:40px !important;min-height:40px !important;padding:0 !important;border-radius:10px !important;border:1.5px solid var(--border) !important;background:color-mix(in srgb,var(--panel) 80%,var(--border)) !important;color:var(--muted) !important;cursor:pointer !important;transition:all .15s ease !important}
+  .assignment-column-trigger:hover,.assignment-column-trigger:focus-visible,.assignment-column-trigger[aria-expanded="true"]{border-color:var(--accent) !important;color:var(--accent) !important;background:color-mix(in srgb,var(--panel) 70%,var(--accent) 15%) !important;outline:none !important}
+  html[data-theme="light"] .assignment-column-trigger{background:#f1f5f9 !important;border-color:#cbd5e1 !important;color:#475569 !important}
+  html[data-theme="light"] .assignment-column-trigger:hover,html[data-theme="light"] .assignment-column-trigger[aria-expanded="true"]{background:#e2e8f0 !important;border-color:var(--accent) !important;color:var(--accent) !important}
+  .assignment-column-selector-panel{position:absolute;top:calc(100% + 8px);right:0;z-index:120;display:flex;flex-direction:column;gap:4px;min-width:220px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--panel);box-shadow:0 16px 36px rgba(0,0,0,.25)}
+  .assignment-column-selector-panel[hidden]{display:none !important}
+  html[data-theme="light"] .assignment-column-selector-panel{background:#ffffff;border-color:#cbd5e1;box-shadow:0 16px 36px rgba(15,23,42,.14)}
+  .assignment-column-panel-title{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:0 4px 6px 4px;border-bottom:1px solid var(--border);margin-bottom:4px}
+  html[data-theme="light"] .assignment-column-panel-title{border-bottom-color:#e2e8f0;color:#64748b}
+  .assignment-column-option{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:7px;font-size:13px;font-weight:600;color:var(--text);cursor:pointer;transition:background .12s ease;user-select:none}
+  .assignment-column-option:hover{background:color-mix(in srgb,var(--panel) 75%,var(--border))}
+  html[data-theme="light"] .assignment-column-option:hover{background:#f1f5f9}
+  .assignment-column-option input[type="checkbox"]{width:15px;height:15px;margin:0;accent-color:var(--accent);cursor:pointer}
+  /* Single-Row Table & Zebra Decor */
+  .pkwt-table-wrap{display:block;position:relative;width:100%;max-width:100%;overflow-x:auto;border-radius:14px;border:1px solid var(--border);background:var(--panel);box-shadow:0 4px 16px rgba(0,0,0,.06);margin-bottom:16px;scrollbar-width:thin}
+  .pkwt-table{width:100%;min-width:1080px;border-collapse:separate;border-spacing:0;table-layout:auto}
+  .pkwt-table thead th{background:color-mix(in srgb,var(--panel) 88%,var(--border)) !important;font-size:11.5px !important;font-weight:800 !important;letter-spacing:.05em !important;text-transform:uppercase !important;color:var(--muted) !important;border-bottom:2px solid var(--border) !important;padding:8px 12px !important;white-space:nowrap !important;vertical-align:middle !important;text-align:center !important}
+  html[data-theme="light"] .pkwt-table thead th{background:#f1f5f9 !important;color:#475569 !important;border-bottom:2px solid #cbd5e1 !important}
+  .pkwt-table tbody td{padding:7px 12px !important;font-size:13px !important;line-height:1.35 !important;vertical-align:middle !important;white-space:nowrap !important;border-bottom:1px solid var(--border) !important;color:var(--text) !important}
+  html[data-theme="light"] .pkwt-table tbody td{border-bottom:1px solid #e2e8f0 !important;color:#1e293b !important}
+  /* Zebra striping */
+  .pkwt-table tbody tr{transition:background-color .15s ease;border-bottom:1px solid var(--border)}
+  .pkwt-table tbody tr:nth-child(odd) td{background:var(--panel) !important}
+  .pkwt-table tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--panel,#101a30) 93%,#ffffff 7%) !important}
+  .pkwt-table tbody tr:hover td{background:color-mix(in srgb,var(--accent,#38bdf8) 12%,var(--panel,#101a30) 88%) !important}
+  html[data-theme="light"] .pkwt-table tbody tr:nth-child(odd) td{background:#ffffff !important}
+  html[data-theme="light"] .pkwt-table tbody tr:nth-child(even) td{background:#f1f6fc !important}
+  html[data-theme="light"] .pkwt-table tbody tr:hover td{background:#e2eeff !important}
+  .pkwt-table [hidden],.pkwt-table [data-pkwt-col][hidden]{display:none !important}
+  /* Sleek Action Dropdown */
+  .assignment-action-dropdown{position:relative;display:inline-flex;vertical-align:middle}
+  .assignment-action-trigger{display:inline-flex !important;align-items:center !important;justify-content:center !important;width:28px !important;min-width:28px !important;height:28px !important;min-height:28px !important;padding:0 !important;border-radius:8px !important;border:1px solid var(--border) !important;background:color-mix(in srgb,var(--panel) 85%,var(--border)) !important;color:var(--muted) !important;cursor:pointer !important;list-style:none !important;transition:all .15s cubic-bezier(.4,0,.2,1) !important}
+  .assignment-action-trigger::-webkit-details-marker{display:none !important}
+  .assignment-action-trigger:hover,.assignment-action-trigger:focus-visible,.assignment-action-dropdown[open] .assignment-action-trigger{border-color:var(--accent) !important;background:color-mix(in srgb,var(--panel) 75%,var(--accent) 15%) !important;color:var(--accent) !important;outline:none !important;box-shadow:0 2px 8px rgba(37,99,235,.2) !important;transform:translateY(-1px)}
+  html[data-theme="light"] .assignment-action-trigger{background:#f1f5f9 !important;border-color:#cbd5e1 !important;color:#475569 !important}
+  html[data-theme="light"] .assignment-action-trigger:hover,html[data-theme="light"] .assignment-action-trigger:focus-visible,html[data-theme="light"] .assignment-action-dropdown[open] .assignment-action-trigger{background:#e2e8f0 !important;border-color:#2563eb !important;color:#2563eb !important}
+  .assignment-action-dropdown:not([open]) .dropdown-menu{display:none !important}
+  .assignment-action-dropdown[open] .dropdown-menu{display:flex !important;flex-direction:column !important;gap:4px !important;min-width:150px !important;padding:6px !important;border-radius:10px !important;border:1px solid var(--border) !important;background:var(--panel) !important;box-shadow:0 12px 30px rgba(0,0,0,.25) !important;z-index:10000 !important}
+  .assignment-action-dropdown .dropdown-menu.dropdown-menu--floating,.dropdown-menu.dropdown-menu--floating{position:fixed !important;right:auto !important;transform:none !important}
+  html[data-theme="light"] .assignment-action-dropdown .dropdown-menu{background:#ffffff !important;border-color:#cbd5e1 !important;box-shadow:0 12px 30px rgba(15,23,42,.15) !important}
+  .assignment-action-dropdown .dropdown-menu .btn,.assignment-action-dropdown .dropdown-menu a.btn{width:100%;justify-content:flex-start;height:32px;padding:0 10px;font-size:12.5px;font-weight:600;border:0;border-radius:6px;background:transparent;color:var(--text);box-sizing:border-box}
+  .assignment-action-dropdown .dropdown-menu .btn:hover,.assignment-action-dropdown .dropdown-menu a.btn:hover{background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--accent)}
+  html[data-theme="light"] .assignment-action-dropdown .dropdown-menu .btn:hover,html[data-theme="light"] .assignment-action-dropdown .dropdown-menu a.btn:hover{background:#edf4fe;color:#2563eb}
+  /* Specific Straight Cell Elements */
+  .assignment-straight-idx{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:20px;padding:0 5px;border-radius:6px;background:rgba(148,163,184,.16);color:var(--muted);font-size:12px;font-weight:800}
+  .assignment-straight-name{font-weight:750;color:var(--text)}
+  .assignment-straight-nip{font-family:monospace;font-size:12.5px;color:var(--muted);font-weight:600}
+  .assignment-straight-site{font-size:13px;font-weight:600;color:var(--text)}
+  .assignment-straight-pos{font-size:13px;font-weight:600;color:var(--muted)}
+  .assignment-straight-date{font-size:12px;font-weight:600;color:var(--text)}
+  .assignment-straight-history{font-size:12px;font-weight:600;color:var(--muted)}
+  .pkwt-badge{display:inline-flex;padding:3px 8px;border-radius:999px;background:rgba(148,163,184,.17);font-size:11px;font-weight:800;line-height:1}
+  .pkwt-badge.EXPIRING{color:#f59e0b;background:rgba(245,158,11,.15)}
+  .pkwt-badge.ACTIVE{color:#10b981;background:rgba(16,185,129,.15)}
+  .pkwt-badge.EXPIRED,.pkwt-badge.ENDED,.pkwt-badge.STOPPED{color:#ef4444;background:rgba(239,68,68,.15)}
+  .pkwt-badge.DRAFT{color:var(--muted);background:rgba(148,163,184,.2)}
+  .pkwt-note{font-size:12px;color:var(--muted);min-height:20px}.pkwt-detail-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.pkwt-detail-grid div{padding:9px;border:1px solid var(--border);border-radius:9px;display:grid;gap:3px}.pkwt-detail-grid small{color:var(--muted)}@media(max-width:900px){.pkwt-create-form{grid-template-columns:repeat(2,minmax(0,1fr))}.pkwt-fields,.pkwt-detail-grid{grid-template-columns:1fr}}@media(max-width:600px){.pkwt-create-form{grid-template-columns:1fr}}
 </style>
 <style>.pkwt-export-button{width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;padding:0}.pkwt-pdf-icon{display:inline-block;vertical-align:middle;flex-shrink:0}.pkwt-btn-with-icon{display:inline-flex;align-items:center;gap:6px}</style>
 <div class="pkwt-shell{% if project_context or assignment_filters.site_id %} project-pkwt-workspace{% endif %}" data-pkwt-root data-project-site-id="{{ project_context.site_id if project_context else (assignment_filters.site_id or '') }}" data-pkwt-project-context="{{ '1' if project_context else '0' }}" data-pkwt-can-generate="{{ '1' if permissions is defined and permissions.get('pkwt_generate_document') else '0' }}" data-pkwt-can-edit="{{ '1' if permissions is defined and permissions.get('pkwt_edit_draft') else '0' }}" data-pkwt-can-activate="{{ '1' if permissions is defined and permissions.get('pkwt_activate') else '0' }}" data-pkwt-can-end="{{ '1' if permissions is defined and permissions.get('pkwt_terminate') else '0' }}">
@@ -83,41 +148,48 @@
             <option>RENEWED</option>
             <option>STOPPED</option>
           </select>
-          <button class="btn secondary" data-pkwt-refresh type="button">
+          <button class="btn secondary" data-pkwt-refresh type="button" title="Refresh data PKWT">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>
             <span>Refresh</span>
           </button>
-          <details class="pkwt-column-manager">
-            <summary class="btn secondary">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
-              <span>Manage Column</span>
-            </summary>
-            <div class="pkwt-column-menu" data-pkwt-column-menu>
-              <label><input type="checkbox" value="employee" checked disabled> NIK / Nama</label>
-              <label><input type="checkbox" value="project" checked> {{ 'Project' if project_context else 'Site' }} / Jabatan</label>
-              <label><input type="checkbox" value="period" checked> Awal / Akhir</label>
-              <label><input type="checkbox" value="history" checked disabled> Riwayat PKWT</label>
-              <label><input type="checkbox" value="contract"> PKWT Ke- / Nomor</label>
-              <label><input type="checkbox" value="status" checked> Status / Sisa</label>
-              <label><input type="checkbox" value="decision"> {{ 'Keputusan' if project_context else 'Keputusan / Client' }}</label>
-              <label><input type="checkbox" value="document" checked disabled> Dokumen / Status</label>
-              <label><input type="checkbox" value="action" checked disabled> Aksi</label>
+          <div class="assignment-column-selector pkwt-column-selector" data-component="PkwtColumnSelector" style="margin-left:auto; flex:0 0 auto;">
+            <button class="btn secondary assignment-column-trigger icon-btn" type="button" data-pkwt-column-toggle aria-expanded="false" aria-controls="pkwtColumnSelectorPanel" aria-label="Kelola Kolom" title="Kelola Kolom (Column Visibility)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 6h16M4 12h16M4 18h16M8 6v12M14 6v12"/>
+              </svg>
+            </button>
+            <div class="assignment-column-selector-panel pkwt-column-selector-panel" id="pkwtColumnSelectorPanel" hidden data-pkwt-column-panel role="menu" aria-label="Pilih Kolom Tampil">
+              <div class="assignment-column-panel-title">Kelola Kolom</div>
+              <label class="assignment-column-option"><input type="checkbox" value="no" checked data-pkwt-column-option><span>No</span></label>
+              <label class="assignment-column-option"><input type="checkbox" value="name" checked data-pkwt-column-option><span>Nama Employee</span></label>
+              <label class="assignment-column-option"><input type="checkbox" value="nik" checked data-pkwt-column-option><span>NIK</span></label>
+              <label class="assignment-column-option"><input type="checkbox" value="site" checked data-pkwt-column-option><span>{{ 'Project' if project_context else 'Project / Site' }}</span></label>
+              <label class="assignment-column-option"><input type="checkbox" value="position" checked data-pkwt-column-option><span>Jabatan</span></label>
+              <label class="assignment-column-option"><input type="checkbox" value="period" checked data-pkwt-column-option><span>Periode PKWT</span></label>
+              <label class="assignment-column-option"><input type="checkbox" value="contract" checked data-pkwt-column-option><span>No. Surat</span></label>
+              <label class="assignment-column-option"><input type="checkbox" value="history" checked data-pkwt-column-option><span>Riwayat PKWT</span></label>
+              <label class="assignment-column-option"><input type="checkbox" value="status" checked data-pkwt-column-option><span>Status</span></label>
+              <label class="assignment-column-option"><input type="checkbox" value="remaining" checked data-pkwt-column-option><span>Sisa Hari</span></label>
+              <label class="assignment-column-option"><input type="checkbox" value="document" checked data-pkwt-column-option><span>Dokumen</span></label>
             </div>
-          </details>
+          </div>
         </div>
         <div class="pkwt-table-wrap project-table-wrap{% if project_context %} project-table-card{% endif %}">
-          <table class="table pkwt-table{% if project_context %} project-table{% endif %}">
+          <table class="table pkwt-table{% if project_context %} project-table{% endif %}" data-column-selector-table aria-label="Daftar PKWT">
             <thead>
               <tr>
-                <th data-pkwt-col="employee">NIK<span class="pkwt-head-sub">Nama</span></th>
-                <th data-pkwt-col="project">{{ 'Project' if project_context else 'Site / Branch / Project' }}<span class="pkwt-head-sub">Jabatan</span></th>
-                <th data-pkwt-col="period">Awal<span class="pkwt-head-sub">Akhir</span></th>
-                <th data-pkwt-col="history">Riwayat PKWT<span class="pkwt-head-sub">Kontrak / durasi</span></th>
-                <th data-pkwt-col="contract" hidden>PKWT Ke-<span class="pkwt-head-sub">Nomor</span></th>
-                <th data-pkwt-col="status">Status<span class="pkwt-head-sub">Sisa</span></th>
-                <th data-pkwt-col="decision" hidden>{{ 'Keputusan' if project_context else 'Keputusan<span class="pkwt-head-sub">Client</span>'|safe }}</th>
-                <th data-pkwt-col="document">Dokumen<span class="pkwt-head-sub">Status</span></th>
-                <th data-pkwt-col="action">Aksi</th>
+                <th data-pkwt-col="no" style="width:56px; min-width:56px; text-align:center;">No</th>
+                <th data-pkwt-col="name" style="min-width:180px; text-align:center;">Nama Employee</th>
+                <th data-pkwt-col="nik" style="min-width:130px; text-align:center;">NIK</th>
+                <th data-pkwt-col="site" style="min-width:180px; text-align:center;">{{ 'Project' if project_context else 'Project / Site' }}</th>
+                <th data-pkwt-col="position" style="min-width:150px; text-align:center;">Jabatan</th>
+                <th data-pkwt-col="period" style="min-width:180px; text-align:center;">Periode PKWT</th>
+                <th data-pkwt-col="contract" style="min-width:150px; text-align:center;">No. Surat</th>
+                <th data-pkwt-col="history" style="min-width:160px; text-align:center;">Riwayat PKWT</th>
+                <th data-pkwt-col="status" style="min-width:110px; text-align:center;">Status</th>
+                <th data-pkwt-col="remaining" style="min-width:100px; text-align:center;">Sisa</th>
+                <th data-pkwt-col="document" style="min-width:110px; text-align:center;">Dokumen</th>
+                <th data-pkwt-col="action" style="width:72px; min-width:72px; text-align:center;">Aksi</th>
               </tr>
             </thead>
             <tbody data-pkwt-rows></tbody>
@@ -162,10 +234,72 @@
   const canGeneratePdf=root.dataset.pkwtCanGenerate==='1';
   const canEdit=root.dataset.pkwtCanEdit==='1',canActivate=root.dataset.pkwtCanActivate==='1',canEnd=root.dataset.pkwtCanEnd==='1';
   const pdfIconSvg='<svg class="pkwt-pdf-icon" aria-hidden="true" viewBox="0 0 28 24" focusable="false" width="20" height="17"><path d="M5 1.5h11l6 6v15H5z" fill="#dc2626" stroke="#dc2626" stroke-width="1.2" stroke-linejoin="round"/><path d="M16 1.5v6h6" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/><text x="7.1" y="18" fill="#ffffff" stroke="none" font-size="7" font-family="Arial,sans-serif" font-weight="800" letter-spacing=".15px">PDF</text></svg>';
-  const columnStorageKey='hris:pkwt:list-columns'; const defaultColumns=['employee','project','period','history','status','document','action'];
-  function selectedColumns(){try{const saved=JSON.parse(localStorage.getItem(columnStorageKey)||'null');return Array.isArray(saved)?new Set([...saved,'employee','history','document','action']):new Set(defaultColumns)}catch{return new Set(defaultColumns)}} let activeColumns=selectedColumns();
-  function applyColumns(){root.querySelectorAll('[data-pkwt-col]').forEach(cell=>{cell.hidden=!activeColumns.has(cell.dataset.pkwtCol)});root.querySelectorAll('[data-pkwt-column-menu] input').forEach(input=>{input.checked=activeColumns.has(input.value)});try{localStorage.setItem(columnStorageKey,JSON.stringify([...activeColumns]))}catch{}}
-  function render(){rows.innerHTML=items.map(i=>`<tr><td data-pkwt-col="employee"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.employee.nik)}</span><span class="pkwt-cell-sub">${esc(i.employee.name)}</span></div></td><td data-pkwt-col="project"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.assignment.site)}</span><span class="pkwt-cell-sub">${esc(i.assignment.position)}</span></div></td><td data-pkwt-col="period"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.start_date)}</span><span class="pkwt-cell-sub">${esc(i.end_date)}</span></div></td><td data-pkwt-col="history"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.employee_pkwt_history?.contract_count??0)} kontrak</span><span class="pkwt-cell-sub" title="${esc(i.employee_pkwt_history?.duration_days??0)} hari durasi; DRAFT tidak dihitung">${esc(i.employee_pkwt_history?.duration_label||'0 hari')}</span></div></td><td data-pkwt-col="contract"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.contract_sequence)}</span><span class="pkwt-cell-sub">${esc(i.contract_number)}</span></div></td><td data-pkwt-col="status"><div class="pkwt-cell-pair"><span class="pkwt-cell-main"><span class="pkwt-badge ${esc(i.contract_status)}">${esc(i.contract_status)}</span></span><span class="pkwt-cell-sub">${i.days_remaining??'-'} hari</span></div></td><td data-pkwt-col="decision"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.decision_status)}</span><span class="pkwt-cell-sub">${esc(i.assignment.client)}</span></div></td><td data-pkwt-col="document"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.document_status)}</span><span class="pkwt-cell-sub"><button class="btn secondary" data-detail="${i.id}">Detail</button></span></div></td><td data-pkwt-col="action">${canGeneratePdf?`<button class="btn secondary pkwt-export-button" type="button" data-export-pdf="${i.id}" data-employee-name="${esc(i.employee.name)}" aria-label="Ekspor PDF PKWT ${esc(i.employee.name)}" title="Ekspor PDF PKWT">${pdfIconSvg}</button>`:'-'}</td></tr>`).join('')||'<tr><td colspan="9">Belum ada PKWT.</td></tr>';applyColumns()}
+  const columnStorageKey='hris:pkwt:list-columns-v2'; const defaultColumns=['no','name','nik','site','position','period','contract','history','status','remaining','document','action'];
+  function selectedColumns(){try{const saved=JSON.parse(localStorage.getItem(columnStorageKey)||'null');return Array.isArray(saved)&&saved.length?new Set([...saved,'name','action']):new Set(defaultColumns)}catch{return new Set(defaultColumns)}} let activeColumns=selectedColumns();
+  function applyColumns(){root.querySelectorAll('[data-pkwt-col]').forEach(cell=>{cell.hidden=!activeColumns.has(cell.dataset.pkwtCol)});root.querySelectorAll('[data-pkwt-column-option]').forEach(input=>{input.checked=activeColumns.has(input.value)});try{localStorage.setItem(columnStorageKey,JSON.stringify([...activeColumns]))}catch{}}
+  function fmtDate(d){if(!d)return'-';const p=String(d).split('-');return p.length===3?`${p[2]}/${p[1]}/${p[0]}`:d}
+  function render(){
+    rows.innerHTML=items.map((i,idx)=>{
+      const isDraft=i.contract_status==='DRAFT'&&!i.activated_at;
+      const isActive=['ACTIVE','EXPIRING'].includes(i.contract_status);
+      const documentUrl=scopedUrl(`/api/employment-contracts/${i.id}/document`);
+      const contractLabel=i.contract_number?esc(i.contract_number):(i.contract_sequence?`PKWT ke-${esc(i.contract_sequence)}`:'-');
+      const histCount=i.employee_pkwt_history?.contract_count??0;
+      const histLabel=i.employee_pkwt_history?.duration_label||`${i.employee_pkwt_history?.duration_days??0} hari`;
+      return `<tr>
+        <td data-pkwt-col="no" style="text-align:center;">
+          <span class="assignment-straight-idx">${idx+1}</span>
+        </td>
+        <td data-pkwt-col="name">
+          <strong class="assignment-straight-name" title="${esc(i.employee.name)}">${esc(i.employee.name)}</strong>
+        </td>
+        <td data-pkwt-col="nik" style="text-align:center;">
+          <span class="assignment-straight-nip">${esc(i.employee.nik)}</span>
+        </td>
+        <td data-pkwt-col="site">
+          <span class="assignment-straight-site" title="${esc(i.assignment.site)}">${esc(i.assignment.site)}</span>
+        </td>
+        <td data-pkwt-col="position">
+          <span class="assignment-straight-pos" title="${esc(i.assignment.position)}">${esc(i.assignment.position)}</span>
+        </td>
+        <td data-pkwt-col="period" style="text-align:center;">
+          <span class="assignment-straight-date">${fmtDate(i.start_date)} — ${fmtDate(i.end_date)}</span>
+        </td>
+        <td data-pkwt-col="contract" style="text-align:center;">
+          <span style="font-family:monospace;font-size:12px;font-weight:600;">${contractLabel}</span>
+        </td>
+        <td data-pkwt-col="history" style="text-align:center;">
+          <span class="assignment-straight-history" title="${esc(i.employee_pkwt_history?.duration_days??0)} hari durasi">${histCount} kontrak · ${esc(histLabel)}</span>
+        </td>
+        <td data-pkwt-col="status" style="text-align:center;">
+          <span class="pkwt-badge ${esc(i.contract_status)}">${esc(i.contract_status)}</span>
+        </td>
+        <td data-pkwt-col="remaining" style="text-align:center;">
+          <span style="font-weight:600;font-size:12px;color:var(--muted);">${i.days_remaining!=null?`${i.days_remaining} hari`:'-'}</span>
+        </td>
+        <td data-pkwt-col="document" style="text-align:center;">
+          <span class="badge ${i.document_status==='GENERATED'?'success':'secondary'}" style="font-size:11px;padding:3px 8px;border-radius:999px;">${esc(i.document_status||'NOT_GENERATED')}</span>
+        </td>
+        <td data-pkwt-col="action" style="text-align:center;overflow:visible;">
+          <details class="dropdown assignment-action-dropdown pkwt-action-dropdown">
+            <summary class="btn secondary assignment-action-trigger" aria-label="Aksi PKWT ${esc(i.employee.name)}" title="Aksi">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg>
+            </summary>
+            <div class="dropdown-menu">
+              <button class="btn secondary" type="button" data-detail="${i.id}">Lihat Detail</button>
+              ${(isDraft||isActive)&&canEdit?`<button class="btn secondary" type="button" data-action="edit" data-id="${i.id}">Edit Kontrak</button>`:''}
+              ${isDraft&&canActivate?`<button class="btn primary" type="button" data-action="activate" data-id="${i.id}" style="color:var(--success,#10b981);">Aktivasi PKWT</button>`:''}
+              ${canGeneratePdf?`<button class="btn secondary pkwt-btn-with-icon" type="button" data-export-pdf="${i.id}" data-employee-name="${esc(i.employee.name)}" aria-label="Ekspor PDF PKWT ${esc(i.employee.name)}" title="Ekspor PDF PKWT">${pdfIconSvg}Ekspor PDF</button>`:''}
+              ${i.document_status==='GENERATED'?(String(i.document_path||'').toLowerCase().endsWith('.pdf')?`<button class="btn secondary pkwt-btn-with-icon" type="button" data-pkwt-download-pdf="${i.id}">${pdfIconSvg}Unduh PDF</button>`:`<a class="btn secondary" target="_blank" href="${documentUrl}">Buka Dokumen</a>`):''}
+              ${isActive&&canEnd?`<button class="btn secondary" type="button" data-action="terminate" data-id="${i.id}" style="color:var(--danger,#ef4444);">Akhiri PKWT</button>`:''}
+              ${isDraft&&canEdit?`<button class="btn secondary" type="button" data-action="delete" data-id="${i.id}" style="color:var(--danger,#ef4444);">Hapus Draft</button>`:''}
+            </div>
+          </details>
+        </td>
+      </tr>`;
+    }).join('')||'<tr><td colspan="12" class="muted" style="text-align:center;padding:24px 14px;">Belum ada PKWT.</td></tr>';
+    applyColumns();
+  }
   async function load(){const query=new URLSearchParams(),search=root.querySelector('[data-pkwt-search]').value.trim(),filter=root.querySelector('[data-pkwt-filter]').value;if(search)query.set('search',search);if(filter)query.set('status',filter);if(projectSiteId)query.set('site_id',projectSiteId);try{items=await api('/api/employment-contracts?'+query);render()}catch(error){note.textContent=error.message}}
   function show(item){
     if(!item)return;
@@ -190,7 +324,102 @@
     form.elements.agreement_date.required=active;
     root.querySelector('[data-pkwt-edit-dialog]').showModal();
   }
-  root.querySelector('[data-pkwt-column-menu]').addEventListener('change',event=>{const input=event.target.closest('input[type="checkbox"]');if(!input||input.disabled)return;if(input.checked)activeColumns.add(input.value);else activeColumns.delete(input.value);applyColumns()});
+  const columnToggle=root.querySelector('[data-pkwt-column-toggle]');
+  const columnPanel=root.querySelector('[data-pkwt-column-panel]');
+  const columnSelector=root.querySelector('[data-component="PkwtColumnSelector"]');
+  if(columnToggle && columnPanel){
+    columnToggle.addEventListener('click',(e)=>{
+      e.stopPropagation();
+      const willOpen=columnPanel.hidden;
+      columnPanel.hidden=!willOpen;
+      columnToggle.setAttribute('aria-expanded',willOpen?'true':'false');
+    });
+    root.querySelectorAll('[data-pkwt-column-option]').forEach(input=>{
+      input.addEventListener('change',()=>{
+        if(input.checked)activeColumns.add(input.value);
+        else{
+          if(activeColumns.size<=2){input.checked=true;return;}
+          activeColumns.delete(input.value);
+        }
+        applyColumns();
+      });
+    });
+    document.addEventListener('click',(e)=>{
+      if(!columnPanel.hidden && columnSelector && !columnSelector.contains(e.target)){
+        columnPanel.hidden=true;
+        columnToggle.setAttribute('aria-expanded','false');
+      }
+    });
+    document.addEventListener('keydown',(e)=>{
+      if(e.key==='Escape' && !columnPanel.hidden){
+        columnPanel.hidden=true;
+        columnToggle.setAttribute('aria-expanded','false');
+        columnToggle.focus();
+      }
+    });
+  }
+
+  function positionActionDropdown(drop){
+    const menu=drop.querySelector('.dropdown-menu');
+    const trigger=drop.querySelector('.assignment-action-trigger');
+    if(!menu||!trigger)return;
+    if(!drop.open){
+      menu.classList.remove('dropdown-menu--floating');
+      menu.style.removeProperty('left');
+      menu.style.removeProperty('top');
+      menu.style.removeProperty('position');
+      menu.style.removeProperty('visibility');
+      return;
+    }
+    const rect=trigger.getBoundingClientRect();
+    const menuWidth=Math.max(menu.offsetWidth||0, 150);
+    const menuHeight=Math.max(menu.offsetHeight||0, 140);
+    const margin=8;
+    let left=rect.right - menuWidth;
+    let top=rect.bottom + 4;
+    if(left < margin) left=margin;
+    if(left + menuWidth > window.innerWidth - margin) left=window.innerWidth - menuWidth - margin;
+    if(top + menuHeight > window.innerHeight - margin) top=rect.top - menuHeight - 4;
+    menu.classList.add('dropdown-menu--floating');
+    menu.style.position='fixed';
+    menu.style.left=`${Math.round(left)}px`;
+    menu.style.top=`${Math.round(top)}px`;
+    menu.style.zIndex='10000';
+    menu.style.visibility='visible';
+  }
+
+  root.addEventListener('toggle',(e)=>{
+    const drop=e.target.closest('.pkwt-action-dropdown');
+    if(!drop)return;
+    if(!drop.open){
+      positionActionDropdown(drop);
+      return;
+    }
+    root.querySelectorAll('.pkwt-action-dropdown[open]').forEach(other=>{
+      if(other!==drop) other.removeAttribute('open');
+    });
+    window.requestAnimationFrame(()=>positionActionDropdown(drop));
+  },true);
+
+  document.addEventListener('click',(e)=>{
+    root.querySelectorAll('.pkwt-action-dropdown[open]').forEach(drop=>{
+      if(!drop.contains(e.target)){
+        drop.removeAttribute('open');
+      }
+    });
+  });
+
+  window.addEventListener('scroll',()=>{
+    root.querySelectorAll('.pkwt-action-dropdown[open]').forEach(drop=>{
+      positionActionDropdown(drop);
+    });
+  },{passive:true,capture:true});
+
+  window.addEventListener('resize',()=>{
+    root.querySelectorAll('.pkwt-action-dropdown[open]').forEach(drop=>{
+      positionActionDropdown(drop);
+    });
+  },{passive:true});
   root.querySelector('[name=employee_id]').addEventListener('change',event=>{
     const selectedOpt=event.target.selectedOptions[0];
     const email=(selectedOpt?.dataset.email||'').toLowerCase();
@@ -234,6 +463,11 @@
     }catch(error){note.textContent=error.message}
   });
   root.addEventListener('click',async event=>{
+    const dropItem=event.target.closest('.pkwt-action-dropdown .btn, .pkwt-action-dropdown a');
+    if(dropItem){
+      const drop=dropItem.closest('.pkwt-action-dropdown');
+      if(drop)drop.removeAttribute('open');
+    }
     const rowButton=event.target.closest('[data-detail]');
     if(rowButton){show(items.find(item=>item.id===Number(rowButton.dataset.detail)));return}
     const actionButton=event.target.closest('[data-action]');
