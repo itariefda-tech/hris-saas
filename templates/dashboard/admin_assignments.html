@@ -529,42 +529,60 @@
     display: inline-flex;
     vertical-align: middle;
   }
-  .assignment-action-dropdown:not([open]) .dropdown-menu {
+  /* Assignment Row Action & Menu (Identical to PKWT & Employee List) */
+  .assignment-row-action {
+    display: inline-flex;
+    justify-content: center;
+    position: relative;
+  }
+  .assignment-action-menu {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 35;
+    width: max-content;
+    min-width: auto;
+    white-space: nowrap;
+    overflow: hidden;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel, #101a30);
+    box-shadow: 0 16px 40px rgba(0,0,0,.35), 0 2px 8px rgba(0,0,0,.15);
+    box-sizing: border-box;
+  }
+  .assignment-action-menu[hidden] {
     display: none !important;
   }
-  .assignment-action-dropdown[open] .dropdown-menu {
-    display: grid !important;
-    gap: 0 !important;
-    min-width: 155px !important;
-    padding: 0 !important;
-    overflow: hidden !important;
-    border-radius: 10px !important;
-    border: 1px solid var(--border) !important;
-    background: var(--panel, #101a30) !important;
-    box-shadow: 0 16px 40px rgba(0,0,0,0.35), 0 2px 8px rgba(0,0,0,0.15) !important;
-    z-index: 10000 !important;
-  }
-  .assignment-action-dropdown .dropdown-menu.dropdown-menu--floating,
-  .dropdown-menu.dropdown-menu--floating {
+  .assignment-action-menu.dropdown-menu--floating,
+  .assignment-action-menu.is-floating {
+    display: flex !important;
+    flex-direction: column !important;
     position: fixed !important;
-    right: auto !important;
-    transform: none !important;
     z-index: 99999 !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    transform: none !important;
+    width: max-content !important;
+    min-width: auto !important;
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
   }
-  html[data-theme="light"] .assignment-action-dropdown .dropdown-menu {
+  html[data-theme="light"] .assignment-action-menu {
     background: #ffffff !important;
     border: 1px solid rgba(226, 232, 240, 0.95) !important;
-    box-shadow: 0 16px 40px rgba(15,23,42,0.18), 0 2px 8px rgba(15,23,42,0.08) !important;
+    box-shadow: 0 16px 40px rgba(15,23,42,.18), 0 2px 8px rgba(15,23,42,.08) !important;
   }
-  .assignment-action-dropdown .dropdown-menu .btn,
-  .assignment-action-dropdown .dropdown-menu button,
-  .assignment-action-dropdown .dropdown-menu a {
+  .assignment-action-menu a,
+  .assignment-action-menu button {
     display: flex !important;
     align-items: center !important;
+    gap: 8px !important;
     width: 100% !important;
     min-height: 36px !important;
     height: auto !important;
-    padding: 9px 14px !important;
+    padding: 8px 12px !important;
     font-size: 13px !important;
     font-weight: 700 !important;
     border: 0 !important;
@@ -572,46 +590,46 @@
     border-radius: 0 !important;
     background: transparent !important;
     color: var(--text) !important;
+    font-family: inherit !important;
     text-align: left !important;
     text-decoration: none !important;
     white-space: nowrap !important;
     cursor: pointer !important;
     box-shadow: none !important;
+    box-sizing: border-box !important;
   }
-  .assignment-action-dropdown .dropdown-menu form {
+  .assignment-action-menu form {
     margin: 0 !important;
     padding: 0 !important;
   }
-  .assignment-action-dropdown .dropdown-menu form:last-child button,
-  .assignment-action-dropdown .dropdown-menu > *:last-child {
+  .assignment-action-menu form:last-child button,
+  .assignment-action-menu > *:last-child {
     border-bottom: 0 !important;
   }
-  .assignment-action-dropdown .dropdown-menu .btn:hover,
-  .assignment-action-dropdown .dropdown-menu button:hover,
-  .assignment-action-dropdown .dropdown-menu a:hover,
-  .assignment-action-dropdown .dropdown-menu .btn:focus-visible,
-  .assignment-action-dropdown .dropdown-menu button:focus-visible,
-  .assignment-action-dropdown .dropdown-menu a:focus-visible {
+  .assignment-action-menu a:hover,
+  .assignment-action-menu a:focus-visible,
+  .assignment-action-menu button:hover,
+  .assignment-action-menu button:focus-visible {
     background: color-mix(in srgb, var(--accent, #38bdf8) 15%, transparent) !important;
     outline: none !important;
   }
-  html[data-theme="light"] .assignment-action-dropdown .dropdown-menu .btn,
-  html[data-theme="light"] .assignment-action-dropdown .dropdown-menu button,
-  html[data-theme="light"] .assignment-action-dropdown .dropdown-menu a {
+  html[data-theme="light"] .assignment-action-menu a,
+  html[data-theme="light"] .assignment-action-menu button {
     color: var(--ink, #1e293b) !important;
     border-bottom-color: rgba(226, 232, 240, 0.9) !important;
   }
-  html[data-theme="light"] .assignment-action-dropdown .dropdown-menu .btn:hover,
-  html[data-theme="light"] .assignment-action-dropdown .dropdown-menu button:hover,
-  html[data-theme="light"] .assignment-action-dropdown .dropdown-menu a:hover {
+  html[data-theme="light"] .assignment-action-menu a:hover,
+  html[data-theme="light"] .assignment-action-menu a:focus-visible,
+  html[data-theme="light"] .assignment-action-menu button:hover,
+  html[data-theme="light"] .assignment-action-menu button:focus-visible {
     background: #f1f5f9 !important;
   }
-  .assignment-action-dropdown .dropdown-menu .assignment-action-delete,
-  .assignment-action-dropdown .dropdown-menu button.assignment-action-delete {
+  .assignment-action-menu .assignment-action-danger,
+  .assignment-action-menu button.assignment-action-danger {
     color: #ef4444 !important;
   }
-  html[data-theme="light"] .assignment-action-dropdown .dropdown-menu .assignment-action-delete,
-  html[data-theme="light"] .assignment-action-dropdown .dropdown-menu button.assignment-action-delete {
+  html[data-theme="light"] .assignment-action-menu .assignment-action-danger,
+  html[data-theme="light"] .assignment-action-menu button.assignment-action-danger {
     color: #dc2626 !important;
   }
   /* Specific Cell Typography */
@@ -1085,26 +1103,35 @@
           <span class="assignment-status-badge {{ a.status }}">{{ a.status }}</span>
         </td>
         <td class="assignment-col-action" style="width:72px; min-width:72px; max-width:72px; text-align:center; overflow:visible;">
-          <details class="dropdown assignment-action-dropdown">
-            <summary class="assignment-action-trigger" aria-label="Aksi" title="Opsi Penempatan">
+          <div class="assignment-row-action" data-assignment-row-action style="display:inline-flex;justify-content:center;position:relative;">
+            <button class="assignment-action-trigger" type="button" data-assignment-action-toggle aria-expanded="false" aria-haspopup="menu" aria-label="Opsi aksi assignment {{ a.employee_name }}" title="Opsi Penempatan">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="5" r="1.5" fill="currentColor"/>
                 <circle cx="12" cy="12" r="1.5" fill="currentColor"/>
                 <circle cx="12" cy="19" r="1.5" fill="currentColor"/>
               </svg>
-            </summary>
-            <div class="dropdown-menu">
-              <button class="btn secondary" type="button" data-modal-open="assignment-edit-{{ a.id }}">Edit</button>
+            </button>
+            <div class="assignment-action-menu" data-assignment-action-menu role="menu" hidden>
+              <button type="button" data-modal-open="assignment-edit-{{ a.id }}">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                <span>Edit</span>
+              </button>
               <form method="post" action="{{ url_for('admin.assignments_end', assignment_id=a.id, project_site_id=project_context.site_id if project_context else none) }}" onsubmit="return confirm('Akhiri assignment ini?');">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                <button class="btn secondary" type="submit">End</button>
+                <button type="submit">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+                  <span>End</span>
+                </button>
               </form>
               <form method="post" action="{{ url_for('admin.assignments_delete', assignment_id=a.id, project_site_id=project_context.site_id if project_context else none) }}" onsubmit="return confirm('Arsipkan assignment ini?');">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                <button class="btn secondary assignment-action-delete" type="submit">Archive</button>
+                <button class="assignment-action-danger" type="submit">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                  <span>Archive</span>
+                </button>
               </form>
             </div>
-          </details>
+          </div>
         </td>
       </tr>
       {% endfor %}
@@ -1455,6 +1482,7 @@
     const closeButtons = document.querySelectorAll("[data-modal-close]");
     openButtons.forEach((btn) => {
       btn.addEventListener("click", () => {
+        if (typeof closeAssignmentActionMenus === 'function') closeAssignmentActionMenus();
         btn.closest("details")?.removeAttribute("open");
         const targetId = btn.getAttribute("data-modal-open");
         const modal = document.getElementById(targetId);
@@ -1487,68 +1515,95 @@
         });
       }
     });
-    const dropdowns = document.querySelectorAll(".dropdown");
-    const positionDropdown = (drop) => {
-      const menu = drop.querySelector(".dropdown-menu");
-      const trigger = drop.querySelector(".assignment-action-trigger") || drop.querySelector("summary");
-      if (!menu || !trigger) return;
-      if (!drop.open) {
-        menu.classList.remove("dropdown-menu--floating");
-        menu.style.removeProperty("left");
-        menu.style.removeProperty("top");
-        menu.style.removeProperty("position");
-        menu.style.removeProperty("visibility");
-        return;
+    let activeAssignmentFloatingMenu = null, activeAssignmentTrigger = null;
+    function closeAssignmentActionMenus() {
+      if (activeAssignmentFloatingMenu) {
+        activeAssignmentFloatingMenu.hidden = true;
+        activeAssignmentFloatingMenu.setAttribute('hidden', '');
+        activeAssignmentFloatingMenu.classList.remove('dropdown-menu--floating', 'is-floating');
+        activeAssignmentFloatingMenu.style.removeProperty('top');
+        activeAssignmentFloatingMenu.style.removeProperty('left');
+        activeAssignmentFloatingMenu.style.removeProperty('position');
+        activeAssignmentFloatingMenu.style.removeProperty('z-index');
+        activeAssignmentFloatingMenu.style.removeProperty('display');
+        activeAssignmentFloatingMenu.style.removeProperty('opacity');
+        activeAssignmentFloatingMenu.style.removeProperty('visibility');
+        if (activeAssignmentFloatingMenu._originalParent && activeAssignmentFloatingMenu.parentElement !== activeAssignmentFloatingMenu._originalParent) {
+          activeAssignmentFloatingMenu._originalParent.appendChild(activeAssignmentFloatingMenu);
+        }
       }
+      if (activeAssignmentTrigger) activeAssignmentTrigger.setAttribute('aria-expanded', 'false');
+      activeAssignmentFloatingMenu = null;
+      activeAssignmentTrigger = null;
+    }
+
+    function positionAssignmentActionMenu(trigger, menu) {
+      if (typeof closeColumnPanel === 'function') closeColumnPanel();
+      if (activeAssignmentFloatingMenu && activeAssignmentFloatingMenu !== menu) closeAssignmentActionMenus();
+      if (!menu._originalParent) menu._originalParent = menu.parentElement;
+      document.body.appendChild(menu);
+      menu.classList.add('dropdown-menu--floating', 'is-floating');
+      menu.style.position = 'fixed';
+      menu.style.zIndex = '99999';
+      menu.style.display = 'flex';
+      menu.style.opacity = '1';
+      menu.style.visibility = 'visible';
+      menu.removeAttribute('hidden');
+      menu.hidden = false;
+      activeAssignmentFloatingMenu = menu;
+      activeAssignmentTrigger = trigger;
+      trigger.setAttribute('aria-expanded', 'true');
       const rect = trigger.getBoundingClientRect();
-      const menuWidth = Math.max(menu.offsetWidth || 0, 140);
-      const menuHeight = Math.max(menu.offsetHeight || 0, 100);
+      const menuWidth = menu.offsetWidth || 115;
+      const menuHeight = menu.offsetHeight || 100;
       const margin = 8;
       let left = rect.right - menuWidth;
-      let top = rect.bottom + 4;
+      let top = rect.bottom + 6;
       if (left < margin) left = margin;
       if (left + menuWidth > window.innerWidth - margin) left = window.innerWidth - menuWidth - margin;
-      if (top + menuHeight > window.innerHeight - margin) top = rect.top - menuHeight - 4;
-      menu.classList.add("dropdown-menu--floating");
-      menu.style.position = "fixed";
+      if (top + menuHeight > window.innerHeight - margin) top = rect.top - menuHeight - 6;
+      if (top < margin) top = margin;
       menu.style.left = `${Math.round(left)}px`;
       menu.style.top = `${Math.round(top)}px`;
-      menu.style.zIndex = "10000";
-      menu.style.visibility = "visible";
-    };
+    }
+    const positionDropdown = positionAssignmentActionMenu;
 
-    dropdowns.forEach((drop) => {
-      drop.addEventListener("toggle", () => {
-        if (!drop.open) {
-          positionDropdown(drop);
-          return;
+    document.addEventListener('click', (e) => {
+      const toggleBtn = e.target.closest('[data-assignment-action-toggle]');
+      if (toggleBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const rowAction = toggleBtn.closest('[data-assignment-row-action]');
+        let menu = rowAction ? rowAction.querySelector('[data-assignment-action-menu]') : null;
+        if (!menu && toggleBtn._assignedMenu) menu = toggleBtn._assignedMenu;
+        if (!menu && activeAssignmentFloatingMenu && activeAssignmentTrigger === toggleBtn) menu = activeAssignmentFloatingMenu;
+        if (!menu) return;
+        toggleBtn._assignedMenu = menu;
+        if (activeAssignmentFloatingMenu === menu) {
+          closeAssignmentActionMenus();
+        } else {
+          positionAssignmentActionMenu(toggleBtn, menu);
         }
-        dropdowns.forEach((other) => {
-          if (other !== drop && other.open) other.removeAttribute("open");
-        });
-        window.requestAnimationFrame(() => positionDropdown(drop));
-      });
+        return;
+      }
+      if (activeAssignmentFloatingMenu && !activeAssignmentFloatingMenu.contains(e.target) && !activeAssignmentTrigger?.contains(e.target)) {
+        closeAssignmentActionMenus();
+      }
     });
 
-    document.addEventListener("click", (e) => {
-      dropdowns.forEach((drop) => {
-        if (!drop.contains(e.target)) {
-          drop.removeAttribute("open");
-        }
-      });
-    });
-
-    window.addEventListener("scroll", () => {
-      dropdowns.forEach((drop) => {
-        if (drop.open) positionDropdown(drop);
-      });
+    window.addEventListener('scroll', () => {
+      if (activeAssignmentFloatingMenu) closeAssignmentActionMenus();
     }, { passive: true, capture: true });
 
-    window.addEventListener("resize", () => {
-      dropdowns.forEach((drop) => {
-        if (drop.open) positionDropdown(drop);
-      });
+    window.addEventListener('resize', () => {
+      if (activeAssignmentFloatingMenu) closeAssignmentActionMenus();
     }, { passive: true });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && activeAssignmentFloatingMenu) {
+        closeAssignmentActionMenus();
+      }
+    });
 
     // Column Selector controller
     const columnSelector = document.querySelector('[data-component="ColumnSelector"]');
