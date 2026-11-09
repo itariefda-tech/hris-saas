@@ -171,10 +171,14 @@
     color: #2563eb !important;
   }
   .assignment-list-filter { display:block; margin-bottom:16px; }
-  .assignment-filter-row { display:flex; align-items:flex-end; gap:12px; flex-wrap:wrap; width:100%; }
-  .assignment-filter-toggle { min-width:0; margin:0; padding:10px 12px; border:1px solid var(--border); border-radius:10px; }
-  .assignment-filter-toggle label { display:inline-flex; align-items:center; gap:5px; margin-right:12px; }
-  .assignment-filter-control { min-width:0; }
+  .assignment-filter-row { display:flex; align-items:center; gap:8px; flex-wrap:nowrap; width:100%; overflow-x:auto; padding-bottom:2px; }
+  .assignment-filter-toggle { display:inline-flex; align-items:center; min-width:0; margin:0; padding:3px 8px; border:1px solid var(--border); border-radius:10px; flex:0 0 auto; }
+  .assignment-filter-toggle label { display:inline-flex; align-items:center; gap:4px; margin-right:8px; font-size:12px; }
+  .assignment-filter-toggle label:last-child { margin-right:0; }
+  .assignment-filter-control { min-width:0; flex:0 0 auto; }
+  .assignment-filter-project { flex:0 0 150px !important; width:150px !important; max-width:160px !important; }
+  .assignment-filter-position { flex:0 0 150px !important; width:150px !important; max-width:160px !important; }
+  .assignment-column-selector { flex:0 0 auto !important; margin-left:auto !important; }
   .assignment-table thead th,
   .assignment-table th { text-align:center !important; }
   .assignment-filter-empty { padding:12px 0; }
@@ -193,12 +197,14 @@
   @media (max-width:600px) { .assignment-readiness-list { grid-template-columns:1fr; } }
   .assignment-pagination { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
   .assignment-pagination .btn { flex:0 0 auto; width:auto; min-width:0; padding:5px 10px; }
-  #assignment-create-form { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px; }
-  @media (max-width: 900px) { #assignment-create-form { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+  @media (min-width: 901px) {
+    #assignment-create-form { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)) auto; gap:10px; align-items:end; }
+    #assignment-create-form .assignment-form-actions { grid-column:auto; align-self:end; margin-bottom:0; }
+    #assignment-create-form .assignment-form-actions .form-inline { display:flex; align-items:center; flex-wrap:nowrap; gap:8px; }
+    #assignment-create-form .assignment-form-actions .form-inline > .btn { flex:0 0 auto; }
+  }
+  @media (max-width: 900px) { #assignment-create-form { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; } #assignment-create-form .assignment-form-actions { grid-column:1 / -1; align-self:end; } }
   @media (max-width: 620px) { #assignment-create-form { grid-template-columns:1fr; } }
-  #assignment-create-form .assignment-form-actions { grid-column:1 / -1; align-self:end; }
-  #assignment-create-form .assignment-form-actions .form-inline { flex-wrap:nowrap; gap:8px; }
-  #assignment-create-form .assignment-form-actions .form-inline > .btn { flex:0 0 auto; }
   .assignment-form-grid .form-row { display:grid; grid-template-columns:1fr; gap:5px; align-items:normal; }
   .assignment-form-grid .form-row .label { font-size:12px; color:var(--muted); font-weight:700; }
   .assignment-form-grid .assignment-form-actions { grid-column:1 / -1; }
@@ -594,10 +600,8 @@
   .assignment-straight-site {
     color: var(--text);
   }
-  @media (max-width: 900px) { .assignment-filter-row { grid-template-columns:minmax(220px, .8fr) minmax(0, 1fr); } }
   @media (max-width: 900px) { .assignment-form-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 620px) {
-    .assignment-filter-row { grid-template-columns:1fr; }
     .assignment-form-grid { grid-template-columns:1fr; }
     .assignment-employee-bulk-head { align-items:flex-start; }
     .assignment-employee-bulk-option { grid-template-columns:auto minmax(0, 1fr) minmax(90px, auto); }
@@ -735,7 +739,7 @@
       <select class="input" id="assignment-site" name="site_id" required data-assignment-site-select data-assignment-site-input>
         <option value="" {% if not (selected_site or assignment_filters.site_id) %}selected{% endif %}>Pilih Project / Site</option>
         {% for s in sites %}
-        <option value="{{ s.id }}" {% if (selected_site and selected_site.id == s.id) or (assignment_filters.site_id == s.id|string) %}selected{% endif %}>{{ s.name }}{% if s.client_name and s.client_name != s.name %} ({{ s.client_name }}){% endif %}</option>
+        <option value="{{ s.id }}" {% if (selected_site and selected_site.id == s.id) or (assignment_filters.site_id == s.id|string) %}selected{% endif %}>{{ s.name }}</option>
         {% endfor %}
       </select>
       {% endif %}
@@ -855,11 +859,11 @@
     {% endif %}
     <div class="assignment-filter-row">
       {% if not project_context %}
-      <div class="assignment-filter-control assignment-filter-project" style="min-width:200px;">
-        <select class="input" id="assignment-list-filter-project" name="site_id" aria-label="Filter Project" data-assignment-list-site-filter>
+      <div class="assignment-filter-control assignment-filter-project" style="flex:0 0 145px; width:145px; max-width:155px;">
+        <select class="input" id="assignment-list-filter-project" name="site_id" aria-label="Filter Project" data-assignment-list-site-filter style="width:100%;">
           <option value="">Semua Project</option>
           {% for s in sites %}
-          <option value="{{ s.id }}" {% if assignment_filters.site_id == s.id|string %}selected{% endif %}>{{ s.name }}{% if s.client_name and s.client_name != s.name %} ({{ s.client_name }}){% endif %}</option>
+          <option value="{{ s.id }}" {% if assignment_filters.site_id == s.id|string %}selected{% endif %}>{{ s.name }}</option>
           {% endfor %}
         </select>
       </div>
@@ -873,13 +877,13 @@
         <label><input type="radio" name="date_mode" value="month" {% if assignment_filters.date_mode == 'month' %}checked{% endif %} /> Bulan</label>
         <label><input type="radio" name="date_mode" value="year" {% if assignment_filters.date_mode == 'year' %}checked{% endif %} /> Tahun</label>
       </fieldset>
-      <div class="assignment-filter-control assignment-date-filter" data-assignment-date-mode="date" {% if assignment_filters.date_mode != 'date' %}hidden{% endif %}>
+      <div class="assignment-filter-control assignment-date-filter" data-assignment-date-mode="date" {% if assignment_filters.date_mode != 'date' %}hidden{% endif %} style="flex:0 0 135px; width:135px;">
         <input class="input" id="assignment-filter-date" type="date" name="filter_date" aria-label="Pilih tanggal" value="{{ assignment_filters.filter_date }}" />
       </div>
-      <div class="assignment-filter-control assignment-date-filter" data-assignment-date-mode="month" {% if assignment_filters.date_mode != 'month' %}hidden{% endif %}>
+      <div class="assignment-filter-control assignment-date-filter" data-assignment-date-mode="month" {% if assignment_filters.date_mode != 'month' %}hidden{% endif %} style="flex:0 0 135px; width:135px;">
         <input class="input" id="assignment-filter-month" type="month" name="filter_month" aria-label="Pilih bulan" value="{{ assignment_filters.filter_month }}" />
       </div>
-      <div class="assignment-filter-control assignment-date-filter" data-assignment-date-mode="year" {% if assignment_filters.date_mode != 'year' %}hidden{% endif %}>
+      <div class="assignment-filter-control assignment-date-filter" data-assignment-date-mode="year" {% if assignment_filters.date_mode != 'year' %}hidden{% endif %} style="flex:0 0 110px; width:110px;">
         <select class="input" id="assignment-filter-year" name="filter_year" aria-label="Pilih tahun">
           <option value="">Pilih tahun</option>
           {% for year in assignment_filter_years %}
@@ -887,19 +891,19 @@
           {% endfor %}
         </select>
       </div>
-      <div class="assignment-filter-control assignment-date-filter" data-assignment-date-mode="range" {% if assignment_filters.date_mode != 'range' %}hidden{% endif %}>
+      <div class="assignment-filter-control assignment-date-filter" data-assignment-date-mode="range" {% if assignment_filters.date_mode != 'range' %}hidden{% endif %} style="flex:0 0 240px; width:240px;">
         <label>Mulai<input class="input" type="date" name="period_start" value="{{ assignment_filters.period_start or '' }}" /></label>
         <label>Akhir<input class="input" type="date" name="period_end" value="{{ assignment_filters.period_end or '' }}" /></label>
       </div>
-      <div class="assignment-filter-control" style="min-width:170px;">
-        <select class="input" id="assignment-filter-position" name="position_id" aria-label="Filter Jabatan">
+      <div class="assignment-filter-control assignment-filter-position" style="flex:0 0 145px; width:145px; max-width:155px;">
+        <select class="input" id="assignment-filter-position" name="position_id" aria-label="Filter Jabatan" style="width:100%;">
           <option value="">Semua Jabatan</option>
           {% for pos in assignment_positions %}
           <option value="{{ pos.id }}" {% if assignment_filters.position_id == pos.id %}selected{% endif %}>{{ pos.name }}</option>
           {% endfor %}
         </select>
       </div>
-      <div class="assignment-column-selector" data-component="ColumnSelector" data-column-selector style="margin-left:auto;">
+      <div class="assignment-column-selector" data-component="ColumnSelector" data-column-selector style="margin-left:auto; flex:0 0 auto;">
         <button class="btn secondary assignment-column-trigger icon-btn" type="button" data-column-selector-toggle aria-expanded="false" aria-controls="assignmentColumnSelectorPanel" aria-label="Kelola Kolom" title="Kelola Kolom (Column Visibility)">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M4 6h16M4 12h16M4 18h16M8 6v12M14 6v12"/>
@@ -1174,7 +1178,7 @@
           <label class="label" for="assignment-site-{{ a.id }}">Site</label>
           {% if project_context %}<input type="hidden" name="site_id" value="{{ project_context.site_id }}" /><span class="input" id="assignment-site-{{ a.id }}" data-project-fixed-site>{{ project_context.site_name }}</span>{% else %}<select class="input" id="assignment-site-{{ a.id }}" name="site_id" required data-assignment-site-select>
             {% for s in sites %}
-            <option value="{{ s.id }}" {% if a.site_id == s.id %}selected{% endif %}>{{ s.client_name or '-' }} - {{ s.name }}</option>
+            <option value="{{ s.id }}" {% if a.site_id == s.id %}selected{% endif %}>{{ s.name }}</option>
             {% endfor %}
           </select>{% endif %}
         </div>

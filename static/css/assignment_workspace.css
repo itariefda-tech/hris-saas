@@ -729,10 +729,28 @@ html[data-theme="light"] .pkwt-filter-row {
 
 .assignment-filter-row {
   display: flex !important;
-  align-items: flex-end !important;
-  gap: 14px !important;
-  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-wrap: nowrap !important;
   width: 100% !important;
+  overflow-x: auto !important;
+}
+
+.assignment-filter-project {
+  flex: 0 0 150px !important;
+  width: 150px !important;
+  max-width: 160px !important;
+}
+
+.assignment-filter-position {
+  flex: 0 0 150px !important;
+  width: 150px !important;
+  max-width: 160px !important;
+}
+
+.assignment-column-selector {
+  flex: 0 0 auto !important;
+  margin-left: auto !important;
 }
 
 /* Segmented Pill Toggles */
