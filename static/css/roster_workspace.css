@@ -772,6 +772,52 @@ html[data-theme="light"] .roster-period-filter-bar {
   box-sizing: border-box;
 }
 
+.exec-card__header .roster-period-filter-bar,
+html[data-theme="light"] .exec-card__header .roster-period-filter-bar {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  box-shadow: none !important;
+}
+
+.exec-card__header .roster-period-filter-bar .form-row,
+html[data-theme="light"] .exec-card__header .roster-period-filter-bar .form-row {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 10px !important;
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  box-shadow: none !important;
+}
+
+.exec-card__header .roster-period-filter-bar label.label,
+html[data-theme="light"] .exec-card__header .roster-period-filter-bar label.label {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: var(--muted) !important;
+}
+
+.exec-card__header .roster-period-filter-bar input.input[type="month"],
+html[data-theme="light"] .exec-card__header .roster-period-filter-bar input.input[type="month"] {
+  width: 160px !important;
+  min-width: 150px !important;
+  height: 38px !important;
+  background: var(--panel) !important;
+  border: 1.5px solid var(--border) !important;
+  border-radius: 10px !important;
+}
+
+html[data-theme="light"] .exec-card__header .roster-period-filter-bar input.input[type="month"] {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #1e293b !important;
+}
+
 /* Matrix Table Shell */
 .roster-matrix-shell {
   padding: 18px 22px;
