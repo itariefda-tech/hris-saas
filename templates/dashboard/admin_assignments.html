@@ -331,25 +331,43 @@
     border-color: #2563eb !important;
     color: #2563eb !important;
   }
-  .assignment-action-dropdown .dropdown-menu {
-    position: absolute;
-    top: calc(100% + 4px);
-    right: 0;
-    z-index: 100;
-    min-width: 140px;
-    padding: 6px;
-    border-radius: 10px;
-    border: 1px solid var(--border);
-    background: var(--panel);
-    box-shadow: 0 10px 25px rgba(0,0,0,0.2);
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
+  .assignment-col-action {
+    width: 72px !important;
+    min-width: 72px !important;
+    max-width: 72px !important;
+    text-align: center !important;
+    overflow: visible !important;
+  }
+  .assignment-action-dropdown {
+    position: relative;
+    display: inline-flex;
+    vertical-align: middle;
+  }
+  .assignment-action-dropdown:not([open]) .dropdown-menu {
+    display: none !important;
+  }
+  .assignment-action-dropdown[open] .dropdown-menu {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 4px !important;
+    min-width: 140px !important;
+    padding: 6px !important;
+    border-radius: 10px !important;
+    border: 1px solid var(--border) !important;
+    background: var(--panel) !important;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.25) !important;
+    z-index: 10000 !important;
+  }
+  .assignment-action-dropdown .dropdown-menu.dropdown-menu--floating,
+  .dropdown-menu.dropdown-menu--floating {
+    position: fixed !important;
+    right: auto !important;
+    transform: none !important;
   }
   html[data-theme="light"] .assignment-action-dropdown .dropdown-menu {
-    background: #ffffff;
-    border-color: #cbd5e1;
-    box-shadow: 0 10px 25px rgba(15,23,42,0.12);
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: 0 12px 30px rgba(15,23,42,0.15) !important;
   }
   .assignment-action-dropdown .dropdown-menu .btn {
     width: 100%;
@@ -357,6 +375,7 @@
     height: 32px;
     padding: 0 10px;
     font-size: 12.5px;
+    font-weight: 600;
     border: 0;
     border-radius: 6px;
     background: transparent;
@@ -837,7 +856,7 @@
         <td class="assignment-col-status" data-column-key="status" style="text-align:center;">
           <span class="assignment-status-badge {{ a.status }}">{{ a.status }}</span>
         </td>
-        <td class="assignment-col-action" style="text-align:center;">
+        <td class="assignment-col-action" style="width:72px; min-width:72px; max-width:72px; text-align:center; overflow:visible;">
           <details class="dropdown assignment-action-dropdown">
             <summary class="assignment-action-trigger" aria-label="Aksi" title="Opsi Penempatan">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1122,14 +1141,48 @@
       }
     });
     const dropdowns = document.querySelectorAll(".dropdown");
+    const positionDropdown = (drop) => {
+      const menu = drop.querySelector(".dropdown-menu");
+      const trigger = drop.querySelector(".assignment-action-trigger") || drop.querySelector("summary");
+      if (!menu || !trigger) return;
+      if (!drop.open) {
+        menu.classList.remove("dropdown-menu--floating");
+        menu.style.removeProperty("left");
+        menu.style.removeProperty("top");
+        menu.style.removeProperty("position");
+        menu.style.removeProperty("visibility");
+        return;
+      }
+      const rect = trigger.getBoundingClientRect();
+      const menuWidth = Math.max(menu.offsetWidth || 0, 140);
+      const menuHeight = Math.max(menu.offsetHeight || 0, 100);
+      const margin = 8;
+      let left = rect.right - menuWidth;
+      let top = rect.bottom + 4;
+      if (left < margin) left = margin;
+      if (left + menuWidth > window.innerWidth - margin) left = window.innerWidth - menuWidth - margin;
+      if (top + menuHeight > window.innerHeight - margin) top = rect.top - menuHeight - 4;
+      menu.classList.add("dropdown-menu--floating");
+      menu.style.position = "fixed";
+      menu.style.left = `${Math.round(left)}px`;
+      menu.style.top = `${Math.round(top)}px`;
+      menu.style.zIndex = "10000";
+      menu.style.visibility = "visible";
+    };
+
     dropdowns.forEach((drop) => {
       drop.addEventListener("toggle", () => {
-        if (!drop.open) return;
+        if (!drop.open) {
+          positionDropdown(drop);
+          return;
+        }
         dropdowns.forEach((other) => {
-          if (other !== drop) other.removeAttribute("open");
+          if (other !== drop && other.open) other.removeAttribute("open");
         });
+        window.requestAnimationFrame(() => positionDropdown(drop));
       });
     });
+
     document.addEventListener("click", (e) => {
       dropdowns.forEach((drop) => {
         if (!drop.contains(e.target)) {
@@ -1137,12 +1190,18 @@
         }
       });
     });
-    dropdowns.forEach((drop) => {
-      const menu = drop.querySelector(".dropdown-menu");
-      menu?.addEventListener("mouseleave", () => {
-        drop.removeAttribute("open");
+
+    window.addEventListener("scroll", () => {
+      dropdowns.forEach((drop) => {
+        if (drop.open) positionDropdown(drop);
       });
-    });
+    }, { passive: true, capture: true });
+
+    window.addEventListener("resize", () => {
+      dropdowns.forEach((drop) => {
+        if (drop.open) positionDropdown(drop);
+      });
+    }, { passive: true });
 
     // Column Selector controller
     const columnSelector = document.querySelector('[data-component="ColumnSelector"]');

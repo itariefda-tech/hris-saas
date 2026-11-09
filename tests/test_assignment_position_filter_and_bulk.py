@@ -60,6 +60,8 @@ def test_static_template_assignment_bulk_and_position_filter():
     assert 'data-column-key="position"' in assign_src
     assert 'hris.assignmentList.ColumnSelector.v1' in assign_src
     assert 'assignment-action-trigger' in assign_src
+    assert 'dropdown-menu--floating' in assign_src
+    assert 'positionDropdown' in assign_src
     assert 'padding: 7px 12px !important;' in assign_src
     assert 'padding: 8px 12px !important;' in assign_src
 
