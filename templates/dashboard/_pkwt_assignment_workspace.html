@@ -10,7 +10,7 @@
   .pkwt-create-form .pkwt-actions{flex:0 0 auto !important;display:flex !important;align-items:flex-end !important;margin:0 !important}
   .pkwt-create-form .pkwt-actions .btn{height:40px !important;border-radius:10px !important;padding:0 20px !important;font-weight:700 !important;white-space:nowrap !important}
   /* PKWT Filter Toolbar */
-  .pkwt-filter-row{display:flex !important;align-items:center !important;gap:10px !important;flex-wrap:nowrap !important;overflow-x:auto !important;padding:12px 16px !important;border-radius:14px !important;border:1px solid var(--border) !important;background:var(--panel) !important;margin-bottom:16px !important;box-sizing:border-box !important}
+  .pkwt-filter-row{display:flex !important;align-items:center !important;gap:10px !important;flex-wrap:nowrap !important;overflow:visible !important;position:relative !important;z-index:60 !important;padding:12px 16px !important;border-radius:14px !important;border:1px solid var(--border) !important;background:var(--panel) !important;margin-bottom:16px !important;box-sizing:border-box !important}
   html[data-theme="light"] .pkwt-filter-row{background:linear-gradient(145deg,#ffffff 0%,#f8fafc 100%) !important;border-color:rgba(226,232,240,.95) !important;box-shadow:0 2px 10px rgba(148,163,184,.08) !important}
   .pkwt-filter-row input[data-pkwt-search]{flex:0 1 280px !important;min-width:200px !important;max-width:320px !important;height:40px !important;border-radius:10px !important;font-size:13.5px !important}
   .pkwt-filter-row select[data-pkwt-filter]{flex:0 0 160px !important;min-width:140px !important;height:40px !important;border-radius:10px !important;font-size:13.5px !important}
@@ -21,8 +21,9 @@
   .assignment-column-trigger:hover,.assignment-column-trigger:focus-visible,.assignment-column-trigger[aria-expanded="true"]{border-color:var(--accent) !important;color:var(--accent) !important;background:color-mix(in srgb,var(--panel) 70%,var(--accent) 15%) !important;outline:none !important}
   html[data-theme="light"] .assignment-column-trigger{background:#f1f5f9 !important;border-color:#cbd5e1 !important;color:#475569 !important}
   html[data-theme="light"] .assignment-column-trigger:hover,html[data-theme="light"] .assignment-column-trigger[aria-expanded="true"]{background:#e2e8f0 !important;border-color:var(--accent) !important;color:var(--accent) !important}
-  .assignment-column-selector-panel{position:absolute;top:calc(100% + 8px);right:0;z-index:120;display:flex;flex-direction:column;gap:4px;min-width:220px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--panel);box-shadow:0 16px 36px rgba(0,0,0,.25)}
+  .assignment-column-selector-panel{display:none;position:absolute;top:calc(100% + 8px);right:0;z-index:99999;flex-direction:column;gap:4px;min-width:220px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--panel);box-shadow:0 16px 36px rgba(0,0,0,.25)}
   .assignment-column-selector-panel[hidden]{display:none !important}
+  .assignment-column-selector-panel.is-floating{display:flex !important;position:fixed !important;z-index:99999 !important;opacity:1 !important;visibility:visible !important;transform:none !important;max-height:calc(100vh - 32px);overflow-y:auto}
   html[data-theme="light"] .assignment-column-selector-panel{background:#ffffff;border-color:#cbd5e1;box-shadow:0 16px 36px rgba(15,23,42,.14)}
   .assignment-column-panel-title{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:0 4px 6px 4px;border-bottom:1px solid var(--border);margin-bottom:4px}
   html[data-theme="light"] .assignment-column-panel-title{border-bottom-color:#e2e8f0;color:#64748b}
@@ -51,11 +52,11 @@
   .pkwt-action-trigger:hover,.pkwt-action-trigger:focus-visible,.pkwt-action-trigger[aria-expanded="true"]{border-color:var(--accent) !important;background:color-mix(in srgb,var(--panel) 75%,var(--accent) 15%) !important;color:var(--accent) !important;outline:none !important;box-shadow:0 2px 8px rgba(37,99,235,.2) !important}
   html[data-theme="light"] .pkwt-action-trigger{background:#f1f5f9 !important;border-color:#cbd5e1 !important;color:#475569 !important}
   html[data-theme="light"] .pkwt-action-trigger:hover,html[data-theme="light"] .pkwt-action-trigger:focus-visible,html[data-theme="light"] .pkwt-action-trigger[aria-expanded="true"]{background:#e2e8f0 !important;border-color:#2563eb !important;color:#2563eb !important}
-  .pkwt-action-menu{display:flex;flex-direction:column;gap:4px;min-width:165px;padding:6px;border-radius:10px;border:1px solid var(--border);background:var(--panel);box-shadow:0 16px 36px rgba(0,0,0,.35);box-sizing:border-box}
+  .pkwt-action-menu{display:none;flex-direction:column;gap:3px;min-width:165px;padding:6px;border-radius:10px;border:1px solid var(--border);background:var(--panel);box-shadow:0 16px 36px rgba(0,0,0,.35);box-sizing:border-box}
   .pkwt-action-menu[hidden]{display:none !important}
-  .pkwt-action-menu.is-floating{position:fixed !important;z-index:99999 !important;right:auto !important;transform:none !important}
+  .pkwt-action-menu.is-floating{display:flex !important;position:fixed !important;z-index:99999 !important;opacity:1 !important;visibility:visible !important;transform:none !important}
   html[data-theme="light"] .pkwt-action-menu{background:#ffffff !important;border-color:#cbd5e1 !important;box-shadow:0 16px 36px rgba(15,23,42,.18) !important}
-  .pkwt-action-menu .btn,.pkwt-action-menu a.btn{width:100% !important;justify-content:flex-start !important;height:32px !important;padding:0 10px !important;font-size:12.5px !important;font-weight:600 !important;border:0 !important;border-radius:6px !important;background:transparent !important;color:var(--text) !important;box-sizing:border-box !important;display:inline-flex !important;align-items:center !important;gap:8px !important;cursor:pointer !important}
+  .pkwt-action-menu .btn,.pkwt-action-menu a.btn{width:100% !important;justify-content:flex-start !important;height:32px !important;padding:0 10px !important;font-size:12.5px !important;font-weight:600 !important;border:0 !important;border-radius:6px !important;background:transparent !important;color:var(--text) !important;box-sizing:border-box !important;display:inline-flex !important;align-items:center !important;gap:8px !important;cursor:pointer !important;white-space:nowrap !important;opacity:1 !important;visibility:visible !important}
   .pkwt-action-menu .btn:hover,.pkwt-action-menu a.btn:hover{background:color-mix(in srgb,var(--accent) 15%,transparent) !important;color:var(--accent) !important}
   html[data-theme="light"] .pkwt-action-menu .btn:hover,html[data-theme="light"] .pkwt-action-menu a.btn:hover{background:#edf4fe !important;color:#2563eb !important}
   /* Specific Straight Cell Elements */
@@ -183,8 +184,8 @@
                 <th data-pkwt-col="period" style="min-width:180px; text-align:center;">Periode PKWT</th>
                 <th data-pkwt-col="contract" style="min-width:150px; text-align:center;">No. Surat</th>
                 <th data-pkwt-col="history" style="min-width:160px; text-align:center;">Riwayat PKWT</th>
-                <th data-pkwt-col="status" style="min-width:110px; text-align:center;">Status</th>
-                <th data-pkwt-col="remaining" style="min-width:100px; text-align:center;">Sisa</th>
+                <th data-pkwt-col="status" style="width:108px; min-width:108px; text-align:center;">Status</th>
+                <th data-pkwt-col="remaining" style="width:98px; min-width:98px; text-align:center;">Sisa</th>
                 <th data-pkwt-col="document" style="min-width:110px; text-align:center;">Dokumen</th>
                 <th data-pkwt-col="action" style="width:72px; min-width:72px; text-align:center;">Aksi</th>
               </tr>
@@ -239,11 +240,15 @@
   function closeActionMenus(){
     if(!activeFloatingMenu)return;
     activeFloatingMenu.hidden=true;
+    activeFloatingMenu.setAttribute('hidden','');
     activeFloatingMenu.classList.remove('is-floating');
     activeFloatingMenu.style.removeProperty('top');
     activeFloatingMenu.style.removeProperty('left');
     activeFloatingMenu.style.removeProperty('position');
     activeFloatingMenu.style.removeProperty('z-index');
+    activeFloatingMenu.style.removeProperty('display');
+    activeFloatingMenu.style.removeProperty('opacity');
+    activeFloatingMenu.style.removeProperty('visibility');
     if(activeFloatingMenu._originalParent&&activeFloatingMenu.parentElement!==activeFloatingMenu._originalParent){
       activeFloatingMenu._originalParent.appendChild(activeFloatingMenu);
     }
@@ -251,12 +256,17 @@
     activeFloatingMenu=null;activeTrigger=null;
   }
   function positionActionMenu(trigger,menu){
+    closeColumnPanel();
     if(activeFloatingMenu&&activeFloatingMenu!==menu)closeActionMenus();
     if(!menu._originalParent)menu._originalParent=menu.parentElement;
     root.appendChild(menu);
     menu.classList.add('is-floating');
     menu.style.position='fixed';
     menu.style.zIndex='99999';
+    menu.style.display='flex';
+    menu.style.opacity='1';
+    menu.style.visibility='visible';
+    menu.removeAttribute('hidden');
     menu.hidden=false;
     activeFloatingMenu=menu;activeTrigger=trigger;trigger.setAttribute('aria-expanded','true');
     const rect=trigger.getBoundingClientRect(),menuWidth=Math.max(menu.offsetWidth||0,165),menuHeight=Math.max(menu.offsetHeight||0,120),margin=8;
@@ -270,6 +280,7 @@
   }
   function render(){
     closeActionMenus();
+    closeColumnPanel();
     rows.innerHTML=items.map((i,idx)=>{
       const isDraft=i.contract_status==='DRAFT'&&!i.activated_at;
       const isActive=['ACTIVE','EXPIRING'].includes(i.contract_status);
@@ -302,10 +313,10 @@
         <td data-pkwt-col="history" style="text-align:center;">
           <span class="assignment-straight-history" title="${esc(i.employee_pkwt_history?.duration_days??0)} hari durasi">${histCount} kontrak · ${esc(histLabel)}</span>
         </td>
-        <td data-pkwt-col="status" style="text-align:center;">
+        <td data-pkwt-col="status" style="width:108px;min-width:108px;text-align:center;">
           <span class="pkwt-badge ${esc(i.contract_status)}">${esc(i.contract_status)}</span>
         </td>
-        <td data-pkwt-col="remaining" style="text-align:center;">
+        <td data-pkwt-col="remaining" style="width:98px;min-width:98px;text-align:center;">
           <span style="font-weight:600;font-size:12px;color:var(--muted);">${i.days_remaining!=null?`${i.days_remaining} hari`:'-'}</span>
         </td>
         <td data-pkwt-col="document" style="text-align:center;">
@@ -320,7 +331,7 @@
                 <circle cx="12" cy="19" r="1.75"/>
               </svg>
             </button>
-            <div class="pkwt-action-menu dropdown-menu" data-pkwt-action-menu role="menu" hidden>
+            <div class="pkwt-action-menu" data-pkwt-action-menu role="menu" hidden>
               <button class="btn secondary" type="button" data-detail="${i.id}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg><span>Lihat Detail</span></button>
               ${(isDraft||isActive)&&canEdit?`<button class="btn secondary" type="button" data-action="edit" data-id="${i.id}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg><span>Edit Kontrak</span></button>`:''}
               ${isDraft&&canActivate?`<button class="btn primary" type="button" data-action="activate" data-id="${i.id}" style="color:var(--success,#10b981);"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg><span>Aktivasi PKWT</span></button>`:''}
@@ -335,7 +346,7 @@
     }).join('')||'<tr><td colspan="12" class="muted" style="text-align:center;padding:24px 14px;">Belum ada PKWT.</td></tr>';
     applyColumns();
   }
-  async function load(){closeActionMenus();const query=new URLSearchParams(),search=root.querySelector('[data-pkwt-search]').value.trim(),filter=root.querySelector('[data-pkwt-filter]').value;if(search)query.set('search',search);if(filter)query.set('status',filter);if(projectSiteId)query.set('site_id',projectSiteId);try{items=await api('/api/employment-contracts?'+query);render()}catch(error){note.textContent=error.message}}
+  async function load(){closeActionMenus();closeColumnPanel();const query=new URLSearchParams(),search=root.querySelector('[data-pkwt-search]').value.trim(),filter=root.querySelector('[data-pkwt-filter]').value;if(search)query.set('search',search);if(filter)query.set('status',filter);if(projectSiteId)query.set('site_id',projectSiteId);try{items=await api('/api/employment-contracts?'+query);render()}catch(error){note.textContent=error.message}}
   function show(item){
     if(!item)return;
     const documentUrl=scopedUrl(`/api/employment-contracts/${item.id}/document`);
@@ -362,12 +373,61 @@
   const columnToggle=root.querySelector('[data-pkwt-column-toggle]');
   const columnPanel=root.querySelector('[data-pkwt-column-panel]');
   const columnSelector=root.querySelector('[data-component="PkwtColumnSelector"]');
+
+  function positionColumnPanel(){
+    if(!columnToggle||!columnPanel)return;
+    closeActionMenus();
+    if(!columnPanel._originalParent)columnPanel._originalParent=columnPanel.parentElement;
+    root.appendChild(columnPanel);
+    columnPanel.classList.add('is-floating');
+    columnPanel.style.position='fixed';
+    columnPanel.style.zIndex='99999';
+    columnPanel.style.display='flex';
+    columnPanel.style.opacity='1';
+    columnPanel.style.visibility='visible';
+    columnPanel.removeAttribute('hidden');
+    columnPanel.hidden=false;
+    columnToggle.setAttribute('aria-expanded','true');
+    const rect=columnToggle.getBoundingClientRect();
+    const panelWidth=Math.max(columnPanel.offsetWidth||0, 220);
+    const panelHeight=Math.max(columnPanel.offsetHeight||0, 260);
+    const margin=8;
+    let left=rect.right - panelWidth;
+    let top=rect.bottom + 6;
+    if(left < margin) left=margin;
+    if(left + panelWidth > window.innerWidth - margin) left=window.innerWidth - panelWidth - margin;
+    if(top + panelHeight > window.innerHeight - margin) top=rect.top - panelHeight - 6;
+    if(top < margin) top=margin;
+    columnPanel.style.left=`${Math.round(left)}px`;
+    columnPanel.style.top=`${Math.round(top)}px`;
+  }
+
+  function closeColumnPanel(){
+    if(!columnPanel)return;
+    columnPanel.hidden=true;
+    columnPanel.setAttribute('hidden','');
+    columnPanel.classList.remove('is-floating');
+    columnPanel.style.removeProperty('top');
+    columnPanel.style.removeProperty('left');
+    columnPanel.style.removeProperty('position');
+    columnPanel.style.removeProperty('z-index');
+    columnPanel.style.removeProperty('display');
+    columnPanel.style.removeProperty('opacity');
+    columnPanel.style.removeProperty('visibility');
+    if(columnPanel._originalParent && columnPanel.parentElement !== columnPanel._originalParent){
+      columnPanel._originalParent.appendChild(columnPanel);
+    }
+    columnToggle?.setAttribute('aria-expanded','false');
+  }
+
   if(columnToggle && columnPanel){
     columnToggle.addEventListener('click',(e)=>{
       e.stopPropagation();
-      const willOpen=columnPanel.hidden;
-      columnPanel.hidden=!willOpen;
-      columnToggle.setAttribute('aria-expanded',willOpen?'true':'false');
+      if(columnPanel.hidden || !columnPanel.classList.contains('is-floating')){
+        positionColumnPanel();
+      }else{
+        closeColumnPanel();
+      }
     });
     root.querySelectorAll('[data-pkwt-column-option]').forEach(input=>{
       input.addEventListener('change',()=>{
@@ -379,31 +439,28 @@
         applyColumns();
       });
     });
-    document.addEventListener('click',(e)=>{
-      if(!columnPanel.hidden && columnSelector && !columnSelector.contains(e.target)){
-        columnPanel.hidden=true;
-        columnToggle.setAttribute('aria-expanded','false');
-      }
-    });
-    document.addEventListener('keydown',(e)=>{
-      if(e.key==='Escape' && !columnPanel.hidden){
-        columnPanel.hidden=true;
-        columnToggle.setAttribute('aria-expanded','false');
-        columnToggle.focus();
-      }
-    });
   }
 
   document.addEventListener('click',(e)=>{
     if(activeFloatingMenu && !activeFloatingMenu.contains(e.target) && !activeTrigger?.contains(e.target)){
       closeActionMenus();
     }
+    if(columnPanel && !columnPanel.hidden && !columnPanel.contains(e.target) && !columnToggle?.contains(e.target)){
+      closeColumnPanel();
+    }
   });
-  window.addEventListener('scroll',()=>{if(activeFloatingMenu)closeActionMenus();},{passive:true,capture:true});
-  window.addEventListener('resize',()=>{if(activeFloatingMenu)closeActionMenus();},{passive:true});
+  window.addEventListener('scroll',()=>{
+    if(activeFloatingMenu)closeActionMenus();
+    if(columnPanel && !columnPanel.hidden)closeColumnPanel();
+  },{passive:true,capture:true});
+  window.addEventListener('resize',()=>{
+    if(activeFloatingMenu)closeActionMenus();
+    if(columnPanel && !columnPanel.hidden)closeColumnPanel();
+  },{passive:true});
   document.addEventListener('keydown',(e)=>{
-    if(e.key==='Escape' && activeFloatingMenu){
-      closeActionMenus();
+    if(e.key==='Escape'){
+      if(activeFloatingMenu)closeActionMenus();
+      if(columnPanel && !columnPanel.hidden)closeColumnPanel();
     }
   });
   root.querySelector('[name=employee_id]').addEventListener('change',event=>{
@@ -451,6 +508,7 @@
   root.addEventListener('click',async event=>{
     const toggleBtn=event.target.closest('[data-pkwt-action-toggle]');
     if(toggleBtn){
+      event.preventDefault();
       event.stopPropagation();
       const rowAction=toggleBtn.closest('[data-pkwt-row-action]');
       let menu=rowAction?rowAction.querySelector('[data-pkwt-action-menu]'):null;

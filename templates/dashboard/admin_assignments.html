@@ -637,6 +637,7 @@
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="1" y="3" width="15" height="13"></rect><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon><circle cx="5.5" cy="18.5" r="2.5"></circle><circle cx="18.5" cy="18.5" r="2.5"></circle></svg>
       <span class="hr-binder-tab__index">{{ "%02d"|format(assignment_parent_index.value) }}</span><span class="hr-binder-tab__label">Logistik & Registrasi</span>
     </a>
+    {% if assignment_tab == 'assignment' %}
     <button type="button"
             class="assignment-kpi-toggle-btn org-kpi-toggle-btn"
             id="assignmentKpiToggleBtn"
@@ -646,8 +647,10 @@
       <span class="assignment-kpi-toggle-btn__badge org-kpi-toggle-btn__badge">KPI</span>
       <span class="assignment-kpi-toggle-btn__status org-kpi-toggle-btn__status" id="assignmentKpiToggleStatus">ON</span>
     </button>
+    {% endif %}
   </nav>
 {% else %}
+  {% if assignment_tab == 'assignment' %}
   <div class="assignment-project-nav-row" style="display:flex;justify-content:flex-end;align-items:center;margin-bottom:12px;">
     <button type="button"
             class="assignment-kpi-toggle-btn org-kpi-toggle-btn"
@@ -659,6 +662,7 @@
       <span class="assignment-kpi-toggle-btn__status org-kpi-toggle-btn__status">ON</span>
     </button>
   </div>
+  {% endif %}
 {% endif %}
   <div class="hr-binder-panel">
 {% if assignment_tab == "assignment" %}
