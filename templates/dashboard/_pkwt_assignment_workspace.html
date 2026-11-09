@@ -21,16 +21,16 @@
   .assignment-column-trigger:hover,.assignment-column-trigger:focus-visible,.assignment-column-trigger[aria-expanded="true"]{border-color:var(--accent) !important;color:var(--accent) !important;background:color-mix(in srgb,var(--panel) 70%,var(--accent) 15%) !important;outline:none !important}
   html[data-theme="light"] .assignment-column-trigger{background:#f1f5f9 !important;border-color:#cbd5e1 !important;color:#475569 !important}
   html[data-theme="light"] .assignment-column-trigger:hover,html[data-theme="light"] .assignment-column-trigger[aria-expanded="true"]{background:#e2e8f0 !important;border-color:var(--accent) !important;color:var(--accent) !important}
-  .assignment-column-selector-panel{display:none;position:absolute;top:calc(100% + 8px);right:0;z-index:99999;flex-direction:column;gap:4px;min-width:220px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--panel);box-shadow:0 16px 36px rgba(0,0,0,.25)}
+  .assignment-column-selector-panel{display:none;position:absolute;top:calc(100% + 8px);right:0;z-index:99999;flex-direction:column;gap:2px;width:max-content;min-width:140px;max-width:175px;padding:8px 10px;border:1px solid var(--border);border-radius:12px;background:var(--panel);box-shadow:0 16px 36px rgba(0,0,0,.25);box-sizing:border-box}
   .assignment-column-selector-panel[hidden]{display:none !important}
   .assignment-column-selector-panel.is-floating{display:flex !important;position:fixed !important;z-index:99999 !important;opacity:1 !important;visibility:visible !important;transform:none !important;max-height:calc(100vh - 32px);overflow-y:auto}
   html[data-theme="light"] .assignment-column-selector-panel{background:#ffffff;border-color:#cbd5e1;box-shadow:0 16px 36px rgba(15,23,42,.14)}
-  .assignment-column-panel-title{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:0 4px 6px 4px;border-bottom:1px solid var(--border);margin-bottom:4px}
+  .assignment-column-panel-title{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:0 2px 4px 2px;border-bottom:1px solid var(--border);margin-bottom:4px;white-space:nowrap}
   html[data-theme="light"] .assignment-column-panel-title{border-bottom-color:#e2e8f0;color:#64748b}
-  .assignment-column-option{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:7px;font-size:13px;font-weight:600;color:var(--text);cursor:pointer;transition:background .12s ease;user-select:none}
+  .assignment-column-option{display:flex;align-items:center;gap:7px;padding:3px 6px;border-radius:6px;font-size:12.5px;font-weight:600;color:var(--text);cursor:pointer;transition:background .12s ease;user-select:none;white-space:nowrap}
   .assignment-column-option:hover{background:color-mix(in srgb,var(--panel) 75%,var(--border))}
-  html[data-theme="light"] .assignment-column-option:hover{background:#f1f5f9}
-  .assignment-column-option input[type="checkbox"]{width:15px;height:15px;margin:0;accent-color:var(--accent);cursor:pointer}
+  html[data-theme="light"] .assignment-column-option:hover{background:#f1f5f9;color:var(--accent)}
+  .assignment-column-option input[type="checkbox"]{width:14px;height:14px;margin:0;flex-shrink:0;accent-color:var(--accent);cursor:pointer}
   /* Single-Row Table & Zebra Decor */
   .pkwt-table-wrap{display:block;position:relative;width:100%;max-width:100%;overflow-x:auto;border-radius:14px;border:1px solid var(--border);background:var(--panel);box-shadow:0 4px 16px rgba(0,0,0,.06);margin-bottom:16px;scrollbar-width:thin}
   .pkwt-table{width:100%;min-width:1080px;border-collapse:separate;border-spacing:0;table-layout:auto}
@@ -48,17 +48,22 @@
   html[data-theme="light"] .pkwt-table tbody tr:hover td{background:#e2eeff !important}
   .pkwt-table [hidden],.pkwt-table [data-pkwt-col][hidden]{display:none !important}
   /* Sleek Action Trigger & Floating Menu */
-  .pkwt-action-trigger{display:inline-flex !important;align-items:center !important;justify-content:center !important;width:30px !important;min-width:30px !important;height:30px !important;min-height:30px !important;padding:0 !important;border-radius:8px !important;border:1px solid var(--border) !important;background:color-mix(in srgb,var(--panel) 85%,var(--border)) !important;color:var(--muted) !important;cursor:pointer !important;transition:all .15s ease !important}
-  .pkwt-action-trigger:hover,.pkwt-action-trigger:focus-visible,.pkwt-action-trigger[aria-expanded="true"]{border-color:var(--accent) !important;background:color-mix(in srgb,var(--panel) 75%,var(--accent) 15%) !important;color:var(--accent) !important;outline:none !important;box-shadow:0 2px 8px rgba(37,99,235,.2) !important}
+  .pkwt-action-trigger{display:inline-flex !important;align-items:center !important;justify-content:center !important;width:28px !important;min-width:28px !important;height:28px !important;min-height:28px !important;padding:0 !important;border-radius:8px !important;border:1px solid var(--border) !important;background:color-mix(in srgb,var(--panel) 85%,var(--border)) !important;color:var(--muted) !important;cursor:pointer !important;list-style:none !important;transition:all .15s cubic-bezier(0.4, 0, 0.2, 1) !important}
+  .pkwt-action-trigger:hover,.pkwt-action-trigger:focus-visible,.pkwt-action-trigger[aria-expanded="true"]{border-color:var(--accent) !important;background:color-mix(in srgb,var(--panel) 75%,var(--accent) 15%) !important;color:var(--accent) !important;outline:none !important;box-shadow:0 2px 8px rgba(37,99,235,.2) !important;transform:translateY(-1px)}
   html[data-theme="light"] .pkwt-action-trigger{background:#f1f5f9 !important;border-color:#cbd5e1 !important;color:#475569 !important}
   html[data-theme="light"] .pkwt-action-trigger:hover,html[data-theme="light"] .pkwt-action-trigger:focus-visible,html[data-theme="light"] .pkwt-action-trigger[aria-expanded="true"]{background:#e2e8f0 !important;border-color:#2563eb !important;color:#2563eb !important}
-  .pkwt-action-menu{display:none;flex-direction:column;gap:3px;min-width:165px;padding:6px;border-radius:10px;border:1px solid var(--border);background:var(--panel);box-shadow:0 16px 36px rgba(0,0,0,.35);box-sizing:border-box}
+  .pkwt-action-menu{display:none;position:absolute;top:calc(100% + 6px);right:0;z-index:35;min-width:175px;white-space:nowrap;overflow:hidden;padding:0;border:1px solid var(--border);border-radius:10px;background:var(--panel,#101a30);box-shadow:0 16px 40px rgba(0,0,0,.35),0 2px 8px rgba(0,0,0,.15);box-sizing:border-box}
   .pkwt-action-menu[hidden]{display:none !important}
-  .pkwt-action-menu.is-floating{display:flex !important;position:fixed !important;z-index:99999 !important;opacity:1 !important;visibility:visible !important;transform:none !important}
-  html[data-theme="light"] .pkwt-action-menu{background:#ffffff !important;border-color:#cbd5e1 !important;box-shadow:0 16px 36px rgba(15,23,42,.18) !important}
-  .pkwt-action-menu .btn,.pkwt-action-menu a.btn{width:100% !important;justify-content:flex-start !important;height:32px !important;padding:0 10px !important;font-size:12.5px !important;font-weight:600 !important;border:0 !important;border-radius:6px !important;background:transparent !important;color:var(--text) !important;box-sizing:border-box !important;display:inline-flex !important;align-items:center !important;gap:8px !important;cursor:pointer !important;white-space:nowrap !important;opacity:1 !important;visibility:visible !important}
-  .pkwt-action-menu .btn:hover,.pkwt-action-menu a.btn:hover{background:color-mix(in srgb,var(--accent) 15%,transparent) !important;color:var(--accent) !important}
-  html[data-theme="light"] .pkwt-action-menu .btn:hover,html[data-theme="light"] .pkwt-action-menu a.btn:hover{background:#edf4fe !important;color:#2563eb !important}
+  .pkwt-action-menu.is-floating{display:flex !important;flex-direction:column !important;position:fixed !important;z-index:99999 !important;opacity:1 !important;visibility:visible !important;transform:none !important;max-height:calc(100vh - 32px);overflow-y:auto}
+  html[data-theme="light"] .pkwt-action-menu{background:#ffffff !important;border:1px solid rgba(226,232,240,.95) !important;box-shadow:0 16px 40px rgba(15,23,42,.18),0 2px 8px rgba(15,23,42,.08) !important}
+  .pkwt-action-menu a,.pkwt-action-menu button,.pkwt-action-menu .btn{display:flex !important;align-items:center !important;gap:9px !important;width:100% !important;min-height:36px !important;height:auto !important;padding:9px 14px !important;font-size:13px !important;font-weight:700 !important;border:0 !important;border-bottom:1px solid var(--border) !important;border-radius:0 !important;background:transparent !important;color:var(--text) !important;font-family:inherit !important;text-align:left !important;text-decoration:none !important;white-space:nowrap !important;cursor:pointer !important;box-shadow:none !important;box-sizing:border-box !important;opacity:1 !important;visibility:visible !important}
+  .pkwt-action-menu form{margin:0 !important;padding:0 !important}
+  .pkwt-action-menu form:last-child button,.pkwt-action-menu > *:last-child{border-bottom:0 !important}
+  .pkwt-action-menu a:hover,.pkwt-action-menu a:focus-visible,.pkwt-action-menu button:hover,.pkwt-action-menu button:focus-visible,.pkwt-action-menu .btn:hover,.pkwt-action-menu .btn:focus-visible{background:color-mix(in srgb,var(--accent,#38bdf8) 15%,transparent) !important;outline:none !important}
+  html[data-theme="light"] .pkwt-action-menu a,html[data-theme="light"] .pkwt-action-menu button,html[data-theme="light"] .pkwt-action-menu .btn{color:var(--ink,#1e293b) !important;border-bottom-color:rgba(226,232,240,.9) !important}
+  html[data-theme="light"] .pkwt-action-menu a:hover,html[data-theme="light"] .pkwt-action-menu a:focus-visible,html[data-theme="light"] .pkwt-action-menu button:hover,html[data-theme="light"] .pkwt-action-menu button:focus-visible,html[data-theme="light"] .pkwt-action-menu .btn:hover,html[data-theme="light"] .pkwt-action-menu .btn:focus-visible{background:#f1f5f9 !important}
+  .pkwt-action-menu .pkwt-action-danger,.pkwt-action-menu button[data-action="terminate"],.pkwt-action-menu button[data-action="delete"]{color:#ef4444 !important}
+  html[data-theme="light"] .pkwt-action-menu .pkwt-action-danger,html[data-theme="light"] .pkwt-action-menu button[data-action="terminate"],html[data-theme="light"] .pkwt-action-menu button[data-action="delete"]{color:#dc2626 !important}
   /* Specific Straight Cell Elements */
   .assignment-straight-idx{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:20px;padding:0 5px;border-radius:6px;background:rgba(148,163,184,.16);color:var(--muted);font-size:12px;font-weight:800}
   .assignment-straight-name{font-weight:750;color:var(--text)}
@@ -324,21 +329,21 @@
         </td>
         <td data-pkwt-col="action" style="text-align:center;overflow:visible;">
           <div class="pkwt-row-action" data-pkwt-row-action style="display:inline-flex;justify-content:center;position:relative;">
-            <button class="btn secondary assignment-action-trigger pkwt-action-trigger icon-btn" type="button" data-pkwt-action-toggle aria-expanded="false" aria-haspopup="menu" aria-label="Opsi aksi PKWT ${esc(i.employee.name)}" title="Opsi Aksi">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
-                <circle cx="12" cy="5" r="1.75"/>
-                <circle cx="12" cy="12" r="1.75"/>
-                <circle cx="12" cy="19" r="1.75"/>
+            <button class="assignment-action-trigger pkwt-action-trigger" type="button" data-pkwt-action-toggle aria-expanded="false" aria-haspopup="menu" aria-label="Opsi aksi PKWT ${esc(i.employee.name)}" title="Opsi Aksi">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="5" r="1.5" fill="currentColor"/>
+                <circle cx="12" cy="12" r="1.5" fill="currentColor"/>
+                <circle cx="12" cy="19" r="1.5" fill="currentColor"/>
               </svg>
             </button>
             <div class="pkwt-action-menu" data-pkwt-action-menu role="menu" hidden>
-              <button class="btn secondary" type="button" data-detail="${i.id}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg><span>Lihat Detail</span></button>
-              ${(isDraft||isActive)&&canEdit?`<button class="btn secondary" type="button" data-action="edit" data-id="${i.id}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg><span>Edit Kontrak</span></button>`:''}
-              ${isDraft&&canActivate?`<button class="btn primary" type="button" data-action="activate" data-id="${i.id}" style="color:var(--success,#10b981);"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg><span>Aktivasi PKWT</span></button>`:''}
-              ${canGeneratePdf?`<button class="btn secondary pkwt-btn-with-icon" type="button" data-export-pdf="${i.id}" data-employee-name="${esc(i.employee.name)}" aria-label="Ekspor PDF PKWT ${esc(i.employee.name)}" title="Ekspor PDF PKWT">${pdfIconSvg}<span>Ekspor PDF</span></button>`:''}
-              ${i.document_status==='GENERATED'?(String(i.document_path||'').toLowerCase().endsWith('.pdf')?`<button class="btn secondary pkwt-btn-with-icon" type="button" data-pkwt-download-pdf="${i.id}">${pdfIconSvg}<span>Unduh PDF</span></button>`:`<a class="btn secondary" target="_blank" href="${documentUrl}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg><span>Buka Dokumen</span></a>`):''}
-              ${isActive&&canEnd?`<button class="btn secondary" type="button" data-action="terminate" data-id="${i.id}" style="color:var(--danger,#ef4444);"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg><span>Akhiri PKWT</span></button>`:''}
-              ${isDraft&&canEdit?`<button class="btn secondary" type="button" data-action="delete" data-id="${i.id}" style="color:var(--danger,#ef4444);"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span>Hapus Draft</span></button>`:''}
+              <button type="button" data-detail="${i.id}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg><span>Lihat Detail</span></button>
+              ${(isDraft||isActive)&&canEdit?`<button type="button" data-action="edit" data-id="${i.id}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg><span>Edit Kontrak</span></button>`:''}
+              ${isDraft&&canActivate?`<button type="button" data-action="activate" data-id="${i.id}" style="color:var(--success,#10b981);"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg><span>Aktivasi PKWT</span></button>`:''}
+              ${canGeneratePdf?`<button type="button" data-export-pdf="${i.id}" data-employee-name="${esc(i.employee.name)}" aria-label="Ekspor PDF PKWT ${esc(i.employee.name)}" title="Ekspor PDF PKWT">${pdfIconSvg}<span>Ekspor PDF</span></button>`:''}
+              ${i.document_status==='GENERATED'?(String(i.document_path||'').toLowerCase().endsWith('.pdf')?`<button type="button" data-pkwt-download-pdf="${i.id}">${pdfIconSvg}<span>Unduh PDF</span></button>`:`<a target="_blank" href="${documentUrl}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg><span>Buka Dokumen</span></a>`):''}
+              ${isActive&&canEnd?`<button class="pkwt-action-danger" type="button" data-action="terminate" data-id="${i.id}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg><span>Akhiri PKWT</span></button>`:''}
+              ${isDraft&&canEdit?`<button class="pkwt-action-danger" type="button" data-action="delete" data-id="${i.id}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span>Hapus Draft</span></button>`:''}
             </div>
           </div>
         </td>
@@ -389,7 +394,7 @@
     columnPanel.hidden=false;
     columnToggle.setAttribute('aria-expanded','true');
     const rect=columnToggle.getBoundingClientRect();
-    const panelWidth=Math.max(columnPanel.offsetWidth||0, 220);
+    const panelWidth=Math.max(columnPanel.offsetWidth||0, 140);
     const panelHeight=Math.max(columnPanel.offsetHeight||0, 260);
     const margin=8;
     let left=rect.right - panelWidth;
