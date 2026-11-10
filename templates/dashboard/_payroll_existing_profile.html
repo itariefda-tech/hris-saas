@@ -123,7 +123,7 @@
 
         <div class="form-row" id="pdEmployeeSalaryBaseRow" data-employee-component="BASE" hidden>
 
-          <label class="label" for="salaryBase">Base Salary</label>
+          <label class="label" for="salaryBase">Base Salary <span class="required-mark" aria-hidden="true">*</span></label>
 
           <input type="number" id="salaryBase" class="input" placeholder="0" min="0" disabled>
 
@@ -131,7 +131,7 @@
         </div>
 
         <div class="form-row" data-employee-component="BASE_COMPENSATION" data-compensation-draft-field hidden>
-          <label class="label" for="payrollBaseCompensationEmployee">Base Salary · Kontrak Kompensasi</label>
+          <label class="label" for="payrollBaseCompensationEmployee">Base Salary · Kontrak Kompensasi <span class="required-mark" aria-hidden="true">*</span></label>
           <input type="number" id="payrollBaseCompensationEmployee" class="input" min="0" step="any" placeholder="Nominal kontrak Employee" disabled>
           <button type="button" class="btn secondary sm" id="btnUsePositionBaseTemplate" disabled>Ambil default Jabatan</button>
           <small class="field-hint" id="employeeBaseTemplateStatus">Nilai kontrak individual; tidak mengubah Saved Profile atau Generate Existing.</small>
@@ -141,7 +141,7 @@
 
             data-project-rates-endpoint="{{ url_for('payroll_compensation_project_rates') }}">
 
-          <label class="label">Base Salary</label>
+          <label class="label">Base Salary <span class="required-mark" aria-hidden="true">*</span></label>
 
           <span id="pdProjectRatesPeriod" hidden></span>
 
@@ -327,7 +327,7 @@
 
         <div class="form-row" id="pdEmployeeLateDeductionRow" data-employee-component="OTHER_DEDUCTION" hidden>
 
-          <label class="label" for="potonganTelat" id="potonganTelatLabel">Late Deduction Rate</label>
+          <label class="label" for="potonganTelat" id="potonganTelatLabel">Late Deduction Rate <span class="required-mark" aria-hidden="true">*</span></label>
 
           <input type="number" id="potonganTelat" class="input" placeholder="50000" min="0" value="50000" disabled>
 
@@ -335,7 +335,7 @@
 
         <div class="form-row" id="pdProjectLateDeductionCard" data-project-component="OTHER_DEDUCTION">
 
-          <label class="label">Late Deduction Rate</label>
+          <label class="label">Late Deduction Rate <span class="required-mark" aria-hidden="true">*</span></label>
 
           <div id="pdProjectLateDeductionRows" class="pd-project-rates__rows"></div>
 
@@ -347,7 +347,7 @@
 
         <div class="form-row" id="pdEmployeeAbsentDeductionRow" data-employee-component="UNPAID_ABSENCE" hidden>
 
-          <label class="label" for="potonganAbsen" id="potonganAbsenLabel">Absent Deduction Rate</label>
+          <label class="label" for="potonganAbsen" id="potonganAbsenLabel">Absent Deduction Rate <span class="required-mark" aria-hidden="true">*</span></label>
 
           <input type="number" id="potonganAbsen" class="input" placeholder="100000" min="0" value="100000" disabled>
 
@@ -355,7 +355,7 @@
 
         <div class="form-row" id="pdProjectAbsentDeductionCard" data-project-component="UNPAID_ABSENCE">
 
-          <label class="label">Absent Deduction Rate</label>
+          <label class="label">Absent Deduction Rate <span class="required-mark" aria-hidden="true">*</span></label>
 
           <div id="pdProjectAbsentDeductionRows" class="pd-project-rates__rows"></div>
 

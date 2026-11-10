@@ -10330,6 +10330,72 @@ def create_app() -> Flask:
 
         return jsonify(result_payload), 200
 
+    @app.get("/api/payroll/generate-readiness")
+    def payroll_generate_readiness():
+        """Pre-flight readiness diagnostic tool for Payroll Generation."""
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        denied = _require_payroll_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES | CLIENT_ROLES,
+            module_key=MODULE_PAYROLL,
+            permission_keys="view_payroll",
+        )
+        if denied:
+            return denied
+        client_scope = _client_user_client_id(user) if user.role in CLIENT_ROLES else None
+        site_scope = _client_user_site_id(user) if user.role in CLIENT_ROLES else None
+        if user.role in CLIENT_ROLES and not client_scope:
+            return _json_forbidden()
+        if user.role in ADMIN_ROLES and not _is_pro(user):
+            return _json_forbidden()
+        if not _payroll_enabled(user, client_scope):
+            return _payroll_required_response()
+
+        site_id_raw = str(request.args.get("site_id") or "").strip()
+        if not site_id_raw.isdigit():
+            return jsonify(ok=False, message="site_id wajib diisi."), 400
+        site_id = int(site_id_raw)
+        if site_scope and site_id != site_scope:
+            return _json_forbidden()
+
+        project = _payroll_selected_project(user, site_id)
+        if not project:
+            return jsonify(ok=False, message="Project site tidak ditemukan."), 404
+
+        period = _normalize_period_input(request.args.get("period"))
+        if not period:
+            return jsonify(ok=False, message="Period wajib diisi (format: YYYY-MM)."), 400
+
+        employee_id_raw = str(request.args.get("employee_id") or "").strip()
+        employee_id = int(employee_id_raw) if employee_id_raw.isdigit() else None
+
+        tenant_id = _resolve_tenant_id_for_user(user)
+        pay_cycle = _payroll_project_period(user, period, selected_site=project)
+        period_start = pay_cycle["period_start"]
+        period_end = pay_cycle["period_end"]
+
+        from services.payroll_generate_readiness import evaluate_project_generate_readiness
+        conn = _db_connect()
+        try:
+            result = evaluate_project_generate_readiness(
+                conn,
+                tenant_id=tenant_id,
+                site_id=site_id,
+                period=period,
+                period_start=period_start,
+                period_end=period_end,
+                employee_id=employee_id,
+                site_dict=project,
+            )
+        finally:
+            conn.close()
+
+        response = jsonify(ok=True, data=result)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
     @app.get("/api/payroll/compensation/project-rates")
     def payroll_compensation_project_rates():
         """Read Project Position rate drafts from the canonical Compensation owner."""

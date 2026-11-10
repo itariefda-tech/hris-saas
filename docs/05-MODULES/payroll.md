@@ -62,6 +62,9 @@ Setup Payroll mengadopsi model kesiapan operasional resmi (bukan draft percobaan
    - **Pemberi Kerja Bersih**: Dropdown pemotong pajak menampilkan identitas akun bisnis/tenant atau project langsung tanpa prefiks label redundant, dan field teks custom disembunyikan.
    - **Dekorasi Panel Eksekutif**: Header BPJS (Hijau) dan PPh21 (Amber) diberi squircle icon dan gradien tematik sesuai standar Project Workspace.
    - **Standardisasi Grid 3 Kolom**: Form grid 4 kolom pada scope Project maupun Employee distandarkan menjadi 3 kolom responsif.
+5. **Tool Kesiapan Generate Payroll (Generate Readiness Diagnostic) & Penandaan Field Wajib**:
+   - **Tool Kesiapan Generate**: Panel diagnostik pre-flight resmi di antarmuka Setup Payroll (`services/payroll_generate_readiness.py`, endpoint `GET /api/payroll/generate-readiness`) yang memvalidasi prasyarat Generate: Gaji Pokok / fallback rate posisi, Timesheet approved & locked (DS-3), Overtime Period Lock (DS-4), BPJS PPU 2026, PPh21 2026, dan status record existing. Menampilkan KPI kesiapan cohort, tabel karyawan, dan penjelasan eksplisit mengenai alasan mengapa Employee X belum bisa di-generate beserta tautan perbaikannya, serta tombol eksekusi Batch Generate untuk karyawan yang telah siap.
+   - **Penandaan Mandatory Field (`*`)**: Seluruh form pada Scope Project maupun Scope Employee (Metode Perhitungan, Jadwal Project, BPJS UMP/NPP/JKK, PPh21 Pemotong/Metode/Masa Pajak/Klasifikasi/PTKP, Gaji Pokok, dan Potongan Telat/Absen) dilengkapi tanda bintang merah resmi (`<span class="required-mark">*</span>`) untuk memandu operator selama persiapan dan UAT operasional (misal: PMR Bitung periode Mei 2026).
 
 ## PPh21 resmi 2026 — aturan, implementasi, dan verifikasi otomatis
 
