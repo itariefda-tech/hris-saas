@@ -2060,3 +2060,180 @@ html[data-theme="light"] .roster-authoring-toolbar .pd-filter-status-card {
 /* Keep the KPI control right-aligned when no Project actions are shown. */
 .roster-cockpit-nav > .roster-kpi-toggle-btn:first-of-type { margin-left: auto !important; }
 .roster-cockpit-nav > .roster-continuation-nav-actions + .roster-kpi-toggle-btn { margin-left: 0 !important; }
+
+
+/* ==========================================================================
+   Duty Coverage Modal Modern Layout & Sizing (+50% Width)
+   ========================================================================== */
+.roster-duty-coverage-modal {
+  position: relative !important;
+  width: min(1140px, calc(100vw - 32px)) !important;
+  max-width: min(1140px, calc(100vw - 32px)) !important;
+  max-height: min(92vh, 880px) !important;
+  border-radius: 18px !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28) !important;
+}
+
+html[data-theme="light"] .roster-duty-coverage-modal {
+  background: #ffffff !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.16) !important;
+}
+
+.roster-duty-coverage-modal > .mini-btn[data-modal-close] {
+  position: absolute !important;
+  top: 14px !important;
+  right: 16px !important;
+  z-index: 50 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 32px !important;
+  height: 32px !important;
+  padding: 0 !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--border) !important;
+  background: color-mix(in srgb, var(--panel) 80%, var(--border)) !important;
+  color: var(--muted) !important;
+  font-size: 20px !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  transition: all 0.15s ease !important;
+}
+
+.roster-duty-coverage-modal > .mini-btn[data-modal-close]:hover {
+  background: var(--border) !important;
+  color: var(--text) !important;
+}
+
+html[data-theme="light"] .roster-duty-coverage-modal > .mini-btn[data-modal-close] {
+  background: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  color: #475569 !important;
+}
+
+html[data-theme="light"] .roster-duty-coverage-modal > .mini-btn[data-modal-close]:hover {
+  background: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+.roster-duty-coverage-modal-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 16px 22px !important;
+  padding-right: 58px !important;
+  border-bottom: 1.5px solid rgba(37, 99, 235, 0.22) !important;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.12) 0%, rgba(99, 102, 241, 0.16) 100%) !important;
+  margin: 0 !important;
+}
+
+html[data-theme="light"] .roster-duty-coverage-modal-head {
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important;
+  border-bottom: 1.5px solid #bfdbfe !important;
+}
+
+.roster-duty-coverage-modal-body {
+  padding: 20px 24px 28px !important;
+  overflow-y: auto !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+}
+
+.roster-duty-coverage-modal .dc-header {
+  display: none !important;
+}
+
+.roster-duty-coverage-modal .dc-workspace {
+  gap: 16px !important;
+}
+
+.roster-duty-coverage-modal .dc-feature-note {
+  margin: 0 !important;
+  border-radius: 12px !important;
+}
+
+.roster-duty-coverage-modal .dc-binders {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+}
+
+.roster-duty-coverage-modal .dc-binder {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 12px 18px !important;
+  border-radius: 12px !important;
+  border: 1.5px solid var(--border) !important;
+  background: color-mix(in srgb, var(--panel) 90%, var(--border)) !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  transition: all 0.15s ease !important;
+}
+
+.roster-duty-coverage-modal .dc-binder.is-active {
+  border-color: #2563eb !important;
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel)) !important;
+  box-shadow: 0 0 0 1px #2563eb !important;
+}
+
+html[data-theme="light"] .roster-duty-coverage-modal .dc-binder {
+  background: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+  color: #334155 !important;
+}
+
+html[data-theme="light"] .roster-duty-coverage-modal .dc-binder.is-active {
+  background: #eff6ff !important;
+  border-color: #2563eb !important;
+  color: #1d4ed8 !important;
+}
+
+.roster-duty-coverage-modal .dc-layout {
+  display: grid !important;
+  grid-template-columns: minmax(320px, 380px) minmax(0, 1fr) !important;
+  gap: 16px !important;
+  align-items: start !important;
+}
+
+.roster-duty-coverage-modal .dc-list-panel,
+.roster-duty-coverage-modal .dc-detail {
+  border-radius: 14px !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.04) !important;
+  padding: 16px !important;
+}
+
+html[data-theme="light"] .roster-duty-coverage-modal .dc-list-panel,
+html[data-theme="light"] .roster-duty-coverage-modal .dc-detail {
+  background: #ffffff !important;
+  border-color: #e2e8f0 !important;
+}
+
+.roster-duty-coverage-modal .dc-create-panel {
+  margin-top: 16px !important;
+  padding: 18px 20px !important;
+  border-radius: 14px !important;
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--border)) !important;
+  background: color-mix(in srgb, var(--panel) 94%, var(--accent) 6%) !important;
+}
+
+html[data-theme="light"] .roster-duty-coverage-modal .dc-create-panel {
+  background: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+}
+
+@media (max-width: 860px) {
+  .roster-duty-coverage-modal .dc-layout {
+    grid-template-columns: 1fr !important;
+  }
+  .roster-duty-coverage-modal .dc-binders {
+    grid-template-columns: 1fr !important;
+  }
+}
