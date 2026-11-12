@@ -7491,3 +7491,41 @@ html[data-theme="light"] .payroll-readiness-modal__footer {
   background: #f8fafc !important;
   border-top-color: #e2e8f0 !important;
 }
+
+/* ==========================================================================
+   Payroll Setup Workflow Stepper (3-Tier Sequential Architecture)
+   ========================================================================== */
+.pd-workflow-stepper {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+}
+
+.pd-step-card {
+  position: relative;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.pd-step-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+}
+
+.pd-step-card.is-active {
+  border: 1.5px solid var(--accent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent) !important;
+  background: color-mix(in srgb, var(--panel) 96%, var(--accent) 4%) !important;
+}
+
+html[data-theme="light"] .pd-step-card.is-active {
+  background: #f0f7ff !important;
+  border-color: #2563eb !important;
+}
+
+@media (max-width: 900px) {
+  .pd-stepper-grid {
+    grid-template-columns: 1fr !important;
+  }
+}

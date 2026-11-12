@@ -130,6 +130,69 @@
 
   </div>
 
+  <!-- 1. ALUR BERURUTAN PENGATURAN & POLICY PAYROLL GMI (Workflow Stepper) -->
+  <div class="pd-workflow-stepper exec-card" id="pdWorkflowStepperCard" style="margin: 0 0 16px; border-radius: 16px; border: 1px solid var(--border); background: color-mix(in srgb, var(--panel) 94%, var(--accent) 3%); padding: 16px 20px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap;">
+      <div>
+        <h3 style="margin:0;font-size:15px;font-weight:800;color:var(--text);display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <polyline points="9 11 12 14 22 4"></polyline>
+            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+          </svg>
+          <span>Alur Berurutan Pengaturan &amp; Policy Payroll GMI</span>
+        </h3>
+        <p style="margin:2px 0 0;font-size:12.5px;color:var(--muted);">
+          Lengkapi fallback project untuk Gaji Bruto (Gross), gunakan Bulk/Personal untuk data employee, lalu kunci Kehadiran &amp; Lembur untuk Gaji Net final.
+        </p>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span class="exec-badge-pill exec-badge-pill--blue" id="pdStepperActiveScopeBadge">Langkah Aktif: 1. Scope Project</span>
+        <button type="button" class="btn secondary sm" id="btnStepperOpenGuide" style="height:32px;font-size:12px;padding:0 10px;">
+          Panduan Lengkap
+        </button>
+      </div>
+    </div>
+
+    <!-- Stepper 3-Kolom Grid -->
+    <div class="pd-stepper-grid" style="display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:12px;">
+      <!-- Step 1 -->
+      <div class="pd-step-card is-active" id="pdStepCard1" data-step-target="project" style="padding:12px 14px;border-radius:12px;border:1.5px solid var(--accent);background:var(--panel);cursor:pointer;transition:all 0.2s ease;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+          <span style="font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--accent);">Tahap 1 • Scope Project</span>
+          <span class="exec-badge-pill exec-badge-pill--blue" style="font-size:10px;">Dasar Gross</span>
+        </div>
+        <strong style="font-size:13px;color:var(--text);display:block;margin-bottom:3px;">1. Setup Project &amp; Tarif Jabatan</strong>
+        <p style="margin:0;font-size:11.5px;color:var(--muted);line-height:1.4;">
+          <strong>Fallback Global:</strong> Jadwal, cutoff, BPJS/PPh21 default, dan komponen gaji per jabatan. <em>Bila lengkap, estimasi Gaji Bruto (Gross) global sudah dapat dihasilkan tanpa menunggu absensi riil.</em>
+        </p>
+      </div>
+
+      <!-- Step 2 -->
+      <div class="pd-step-card" id="pdStepCard2" data-step-target="employee" style="padding:12px 14px;border-radius:12px;border:1px solid var(--border);background:var(--panel);cursor:pointer;transition:all 0.2s ease;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+          <span style="font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">Tahap 2 • Scope Employee</span>
+          <span class="exec-badge-pill exec-badge-pill--purple" style="font-size:10px;">Bulk &amp; Personal</span>
+        </div>
+        <strong style="font-size:13px;color:var(--text);display:block;margin-bottom:3px;">2. Setup Karyawan (Bulk &amp; Personal)</strong>
+        <p style="margin:0;font-size:11.5px;color:var(--muted);line-height:1.4;">
+          <strong>Mode Bulk:</strong> Form serupa project untuk mempercepat input massal. <strong>Mode Personal:</strong> Memvalidasi gaji khusus, PTKP, dan BPJS spesifik karyawan demi pemenuhan Gaji Net.
+        </p>
+      </div>
+
+      <!-- Step 3 -->
+      <div class="pd-step-card" id="pdStepCard3" data-step-target="readiness" style="padding:12px 14px;border-radius:12px;border:1px solid var(--border);background:var(--panel);cursor:pointer;transition:all 0.2s ease;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+          <span style="font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">Tahap 3 • Eksekusi</span>
+          <span class="exec-badge-pill exec-badge-pill--green" style="font-size:10px;">Gaji Net Final</span>
+        </div>
+        <strong style="font-size:13px;color:var(--text);display:block;margin-bottom:3px;">3. Kunci Kehadiran &amp; Generate Payroll</strong>
+        <p style="margin:0;font-size:11.5px;color:var(--muted);line-height:1.4;">
+          Pastikan Timesheet &amp; Lembur telah di-lock di modul Kehadiran. Buka <strong>Readiness Checker</strong> untuk verifikasi kesiapan Gross vs Net, lalu cetak Slip Gaji resmi.
+        </p>
+      </div>
+    </div>
+  </div>
+
   <div class="payroll-mandatory-legend" style="margin: 0 0 16px 4px; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px;">
     <span class="required-mark" style="color: #ef4444; font-weight: 800; font-size: 14px;">*</span>
     <span>Menandakan field wajib (mandatory) untuk kesiapan kalkulasi &amp; generate Payroll resmi.</span>
@@ -163,22 +226,22 @@
         <!-- Direct Result Banner (Langsung Hasil: Sudah Siap Semua / Ada yang Belum Siap / Belum Siap Semua) -->
         <div id="pdReadinessOverallBanner" class="alert info" style="margin-bottom: 18px; border-radius: 12px; font-size: 13.5px;" role="status" aria-live="polite"></div>
 
-        <!-- KPI Strip 4-Kolom -->
+        <!-- KPI Strip 4-Kolom (Tier 1 Gross vs Tier 2 Net Final) -->
         <div class="project-kpis" style="margin-bottom: 18px;">
           <div class="project-kpi" style="--kpi-strip: linear-gradient(90deg, #3b82f6, #60a5fa);">
             <span style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">Total Karyawan</span>
             <strong id="pdReadinessKpiTotal" style="font-size:24px;font-weight:850;line-height:1.15;color:var(--text);font-variant-numeric:tabular-nums;">—</strong>
             <span style="font-size:12px;font-weight:600;color:var(--muted);">Penempatan di Project</span>
           </div>
-          <div class="project-kpi" style="--kpi-strip: linear-gradient(90deg, #ef4444, #f87171);">
-            <span style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">Belum Siap (Blocker)</span>
-            <strong id="pdReadinessKpiBlocked" style="font-size:24px;font-weight:850;line-height:1.15;color:#ef4444;font-variant-numeric:tabular-nums;">—</strong>
-            <span style="font-size:12px;font-weight:600;color:var(--muted);">Perlu Dilengkapi</span>
+          <div class="project-kpi" style="--kpi-strip: linear-gradient(90deg, #3b82f6, #6366f1);">
+            <span style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">Siap Gaji Bruto (Gross)</span>
+            <strong id="pdReadinessKpiGross" style="font-size:24px;font-weight:850;line-height:1.15;color:#3b82f6;font-variant-numeric:tabular-nums;">—</strong>
+            <span style="font-size:12px;font-weight:600;color:var(--muted);">Komponen Scope Project</span>
           </div>
           <div class="project-kpi" style="--kpi-strip: linear-gradient(90deg, #10b981, #34d399);">
-            <span style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">Sudah Siap</span>
+            <span style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">Siap Gaji Net (Final)</span>
             <strong id="pdReadinessKpiReady" style="font-size:24px;font-weight:850;line-height:1.15;color:#10b981;font-variant-numeric:tabular-nums;">—</strong>
-            <span style="font-size:12px;font-weight:600;color:var(--muted);">Prasyarat Lengkap</span>
+            <span style="font-size:12px;font-weight:600;color:var(--muted);">Timesheet &amp; Lembur Locked</span>
           </div>
           <div class="project-kpi" style="--kpi-strip: linear-gradient(90deg, #8b5cf6, #a78bfa);">
             <span style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">Periode &amp; Cutoff</span>
@@ -191,14 +254,15 @@
         <div class="proj-op-filter-bar pd-readiness-toolbar" style="margin-bottom: 14px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; padding:10px 14px; border-radius:12px;">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <div class="pd-segmented-control" role="tablist" aria-label="Filter status kesiapan">
-              <button type="button" class="pd-segmented-option active" data-readiness-filter="blocked" id="btnFilterBlocked" style="color:#ef4444;font-weight:750;">🔴 Belum Siap (<span id="pdReadinessFilterBlockedCount">0</span>)</button>
-              <button type="button" class="pd-segmented-option" data-readiness-filter="ready" id="btnFilterReady" style="color:#10b981;font-weight:750;">🟢 Sudah Siap (<span id="pdReadinessFilterReadyCount">0</span>)</button>
+              <button type="button" class="pd-segmented-option active" data-readiness-filter="blocked" id="btnFilterBlocked" style="color:#ef4444;font-weight:750;">🔴 Belum Siap Net Final (<span id="pdReadinessFilterBlockedCount">0</span>)</button>
+              <button type="button" class="pd-segmented-option" data-readiness-filter="gross-only" id="btnFilterGrossOnly" style="color:#3b82f6;font-weight:750;">🟡 Siap Gross Saja (<span id="pdReadinessFilterGrossCount">0</span>)</button>
+              <button type="button" class="pd-segmented-option" data-readiness-filter="ready" id="btnFilterReady" style="color:#10b981;font-weight:750;">🟢 Siap Net Final (<span id="pdReadinessFilterReadyCount">0</span>)</button>
               <button type="button" class="pd-segmented-option" data-readiness-filter="all" id="btnFilterAll">Semua (<span id="pdReadinessFilterAllCount">0</span>)</button>
             </div>
             <input type="text" id="pdReadinessSearchInput" class="input sm" placeholder="Filter nama / NIP karyawan..." style="width:220px; height:34px; border-radius:8px; font-size:12.5px;">
           </div>
           <div style="font-size:12px; color:var(--muted);" id="pdReadinessSummaryHint">
-            Menampilkan karyawan yang belum siap generate beserta alasan kendalanya.
+            Menampilkan karyawan yang belum siap generate Net final beserta alasan kendalanya.
           </div>
         </div>
 
@@ -208,9 +272,9 @@
             <thead>
               <tr>
                 <th style="width:24%;">Karyawan &amp; Jabatan</th>
-                <th style="width:14%;">Status Kesiapan</th>
-                <th style="width:22%;">Parameter Kunci</th>
-                <th style="width:30%;">Penjelasan Kesiapan / Kendala</th>
+                <th style="width:14%;">Status Net Final</th>
+                <th style="width:18%;">Gaji Bruto (Gross)</th>
+                <th style="width:34%;">Parameter &amp; Kendala Net Final</th>
                 <th style="width:10%; text-align:center;">Aksi</th>
               </tr>
             </thead>

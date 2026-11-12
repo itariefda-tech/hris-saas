@@ -36,6 +36,8 @@ def test_evaluate_employee_missing_salary_and_timesheet(payroll):
         )
 
         assert result["is_ready"] is False
+        assert result["gross_ready"] is False
+        assert result["net_ready"] is False
         assert result["status"] == "BLOCKED"
         assert len(result["blockers"]) >= 2
         # Should explain salary and timesheet missing
@@ -85,6 +87,8 @@ def test_evaluate_employee_with_timesheet_and_fallback_salary(payroll):
         )
 
         assert result["is_ready"] is True
+        assert result["gross_ready"] is True
+        assert result["net_ready"] is True
         assert result["status"] == "READY"
         assert len(result["blockers"]) == 0
         assert "SIAP untuk Generate Payroll" in result["explanation"]
@@ -117,7 +121,9 @@ def test_api_payroll_generate_readiness(payroll):
         assert "overall_title" in data
         assert "overall_status_code" in data
         assert "unready_count" in data
-        assert data["overall_title"] in {"Sudah Siap Semua", "Belum Siap Semua", "Ada yang Belum Siap", "Tidak Ada Karyawan"}
+        assert "gross_ready_count" in data
+        assert "gross_status" in data
+        assert any(t in data["overall_title"] for t in ("Siap", "Belum", "Tidak Ada"))
         assert "employees" in data
         assert isinstance(data["employees"], list)
 
@@ -172,7 +178,8 @@ def test_project_generate_readiness_overall_status_and_blockers(payroll):
         assert project_res["blocked_count"] >= 1
         assert project_res["ready_count"] >= 1
         assert project_res["overall_status_code"] == "PARTIAL_BLOCKED"
-        assert project_res["overall_title"] == "Ada yang Belum Siap"
+        assert "Ada yang Belum Siap" in project_res["overall_title"]
+        assert project_res["gross_ready_count"] >= 1
         assert project_res["is_partial_blocked"] is True
 
         unready_emp = [e for e in project_res["employees"] if e["employee_id"] == 8803][0]

@@ -25,31 +25,31 @@
       <ol class="payroll-guide-steps">
         <li class="payroll-guide-step-card">
           <div>
-            <strong>1. Tetapkan Skema Gaji &amp; Cutoff Perusahaan/Project</strong>
-            <p>Tentukan skema perhitungan default (Prorata Kehadiran vs Pengurangan Penuh), siklus penggajian (Month-End vs Mid-Month), serta hari dan jam cut-off di tab <em>Pengaturan Existing</em>. Pengaturan ini menjadi acuan batas periode review dan perhitungan slip.</p>
+            <strong>1. Setup Policy Project &amp; Komponen Gaji Jabatan (Dasar Gaji Bruto / Gross Fallback)</strong>
+            <p>Tetapkan skema perhitungan (Prorata Kehadiran vs Pengurangan Penuh), siklus cutoff (Mid-Month vs Month-End), serta komponen gaji default per Jabatan pada <strong>Scope Project</strong>. <em>Ketika kedua form Scope Project ini lengkap, estimasi Gaji Bruto (Gross Salary) mentah/global sudah dapat dihasilkan untuk seluruh personil penempatan tanpa/sebelum memperhitungkan hari masuk riil maupun lembur jam.</em></p>
           </div>
-          <button class="btn secondary" type="button" data-payroll-open-tab="gmiSetup">Buka Pengaturan Existing</button>
+          <button class="btn primary" type="button" data-payroll-open-tab="gmiDesign">Buka Setup Scope Project</button>
         </li>
         <li class="payroll-guide-step-card">
           <div>
-            <strong>2. Periksa Kesiapan Sumber Upstream HRIS</strong>
-            <p>Atur rentang tanggal pada <em>Sumber Data</em> untuk Project terpilih, lalu lakukan pemeriksaan. Pastikan Roster &amp; Kehadiran lengkap, serta Timesheet dan Overtime telah berstatus <strong>APPROVED</strong> dan periode <strong>TERKUNCI (Lock Period)</strong> pada modul Kehadiran sebelum kalkulasi.</p>
+            <strong>2. Setup Scope Employee: Mode Bulk (Alat Bantu Cepat) &amp; Personal (Validasi Gaji Net)</strong>
+            <p>Pada <strong>Scope Employee</strong>, gunakan <strong>Mode Bulk</strong> yang memiliki struktur form serupa Scope Project sebagai tools pembantu mempercepat pengisian data massal seluruh personil dalam 1 kali simpan. Gunakan <strong>Mode Personal</strong> untuk memvalidasi komponen spesifik individu (gaji khusus/tunjangan, NIK/PTKP, kepesertaan BPJS) guna memastikan seluruh prasyarat perhitungan <strong>Gaji Net (Net Salary)</strong> terpenuhi.</p>
           </div>
-          <button class="btn secondary" type="button" data-payroll-open-tab="gmiReadiness">Buka Sumber Data</button>
+          <button class="btn secondary" type="button" data-payroll-open-tab="gmiDesign" data-payroll-scope-target="employee">Buka Scope Employee</button>
         </li>
         <li class="payroll-guide-step-card">
           <div>
-            <strong>3. Setup Policy &amp; Komponen Gaji</strong>
-            <p>Pada scope Project, atur Metode Perhitungan Gaji dan Policy, lalu tetapkan gaji pokok default per Jabatan di panel Komponen Gaji. Menyimpan Policy langsung memperbarui konfigurasi Project di database dan merekam versi resmi. Pengaturan BPJS PPU 2026 dan PPh21 yang tersimpan valid langsung digunakan mesin kalkulasi saat Generate Payroll.</p>
+            <strong>3. Sinkronisasi Upstream Presensi (Timesheet &amp; Overtime Locked)</strong>
+            <p>Pastikan data operasional kehadiran (Roster, Absensi, Cuti, Sakit, Alpa) dan Lembur telah di-review dan berstatus <strong>APPROVED</strong> serta <strong>TERKUNCI (Lock Period)</strong> pada modul Kehadiran (ADR-005). Penguncian ini mutlak diperlukan sebelum kalkulasi Gaji Net agar potongan presensi dan uang lembur per jam dihitung dari data final yang sah.</p>
           </div>
-          <button class="btn primary" type="button" data-payroll-open-tab="gmiDesign">Buka Setup Payroll</button>
+          <button class="btn secondary" type="button" data-payroll-open-tab="gmiReadiness">Buka Sumber Data Kehadiran</button>
         </li>
         <li class="payroll-guide-step-card">
           <div>
-            <strong>4. Preview Records, Penyesuaian &amp; Approval</strong>
-            <p>Pada <em>Records Existing</em>, preview slip gaji periode terpilih (berstatus draft untuk ditinjau). Periksa rincian breakdown gross-to-net (hari kerja, potongan absen/telat, BPJS, PPh21, dan lembur terkunci). Lakukan penyesuaian akhir draft Payroll jika diperlukan, kemudian lakukan <strong>Approve</strong> sesuai hak akses operasional.</p>
+            <strong>4. Tool Kesiapan Generate (Readiness Checker) &amp; Eksekusi Slip Gaji</strong>
+            <p>Gunakan tombol <strong>Readiness Generate Payroll</strong> untuk mengevaluasi status kesiapan bertingkat: verifikasi kelengkapan <strong>Gaji Bruto (Scope Project)</strong> dan <strong>Gaji Net Final (Presensi &amp; Personal)</strong>. Eksekusi kalkulasi slip gaji (secara batch atau individual), lalu tinjau breakdown gross-to-net pada tab Records Existing untuk persetujuan (Approval) akhir.</p>
           </div>
-          <button class="btn secondary" type="button" data-payroll-open-tab="gmiRecords">Preview Records Existing</button>
+          <button class="btn secondary" type="button" id="btnGuideOpenReadinessChecker">Buka Kesiapan Generate</button>
         </li>
       </ol>
 

@@ -338,20 +338,35 @@ def evaluate_employee_generate_readiness(
                     f"Payroll periode {period} untuk {emp_name} sudah berstatus 'approved' dan telah dikunci. Tidak dapat digenerate ulang."
                 )
 
-    # 8. Overall Status & Explanation
+    # 8. Tier 1 (Scope Project / Fallback): Gross Salary Readiness
+    # Gross salary can be calculated globally from base salary / position rate without real attendance/overtime
+    gross_ready = salary_ready and (salary_amount > 0)
+    gross_blockers: list[str] = []
+    if not gross_ready:
+        gross_blockers.append("Gaji Pokok / Rate Kompensasi Jabatan belum ada (Scope Project belum lengkap).")
+
+    # 9. Tier 2 (Scope Personal & Kehadiran): Net Salary Final Readiness
+    # Net salary requires gross components + approved/locked timesheet + overtime locked + statutory policies
     is_ready = len(blockers) == 0
     status = "READY" if is_ready and not warnings else "WARNING" if is_ready else "BLOCKED"
+    tier_status = "NET_READY" if is_ready else ("GROSS_READY" if gross_ready else "BLOCKED")
 
     if is_ready:
         explanation = (
-            f"Karyawan {emp_name} (Jabatan: {pos_name or 'Umum'}) SIAP untuk Generate Payroll. "
-            f"Prasyarat utama terpenuhi: {salary_label}, Timesheet #{ts_row['id'] if ts_row else '-'} "
+            f"Karyawan {emp_name} (Jabatan: {pos_name or 'Umum'}) SIAP untuk Generate Payroll (Net Final). "
+            f"Prasyarat utama terpenuhi: Gaji Bruto {salary_label}, Timesheet #{ts_row['id'] if ts_row else '-'} "
             f"approved & locked, Overtime locked."
+        )
+    elif gross_ready:
+        explanation = (
+            f"Karyawan {emp_name} (Jabatan: {pos_name or 'Umum'}) SUDAH SIAP Gaji Bruto (Gross) Rp {salary_amount:,.0f} "
+            f"({salary_label}). Namun untuk Gaji Net final masih menunggu penguncian operasional:\n"
+            + "\n".join(f"• {b}" for b in blockers)
         )
     else:
         explanation = (
             f"Karyawan {emp_name} (Jabatan: {pos_name or 'Belum Diatur'}) BELUM BISA di-generate "
-            f"karena terdapat {len(blockers)} kendala:\n"
+            f"karena komponen gaji belum diatur dan terdapat kendala operasional:\n"
             + "\n".join(f"• {b}" for b in blockers)
         )
 
@@ -363,6 +378,13 @@ def evaluate_employee_generate_readiness(
         "position_id": pos_id,
         "position_name": pos_name,
         "is_ready": is_ready,
+        "net_ready": is_ready,
+        "gross_ready": gross_ready,
+        "tier_status": tier_status,
+        "gross_amount": salary_amount,
+        "gross_source": salary_source,
+        "gross_label": salary_label,
+        "gross_blockers": gross_blockers,
         "status": status,
         "blockers": blockers,
         "warnings": warnings,
@@ -469,6 +491,40 @@ def evaluate_project_generate_readiness(
     evaluated_employees.sort(key=lambda item: (status_order.get(item["status"], 3), item["employee_name"]))
 
     total = len(evaluated_employees)
+    gross_ready_count = sum(1 for e in evaluated_employees if e.get("gross_ready"))
+    gross_blocked_count = total - gross_ready_count
+    gross_only_count = sum(1 for e in evaluated_employees if e.get("gross_ready") and not e.get("net_ready"))
+    net_ready_count = ready_count
+    net_blocked_count = blocked_count
+
+    # Check project-level setup presence
+    has_project_policy = False
+    if _table_exists(conn, "payroll_setup_configuration_revisions"):
+        rev_count = conn.execute(
+            "SELECT count(*) as cnt FROM payroll_setup_configuration_revisions WHERE tenant_id = ? AND site_id = ? AND period = ?",
+            (tenant_id, site_id, period)
+        ).fetchone()
+        has_project_policy = bool(rev_count and rev_count["cnt"] > 0)
+
+    # Tier 1 Gross Summary (Scope Project)
+    if total == 0:
+        gross_status = "EMPTY"
+        gross_title = "Tidak Ada Karyawan"
+        gross_message = f"Tidak ada karyawan aktif pada Project {site_name}."
+    elif gross_ready_count == total:
+        gross_status = "GROSS_ALL_READY"
+        gross_title = "Gaji Bruto (Gross) Siap Semua"
+        gross_message = f"Seluruh {total} karyawan telah memiliki komponen gaji (Gross Salary siap dihitung secara global)."
+    elif gross_ready_count > 0:
+        gross_status = "GROSS_PARTIAL"
+        gross_title = "Sebagian Gaji Bruto Siap"
+        gross_message = f"{gross_ready_count} dari {total} karyawan memiliki komponen gaji (Gross), {gross_blocked_count} belum memiliki gaji pokok/rate jabatan."
+    else:
+        gross_status = "GROSS_NONE"
+        gross_title = "Gaji Bruto Belum Diatur"
+        gross_message = f"Belum ada komponen gaji pokok / rate jabatan yang terpetakan untuk karyawan di Project {site_name}."
+
+    # Tier 2 Net Final & Overall Summary
     if total == 0:
         overall_status = "EMPTY"
         overall_status_code = "EMPTY"
@@ -477,23 +533,36 @@ def evaluate_project_generate_readiness(
     elif blocked_count == 0:
         overall_status = "READY"
         overall_status_code = "ALL_READY"
-        overall_title = "Sudah Siap Semua"
-        overall_message = f"Seluruh {total} karyawan pada Project {site_name} periode {period} sudah siap untuk Generate Payroll!"
+        overall_title = "Sudah Siap Semua (Net Final)"
+        overall_message = f"Seluruh {total} karyawan pada Project {site_name} periode {period} SUDAH SIAP untuk Generate Slip Gaji Net final! Prasyarat lengkap: Gaji Pokok, Timesheet approved & locked, Overtime locked."
     elif blocked_count == total:
         overall_status = "BLOCKED"
         overall_status_code = "ALL_BLOCKED"
-        overall_title = "Belum Siap Semua"
-        overall_message = (
-            f"Semua ({total}) karyawan pada Project {site_name} periode {period} belum siap untuk digenerate. "
-            f"Periksa rincian kendala per karyawan di bawah untuk melengkapi data sebelum melakukan generate."
-        )
+        if gross_ready_count == total:
+            overall_title = "Belum Siap Semua (Menunggu Kehadiran)"
+            overall_message = (
+                f"Gaji Bruto (Gross) sudah siap untuk seluruh ({total}) karyawan dari Scope Project. "
+                f"Namun untuk Gaji Net final, seluruh karyawan belum bisa digenerate karena Timesheet/Lembur belum disetujui & dikunci di modul Kehadiran."
+            )
+        elif gross_ready_count > 0:
+            overall_title = "Belum Siap Semua"
+            overall_message = (
+                f"Gaji Bruto (Gross) siap untuk {gross_ready_count} karyawan ({gross_blocked_count} belum ada gaji). "
+                f"Untuk Gaji Net final, semua ({total}) karyawan masih menunggu Timesheet/Lembur dikunci atau kelengkapan personal."
+            )
+        else:
+            overall_title = "Belum Siap Semua"
+            overall_message = (
+                f"Semua ({total}) karyawan pada Project {site_name} periode {period} belum siap untuk digenerate. "
+                f"Komponen gaji Scope Project belum diatur dan data kehadiran belum dikunci."
+            )
     else:
         overall_status = "BLOCKED"
         overall_status_code = "PARTIAL_BLOCKED"
         overall_title = "Ada yang Belum Siap"
         overall_message = (
-            f"Ada {blocked_count} dari {total} karyawan yang belum siap digenerate ({ready_count} karyawan sudah siap). "
-            f"Periksa rincian kendala karyawan di bawah untuk melengkapi data."
+            f"Ada {blocked_count} dari {total} karyawan yang belum siap digenerate Net final ({ready_count} karyawan sudah siap). "
+            f"Gaji Bruto (Gross) siap untuk {gross_ready_count} karyawan. Periksa rincian kendala karyawan di bawah."
         )
 
     return {
@@ -508,6 +577,15 @@ def evaluate_project_generate_readiness(
         "blocked_count": blocked_count,
         "unready_count": blocked_count,
         "warning_count": warning_count,
+        "gross_ready_count": gross_ready_count,
+        "gross_blocked_count": gross_blocked_count,
+        "gross_only_count": gross_only_count,
+        "gross_status": gross_status,
+        "gross_title": gross_title,
+        "gross_message": gross_message,
+        "net_ready_count": net_ready_count,
+        "net_blocked_count": net_blocked_count,
+        "has_project_policy": has_project_policy,
         "overall_status": overall_status,
         "overall_status_code": overall_status_code,
         "overall_title": overall_title,
