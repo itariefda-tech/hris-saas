@@ -7392,3 +7392,102 @@ html[data-theme="light"] .payroll-workspace .pd-filter-status-card {
     justify-content: flex-end !important;
   }
 }
+
+/* ==========================================================================
+   Payroll Generate Readiness Modal (Executive Standard)
+   ========================================================================== */
+.payroll-readiness-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  padding: 16px;
+  box-sizing: border-box;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.payroll-readiness-modal.show,
+.payroll-readiness-modal[aria-hidden="false"] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.payroll-readiness-modal .modal-card,
+.payroll-readiness-modal-card {
+  width: min(1120px, calc(100vw - 32px)) !important;
+  max-width: min(1120px, calc(100vw - 32px)) !important;
+  max-height: min(92vh, 920px) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  padding: 0 !important;
+  border-radius: 20px !important;
+  overflow: hidden !important;
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
+  background: var(--panel) !important;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3) !important;
+  transform: translateY(12px) scale(0.98);
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.payroll-readiness-modal.show .modal-card,
+.payroll-readiness-modal[aria-hidden="false"] .modal-card {
+  transform: translateY(0) scale(1);
+}
+
+html[data-theme="light"] .payroll-readiness-modal {
+  background: rgba(15, 23, 42, 0.45);
+}
+
+html[data-theme="light"] .payroll-readiness-modal .modal-card,
+html[data-theme="light"] .payroll-readiness-modal-card {
+  background: #ffffff !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.2) !important;
+}
+
+.payroll-readiness-modal__header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 16px 24px !important;
+  border-bottom: 1.5px solid rgba(37, 99, 235, 0.28) !important;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.25) 100%) !important;
+  gap: 16px !important;
+  box-sizing: border-box !important;
+}
+
+html[data-theme="light"] .payroll-readiness-modal__header {
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important;
+  border-bottom-color: #bfdbfe !important;
+}
+
+.payroll-readiness-modal__body {
+  padding: 20px 24px !important;
+  overflow-y: auto !important;
+  flex: 1 1 auto !important;
+  box-sizing: border-box !important;
+}
+
+.payroll-readiness-modal__footer {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 14px 24px !important;
+  border-top: 1px solid var(--border) !important;
+  background: color-mix(in srgb, var(--panel) 95%, var(--border)) !important;
+  border-radius: 0 0 20px 20px !important;
+}
+
+html[data-theme="light"] .payroll-readiness-modal__footer {
+  background: #f8fafc !important;
+  border-top-color: #e2e8f0 !important;
+}

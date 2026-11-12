@@ -244,16 +244,25 @@ def evaluate_employee_generate_readiness(
             )
 
     # If employee has BPJS active, check if official BPJS setup is complete
-    if bpjs_active_in_finance and _table_exists(conn, "payroll_setup_configuration_revisions"):
+    if bpjs_active_in_finance and _table_exists(conn, "payroll_setup_employee_policy_revisions"):
         # Check employee policy
         emp_bpjs_rev = conn.execute(
             """
-            SELECT id, settings_json FROM payroll_setup_configuration_revisions
-            WHERE tenant_id = ? AND site_id = ? AND scope = 'employee' AND employee_id = ?
+            SELECT id, settings_json FROM payroll_setup_employee_policy_revisions
+            WHERE tenant_id = ? AND site_id = ? AND employee_id = ?
             ORDER BY id DESC LIMIT 1
             """,
             (tenant_id, site_id, employee_id),
         ).fetchone()
+        if not emp_bpjs_rev and _table_exists(conn, "payroll_setup_configuration_revisions"):
+            emp_bpjs_rev = conn.execute(
+                """
+                SELECT id, settings_json FROM payroll_setup_configuration_revisions
+                WHERE tenant_id = ? AND site_id = ? AND period = ?
+                ORDER BY version_no DESC LIMIT 1
+                """,
+                (tenant_id, site_id, period),
+            ).fetchone()
         if not emp_bpjs_rev:
             warnings.append(
                 f"Setup BPJS Employee {emp_name} belum disimpan resmi. Generator akan menggunakan aturan default BPJS PPU 2026."
@@ -264,24 +273,38 @@ def evaluate_employee_generate_readiness(
                 bpjs_policy = settings.get("bpjs_policy") or {}
                 health_wage = float(bpjs_policy.get("health_wage") or 0)
                 tk_wage = float(bpjs_policy.get("tk_wage") or 0)
-                if health_wage <= 0 or tk_wage <= 0:
+                participation = bpjs_policy.get("participation") or {}
+                if participation.get("HEALTH") == "ACTIVE" and health_wage <= 0:
                     warnings.append(
-                        f"Nominal upah yang dilaporkan untuk BPJS Kesehatan ({health_wage:,.0f}) atau Ketenagakerjaan ({tk_wage:,.0f}) belum diisi lengkap."
+                        f"Nominal upah yang dilaporkan untuk BPJS Kesehatan belum diisi lengkap."
+                    )
+                if any(participation.get(p) == "ACTIVE" for p in ("JHT", "JKK", "JKM")) and tk_wage <= 0:
+                    warnings.append(
+                        f"Nominal upah yang dilaporkan untuk BPJS Ketenagakerjaan belum diisi lengkap."
                     )
             except Exception:
                 pass
 
     # 6. PPh21 Setup (PP58/PMK168 2026)
     tax_ready = True
-    if _table_exists(conn, "payroll_setup_configuration_revisions"):
+    if _table_exists(conn, "payroll_setup_employee_policy_revisions"):
         emp_tax_rev = conn.execute(
             """
-            SELECT id, settings_json FROM payroll_setup_configuration_revisions
-            WHERE tenant_id = ? AND site_id = ? AND scope = 'employee' AND employee_id = ?
+            SELECT id, settings_json FROM payroll_setup_employee_policy_revisions
+            WHERE tenant_id = ? AND site_id = ? AND employee_id = ?
             ORDER BY id DESC LIMIT 1
             """,
             (tenant_id, site_id, employee_id),
         ).fetchone()
+        if not emp_tax_rev and _table_exists(conn, "payroll_setup_configuration_revisions"):
+            emp_tax_rev = conn.execute(
+                """
+                SELECT id, settings_json FROM payroll_setup_configuration_revisions
+                WHERE tenant_id = ? AND site_id = ? AND period = ?
+                ORDER BY version_no DESC LIMIT 1
+                """,
+                (tenant_id, site_id, period),
+            ).fetchone()
         if emp_tax_rev:
             try:
                 settings = json.loads(emp_tax_rev["settings_json"] or "{}")
@@ -335,6 +358,7 @@ def evaluate_employee_generate_readiness(
     return {
         "employee_id": employee_id,
         "employee_name": emp_name,
+        "employee_nik": (employee.get("nik") or "") if isinstance(employee, dict) else "",
         "employee_email": emp_email,
         "position_id": pos_id,
         "position_name": pos_name,
@@ -447,15 +471,29 @@ def evaluate_project_generate_readiness(
     total = len(evaluated_employees)
     if total == 0:
         overall_status = "EMPTY"
+        overall_status_code = "EMPTY"
+        overall_title = "Tidak Ada Karyawan"
         overall_message = f"Tidak ada karyawan dengan penempatan aktif di Project {site_name} pada periode {period} ({period_start} s/d {period_end})."
     elif blocked_count == 0:
         overall_status = "READY"
-        overall_message = f"Seluruh {total} karyawan pada Project {site_name} periode {period} SIAP untuk Generate Payroll!"
+        overall_status_code = "ALL_READY"
+        overall_title = "Sudah Siap Semua"
+        overall_message = f"Seluruh {total} karyawan pada Project {site_name} periode {period} sudah siap untuk Generate Payroll!"
+    elif blocked_count == total:
+        overall_status = "BLOCKED"
+        overall_status_code = "ALL_BLOCKED"
+        overall_title = "Belum Siap Semua"
+        overall_message = (
+            f"Semua ({total}) karyawan pada Project {site_name} periode {period} belum siap untuk digenerate. "
+            f"Periksa rincian kendala per karyawan di bawah untuk melengkapi data sebelum melakukan generate."
+        )
     else:
         overall_status = "BLOCKED"
+        overall_status_code = "PARTIAL_BLOCKED"
+        overall_title = "Ada yang Belum Siap"
         overall_message = (
-            f"{blocked_count} dari {total} karyawan belum bisa di-generate. "
-            f"Periksa rincian kendala per karyawan di bawah untuk melengkapi data sebelum melakukan generate."
+            f"Ada {blocked_count} dari {total} karyawan yang belum siap digenerate ({ready_count} karyawan sudah siap). "
+            f"Periksa rincian kendala karyawan di bawah untuk melengkapi data."
         )
 
     return {
@@ -468,9 +506,15 @@ def evaluate_project_generate_readiness(
         "total_employees": total,
         "ready_count": ready_count,
         "blocked_count": blocked_count,
+        "unready_count": blocked_count,
         "warning_count": warning_count,
         "overall_status": overall_status,
+        "overall_status_code": overall_status_code,
+        "overall_title": overall_title,
         "overall_message": overall_message,
+        "is_all_ready": blocked_count == 0 and total > 0,
+        "is_all_blocked": blocked_count == total and total > 0,
+        "is_partial_blocked": 0 < blocked_count < total,
         "employees": evaluated_employees,
         "evaluated_at": datetime.now(timezone.utc).isoformat(),
     }

@@ -114,5 +114,70 @@ def test_api_payroll_generate_readiness(payroll):
         assert "ready_count" in data
         assert "blocked_count" in data
         assert "overall_status" in data
+        assert "overall_title" in data
+        assert "overall_status_code" in data
+        assert "unready_count" in data
+        assert data["overall_title"] in {"Sudah Siap Semua", "Belum Siap Semua", "Ada yang Belum Siap", "Tidak Ada Karyawan"}
         assert "employees" in data
         assert isinstance(data["employees"], list)
+
+
+def test_project_generate_readiness_overall_status_and_blockers(payroll):
+    application, actor, pid, _ = payroll
+    conn = p._db_connect()
+    try:
+        # Create 2 employees in site 50300: one ready, one blocked
+        conn.execute("""
+            INSERT INTO employees (id, tenant_id, nik, email, name, no_hp, address, gender, status_nikah, is_active)
+            VALUES (8803, 50100, 'NIK-8803', 'tester_readiness_3@test.local', 'Tester Readiness 3', '0812345680', 'Jl. Test 3', 'L', 'TK', 1)
+        """)
+        conn.execute("""
+            INSERT INTO assignments (tenant_id, employee_id, employee_user_id, site_id, start_date, status)
+            VALUES (50100, 8803, ?, 50300, '2026-01-01', 'ACTIVE')
+        """, (actor.id,))
+
+        conn.execute("""
+            INSERT INTO employees (id, tenant_id, nik, email, name, no_hp, address, gender, status_nikah, is_active)
+            VALUES (8804, 50100, 'NIK-8804', 'tester_readiness_4@test.local', 'Tester Readiness 4', '0812345681', 'Jl. Test 4', 'L', 'TK', 1)
+        """)
+        conn.execute("""
+            INSERT INTO assignments (tenant_id, employee_id, employee_user_id, site_id, start_date, status)
+            VALUES (50100, 8804, ?, 50300, '2026-01-01', 'ACTIVE')
+        """, (actor.id,))
+        conn.execute("""
+            INSERT INTO payroll_employee_profiles (employee_id, site_id, salary_base, created_at, updated_at)
+            VALUES (8804, 50300, 5500000.0, '2026-01-01', '2026-01-01')
+        """)
+        conn.execute("""
+            INSERT INTO timesheets (id, tenant_id, timesheet_key, contract_version, attendance_calculation_version, summary_json, source_calculation_ids_json, employee_id, site_id, period_start, period_end, status, locked_at, is_active, timesheet_version, created_at, updated_at)
+            VALUES (7704, 50100, 'ts-8804-2026-05', 'timesheet.v1', 'v1', '{}', '[]', 8804, 50300, '2026-04-16', '2026-05-15', 'approved', '2026-05-16 10:00:00', 1, 1, '2026-05-16', '2026-05-16')
+        """)
+        conn.execute("""
+            INSERT INTO overtime_period_locks (id, tenant_id, timesheet_id, employee_id, period_start, period_end, status, locked_at, is_active, lock_version, reason, created_at)
+            VALUES (9904, 50100, 7704, 8804, '2026-04-16', '2026-05-15', 'locked', '2026-05-16 10:00:00', 1, 1, 'UAT Lock', '2026-05-16')
+        """)
+        conn.commit()
+
+        project_res = evaluate_project_generate_readiness(
+            conn,
+            tenant_id=50100,
+            site_id=50300,
+            period="2026-05",
+            period_start="2026-04-16",
+            period_end="2026-05-15",
+            site_dict={"name": "Project UAT 50300", "payroll_cutoff_scheme": "MID_MONTH"}
+        )
+
+        assert project_res["total_employees"] >= 2
+        assert project_res["blocked_count"] >= 1
+        assert project_res["ready_count"] >= 1
+        assert project_res["overall_status_code"] == "PARTIAL_BLOCKED"
+        assert project_res["overall_title"] == "Ada yang Belum Siap"
+        assert project_res["is_partial_blocked"] is True
+
+        unready_emp = [e for e in project_res["employees"] if e["employee_id"] == 8803][0]
+        assert unready_emp["is_ready"] is False
+        assert len(unready_emp["blockers"]) >= 2
+        assert unready_emp["employee_nik"] == "NIK-8803"
+    finally:
+        conn.close()

@@ -106,7 +106,15 @@
 
 
 
-    <div class="pd-filter-toolbar__meta">
+    <div class="pd-filter-toolbar__meta" style="display:flex;align-items:center;gap:10px;">
+
+      <button type="button" class="btn primary sm" id="btnOpenPayrollReadinessModal" style="display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 14px;border-radius:10px;font-weight:700;">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+          <polyline points="22 4 12 14.01 9 11.01"/>
+        </svg>
+        <span>Readiness Generate Payroll</span>
+      </button>
 
       <div class="pd-filter-status-card">
 
@@ -127,103 +135,121 @@
     <span>Menandakan field wajib (mandatory) untuk kesiapan kalkulasi &amp; generate Payroll resmi.</span>
   </div>
 
-  <!-- TOOL READINESS GENERATE PAYROLL (Executive Standard) -->
-  <section class="gmi-panel exec-card pd-generate-readiness-card" id="pdGenerateReadinessCard" style="margin-bottom: 24px;">
-    <header class="gmi-panel-header exec-card__header exec-card__header--blue">
-      <div class="exec-card__title-wrap">
-        <div class="exec-card__icon exec-card__icon--blue">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
-            <polyline points="22 4 12 14.01 9 11.01"/>
-          </svg>
-        </div>
-        <div>
-          <h3 class="exec-card__title" style="margin:0;">Tool Kesiapan Generate Payroll (Readiness Checker)</h3>
-          <p class="exec-card__subtitle" style="margin:4px 0 0;">Evaluasi kesiapan data operasional (Gaji Pokok, Timesheet approved &amp; locked, Overtime lock, BPJS PPU 2026, PPh21) sebelum pembuatan slip gaji.</p>
-        </div>
-      </div>
-      <div style="display:flex;align-items:center;gap:10px;margin-left:auto;flex-wrap:wrap;">
-        <span class="exec-badge-pill exec-badge-pill--blue" id="pdReadinessOverallBadge">Status: Siap Diperiksa</span>
-        <button type="button" class="btn primary sm" id="btnRunGenerateReadiness" style="display:inline-flex;align-items:center;gap:6px;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <polyline points="23 4 23 10 17 10"/>
-            <polyline points="1 20 1 14 7 14"/>
-            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
-          </svg>
-          <span>Cek Kesiapan Generate</span>
-        </button>
-      </div>
-    </header>
-
-    <div class="exec-card__body">
-      <!-- KPI CARDS 4-KOLOM (Canonical Project Standard) -->
-      <div class="project-kpis" style="margin-bottom: 20px;">
-        <div class="project-kpi" style="--kpi-strip: linear-gradient(90deg, #3b82f6, #60a5fa);">
-          <span style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">Total Karyawan</span>
-          <strong id="pdReadinessKpiTotal" style="font-size:26px;font-weight:850;line-height:1.15;color:var(--text);font-variant-numeric:tabular-nums;">—</strong>
-          <span style="font-size:12px;font-weight:600;color:var(--muted);">Penempatan di Project</span>
-        </div>
-        <div class="project-kpi" style="--kpi-strip: linear-gradient(90deg, #10b981, #34d399);">
-          <span style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">Siap Generate</span>
-          <strong id="pdReadinessKpiReady" style="font-size:26px;font-weight:850;line-height:1.15;color:#10b981;font-variant-numeric:tabular-nums;">—</strong>
-          <span style="font-size:12px;font-weight:600;color:var(--muted);">Prasyarat Lengkap</span>
-        </div>
-        <div class="project-kpi" style="--kpi-strip: linear-gradient(90deg, #ef4444, #f87171);">
-          <span style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">Belum Siap / Blocker</span>
-          <strong id="pdReadinessKpiBlocked" style="font-size:26px;font-weight:850;line-height:1.15;color:#ef4444;font-variant-numeric:tabular-nums;">—</strong>
-          <span style="font-size:12px;font-weight:600;color:var(--muted);">Perlu Dilengkapi</span>
-        </div>
-        <div class="project-kpi" style="--kpi-strip: linear-gradient(90deg, #8b5cf6, #a78bfa);">
-          <span style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">Periode &amp; Cutoff</span>
-          <strong id="pdReadinessKpiPeriod" style="font-size:20px;font-weight:850;line-height:1.15;color:var(--text);">—</strong>
-          <span id="pdReadinessKpiScheme" style="font-size:12px;font-weight:600;color:var(--muted);">Skema: Tengah Bulan</span>
-        </div>
-      </div>
-
-      <!-- Ringkasan Kesimpulan / Narrative Alert -->
-      <div id="pdReadinessOverallBanner" class="alert info" style="margin-bottom: 16px; display:none;" role="status" aria-live="polite"></div>
-
-      <!-- Toolbar Filter & Search -->
-      <div class="proj-op-filter-bar pd-readiness-toolbar" style="margin-bottom: 16px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <div class="pd-segmented-control" role="tablist" aria-label="Filter status kesiapan">
-            <button type="button" class="pd-segmented-option active" data-readiness-filter="all">Semua (<span id="pdReadinessFilterAllCount">0</span>)</button>
-            <button type="button" class="pd-segmented-option" data-readiness-filter="blocked" style="color:#ef4444;font-weight:750;">Belum Siap (<span id="pdReadinessFilterBlockedCount">0</span>)</button>
-            <button type="button" class="pd-segmented-option" data-readiness-filter="ready" style="color:#10b981;font-weight:750;">Siap (<span id="pdReadinessFilterReadyCount">0</span>)</button>
+  <!-- MODAL READINESS GENERATE PAYROLL (Executive Modal Standard) -->
+  <div class="modal payroll-readiness-modal" id="payrollReadinessModal" aria-hidden="true" role="dialog" aria-labelledby="payrollReadinessModalTitle">
+    <div class="modal-card modal-large payroll-readiness-modal-card">
+      <!-- Modal Header -->
+      <div class="modal-title exec-card__header exec-card__header--blue payroll-readiness-modal__header" style="display:flex;align-items:center;justify-content:space-between;padding:16px 24px;border-bottom:1px solid var(--border);">
+        <div class="exec-card__title-wrap" style="display:flex;align-items:center;gap:12px;">
+          <div class="exec-card__icon exec-card__icon--blue">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+              <polyline points="22 4 12 14.01 9 11.01"/>
+            </svg>
           </div>
-          <input type="text" id="pdReadinessSearchInput" class="input sm" placeholder="Cari nama karyawan / NIP..." style="width:200px; height:36px; border-radius:8px;">
+          <div>
+            <h3 id="payrollReadinessModalTitle" class="exec-card__title" style="margin:0;font-size:16px;">Kesiapan Generate Payroll</h3>
+            <p class="exec-card__subtitle" id="payrollReadinessModalSubtitle" style="margin:2px 0 0;font-size:12px;">Evaluasi kesiapan data operasional (Gaji Base, Timesheet locked, Overtime locked, BPJS PPU 2026, PPh21) sebelum pembuatan slip.</p>
+          </div>
         </div>
-        <div>
-          <button type="button" class="btn primary sm" id="btnBatchGenerateFromReadiness" style="height:36px; display:none;">
+        <div style="display:flex;align-items:center;gap:10px;margin-left:auto;flex-wrap:wrap;">
+          <span class="exec-badge-pill exec-badge-pill--blue" id="pdReadinessOverallBadge">Memeriksa Kesiapan…</span>
+          <button type="button" class="payroll-profile-info-close" id="btnClosePayrollReadinessModal" aria-label="Tutup kesiapan generate">×</button>
+        </div>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="modal-body payroll-readiness-modal__body" style="padding: 20px 24px; overflow-y: auto; max-height: calc(88vh - 140px);">
+        <!-- Direct Result Banner (Langsung Hasil: Sudah Siap Semua / Ada yang Belum Siap / Belum Siap Semua) -->
+        <div id="pdReadinessOverallBanner" class="alert info" style="margin-bottom: 18px; border-radius: 12px; font-size: 13.5px;" role="status" aria-live="polite"></div>
+
+        <!-- KPI Strip 4-Kolom -->
+        <div class="project-kpis" style="margin-bottom: 18px;">
+          <div class="project-kpi" style="--kpi-strip: linear-gradient(90deg, #3b82f6, #60a5fa);">
+            <span style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">Total Karyawan</span>
+            <strong id="pdReadinessKpiTotal" style="font-size:24px;font-weight:850;line-height:1.15;color:var(--text);font-variant-numeric:tabular-nums;">—</strong>
+            <span style="font-size:12px;font-weight:600;color:var(--muted);">Penempatan di Project</span>
+          </div>
+          <div class="project-kpi" style="--kpi-strip: linear-gradient(90deg, #ef4444, #f87171);">
+            <span style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">Belum Siap (Blocker)</span>
+            <strong id="pdReadinessKpiBlocked" style="font-size:24px;font-weight:850;line-height:1.15;color:#ef4444;font-variant-numeric:tabular-nums;">—</strong>
+            <span style="font-size:12px;font-weight:600;color:var(--muted);">Perlu Dilengkapi</span>
+          </div>
+          <div class="project-kpi" style="--kpi-strip: linear-gradient(90deg, #10b981, #34d399);">
+            <span style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">Sudah Siap</span>
+            <strong id="pdReadinessKpiReady" style="font-size:24px;font-weight:850;line-height:1.15;color:#10b981;font-variant-numeric:tabular-nums;">—</strong>
+            <span style="font-size:12px;font-weight:600;color:var(--muted);">Prasyarat Lengkap</span>
+          </div>
+          <div class="project-kpi" style="--kpi-strip: linear-gradient(90deg, #8b5cf6, #a78bfa);">
+            <span style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">Periode &amp; Cutoff</span>
+            <strong id="pdReadinessKpiPeriod" style="font-size:19px;font-weight:850;line-height:1.15;color:var(--text);">—</strong>
+            <span id="pdReadinessKpiScheme" style="font-size:12px;font-weight:600;color:var(--muted);">Skema: Tengah Bulan</span>
+          </div>
+        </div>
+
+        <!-- Segmented Tab Filters & Search (Default langsung aktif pada Belum Siap bila ada blocker) -->
+        <div class="proj-op-filter-bar pd-readiness-toolbar" style="margin-bottom: 14px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; padding:10px 14px; border-radius:12px;">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <div class="pd-segmented-control" role="tablist" aria-label="Filter status kesiapan">
+              <button type="button" class="pd-segmented-option active" data-readiness-filter="blocked" id="btnFilterBlocked" style="color:#ef4444;font-weight:750;">🔴 Belum Siap (<span id="pdReadinessFilterBlockedCount">0</span>)</button>
+              <button type="button" class="pd-segmented-option" data-readiness-filter="ready" id="btnFilterReady" style="color:#10b981;font-weight:750;">🟢 Sudah Siap (<span id="pdReadinessFilterReadyCount">0</span>)</button>
+              <button type="button" class="pd-segmented-option" data-readiness-filter="all" id="btnFilterAll">Semua (<span id="pdReadinessFilterAllCount">0</span>)</button>
+            </div>
+            <input type="text" id="pdReadinessSearchInput" class="input sm" placeholder="Filter nama / NIP karyawan..." style="width:220px; height:34px; border-radius:8px; font-size:12.5px;">
+          </div>
+          <div style="font-size:12px; color:var(--muted);" id="pdReadinessSummaryHint">
+            Menampilkan karyawan yang belum siap generate beserta alasan kendalanya.
+          </div>
+        </div>
+
+        <!-- Table Karyawan & Penjelasan Mengapa Belum Bisa Digenerate -->
+        <div class="project-table-wrap" id="pdReadinessTableWrap" tabindex="0" aria-label="Tabel kesiapan generate karyawan" style="border-radius:12px; border:1px solid var(--border);">
+          <table class="pd-readiness-table" style="width:100%; border-collapse:collapse;">
+            <thead>
+              <tr>
+                <th style="width:24%;">Karyawan &amp; Jabatan</th>
+                <th style="width:14%;">Status Kesiapan</th>
+                <th style="width:22%;">Parameter Kunci</th>
+                <th style="width:30%;">Penjelasan Kesiapan / Kendala</th>
+                <th style="width:10%; text-align:center;">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="pdReadinessTableBody">
+              <tr>
+                <td colspan="5" style="text-align:center; padding:24px; color:var(--muted);">
+                  Memuat data kesiapan generate karyawan...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="modal-footer payroll-readiness-modal__footer" style="display:flex;justify-content:space-between;align-items:center;padding:12px 24px;border-top:1px solid var(--border);border-radius:0 0 20px 20px;background:color-mix(in srgb, var(--panel) 95%, var(--border));">
+        <div style="font-size:12px;color:var(--muted);" id="pdReadinessFooterEvaluatedAt">
+          Evaluasi otomatis berdasarkan data absensi, timesheet, lembur, dan policy resmi.
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <button type="button" class="btn secondary sm" id="btnRunGenerateReadiness" style="display:inline-flex;align-items:center;gap:6px;height:34px;">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <polyline points="23 4 23 10 17 10"/>
+              <polyline points="1 20 1 14 7 14"/>
+              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+            </svg>
+            <span>Cek Ulang Kesiapan</span>
+          </button>
+          <button type="button" class="btn primary sm" id="btnBatchGenerateFromReadiness" style="height:34px; display:none;">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:6px;"><polygon points="5 3 19 12 5 21 5 3"/></svg>
             <span id="btnBatchGenerateLabel">Generate Semua yang Siap</span>
           </button>
+          <button type="button" class="btn secondary sm" id="btnClosePayrollReadinessModalFooter" style="height:34px;">
+            Tutup
+          </button>
         </div>
       </div>
-
-      <!-- Table / List Karyawan & Penjelasan Mengapa Belum Bisa Digenerate -->
-      <div class="project-table-wrap" id="pdReadinessTableWrap" tabindex="0" aria-label="Tabel kesiapan generate karyawan">
-        <table class="pd-readiness-table" style="width:100%; border-collapse:collapse;">
-          <thead>
-            <tr>
-              <th style="width:24%;">Karyawan &amp; Jabatan</th>
-              <th style="width:14%;">Status Kesiapan</th>
-              <th style="width:22%;">Parameter Kunci</th>
-              <th style="width:30%;">Penjelasan Kesiapan / Kendala</th>
-              <th style="width:10%; text-align:center;">Aksi</th>
-            </tr>
-          </thead>
-          <tbody id="pdReadinessTableBody">
-            <tr>
-              <td colspan="5" style="text-align:center; padding:24px; color:var(--muted);">
-                Pilih Project dan Periode aktif di atas, lalu klik <strong>"Cek Kesiapan Generate"</strong> untuk memulai evaluasi.
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
     </div>
-  </section>
+  </div>
 
   <!-- 2. PANEL 1: PAYROLL POLICY (Readiness-style panel shell, original blue accent) -->
 
