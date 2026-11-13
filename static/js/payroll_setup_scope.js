@@ -1810,8 +1810,10 @@
       }
       const depCount = Math.max(0, parseInt(employee.number_of_dependents ?? 0, 10) || 0);
       const depLabel = `${depCount} Tanggungan`;
+      const positionName = (employee.position_name || employee.job_title || '').trim();
+      const positionLabel = positionName || 'Tanpa Jabatan';
 
-      if (term && !name.toLowerCase().includes(term) && !ptkp.toLowerCase().includes(term) && !maritalLabel.toLowerCase().includes(term) && !depLabel.toLowerCase().includes(term)) {
+      if (term && !name.toLowerCase().includes(term) && !ptkp.toLowerCase().includes(term) && !maritalLabel.toLowerCase().includes(term) && !depLabel.toLowerCase().includes(term) && !positionName.toLowerCase().includes(term)) {
         return;
       }
       visibleCount++;
@@ -1841,7 +1843,7 @@
       strong.textContent = name;
       const meta = document.createElement('span');
       meta.className = 'pd-employee-bulk-meta';
-      meta.textContent = `${maritalLabel} · ${depLabel}`;
+      meta.textContent = `${positionLabel} · ${maritalLabel} · ${depLabel}`;
       info.append(strong, meta);
 
       const tags = document.createElement('div');

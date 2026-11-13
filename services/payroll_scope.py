@@ -48,8 +48,21 @@ def resolve_employee_ptkp(conn, *, tenant_id, employee_id, period):
 
 
 def project_employees(conn, *, tenant_id, site_id, period_start, period_end):
+    clean_site_id = int(site_id) if str(site_id).isdigit() else site_id
     rows = conn.execute(
-        """SELECT e.id, e.name, e.email, e.status_nikah, e.number_of_dependents FROM employees e
+        """SELECT e.id, e.name, e.email, e.status_nikah, e.number_of_dependents,
+                  (SELECT COALESCE(NULLIF(p.name, ''), NULLIF(a.job_title, ''), '')
+                   FROM assignments a
+                   LEFT JOIN positions p ON p.id = a.position_id AND p.tenant_id = a.tenant_id AND p.deleted_at IS NULL
+                   WHERE a.employee_id = e.id AND a.tenant_id = e.tenant_id
+                     AND a.site_id = ?
+                     AND upper(a.status) IN ('ACTIVE','ENDED')
+                     AND a.start_date <= ?
+                     AND (a.end_date IS NULL OR a.end_date = '' OR a.end_date >= ?)
+                   ORDER BY CASE WHEN upper(a.status) = 'ACTIVE' THEN 0 ELSE 1 END, a.start_date DESC, a.id DESC
+                   LIMIT 1
+                  ) AS position_name
+           FROM employees e
            WHERE e.tenant_id=? AND EXISTS (
                SELECT 1 FROM assignments a JOIN sites s ON s.id=a.site_id
                WHERE a.employee_id=e.id AND a.tenant_id=e.tenant_id
@@ -58,7 +71,7 @@ def project_employees(conn, *, tenant_id, site_id, period_start, period_end):
                  AND a.start_date<=?
                  AND (a.end_date IS NULL OR a.end_date='' OR a.end_date>=?))
            ORDER BY e.name, e.id""",
-        (tenant_id, site_id, period_end, period_start),
+        (clean_site_id, period_end, period_start, tenant_id, clean_site_id, period_end, period_start),
     ).fetchall()
 
     result = []
@@ -69,6 +82,8 @@ def project_employees(conn, *, tenant_id, site_id, period_start, period_end):
             email=r['email'],
             status_nikah=r['status_nikah'] or '',
             number_of_dependents=int(r['number_of_dependents'] or 0),
+            position_name=r['position_name'] or '',
+            job_title=r['position_name'] or '',
         )
         item['ptkp_status'] = resolve_employee_ptkp(conn, tenant_id=tenant_id, employee_id=r['id'], period=period_start)
         result.append(item)
