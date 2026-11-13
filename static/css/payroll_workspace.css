@@ -3201,7 +3201,8 @@ html[data-theme="light"] .payroll-workspace .pd-employee-scope-card {
 
 }
 
-.payroll-workspace .pd-personal-employee-wrap {
+.payroll-workspace .pd-personal-employee-wrap,
+.payroll-workspace .pd-bulk-employee-wrap {
   border: none !important;
   background: transparent !important;
   padding: 0 !important;

@@ -303,28 +303,10 @@
       <div id="pdEmployeeScopePanel" data-pd-scope-panel="employee" hidden>
 
         <!-- 1. DEDICATED PANEL KONTEN: SCOPE BULK EMPLOYEE -->
-        <div class="pd-employee-scope-card pd-bulk-employee-card" id="pdBulkEmployeeScopeCard" style="border-radius:16px;border:1px solid var(--border);background:var(--panel);padding:20px;margin-bottom:16px;" hidden>
-          <div class="pd-employee-scope-header" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid var(--border);">
-            <div class="pd-employee-scope-title-wrap" style="display:flex;align-items:center;gap:12px;">
-              <span class="pd-employee-scope-icon" style="display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:10px;background:rgba(139,92,246,0.15);color:#8b5cf6;">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
-                  <circle cx="9" cy="7" r="4"/>
-                  <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
-                  <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-                </svg>
-              </span>
-              <div>
-                <strong class="pd-employee-scope-title" style="font-size:15px;color:var(--text);display:block;">Daftar Karyawan Terpilih (Bulk Selection)</strong>
-                <p class="pd-employee-scope-subtitle" style="margin:2px 0 0;font-size:12px;color:var(--muted);">
-                  Pilih beberapa atau seluruh karyawan penempatan project untuk menerapkan kebijakan dan komponen payroll secara massal.
-                </p>
-              </div>
-            </div>
-            <div style="display:flex;align-items:center;gap:8px;">
-              <span class="exec-badge-pill exec-badge-pill--purple" id="pdEmployeeModeStatusBadge">0 Employee Dipilih</span>
-              <span class="exec-badge-pill exec-badge-pill--blue">Scope: Bulk Employee</span>
-            </div>
+        <div class="pd-bulk-employee-wrap" id="pdBulkEmployeeScopeCard" style="margin-bottom:16px;" hidden>
+          <!-- Hidden compatibility elements for older script references -->
+          <div style="display:none;" aria-hidden="true">
+            <span id="pdEmployeeModeStatusBadge">0 Employee Dipilih</span>
           </div>
 
           <!-- Konten Checklist Karyawan Bulk (Panel Khusus) -->
