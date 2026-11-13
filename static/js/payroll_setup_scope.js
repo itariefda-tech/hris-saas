@@ -81,6 +81,8 @@
   const employeeSelect = root.querySelector('#pdScopeEmployeeSelect');
   const employeeStatus = root.querySelector('#pdScopeEmployeeStatus');
   const employeeRetry = root.querySelector('#pdScopeEmployeeRetry');
+  const bulkEmployeeCard = root.querySelector('#pdBulkEmployeeScopeCard');
+  const personalEmployeeCard = root.querySelector('#pdPersonalEmployeeScopeCard');
   const employeeSingleContainer = root.querySelector('#pdEmployeeSingleContainer');
   const employeeBulkContainer = root.querySelector('#pdEmployeeBulkContainer');
   const employeeBulkList = root.querySelector('#pdEmployeeBulkList');
@@ -236,64 +238,39 @@
 
   function updatePanels() {
 
-
-
     policyCard.hidden = false;
-
-
 
     projectRatesCard.hidden = activeScope !== 'project';
 
+    const isBulk = activeScope === 'employee' && employeeMode === 'bulk';
+    const isPersonal = activeScope === 'employee' && employeeMode === 'single';
+    const hasEmployeeTarget = isBulk ? selectedEmployeeIds.length > 0 : !!selectedEmployeeId;
 
-
-    const hasEmployeeTarget = activeScope === 'employee' && (employeeMode === 'bulk' ? selectedEmployeeIds.length > 0 : !!selectedEmployeeId);
-
-
+    if (bulkEmployeeCard) bulkEmployeeCard.hidden = !isBulk;
+    if (personalEmployeeCard) personalEmployeeCard.hidden = !isPersonal;
+    if (employeeSingleContainer) employeeSingleContainer.hidden = !isPersonal;
+    if (employeeBulkContainer) employeeBulkContainer.hidden = !isBulk;
 
     profileCard.hidden = (activeScope === 'employee' && !hasEmployeeTarget);
 
-
-
     scopePicker.hidden = false;
-
-
 
     policyFormPanel.hidden = (activeScope === 'employee' && !hasEmployeeTarget);
 
-
-
     employeePanel.hidden = activeScope !== 'employee';
-
-
 
     reviewPanel.hidden = false;
 
-
-
-
-
-
-
     policyCard.dataset.scope = activeScope;
 
-
-
     profileCard.dataset.scope = activeScope;
-
-
-
-
-
-
 
     profileCard.querySelectorAll('[data-project-component]').forEach(el => {
 
       el.hidden = activeScope !== 'project';
 
-    el.querySelectorAll('input, select, button').forEach(inp => { inp.disabled = activeScope !== 'project'; });
+      el.querySelectorAll('input, select, button').forEach(inp => { inp.disabled = activeScope !== 'project'; });
     });
-
-
 
     const PERSONAL_COMPONENTS = ['LOAN', 'POTONGAN_LAIN', 'BACKPAY_CANDIDATE', 'LOGISTICS_REGISTRATION'];
     const personalMsg = 'Nilai ditampilkan atau diinput pilih Employee personal';
@@ -342,35 +319,23 @@
 
     const generateSection = profileCard.querySelector('#pdEmployeeGenerateSection');
 
-
-
     const projectBanner = profileCard.querySelector('#pdProjectGenerateBanner');
-
-
+    const generateBtn = profileCard.querySelector('#btnGeneratePayroll');
 
     if (generateSection) generateSection.hidden = activeScope !== 'employee';
 
-
-
     if (projectBanner) projectBanner.hidden = activeScope !== 'project';
 
-
-
-
-
-
+    if (generateBtn) {
+      // In bulk mode, generate button must be hidden! Only Save is allowed.
+      generateBtn.hidden = (activeScope === 'project' || isBulk);
+    }
 
     const taxStatus = profileCard.querySelector('#payrollTaxStatus');
 
-
-
     const taxStatusHint = profileCard.querySelector('#payrollTaxStatusHint');
 
-
-
     if (taxStatus) taxStatus.disabled = activeScope === 'project';
-
-
 
     if (taxStatusHint) taxStatusHint.hidden = activeScope !== 'project';
 
@@ -392,15 +357,21 @@
 
     if (scopeBadge) {
       if (activeScope === 'employee') {
-        const emp = employees.find(item => String(item.id) === selectedEmployeeId);
-        if (emp) {
-          scopeBadge.textContent = `Scope: Employee (${emp.name || `ID ${emp.id}`})`;
+        if (isBulk) {
+          scopeBadge.textContent = `Scope: Bulk Employee (${selectedEmployeeIds.length} Dipilih)`;
           scopeBadge.className = 'exec-badge-pill exec-badge-pill--purple';
-          scopeBadge.title = `Policy individual untuk ${emp.name || `ID ${emp.id}`}`;
+          scopeBadge.title = `Policy massal untuk ${selectedEmployeeIds.length} Employee terpilih`;
         } else {
-          scopeBadge.textContent = 'Scope: Employee (Pilih Karyawan)';
-          scopeBadge.className = 'exec-badge-pill exec-badge-pill--amber';
-          scopeBadge.title = 'Pilih karyawan untuk mengonfigurasi policy individual';
+          const emp = employees.find(item => String(item.id) === selectedEmployeeId);
+          if (emp) {
+            scopeBadge.textContent = `Scope: Personal (${emp.name || `ID ${emp.id}`})`;
+            scopeBadge.className = 'exec-badge-pill exec-badge-pill--purple';
+            scopeBadge.title = `Policy individual untuk ${emp.name || `ID ${emp.id}`}`;
+          } else {
+            scopeBadge.textContent = 'Scope: Personal (Pilih Karyawan)';
+            scopeBadge.className = 'exec-badge-pill exec-badge-pill--amber';
+            scopeBadge.title = 'Pilih karyawan untuk mengonfigurasi policy individual';
+          }
         }
       } else {
         scopeBadge.textContent = 'Default policy';
@@ -415,154 +386,50 @@
       activeBadge.title = 'Metode ini langsung aktif pada Project dan digunakan oleh kalkulasi Generate Payroll periode ini.';
     }
 
-
-
-
-
-
-
     const profileBadge = document.getElementById('payrollSetupBadge');
-
     const profilePositionBadge = document.getElementById('payrollSetupPositionBadge');
-
-
-
     const profileSubtitle = document.getElementById('payrollSetupSubtitle');
-
-
-
     const profileHeader = document.getElementById('payrollSetupHeader');
-
-
-
     const profileIcon = document.getElementById('payrollSetupIcon');
 
-
-
     if (profileBadge && profileSubtitle) {
-
-
-
       if (activeScope === 'project') {
-
         if (profilePositionBadge) profilePositionBadge.hidden = false;
-
-
-
         profileBadge.textContent = 'Fallback Project (Default)';
-
-
-
         profileBadge.className = 'exec-badge-pill exec-badge-pill--green';
-
-
-
         profileSubtitle.textContent = 'Setup payroll sebagai fallback (default) Project: gaji pokok per Jabatan & komponen gaji.';
-
-
-
         if (profileHeader) {
-
-
-
           profileHeader.classList.remove('exec-card__header--amber');
-
-
-
           profileHeader.classList.add('exec-card__header--green');
-
-
-
         }
-
-
-
         if (profileIcon) {
-
-
-
           profileIcon.classList.remove('exec-card__icon--amber');
-
-
-
           profileIcon.classList.add('exec-card__icon--green');
-
-
-
         }
-
-
-
       } else {
-
         if (profilePositionBadge) profilePositionBadge.hidden = true;
-
-
-
-        const emp = employees.find(item => String(item.id) === selectedEmployeeId);
-
-
-
-        profileBadge.textContent = emp ? `Override Employee (${emp.name || `ID ${emp.id}`})` : 'Profile Setup (Employee)';
-
-
-
-        profileBadge.className = 'exec-badge-pill exec-badge-pill--amber';
-
-
-
-        profileSubtitle.textContent = emp
-
-
-
-          ? `Profil Existing milik ${emp.name || 'Employee'}; draft Policy Employee tidak mengubah hasil Generate.`
-
-
-
-          : 'Profil Existing milik Employee; draft Policy Employee tidak mengubah hasil Generate.';
-
-
-
+        if (isBulk) {
+          profileBadge.textContent = `Scope: Bulk Employee (${selectedEmployeeIds.length} Dipilih)`;
+          profileBadge.className = 'exec-badge-pill exec-badge-pill--purple';
+          profileSubtitle.textContent = `Konfigurasi komponen massal untuk ${selectedEmployeeIds.length} personil penempatan terpilih.`;
+        } else {
+          const emp = employees.find(item => String(item.id) === selectedEmployeeId);
+          profileBadge.textContent = emp ? `Override Employee (${emp.name || `ID ${emp.id}`})` : 'Scope: Personal Employee';
+          profileBadge.className = 'exec-badge-pill exec-badge-pill--amber';
+          profileSubtitle.textContent = emp
+            ? `Profil Existing milik ${emp.name || 'Employee'}; komponen spesifik untuk validasi Gaji Net.`
+            : 'Pilih Employee untuk melihat dan mengonfigurasi profil gaji individual.';
+        }
         if (profileHeader) {
-
-
-
           profileHeader.classList.remove('exec-card__header--green');
-
-
-
           profileHeader.classList.add('exec-card__header--amber');
-
-
-
         }
-
-
-
         if (profileIcon) {
-
-
-
           profileIcon.classList.remove('exec-card__icon--green');
-
-
-
           profileIcon.classList.add('exec-card__icon--amber');
-
-
-
         }
-
-
-
       }
-
-
-
     }
-
-
-
   }
 
 
@@ -795,70 +662,75 @@
 
 
 
+  function syncScopeInputs() {
+    scopeInputs.forEach(input => {
+      const scopeVal = input.dataset.pdSetupScope;
+      if (scopeVal === 'project') {
+        input.checked = (activeScope === 'project');
+      } else if (scopeVal === 'bulk') {
+        input.checked = (activeScope === 'employee' && employeeMode === 'bulk');
+      } else if (scopeVal === 'employee' || scopeVal === 'personal') {
+        input.checked = (activeScope === 'employee' && employeeMode === 'single');
+      }
+    });
+  }
+
   function setScope(name) {
+    let nextScope = 'project';
+    let nextMode = 'single';
 
-
-
-    const nextScope = name === 'employee' && siteId ? 'employee' : 'project';
-
-
-
-    if (nextScope !== activeScope && !requestPolicyScope(nextScope)) {
-
-
-
-      scopeInputs.forEach(input => { input.checked = input.dataset.pdSetupScope === activeScope; });
-
-
-
-      return;
-
-
-
+    if (name === 'bulk' && siteId) {
+      nextScope = 'employee';
+      nextMode = 'bulk';
+    } else if ((name === 'employee' || name === 'personal') && siteId) {
+      nextScope = 'employee';
+      nextMode = 'single';
+    } else {
+      nextScope = 'project';
+      nextMode = 'single';
     }
 
-
+    if ((nextScope !== activeScope || nextMode !== employeeMode) &&
+        !requestPolicyScope(nextScope, (nextMode === 'single' ? selectedEmployeeId : ''), nextMode, selectedEmployeeIds)) {
+      syncScopeInputs();
+      return;
+    }
 
     activeScope = nextScope;
+    employeeMode = nextMode;
 
-
-
-    selectedEmployeeId = '';
-
-
-
-    notifyProfileSelection();
-
-
-
-    scopeInputs.forEach(input => { input.checked = input.dataset.pdSetupScope === activeScope; });
-
-
-
-    updatePanels();
-
-    loadReviewDrafts();
-
-
-
-    const toolbarScope = document.getElementById('pdToolbarScopeDisplay');
-
-    if (toolbarScope) {
-
-      toolbarScope.textContent = activeScope === 'employee' ? 'Employee Level' : 'Project Level';
-
+    if (activeScope === 'project') {
+      selectedEmployeeId = '';
     }
 
+    notifyProfileSelection();
+    syncScopeInputs();
+    updatePanels();
+    loadReviewDrafts();
 
+    const toolbarScope = document.getElementById('pdToolbarScopeDisplay');
+    if (toolbarScope) {
+      if (activeScope === 'project') {
+        toolbarScope.textContent = 'Project Level';
+      } else if (employeeMode === 'bulk') {
+        toolbarScope.textContent = 'Bulk Employee Level';
+      } else {
+        toolbarScope.textContent = 'Personal Employee Level';
+      }
+    }
 
-    if (activeScope === 'employee') loadEmployees();
+    if (typeof window.updateStepperActiveState === 'function') {
+      window.updateStepperActiveState(activeScope === 'project' ? 'project' : (employeeMode === 'bulk' ? 'bulk' : 'personal'));
+    }
 
-
-
-    else cancelEmployeeRequests();
-
-
-
+    if (activeScope === 'employee') {
+      loadEmployees(selectedEmployeeId);
+      if (employeeMode === 'bulk') {
+        renderBulkEmployeeList(employeeBulkSearch?.value || '');
+      }
+    } else {
+      cancelEmployeeRequests();
+    }
   }
 
 
@@ -2057,6 +1929,9 @@
         ? 'Mode Bulk: Aktif'
         : 'Mode Bulk: Nonaktif (1 Employee)';
     }
+    syncScopeInputs();
+    if (bulkEmployeeCard) bulkEmployeeCard.hidden = employeeMode !== 'bulk';
+    if (personalEmployeeCard) personalEmployeeCard.hidden = employeeMode === 'bulk';
     if (employeeSingleContainer) employeeSingleContainer.hidden = employeeMode === 'bulk';
     if (employeeBulkContainer) employeeBulkContainer.hidden = employeeMode !== 'bulk';
     if (employeeModeStatusBadge) {

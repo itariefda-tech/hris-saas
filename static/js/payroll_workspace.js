@@ -313,30 +313,28 @@
 
 
 
+    const isBulkScope = Boolean(document.querySelector('[data-pd-setup-scope="bulk"]')?.checked);
     const btnGenerate = document.getElementById('btnGeneratePayroll');
 
-
-
     if (btnGenerate) {
-
-
-
-      btnGenerate.disabled = isProjectScope || !payrollCanManage || profileBusy || !profileReady || !savedProfileSignature ||
-
-
-
+      btnGenerate.hidden = isProjectScope || isBulkScope;
+      btnGenerate.disabled = isProjectScope || isBulkScope || !payrollCanManage || profileBusy || !profileReady || !savedProfileSignature ||
         currentProfileSignature() !== savedProfileSignature;
 
-
-
       if (isProjectScope) btnGenerate.title = 'Generate dilakukan pada Scope Employee';
-
-
-
+      else if (isBulkScope) btnGenerate.title = 'Mode Bulk hanya untuk menyimpan setup massal. Generate slip dilakukan di Scope Personal atau Readiness Checker.';
       else btnGenerate.removeAttribute('title');
+    }
 
-
-
+    const btnSaveText = document.getElementById('btnSavePayrollProfileText');
+    if (btnSaveText) {
+      if (isProjectScope) {
+        btnSaveText.textContent = 'Simpan Profil Project';
+      } else if (isBulkScope) {
+        btnSaveText.textContent = 'Simpan Konfigurasi Bulk';
+      } else {
+        btnSaveText.textContent = 'Simpan Profil Employee';
+      }
     }
 
 
@@ -998,6 +996,17 @@
 
       return;
 
+    }
+
+    const isBulkScope = Boolean(document.querySelector('[data-pd-setup-scope="bulk"]')?.checked);
+    if (isBulkScope) {
+      const policySaveBtn = document.getElementById('pdPolicySave');
+      if (policySaveBtn) {
+        policySaveBtn.click();
+      } else {
+        showAlert('Silakan simpan konfigurasi melalui tombol Simpan pada panel Kebijakan Payroll.', 'info');
+      }
+      return;
     }
 
     if (!profileReady || profileBusy || !payrollCanManage) return;

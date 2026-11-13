@@ -94,7 +94,7 @@
         stepperActiveBadge.textContent = 'Langkah Aktif: 1. Scope Project (Dasar Gross)';
         stepperActiveBadge.className = 'exec-badge-pill exec-badge-pill--blue';
       }
-    } else if (scope === 'employee') {
+    } else if (scope === 'bulk') {
       stepCard1.classList.remove('is-active');
       stepCard1.style.border = '1px solid var(--border)';
       stepCard2.classList.add('is-active');
@@ -102,10 +102,10 @@
       stepCard3?.classList.remove('is-active');
       if (stepCard3) stepCard3.style.border = '1px solid var(--border)';
       if (stepperActiveBadge) {
-        stepperActiveBadge.textContent = 'Langkah Aktif: 2. Scope Employee (Bulk / Personal)';
+        stepperActiveBadge.textContent = 'Langkah Aktif: 2. Scope Bulk Employee (Akselerasi Input)';
         stepperActiveBadge.className = 'exec-badge-pill exec-badge-pill--purple';
       }
-    } else if (scope === 'readiness') {
+    } else if (scope === 'employee' || scope === 'personal') {
       stepCard1.classList.remove('is-active');
       stepCard1.style.border = '1px solid var(--border)';
       stepCard2.classList.remove('is-active');
@@ -113,11 +113,12 @@
       stepCard3?.classList.add('is-active');
       if (stepCard3) stepCard3.style.border = '1.5px solid #10b981';
       if (stepperActiveBadge) {
-        stepperActiveBadge.textContent = 'Langkah Aktif: 3. Kesiapan & Generate Slip';
+        stepperActiveBadge.textContent = 'Langkah Aktif: 3. Scope Personal (Validasi Gaji Net)';
         stepperActiveBadge.className = 'exec-badge-pill exec-badge-pill--green';
       }
     }
   }
+  window.updateStepperActiveState = updateStepperActiveState;
 
   // Bind Stepper Cards
   stepCard1?.addEventListener('click', () => {
@@ -137,6 +138,22 @@
       alert('Silakan pilih Project terlebih dahulu pada filter lokasi di atas.');
       return;
     }
+    const bulkRadio = document.querySelector('input[name="pd_setup_scope"][value="bulk"]')
+      || document.querySelector('[data-pd-setup-scope="bulk"]');
+    if (bulkRadio && !bulkRadio.disabled) {
+      bulkRadio.checked = true;
+      bulkRadio.dispatchEvent(new Event('change', { bubbles: true }));
+      bulkRadio.click();
+    }
+    updateStepperActiveState('bulk');
+  });
+
+  stepCard3?.addEventListener('click', () => {
+    const siteId = getSiteId();
+    if (!siteId) {
+      alert('Silakan pilih Project terlebih dahulu pada filter lokasi di atas.');
+      return;
+    }
     const empRadio = document.querySelector('input[name="pd_setup_scope"][value="employee"]')
       || document.querySelector('[data-pd-setup-scope="employee"]');
     if (empRadio && !empRadio.disabled) {
@@ -144,12 +161,7 @@
       empRadio.dispatchEvent(new Event('change', { bubbles: true }));
       empRadio.click();
     }
-    updateStepperActiveState('employee');
-  });
-
-  stepCard3?.addEventListener('click', () => {
-    updateStepperActiveState('readiness');
-    openModal();
+    updateStepperActiveState('personal');
   });
 
   btnStepperOpenGuide?.addEventListener('click', () => {
@@ -186,7 +198,14 @@
   });
 
   window.addEventListener('payroll-policy-scope-change', (e) => {
-    updateStepperActiveState(e.detail?.scope || 'project');
+    const detail = e.detail || {};
+    if (detail.scope === 'project') {
+      updateStepperActiveState('project');
+    } else if (detail.mode === 'bulk') {
+      updateStepperActiveState('bulk');
+    } else {
+      updateStepperActiveState('personal');
+    }
   });
 
   // --- Modal Open & Close Functions ---
