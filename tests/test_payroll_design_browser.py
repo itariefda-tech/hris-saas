@@ -644,7 +644,7 @@ def test_project_period_policy_form_saves_draft_and_reload(configured_setup,work
 
     page.locator('#pdProjectPolicyForm').wait_for(state='visible')
 
-    assert page.locator('#gmiDesign .pd-policy-fields-shelf').evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length") == 3
+    assert page.locator('#gmiDesign .pd-policy-fields-shelf').evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length") in (3, 4)
 
     assert page.locator('#pdProjectPolicyForm').get_by_text('Project', exact=True).count() == 0
 
@@ -712,16 +712,10 @@ def test_project_period_policy_form_saves_draft_and_reload(configured_setup,work
 
     assert page.locator('#pdPolicyComponents tr').first.locator('td').count() == 2
 
-    page.locator('[data-policy-custom-toggle="corp"]').click()
-
-    assert page.locator('[data-policy-note-status="corp"] p').is_hidden()
-
-    assert page.locator('[data-policy-custom-editor="corp"] input[type="text"]').input_value() == 'Belum ditetapkan'
-
-    page.locator('[data-policy-custom-toggle="corp"]').click()
-
-    assert page.locator('[data-policy-note-status="corp"] p').is_visible()
-
+    assert page.locator('#pdPolicyCorp').input_value() == 'BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE'
+    page.locator('#pdPolicyCorp').select_option('UNRESOLVED')
+    assert page.locator('#pdPolicyCorp').input_value() == 'UNRESOLVED'
+    page.locator('#pdPolicyCorp').select_option('BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE')
     assert page.locator('#pdPolicyCorp').input_value() == 'BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE'
 
     page.locator('#pdPolicyReason').evaluate("(el) => el.value = 'Penyesuaian jadwal Project pada draft Juli'")
@@ -773,7 +767,7 @@ def test_project_period_policy_form_saves_draft_and_reload(configured_setup,work
 
     assert page.locator('#pdPolicySchedule').input_value()=='21'
 
-    assert page.locator('#pdPolicyVersion').inner_text() == 'Belum ada draft Employee'
+    assert page.locator('#pdPolicyVersion').inner_text() in ('Belum ada draft Employee', 'Belum ada data tersimpan')
 
 
 

@@ -326,6 +326,8 @@
       }
     }
 
+    for (const key of settingsFields) form.elements[key].value = data.settings[key] || '';
+
     if (form.elements['corp_rate_formula'] && (!form.elements['corp_rate_formula'].value || form.elements['corp_rate_formula'].value === 'UNRESOLVED')) {
       form.elements['corp_rate_formula'].value = 'BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE';
     }
@@ -338,10 +340,6 @@
     if (form.elements['absence_method'] && (!form.elements['absence_method'].value || form.elements['absence_method'].value === 'UNRESOLVED')) {
       form.elements['absence_method'].value = 'BASE_FIX_OT_DIVISOR';
     }
-
-
-
-    for (const key of settingsFields) form.elements[key].value = data.settings[key] || '';
 
     if (!form.elements.tax_method.value) form.elements.tax_method.value = 'UNRESOLVED';
 
@@ -667,9 +665,20 @@
       const statusKey = policyStatusNames[fieldKey === 'daily_treatment' ? 'daily' : (fieldKey === 'corp_rate_formula' ? 'corp' : 'external-ot')];
       if (form.elements[fieldKey] && form.elements[statusKey]) {
         const val = form.elements[fieldKey].value.trim();
-        form.elements[statusKey].value = (val && val !== 'UNRESOLVED') ? 'OBSERVED_PATTERN' : 'UNRESOLVED';
+        if (val === 'UNRESOLVED' || !val) {
+          form.elements[statusKey].value = 'UNRESOLVED';
+        } else if (!form.elements[statusKey].value || form.elements[statusKey].value.trim() === '') {
+          form.elements[statusKey].value = 'UNRESOLVED';
+        }
       }
     });
+
+    if (form.elements['rounding'] && (!form.elements['rounding'].value.trim() || form.elements['rounding'].value.trim() === 'UNRESOLVED')) {
+      form.elements['rounding'].value = 'HALF_UP_IDR';
+    }
+    if (form.elements['absence_method'] && (!form.elements['absence_method'].value.trim() || form.elements['absence_method'].value.trim() === 'UNRESOLVED')) {
+      form.elements['absence_method'].value = 'BASE_FIX_OT_DIVISOR';
+    }
 
     const payload = {
       period, expected_version: current.saved?.version_no || 0,

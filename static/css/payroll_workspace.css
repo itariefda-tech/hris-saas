@@ -3582,6 +3582,9 @@ html[data-theme="light"] .payroll-workspace .pd-scope-kpi {
 
 #gmiDesign .pd-policy-notes,
 #gmiDesign .pd-policy-bpjs-card,
+#gmiDesign #pdBpjsSetup,
+#gmiDesign #pdPph21Setup,
+#gmiDesign .pd-sub-card,
 #gmiDesign #pdProjectPolicyForm .pd-toolbar {
   grid-column: 1 / -1;
 }
