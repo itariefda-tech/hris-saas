@@ -462,6 +462,10 @@
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>
             <span>Refresh</span>
           </button>
+          <button class="btn secondary report-export-btn-icon logistics-export-pdf-recap-btn" id="logisticsExportPdfRecapBtn" data-logistics-export-pdf-recap-trigger type="button" aria-haspopup="dialog" aria-expanded="false" title="Ekspor Rekap Logistik ke PDF">
+            <svg class="pkwt-pdf-icon" aria-hidden="true" viewBox="0 0 28 24" focusable="false" width="17" height="15"><path d="M5 1.5h11l6 6v15H5z" fill="#dc2626" stroke="#dc2626" stroke-width="1.2" stroke-linejoin="round"/><path d="M16 1.5v6h6" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/><text x="7.1" y="18" fill="#ffffff" stroke="none" font-size="7" font-family="Arial,sans-serif" font-weight="800" letter-spacing=".15px">PDF</text></svg>
+            <span>Ekspor PDF</span>
+          </button>
         </div>
 
         <div class="pkwt-table-wrap project-table-wrap">
@@ -485,6 +489,84 @@
         </div>
       </div>
     </article>
+
+    <dialog id="logisticsExportPdfRecapDialog" class="report-export-dialog" data-logistics-export-pdf-recap-dialog aria-labelledby="logisticsExportPdfRecapTitle">
+      <form class="report-export-form" method="post" action="{{ url_for('admin.project_logistics_export_pdf' if project_context else 'admin.logistics_export_pdf', site_id=project_context.site_id if project_context else none) }}" target="_blank" data-logistics-export-pdf-recap-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <header class="report-export-header">
+          <h3 class="report-export-title" id="logisticsExportPdfRecapTitle">Ekspor PDF Rekap Logistik &amp; Registrasi</h3>
+          <p class="report-export-subtitle">Sesuaikan filter data dan tentukan kolom yang ingin dicantumkan pada rekap form ceklist proses kepegawaian.</p>
+        </header>
+
+        <section class="report-export-section">
+          <div class="report-export-section-title">Filter Data Rekap</div>
+          <div class="report-export-grid">
+            <div class="report-export-field">
+              <label for="export-logistics-site">Project / Site</label>
+              <select class="input" id="export-logistics-site" name="site_id">
+                <option value="">Semua Project</option>
+                {% for s in sites %}
+                <option value="{{ s.id }}" {% if (selected_site and selected_site.id == s.id) or (assignment_filters.site_id == s.id|string) %}selected{% endif %}>{{ s.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="report-export-field">
+              <label for="export-logistics-status">Status Logistik</label>
+              <select class="input" id="export-logistics-status" name="status">
+                <option value="">Semua Status</option>
+                <option value="LENGKAP">Logistik Lengkap</option>
+                <option value="KURANG">Logistik Kurang</option>
+              </select>
+            </div>
+            <div class="report-export-field" style="grid-column: 1 / -1;">
+              <label for="export-logistics-search">Kata Kunci Pencarian</label>
+              <input class="input" id="export-logistics-search" name="search" placeholder="Cari NIK, nama employee, project/site..." />
+            </div>
+          </div>
+        </section>
+
+        <section class="report-export-section">
+          <div class="report-export-section-title">
+            <span>Pilih Kolom Rekap</span>
+            <div style="display:inline-flex;gap:6px;">
+              <button type="button" class="btn secondary" data-action="select-all" style="padding:2px 8px;font-size:11px;min-height:24px;height:24px;">Pilih Semua</button>
+              <button type="button" class="btn secondary" data-action="deselect-all" style="padding:2px 8px;font-size:11px;min-height:24px;height:24px;">Hapus Semua</button>
+            </div>
+          </div>
+          <div class="report-export-columns-wrap">
+            <div class="report-export-columns-grid">
+              {% set log_cols = [
+                ("no", "No", true),
+                ("name", "Nama Employee", true),
+                ("nik", "NIK", true),
+                ("site", "Project / Site", true),
+                ("position", "Jabatan", true),
+                ("date", "Tanggal Form", true),
+                ("total_fee", "Total Biaya (DP)", true),
+                ("remaining_balance", "Sisa Piutang (Cicilan)", true),
+                ("status", "Status Logistik", true),
+                ("induction", "Induksi Operasional", true)
+              ] %}
+              {% for c_key, c_label, c_checked in log_cols %}
+              <label class="report-export-col-option">
+                <input type="checkbox" name="columns" value="{{ c_key }}" {% if c_checked %}checked{% endif %} />
+                <span>{{ c_label }}</span>
+              </label>
+              {% endfor %}
+            </div>
+          </div>
+          <div class="report-export-column-error" style="display:none;color:#ef4444;font-size:12px;margin-top:4px;">Pilih minimal 1 kolom untuk diekspor ke PDF.</div>
+        </section>
+
+        <footer class="report-export-actions">
+          <button class="btn secondary" type="button" data-logistics-export-cancel>Batal</button>
+          <button class="btn primary pkwt-btn-with-icon" type="submit">
+            <svg class="pkwt-pdf-icon" aria-hidden="true" viewBox="0 0 28 24" focusable="false" width="18" height="15"><path d="M5 1.5h11l6 6v15H5z" fill="#dc2626" stroke="#dc2626" stroke-width="1.2" stroke-linejoin="round"/><path d="M16 1.5v6h6" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/><text x="7.1" y="18" fill="#ffffff" stroke="none" font-size="7" font-family="Arial,sans-serif" font-weight="800" letter-spacing=".15px">PDF</text></svg>
+            <span>Unduh PDF</span>
+          </button>
+        </footer>
+      </form>
+    </dialog>
 
     <!-- Detail Box -->
     <section class="card exec-card logistics-card logistics-detail-box" data-logistics-detail hidden></section>
@@ -1007,6 +1089,70 @@
       clearTimeout(timer);
       timer = setTimeout(renderRows, 300);
     };
+  }
+
+  const logRecapBtn = root.querySelector('[data-logistics-export-pdf-recap-trigger]');
+  const logRecapDialog = document.getElementById('logisticsExportPdfRecapDialog');
+  if (logRecapBtn && logRecapDialog) {
+    const cancelBtn = logRecapDialog.querySelector('[data-logistics-export-cancel]');
+    const selectAllBtn = logRecapDialog.querySelector("[data-action='select-all']");
+    const deselectAllBtn = logRecapDialog.querySelector("[data-action='deselect-all']");
+    const colError = logRecapDialog.querySelector('.report-export-column-error');
+    const exportForm = logRecapDialog.querySelector('form');
+
+    logRecapBtn.addEventListener('click', () => {
+      const dlgSearch = logRecapDialog.querySelector('#export-logistics-search');
+      const dlgStatus = logRecapDialog.querySelector('#export-logistics-status');
+      const dlgSite = logRecapDialog.querySelector('#export-logistics-site');
+
+      if (searchInput && dlgSearch) dlgSearch.value = searchInput.value;
+      if (filterSelect && dlgStatus) dlgStatus.value = filterSelect.value;
+      if (projectSiteId && dlgSite) dlgSite.value = projectSiteId;
+
+      if (typeof logRecapDialog.showModal === 'function') {
+        logRecapDialog.showModal();
+      } else {
+        logRecapDialog.setAttribute('open', '');
+      }
+    });
+
+    if (cancelBtn) {
+      cancelBtn.addEventListener('click', () => {
+        if (typeof logRecapDialog.close === 'function') {
+          logRecapDialog.close();
+        } else {
+          logRecapDialog.removeAttribute('open');
+        }
+      });
+    }
+
+    if (selectAllBtn) {
+      selectAllBtn.addEventListener('click', () => {
+        logRecapDialog.querySelectorAll("input[name='columns']").forEach(i => i.checked = true);
+        if (colError) colError.style.display = 'none';
+      });
+    }
+
+    if (deselectAllBtn) {
+      deselectAllBtn.addEventListener('click', () => {
+        logRecapDialog.querySelectorAll("input[name='columns']").forEach(i => i.checked = false);
+      });
+    }
+
+    if (exportForm) {
+      exportForm.addEventListener('submit', (e) => {
+        const checked = logRecapDialog.querySelectorAll("input[name='columns']:checked");
+        if (checked.length === 0) {
+          e.preventDefault();
+          if (colError) colError.style.display = 'block';
+          return false;
+        }
+        if (colError) colError.style.display = 'none';
+        setTimeout(() => {
+          if (typeof logRecapDialog.close === 'function') logRecapDialog.close();
+        }, 500);
+      });
+    }
   }
 
   syncLogisticsItemStates();

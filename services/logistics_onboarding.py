@@ -662,7 +662,9 @@ def list_checklists(
     tenant_id: Optional[int] = None,
     site_id: Optional[int] = None,
     employee_id: Optional[int] = None,
-    limit: int = 100,
+    search: Optional[str] = None,
+    completeness_status: Optional[str] = None,
+    limit: Optional[int] = 100,
     offset: int = 0,
 ) -> List[Dict[str, Any]]:
     """List onboarding checklists with optional filters."""
@@ -692,9 +694,19 @@ def list_checklists(
     if employee_id:
         query += " AND c.employee_id = ?"
         params.append(employee_id)
+    if completeness_status:
+        query += " AND upper(c.completeness_status) = ?"
+        params.append(str(completeness_status).strip().upper())
+    if search:
+        q = f"%{str(search).strip()}%"
+        query += " AND (e.name LIKE ? OR e.nik LIKE ? OR c.candidate_name LIKE ? OR c.project_name LIKE ? OR s.name LIKE ?)"
+        params.extend([q] * 5)
 
-    query += " ORDER BY c.id DESC LIMIT ? OFFSET ?"
-    params.extend([limit, offset])
+    if limit is not None:
+        query += " ORDER BY c.id DESC LIMIT ? OFFSET ?"
+        params.extend([limit, offset])
+    else:
+        query += " ORDER BY c.id DESC"
 
     rows = conn.execute(query, params).fetchall()
     result = []

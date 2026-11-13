@@ -7171,7 +7171,16 @@ def create_app() -> Flask:
                     emp_row = conn.execute("SELECT id FROM employees WHERE email = ? AND tenant_id = ? LIMIT 1", (getattr(user, "email", ""), tenant_id)).fetchone()
                     if emp_row:
                         emp_id = int(emp_row["id"])
-                data = logistics_onboarding.list_checklists(conn, tenant_id=tenant_id, site_id=site_id, employee_id=emp_id)
+                search_arg = request.args.get("search")
+                status_arg = request.args.get("completeness_status") or request.args.get("status")
+                data = logistics_onboarding.list_checklists(
+                    conn,
+                    tenant_id=tenant_id,
+                    site_id=site_id,
+                    employee_id=emp_id,
+                    search=search_arg,
+                    completeness_status=status_arg,
+                )
                 return jsonify(ok=True, data=data), 200
             else:
                 payload = request.get_json(silent=True) or {}
@@ -14511,7 +14520,13 @@ CLIENT_ADMIN_ROTATION_ENDPOINTS = {
     "admin.project_workforce",
     "admin.project_workforce_view",
     "admin.project_pkwt",
+    "admin.project_pkwt_export_pdf",
+    "admin.pkwt_export_pdf",
     "admin.project_logistics",
+    "admin.project_logistics_export_pdf",
+    "admin.logistics_export_pdf",
+    "admin.project_assignments_export_pdf",
+    "admin.assignments_export_pdf",
     "admin.project_employee_capabilities",
     "admin.project_scheduling",
     "admin.project_shift",
@@ -95888,6 +95903,367 @@ def admin_bp() -> Blueprint:
         action_verb = "diakhiri" if action == "end" else "diarsipkan"
         flash(f"{success_count} penempatan berhasil {action_verb}.")
         return redirect(_project_action_return("admin.assignments"))
+
+    @bp.route("/projects/<int:site_id>/assignments/export-pdf", methods=["GET", "POST"], endpoint="project_assignments_export_pdf")
+    @bp.route("/assignments/export-pdf", methods=["GET", "POST"], endpoint="assignments_export_pdf")
+    def assignments_export_pdf(site_id: int | None = None):
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        client_scope = _client_admin_client_id(user)
+
+        req_data = (request.get_json(silent=True) if request.is_json else None) or request.form or request.args
+
+        target_site_id = site_id
+        if target_site_id is None:
+            raw_site = req_data.get("site_id")
+            if raw_site and str(raw_site).isdigit():
+                target_site_id = int(raw_site)
+
+        if user.role == "client_admin" and target_site_id:
+            _require_client_admin_site(user, target_site_id)
+
+        position_id = None
+        raw_pos = req_data.get("position_id")
+        if raw_pos and str(raw_pos).isdigit():
+            position_id = int(raw_pos)
+
+        status = (req_data.get("status") or "").strip().upper() or None
+        if status not in {"ACTIVE", "ENDED"}:
+            status = None
+
+        date_mode = (req_data.get("date_mode") or "date").strip().lower()
+        filter_date = (req_data.get("filter_date") or "").strip()
+        filter_month = (req_data.get("filter_month") or "").strip()
+        filter_year = (req_data.get("filter_year") or "").strip()
+        period_start = (req_data.get("period_start") or "").strip() or None
+        period_end = (req_data.get("period_end") or "").strip() or None
+
+        if not (period_start and period_end):
+            try:
+                if date_mode == "date" and filter_date:
+                    sel_d = date.fromisoformat(filter_date)
+                    period_start = period_end = sel_d.isoformat()
+                elif date_mode == "month" and re.fullmatch(r"\d{4}-\d{2}", filter_month):
+                    y_v, m_v = (int(v) for v in filter_month.split("-"))
+                    period_start = date(y_v, m_v, 1).isoformat()
+                    period_end = date(y_v, m_v, calendar.monthrange(y_v, m_v)[1]).isoformat()
+                elif date_mode == "year" and re.fullmatch(r"\d{4}", filter_year):
+                    y_v = int(filter_year)
+                    period_start = date(y_v, 1, 1).isoformat()
+                    period_end = date(y_v, 12, 31).isoformat()
+            except (ValueError, TypeError):
+                pass
+
+        raw_cols = None
+        if request.is_json and request.get_json(silent=True):
+            raw_cols = request.get_json(silent=True).get("columns")
+        if not raw_cols and request.form:
+            raw_cols = request.form.getlist("columns")
+        if not raw_cols and request.args:
+            raw_cols = request.args.getlist("columns") or request.args.get("columns")
+
+        if isinstance(raw_cols, str):
+            selected_col_keys = [k.strip() for k in raw_cols.split(",") if k.strip()]
+        elif isinstance(raw_cols, (list, tuple, set)):
+            selected_col_keys = [str(k).strip() for k in raw_cols if str(k).strip()]
+        else:
+            selected_col_keys = []
+
+        from services.report_export_pdf import (
+            ASSIGNMENT_COLUMNS,
+            build_assignment_data_rows,
+            render_recap_pdf,
+        )
+
+        if not selected_col_keys:
+            selected_col_keys = list(ASSIGNMENT_COLUMNS.keys())
+
+        active_columns = [
+            ASSIGNMENT_COLUMNS[k]
+            for k in selected_col_keys
+            if k in ASSIGNMENT_COLUMNS
+        ]
+        if not active_columns:
+            active_columns = list(ASSIGNMENT_COLUMNS.values())
+
+        raw_assignments = _list_assignments(
+            limit=None,
+            client_id=client_scope,
+            site_id=target_site_id,
+            tenant_id=tenant_id,
+            status=status,
+            position_id=position_id,
+            period_start=period_start,
+            period_end=period_end,
+        )
+
+        data_rows = build_assignment_data_rows(raw_assignments)
+
+        identity = _tenant_document_identity(tenant_id, site_id=target_site_id)
+        company_name = identity.get("display_name")
+        if not company_name or company_name == "-":
+            company_name = "PT. GRUP MITRA INDONESIA"
+
+        site_name = "Semua Project"
+        if target_site_id:
+            sites = _list_sites_for_user_scope(user, client_scope=client_scope)
+            s_obj = next((s for s in sites if int(s.get("id") or 0) == target_site_id), None)
+            if s_obj and s_obj.get("name"):
+                site_name = s_obj["name"]
+
+        filters_info = [
+            ("Project / Site", site_name),
+            ("Status", status or "Semua Status"),
+        ]
+        if position_id:
+            conn = _db_connect()
+            try:
+                p_row = conn.execute("SELECT name FROM positions WHERE id = ?", (position_id,)).fetchone()
+                pos_label = p_row["name"] if p_row else str(position_id)
+            finally:
+                conn.close()
+            filters_info.append(("Jabatan", pos_label))
+        if period_start and period_end:
+            filters_info.append(("Periode", f"{period_start} s/d {period_end}"))
+        elif period_start:
+            filters_info.append(("Mulai Sejak", period_start))
+
+        user_name = getattr(user, "name", None) or getattr(user, "email", "Admin")
+
+        pdf_bytes = render_recap_pdf(
+            title="REKAPITULASI PENEMPATAN ASSIGNMENT",
+            subtitle=f"Rekap Penempatan Kerja Pegawai  ·  Project: {site_name}",
+            company_name=company_name,
+            filters_info=filters_info,
+            columns=active_columns,
+            data_rows=data_rows,
+            user_name=user_name,
+        )
+
+        filename = f"Rekap_Assignment_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+        return Response(
+            pdf_bytes,
+            mimetype="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+
+    @bp.route("/projects/<int:site_id>/pkwt/export-pdf", methods=["GET", "POST"], endpoint="project_pkwt_export_pdf")
+    @bp.route("/pkwt/export-pdf", methods=["GET", "POST"], endpoint="pkwt_export_pdf")
+    def pkwt_export_recap_pdf(site_id: int | None = None):
+        from services import pkwt
+        from services.report_export_pdf import (
+            PKWT_COLUMNS,
+            build_pkwt_data_rows,
+            render_recap_pdf,
+        )
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        if not _effective_permissions_for(user).get("pkwt_view"):
+            abort(403)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        client_scope = _client_admin_client_id(user)
+
+        req_data = (request.get_json(silent=True) if request.is_json else None) or request.form or request.args
+
+        target_site_id = site_id
+        if target_site_id is None:
+            raw_site = req_data.get("site_id")
+            if raw_site and str(raw_site).isdigit():
+                target_site_id = int(raw_site)
+
+        if user.role == "client_admin" and target_site_id:
+            _require_client_admin_site(user, target_site_id)
+
+        status = (req_data.get("status") or "").strip().upper() or None
+        search = (req_data.get("search") or "").strip() or None
+
+        raw_cols = None
+        if request.is_json and request.get_json(silent=True):
+            raw_cols = request.get_json(silent=True).get("columns")
+        if not raw_cols and request.form:
+            raw_cols = request.form.getlist("columns")
+        if not raw_cols and request.args:
+            raw_cols = request.args.getlist("columns") or request.args.get("columns")
+
+        if isinstance(raw_cols, str):
+            selected_col_keys = [k.strip() for k in raw_cols.split(",") if k.strip()]
+        elif isinstance(raw_cols, (list, tuple, set)):
+            selected_col_keys = [str(k).strip() for k in raw_cols if str(k).strip()]
+        else:
+            selected_col_keys = []
+
+        if not selected_col_keys:
+            selected_col_keys = list(PKWT_COLUMNS.keys())
+
+        active_columns = [
+            PKWT_COLUMNS[k]
+            for k in selected_col_keys
+            if k in PKWT_COLUMNS
+        ]
+        if not active_columns:
+            active_columns = list(PKWT_COLUMNS.values())
+
+        conn = _db_connect()
+        try:
+            raw_contracts = pkwt.list_contracts(
+                conn,
+                tenant_id=tenant_id,
+                site_id=target_site_id,
+                status=status,
+                search=search,
+            )
+        finally:
+            conn.close()
+
+        data_rows = build_pkwt_data_rows(raw_contracts)
+
+        identity = _tenant_document_identity(tenant_id, site_id=target_site_id)
+        company_name = identity.get("display_name")
+        if not company_name or company_name == "-":
+            company_name = "PT. GRUP MITRA INDONESIA"
+
+        site_name = "Semua Project"
+        if target_site_id:
+            sites = _list_sites_for_user_scope(user, client_scope=client_scope)
+            s_obj = next((s for s in sites if int(s.get("id") or 0) == target_site_id), None)
+            if s_obj and s_obj.get("name"):
+                site_name = s_obj["name"]
+
+        filters_info = [
+            ("Project / Site", site_name),
+            ("Status Kontrak", status or "Semua Status"),
+        ]
+        if search:
+            filters_info.append(("Kata Kunci", search))
+
+        user_name = getattr(user, "name", None) or getattr(user, "email", "Admin")
+
+        pdf_bytes = render_recap_pdf(
+            title="REKAPITULASI KONTRAK KERJA (PKWT)",
+            subtitle=f"Register Kontrak Kerja Waktu Tertentu  ·  Project: {site_name}",
+            company_name=company_name,
+            filters_info=filters_info,
+            columns=active_columns,
+            data_rows=data_rows,
+            user_name=user_name,
+        )
+
+        filename = f"Rekap_PKWT_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+        return Response(
+            pdf_bytes,
+            mimetype="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+
+    @bp.route("/projects/<int:site_id>/logistics/export-pdf", methods=["GET", "POST"], endpoint="project_logistics_export_pdf")
+    @bp.route("/logistics/export-pdf", methods=["GET", "POST"], endpoint="logistics_export_pdf")
+    def logistics_export_recap_pdf(site_id: int | None = None):
+        from services import logistics_onboarding
+        from services.report_export_pdf import (
+            LOGISTICS_COLUMNS,
+            build_logistics_data_rows,
+            render_recap_pdf,
+        )
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        if not _effective_permissions_for(user).get("logistics_view"):
+            abort(403)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        client_scope = _client_admin_client_id(user)
+
+        req_data = (request.get_json(silent=True) if request.is_json else None) or request.form or request.args
+
+        target_site_id = site_id
+        if target_site_id is None:
+            raw_site = req_data.get("site_id")
+            if raw_site and str(raw_site).isdigit():
+                target_site_id = int(raw_site)
+
+        if user.role == "client_admin" and target_site_id:
+            _require_client_admin_site(user, target_site_id)
+
+        status = (req_data.get("status") or req_data.get("completeness_status") or "").strip().upper() or None
+        search = (req_data.get("search") or "").strip() or None
+
+        raw_cols = None
+        if request.is_json and request.get_json(silent=True):
+            raw_cols = request.get_json(silent=True).get("columns")
+        if not raw_cols and request.form:
+            raw_cols = request.form.getlist("columns")
+        if not raw_cols and request.args:
+            raw_cols = request.args.getlist("columns") or request.args.get("columns")
+
+        if isinstance(raw_cols, str):
+            selected_col_keys = [k.strip() for k in raw_cols.split(",") if k.strip()]
+        elif isinstance(raw_cols, (list, tuple, set)):
+            selected_col_keys = [str(k).strip() for k in raw_cols if str(k).strip()]
+        else:
+            selected_col_keys = []
+
+        if not selected_col_keys:
+            selected_col_keys = list(LOGISTICS_COLUMNS.keys())
+
+        active_columns = [
+            LOGISTICS_COLUMNS[k]
+            for k in selected_col_keys
+            if k in LOGISTICS_COLUMNS
+        ]
+        if not active_columns:
+            active_columns = list(LOGISTICS_COLUMNS.values())
+
+        conn = _db_connect()
+        try:
+            raw_checklists = logistics_onboarding.list_checklists(
+                conn,
+                tenant_id=tenant_id,
+                site_id=target_site_id,
+                completeness_status=status,
+                search=search,
+                limit=None,
+            )
+        finally:
+            conn.close()
+
+        data_rows = build_logistics_data_rows(raw_checklists)
+
+        identity = _tenant_document_identity(tenant_id, site_id=target_site_id)
+        company_name = identity.get("display_name")
+        if not company_name or company_name == "-":
+            company_name = "PT. GRUP MITRA INDONESIA"
+
+        site_name = "Semua Project"
+        if target_site_id:
+            sites = _list_sites_for_user_scope(user, client_scope=client_scope)
+            s_obj = next((s for s in sites if int(s.get("id") or 0) == target_site_id), None)
+            if s_obj and s_obj.get("name"):
+                site_name = s_obj["name"]
+
+        filters_info = [
+            ("Project / Site", site_name),
+            ("Status Logistik", status or "Semua Status"),
+        ]
+        if search:
+            filters_info.append(("Kata Kunci", search))
+
+        user_name = getattr(user, "name", None) or getattr(user, "email", "Admin")
+
+        pdf_bytes = render_recap_pdf(
+            title="REKAPITULASI FORM CEKLIST LOGISTIK & REGISTRASI",
+            subtitle=f"Register Form Ceklist Proses Kepegawaian  ·  Project: {site_name}",
+            company_name=company_name,
+            filters_info=filters_info,
+            columns=active_columns,
+            data_rows=data_rows,
+            user_name=user_name,
+        )
+
+        filename = f"Rekap_Logistik_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+        return Response(
+            pdf_bytes,
+            mimetype="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
 
     @bp.route("/policies/create", methods=["POST"])
     def policies_create():

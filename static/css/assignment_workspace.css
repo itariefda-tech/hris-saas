@@ -1457,3 +1457,156 @@ html[data-theme="light"] .assignment-table-footer {
   pointer-events: none !important;
   box-shadow: 0 2px 6px rgba(37, 99, 235, 0.3) !important;
 }
+
+
+/* Report Export PDF Dialog & Modal Styles */
+.report-export-dialog {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--panel);
+  color: var(--text);
+  padding: 22px 24px;
+  width: min(580px, calc(100vw - 32px));
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+  box-sizing: border-box;
+}
+.report-export-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(2px);
+}
+html[data-theme="light"] .report-export-dialog {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+  border-color: rgba(226, 232, 240, 0.95);
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.18);
+}
+.report-export-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+}
+.report-export-header {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+}
+.report-export-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--text);
+}
+.report-export-subtitle {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.report-export-section-title {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.report-export-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 600px) {
+  .report-export-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.report-export-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.report-export-field label {
+  font-size: 11px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.report-export-field .input {
+  height: 38px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.report-export-columns-wrap {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--panel) 92%, var(--border));
+}
+html[data-theme="light"] .report-export-columns-wrap {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+.report-export-columns-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+@media (max-width: 500px) {
+  .report-export-columns-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.report-export-col-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+}
+.report-export-col-option input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  margin: 0;
+}
+.report-export-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.report-export-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 12.5px;
+  color: var(--text);
+  border: 1.5px solid var(--border);
+  background: color-mix(in srgb, var(--panel) 80%, var(--border));
+  cursor: pointer;
+  white-space: nowrap;
+  flex: 0 0 auto;
+  transition: all 0.15s ease;
+}
+.report-export-btn-icon:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: translateY(-1px);
+}
