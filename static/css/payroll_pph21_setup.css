@@ -51,3 +51,10 @@ html[data-theme="light"] .pph21-setup .pd-segmented-option { border-color: #cbd5
 .payroll-field-unavailable { color:#ef4444; font-weight:850; }
 html[data-theme="light"] .payroll-field-unavailable { color:#dc2626; }
 html[data-theme="light"] .pph21-tabs button:not([aria-selected="true"]) { background:#f1f5f9; border-color:#cbd5e1; color:#1e293b; }
+
+/* Main initial PPh21 grid: Force 4 columns on 1 row across all scopes */
+.pph21-setup .pph21-main-grid {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 16px;
+}

@@ -523,10 +523,10 @@
 
       <p id="pdPolicyMessage" class="field-hint" role="status" aria-live="polite">Memuat policy periode aktif.</p>
 
-      <div class="pd-form-grid pd-grid-3 pd-policy-fields-shelf">
+      <div class="pd-form-grid pd-grid-4 pd-policy-fields-shelf">
 
           <div class="form-row" id="payrollProjectCalculationSchemeRow">
-            <label class="label" for="payrollProjectCalculationScheme">Metode Perhitungan Gaji · Policy Project <span class="required-mark" aria-hidden="true">*</span></label>
+            <label class="label" for="payrollProjectCalculationScheme">Skema Perhitungan <span class="required-mark" aria-hidden="true">*</span></label>
             <select id="payrollProjectCalculationScheme" name="payroll_calculation_scheme" form="pdProjectPolicyForm" class="input">
               <option value="PRORATED_ATTENDANCE">Prorated berdasarkan kehadiran</option>
               <option value="FULL_MONTHLY_DEDUCTION">Gaji bulanan penuh dikurangi potongan</option>
@@ -540,12 +540,7 @@
 
         <div class="pd-policy-draft-grid">
 
-
-
-
-
-
-          <div class="form-row"><label class="label" for="pdPolicySchedule">Project Schedule (hari) <span class="required-mark" aria-hidden="true">*</span></label><input class="input" id="pdPolicySchedule" name="project_schedule_days" type="number" min="1" max="366" step="1" placeholder="21"></div>
+          <div class="form-row"><label class="label" for="pdPolicySchedule">Hari Terjadwal <span class="required-mark" aria-hidden="true">*</span></label><input class="input" id="pdPolicySchedule" name="project_schedule_days" type="number" min="1" max="366" step="1" placeholder="21"></div>
 
           <input id="pdPolicyScheduleStatus" name="project_schedule_status" type="hidden" value="UNRESOLVED">
 
@@ -553,11 +548,11 @@
 
           <input id="pdPolicyDailyStatus" name="daily_status" type="hidden" value="UNRESOLVED">
 
-          <div class="form-row"><label class="label" for="pdPolicyDaily">Treatment Daily <span class="required-mark" aria-hidden="true">*</span></label><select class="input" id="pdPolicyDaily" name="daily_treatment"><option value="ATTENDANCE_DUTY_BASED" selected>Berbasis hari duty eligible · default desain</option><option value="UNRESOLVED">Belum ditetapkan</option></select></div>
+          <div class="form-row"><label class="label" for="pdPolicyDaily">Treatment Daily <span class="required-mark" aria-hidden="true">*</span></label><select class="input" id="pdPolicyDaily" name="daily_treatment" title="Treatment tunjangan jabatan harian terhadap kehadiran"><option value="ATTENDANCE_DUTY_BASED" selected>Prorata Hari Masuk (Duty-based)</option><option value="FIXED_FULL">Didapat Penuh (Tanpa Hitung Absen)</option><option value="UNRESOLVED">Belum ditetapkan</option></select></div>
 
           <input id="pdPolicyExternalOtStatus" name="external_overtime_status" type="hidden" value="UNRESOLVED">
 
-          <div class="form-row"><label class="label" for="pdPolicyPayDate">Tanggal bayar terjadwal</label><input class="input" id="pdPolicyPayDate" name="pay_date" type="date"></div>
+          <div class="form-row"><label class="label" for="pdPolicyPayDate">Tanggal Bayar Terjadwal</label><input class="input" id="pdPolicyPayDate" name="pay_date" type="date"></div>
 
 
 
@@ -573,24 +568,46 @@
 
         </div>
 
-        <section class="pd-policy-notes" aria-labelledby="pdPolicyNotesTitle">
+        <section class="pd-policy-notes" aria-labelledby="pdPolicyNotesTitle" style="grid-column: 1 / -1; margin-top: 14px; padding: 16px 18px; border-radius: 14px; border: 1px solid var(--border); background: color-mix(in srgb, var(--panel) 90%, var(--border));">
 
-          <h4 class="pd-policy-notes__title" id="pdPolicyNotesTitle">Ketentuan</h4>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+            <h4 class="pd-policy-notes__title" id="pdPolicyNotesTitle" style="margin:0;font-size:13px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--text);">Ketentuan Kebijakan</h4>
+            <span class="exec-badge-pill exec-badge-pill--blue" style="font-size:10px;">Standard Fallback</span>
+          </div>
 
-          <ul class="pd-policy-notes__list">
+          <div class="pd-policy-notes-grid" style="display:grid;grid-template-columns:repeat(4, minmax(0, 1fr));gap:16px;">
+            <div class="form-row">
+              <label class="label" for="pdPolicyCorp">Formula Corp Rate</label>
+              <select class="input" id="pdPolicyCorp" name="corp_rate_formula">
+                <option value="BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE" selected>(Gaji + FIX OT) ÷ Hari Terjadwal</option>
+                <option value="UNRESOLVED">Belum ditetapkan</option>
+              </select>
+            </div>
 
-            <li class="pd-policy-notes__item" data-policy-note-status="corp"><div><strong>Formula Corp Rate</strong><p><code>((Gaji Pokok + FIX OT) ÷ Project Schedule)</code></p><button type="button" class="pd-policy-note-state" data-policy-custom-toggle="corp" data-state="off" aria-pressed="false" aria-label="Buka penyesuaian khusus Formula Corp Rate"><span class="pd-policy-note-state__badge">OPEN</span><span class="pd-policy-note-state__status">OFF</span></button><div class="pd-policy-note-editor" data-policy-custom-editor="corp" hidden><input id="pdPolicyCorp" name="corp_rate_formula" type="hidden" value="BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE"><input class="input" type="text" value="Belum ditetapkan" aria-label="Penyesuaian Formula Corp Rate belum ditetapkan" readonly></div></div></li>
+            <div class="form-row">
+              <label class="label" for="pdPolicyExternalOt">Lembur Eksternal</label>
+              <select class="input" id="pdPolicyExternalOt" name="external_overtime_treatment">
+                <option value="SEPARATE_EARNING" selected>Komponen Earning Terpisah</option>
+                <option value="UNRESOLVED">Belum ditetapkan</option>
+              </select>
+            </div>
 
-            <li class="pd-policy-notes__item" data-policy-note-status="external-ot"><div><strong>Lembur eksternal</strong><p>Komponen earning terpisah</p><button type="button" class="pd-policy-note-state" data-policy-custom-toggle="external-ot" data-state="off" aria-pressed="false" aria-label="Buka penyesuaian khusus Lembur eksternal"><span class="pd-policy-note-state__badge">OPEN</span><span class="pd-policy-note-state__status">OFF</span></button><div class="pd-policy-note-editor" data-policy-custom-editor="external-ot" hidden><input class="input" id="pdPolicyExternalOt" name="external_overtime_treatment" type="hidden" value="SEPARATE_EARNING"><input class="input" type="text" value="Belum ditetapkan" aria-label="Penyesuaian lembur eksternal belum ditetapkan" readonly></div></div></li>
+            <div class="form-row">
+              <label class="label" for="pdPolicyRounding">Pembulatan (Non-Statutory)</label>
+              <select class="input" id="pdPolicyRounding" name="rounding">
+                <option value="HALF_UP_IDR" selected>Half-Up ke Rupiah Penuh</option>
+                <option value="NONE">Tanpa Pembulatan</option>
+              </select>
+            </div>
 
-            <li class="pd-policy-notes__item" data-policy-note-status="rounding"><div><strong>Pembulatan non-statutory</strong><p>Half-up ke rupiah penuh</p><button type="button" class="pd-policy-note-state" data-policy-custom-toggle="rounding" data-state="off" aria-pressed="false" aria-label="Buka penyesuaian khusus Pembulatan non-statutory"><span class="pd-policy-note-state__badge">OPEN</span><span class="pd-policy-note-state__status">OFF</span></button><div class="pd-policy-note-editor" data-policy-custom-editor="rounding" hidden><input class="input" id="pdPolicyRounding" name="rounding" type="hidden" value="HALF_UP_IDR"><input class="input" type="text" value="Belum ditetapkan" aria-label="Penyesuaian pembulatan non-statutory belum ditetapkan" readonly></div></div></li>
-
-            <li class="pd-policy-notes__item" data-policy-note-status="absence"><div><strong>Perlakuan absen</strong><p>Hari absen eligible × Corp Rate.</p><button type="button" class="pd-policy-note-state" data-policy-custom-toggle="absence" data-state="off" aria-pressed="false" aria-label="Buka penyesuaian khusus Perlakuan absen"><span class="pd-policy-note-state__badge">OPEN</span><span class="pd-policy-note-state__status">OFF</span></button><div class="pd-policy-note-editor" data-policy-custom-editor="absence" hidden><input class="input" id="pdPolicyAbsence" name="absence_method" type="hidden" value="BASE_FIX_OT_DIVISOR"><input class="input" type="text" value="Belum ditetapkan" aria-label="Perlakuan absen khusus belum ditetapkan" readonly></div></div></li>
-
-
-
-
-          </ul>
+            <div class="form-row">
+              <label class="label" for="pdPolicyAbsence">Perlakuan Absen</label>
+              <select class="input" id="pdPolicyAbsence" name="absence_method">
+                <option value="BASE_FIX_OT_DIVISOR" selected>Hari Absen × Corp Rate</option>
+                <option value="UNRESOLVED">Belum ditetapkan</option>
+              </select>
+            </div>
+          </div>
 
         </section>
 

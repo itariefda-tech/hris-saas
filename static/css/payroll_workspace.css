@@ -3548,17 +3548,26 @@ html[data-theme="light"] .payroll-workspace .pd-scope-kpi {
 /* ── Top Policy Input Fields Shelf ── */
 
 .payroll-workspace .pd-policy-fields-shelf {
-
   padding: 16px 18px;
-
   border-radius: 14px;
-
   border: 1px solid var(--border);
-
   background: color-mix(in srgb, var(--panel) 90%, var(--border));
-
   margin-bottom: 16px;
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 16px;
+}
 
+#gmiDesign .pd-policy-fields-shelf {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 16px;
+}
+
+#gmiDesign .pd-policy-notes-grid {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 16px;
 }
 
 #gmiDesign #pdPolicyDraftFields,
@@ -6193,10 +6202,63 @@ html[data-theme="light"] .payroll-workspace .payroll-generate-filter {
 }
 
 .payroll-workspace #payrollSetupCard[data-scope="employee"] #payrollTaxStatusRow,
-.payroll-workspace #payrollSetupCard[data-scope="employee"] #payrollThrMultiplierRow,
-.payroll-workspace #payrollSetupCard[data-scope="employee"] #pdEmployeeOvertimeHourlyRow,
-.payroll-workspace #payrollSetupCard[data-scope="employee"] #pdEmployeeOvertimeDutyRow {
+.payroll-workspace #payrollSetupCard[data-scope="employee"] #payrollThrMultiplierRow {
   grid-column: span 2;
+}
+
+/* ── Scope Employee Component Grid Columns ── */
+/* Earning Grid: 4 columns for employee scope */
+.payroll-workspace #payrollSetupCard[data-scope="employee"] .pd-earning-grid {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 16px;
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+/* Deduction Grid: 5 columns for employee scope (1 row) */
+.payroll-workspace #payrollSetupCard[data-scope="employee"] .pd-deduction-grid {
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  gap: 16px;
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+.payroll-workspace #payrollSetupCard[data-scope="employee"] .pd-deduction-grid .form-row {
+  grid-column: auto !important;
+}
+
+/* Overtime Rate Grid: 2 columns forced 1 row across scopes */
+.payroll-workspace #payrollSetupCard .pd-overtime-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 16px;
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+.payroll-workspace #payrollSetupCard .pd-overtime-grid .form-row,
+.payroll-workspace #payrollSetupCard #pdEmployeeOvertimeHourlyRow,
+.payroll-workspace #payrollSetupCard #pdEmployeeOvertimeDutyRow {
+  grid-column: auto !important;
+}
+
+/* Scope Project Fallback Grids */
+.payroll-workspace #payrollSetupCard[data-scope="project"] .pd-earning-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 16px;
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+.payroll-workspace #payrollSetupCard[data-scope="project"] .pd-deduction-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 16px;
+  grid-column: 1 / -1;
+  width: 100%;
 }
 
 .payroll-workspace #payrollSetupCard[data-scope="employee"] #payrollIsThrPeriodRow {

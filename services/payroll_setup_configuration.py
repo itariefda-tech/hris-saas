@@ -343,7 +343,7 @@ class SetupConfigurationService:
         policy = {**policy, 'evidence': evidence}
         for key in ('project_schedule_status', 'corp_rate_status', 'daily_status', 'external_overtime_status'):
             if policy[key] not in POLICY_STATUSES: raise SetupConfigurationError('SETUP_INVALID_PROJECT_POLICY')
-        if policy['corp_rate_formula'] not in ('UNRESOLVED', 'BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE') or policy['daily_treatment'] not in ('UNRESOLVED', 'ATTENDANCE_DUTY_BASED') or policy['external_overtime_treatment'] not in ('UNRESOLVED', 'SEPARATE_EARNING'):
+        if policy['corp_rate_formula'] not in ('UNRESOLVED', 'BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE') or policy['daily_treatment'] not in ('UNRESOLVED', 'ATTENDANCE_DUTY_BASED', 'FIXED_FULL') or policy['external_overtime_treatment'] not in ('UNRESOLVED', 'SEPARATE_EARNING'):
             raise SetupConfigurationError('SETUP_INVALID_PROJECT_POLICY')
         days = policy['project_schedule_days']
         if days and (not days.isascii() or not days.isdecimal() or not 1 <= int(days) <= 366):
@@ -553,7 +553,7 @@ class SetupConfigurationService:
         for key in ('project_schedule_status', 'corp_rate_status', 'daily_status', 'external_overtime_status'):
             if policy[key] not in POLICY_STATUSES:
                 raise SetupConfigurationError('SETUP_INVALID_PROJECT_POLICY')
-        if policy['corp_rate_formula'] not in ('UNRESOLVED', 'BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE') or policy['daily_treatment'] not in ('UNRESOLVED', 'ATTENDANCE_DUTY_BASED') or policy['external_overtime_treatment'] not in ('UNRESOLVED', 'SEPARATE_EARNING'):
+        if policy['corp_rate_formula'] not in ('UNRESOLVED', 'BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE') or policy['daily_treatment'] not in ('UNRESOLVED', 'ATTENDANCE_DUTY_BASED', 'FIXED_FULL') or policy['external_overtime_treatment'] not in ('UNRESOLVED', 'SEPARATE_EARNING'):
             raise SetupConfigurationError('SETUP_INVALID_PROJECT_POLICY')
         days = policy['project_schedule_days']
         if days and (not days.isascii() or not days.isdecimal() or not 1 <= int(days) <= 366):

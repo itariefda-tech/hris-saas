@@ -117,7 +117,7 @@
 
         </div>
 
-
+        <div class="pd-existing-grid pd-earning-grid" style="grid-column: 1 / -1;">
 
         <!-- 1. Base Salary -->
 
@@ -307,7 +307,9 @@
         <div class="form-row" id="pdProjectRatesStatusRow" data-project-component="COMPENSATION_STATUS" style="grid-column:1 / -1;">
           <span id="pdProjectRatesStatus" class="field-hint" role="status" aria-live="polite"></span>
         </div>
-<!-- Separator between Earning and Deduction -->
+        </div>
+
+        <!-- Separator between Earning and Deduction -->
 
         <div class="pd-section-divider" style="grid-column: 1 / -1; margin: 12px 0 14px 0; border-top: 1.5px solid var(--border);"></div>
 
@@ -321,7 +323,7 @@
 
         </div>
 
-
+        <div class="pd-existing-grid pd-deduction-grid" style="grid-column: 1 / -1;">
 
         <!-- 10. Late Deduction Rate -->
 
@@ -381,7 +383,9 @@
           <input type="text" id="payrollLogisticsRegistrationEmployee" class="input" value="Tidak ada cicilan Payroll aktif" readonly disabled>
           <small class="field-hint" id="payrollLogisticsRegistrationStatus">Sumber: cicilan biaya registrasi yang sudah disinkronkan ke Payroll pada modul Logistics &amp; Registrasi.</small>
         </div>
-<!-- Separator between Deduction and Configuration Profile -->
+        </div>
+
+        <!-- Separator between Deduction and Overtime Rate -->
 
         <div class="pd-section-divider" style="grid-column: 1 / -1; margin: 12px 0 14px 0; border-top: 1.5px solid var(--border);"></div>
 
@@ -391,6 +395,8 @@
         <div class="pd-section-subheader" style="grid-column: 1 / -1; margin-top: 4px; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1.5px solid var(--border);">
           <span style="font-size: 13px; font-weight: 750; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text);">Overtime Rate</span>
         </div>
+
+        <div class="pd-existing-grid pd-overtime-grid" style="grid-column: 1 / -1;">
 
         <!-- Employee hourly rate remains profile-owned. Duty and Project rates are Compensation drafts. -->
         <div class="form-row" id="pdEmployeeOvertimeHourlyRow" data-employee-component="OVERTIME_CONFIG" hidden>
@@ -413,6 +419,7 @@
         </div>
         <div class="form-row" data-project-component="OVERTIME_CONFIG_NOTE" style="grid-column:1 / -1;">
           <small class="field-hint">Tarif per Jabatan terdaftar untuk approval dan belum mengubah kalkulasi Overtime approved.</small>
+        </div>
         </div>
 
         <!-- Separator between Overtime and Configuration Profile -->

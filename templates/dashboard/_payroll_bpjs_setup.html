@@ -18,13 +18,16 @@
     <p class="field-hint" id="pdBpjsScopeHint">Project mengatur upah minimum dan kelas risiko. Kepesertaan serta upah BPJS diisi per Employee.</p>
     <div class="bpjs-setup__grid">
       <div class="form-row"><label class="label" for="pdPolicyBpjsPeriod">Bulan iuran BPJS <span class="required-mark" aria-hidden="true">*</span></label><input class="input" id="pdPolicyBpjsPeriod" name="bpjs_period" type="month" required></div>
-      <div class="form-row">
-        <label class="label" for="pdBpjsRegionPick">Wilayah upah minimum <span class="required-mark" aria-hidden="true">*</span></label>
-        <select class="input" id="pdBpjsRegionPick" style="margin-bottom:6px;">
+      <div class="form-row" id="pdBpjsRegionRow">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+          <label class="label" for="pdBpjsRegion" style="margin-bottom:0;">Wilayah Upah Minimum <span class="required-mark" aria-hidden="true">*</span></label>
+          <button type="button" id="pdBpjsRegionToggleMode" style="font-size:11px;font-weight:700;color:var(--accent);background:none;border:none;cursor:pointer;padding:0;text-decoration:underline;">Pilih dari Preset</button>
+        </div>
+        <input class="input" id="pdBpjsRegion" data-bpjs-field="minimum_wage_region" maxlength="500" placeholder="Ketik manual / wilayah khusus..." style="width:100%;">
+        <select class="input" id="pdBpjsRegionPick" style="display:none;width:100%;margin-top:0;">
           <option value="">Pilih wilayah provinsi (UMP 2026)...</option>
           <option value="MANUAL">Ketik manual / wilayah khusus...</option>
         </select>
-        <input class="input" id="pdBpjsRegion" data-bpjs-field="minimum_wage_region" maxlength="500" placeholder="Kabupaten/kota atau provinsi · wajib untuk Kesehatan aktif" hidden>
       </div>
       <div class="form-row"><label class="label" for="pdBpjsMinimum">UMP / UMK 2026 (Rp / bulan) <span class="required-mark" aria-hidden="true">*</span></label><input class="input" id="pdBpjsMinimum" data-bpjs-field="minimum_wage" type="number" min="0.01" max="12000000" step="0.01" placeholder="Sesuai keputusan wilayah · wajib untuk Kesehatan aktif"></div>
       <div class="form-row"><label class="label" for="pdBpjsMinimumRef">Rujukan keputusan upah minimum <span class="required-mark" aria-hidden="true">*</span></label><input class="input" id="pdBpjsMinimumRef" data-bpjs-field="minimum_wage_reference" maxlength="500" placeholder="Nomor keputusan gubernur · wajib untuk Kesehatan aktif"></div>

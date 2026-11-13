@@ -15,6 +15,7 @@
 
   const regionInput = root.querySelector('#pdBpjsRegion');
   const regionPick = root.querySelector('#pdBpjsRegionPick');
+  const regionToggleBtn = root.querySelector('#pdBpjsRegionToggleMode');
   const minimumInput = root.querySelector('#pdBpjsMinimum');
   const minimumRefInput = root.querySelector('#pdBpjsMinimumRef');
   const riskSelect = root.querySelector('#pdBpjsRisk');
@@ -30,7 +31,33 @@
 
   function updateRegionVisibility() {
     if (!regionInput || !regionPick) return;
-    regionInput.hidden = regionPick.value !== 'MANUAL';
+    // Keep exactly ONE control visible at a time in the field cell.
+    // Default mode is the direct input with placeholder "Ketik manual / wilayah khusus..."
+    if (regionPick.style.display !== 'none') {
+      regionInput.style.display = 'none';
+      if (regionToggleBtn) regionToggleBtn.textContent = 'Ketik Manual ✎';
+    } else {
+      regionInput.style.display = 'block';
+      regionInput.hidden = false;
+      if (regionToggleBtn) regionToggleBtn.textContent = 'Pilih dari Preset';
+    }
+  }
+
+  if (regionToggleBtn) {
+    regionToggleBtn.addEventListener('click', () => {
+      if (regionPick.style.display === 'none') {
+        regionPick.style.display = 'block';
+        regionInput.style.display = 'none';
+        regionToggleBtn.textContent = 'Ketik Manual ✎';
+        regionPick.focus();
+      } else {
+        regionPick.style.display = 'none';
+        regionInput.style.display = 'block';
+        regionInput.hidden = false;
+        regionToggleBtn.textContent = 'Pilih dari Preset';
+        regionInput.focus();
+      }
+    });
   }
 
   function updateJkkRateInTable() {
@@ -60,11 +87,13 @@
 
   if (regionPick) {
     regionPick.addEventListener('change', () => {
-      updateRegionVisibility();
       const code = regionPick.value;
       if (!code || code === 'MANUAL') {
-        if (code === 'MANUAL' && regionInput) {
+        if (regionInput) {
+          regionPick.style.display = 'none';
+          regionInput.style.display = 'block';
           regionInput.hidden = false;
+          if (regionToggleBtn) regionToggleBtn.textContent = 'Pilih dari Preset';
           regionInput.focus();
         }
         changed();
@@ -74,7 +103,10 @@
       if (item) {
         if (regionInput) {
           regionInput.value = item.name;
-          regionInput.hidden = true;
+          regionPick.style.display = 'none';
+          regionInput.style.display = 'block';
+          regionInput.hidden = false;
+          if (regionToggleBtn) regionToggleBtn.textContent = 'Pilih dari Preset';
         }
         if (minimumInput) minimumInput.value = item.ump;
         if (minimumRefInput) minimumRefInput.value = item.reference;
@@ -210,6 +242,9 @@
           else if (cur) regionPick.value = 'MANUAL';
           else regionPick.value = '';
           regionPick.disabled = !data.can_save;
+          regionPick.style.display = 'none';
+          regionInput.style.display = 'block';
+          regionInput.hidden = false;
           updateRegionVisibility();
         }
       };

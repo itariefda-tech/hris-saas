@@ -326,6 +326,19 @@
       }
     }
 
+    if (form.elements['corp_rate_formula'] && (!form.elements['corp_rate_formula'].value || form.elements['corp_rate_formula'].value === 'UNRESOLVED')) {
+      form.elements['corp_rate_formula'].value = 'BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE';
+    }
+    if (form.elements['external_overtime_treatment'] && (!form.elements['external_overtime_treatment'].value || form.elements['external_overtime_treatment'].value === 'UNRESOLVED')) {
+      form.elements['external_overtime_treatment'].value = 'SEPARATE_EARNING';
+    }
+    if (form.elements['rounding'] && (!form.elements['rounding'].value || form.elements['rounding'].value === 'UNRESOLVED')) {
+      form.elements['rounding'].value = 'HALF_UP_IDR';
+    }
+    if (form.elements['absence_method'] && (!form.elements['absence_method'].value || form.elements['absence_method'].value === 'UNRESOLVED')) {
+      form.elements['absence_method'].value = 'BASE_FIX_OT_DIVISOR';
+    }
+
 
 
     for (const key of settingsFields) form.elements[key].value = data.settings[key] || '';
@@ -648,6 +661,15 @@
     }
 
     const requestUrl = url(target, period);
+
+    // Sync status fields with policy value dropdowns to satisfy backend validator
+    ['daily_treatment', 'corp_rate_formula', 'external_overtime_treatment'].forEach(fieldKey => {
+      const statusKey = policyStatusNames[fieldKey === 'daily_treatment' ? 'daily' : (fieldKey === 'corp_rate_formula' ? 'corp' : 'external-ot')];
+      if (form.elements[fieldKey] && form.elements[statusKey]) {
+        const val = form.elements[fieldKey].value.trim();
+        form.elements[statusKey].value = (val && val !== 'UNRESOLVED') ? 'OBSERVED_PATTERN' : 'UNRESOLVED';
+      }
+    });
 
     const payload = {
       period, expected_version: current.saved?.version_no || 0,
