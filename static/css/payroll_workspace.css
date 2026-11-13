@@ -3201,6 +3201,14 @@ html[data-theme="light"] .payroll-workspace .pd-employee-scope-card {
 
 }
 
+.payroll-workspace .pd-personal-employee-wrap {
+  border: none !important;
+  background: transparent !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+  margin-bottom: 16px;
+}
+
 .payroll-workspace .pd-employee-scope-header {
 
   display: flex;

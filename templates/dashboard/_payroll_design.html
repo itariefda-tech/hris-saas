@@ -138,69 +138,6 @@
 
   </div>
 
-  <!-- 1. ALUR BERURUTAN PENGATURAN & POLICY PAYROLL GMI (Workflow Stepper) -->
-  <div class="pd-workflow-stepper exec-card" id="pdWorkflowStepperCard" style="margin: 0 0 16px; border-radius: 16px; border: 1px solid var(--border); background: color-mix(in srgb, var(--panel) 94%, var(--accent) 3%); padding: 16px 20px;">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap;">
-      <div>
-        <h3 style="margin:0;font-size:15px;font-weight:800;color:var(--text);display:flex;align-items:center;gap:8px;">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-            <polyline points="9 11 12 14 22 4"></polyline>
-            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
-          </svg>
-          <span>Alur Berurutan Pengaturan &amp; Policy Payroll GMI</span>
-        </h3>
-        <p style="margin:2px 0 0;font-size:12.5px;color:var(--muted);">
-          Lengkapi fallback project untuk Gaji Bruto (Gross), gunakan Bulk/Personal untuk data employee, lalu kunci Kehadiran &amp; Lembur untuk Gaji Net final.
-        </p>
-      </div>
-      <div style="display:flex;align-items:center;gap:8px;">
-        <span class="exec-badge-pill exec-badge-pill--blue" id="pdStepperActiveScopeBadge">Langkah Aktif: 1. Scope Project</span>
-        <button type="button" class="btn secondary sm" id="btnStepperOpenGuide" style="height:32px;font-size:12px;padding:0 10px;">
-          Panduan Lengkap
-        </button>
-      </div>
-    </div>
-
-    <!-- Stepper 3-Kolom Grid -->
-    <div class="pd-stepper-grid" style="display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:12px;">
-      <!-- Step 1 -->
-      <div class="pd-step-card is-active" id="pdStepCard1" data-step-target="project" style="padding:12px 14px;border-radius:12px;border:1.5px solid var(--accent);background:var(--panel);cursor:pointer;transition:all 0.2s ease;">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
-          <span style="font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--accent);">Tahap 1 • Scope Project</span>
-          <span class="exec-badge-pill exec-badge-pill--blue" style="font-size:10px;">Dasar Gross</span>
-        </div>
-        <strong style="font-size:13px;color:var(--text);display:block;margin-bottom:3px;">1. Setup Project &amp; Tarif Jabatan</strong>
-        <p style="margin:0;font-size:11.5px;color:var(--muted);line-height:1.4;">
-          <strong>Fallback Global:</strong> Jadwal, cutoff, BPJS/PPh21 default, dan komponen gaji per jabatan. <em>Bila lengkap, estimasi Gaji Bruto (Gross) global sudah dapat dihasilkan tanpa menunggu absensi riil.</em>
-        </p>
-      </div>
-
-      <!-- Step 2 -->
-      <div class="pd-step-card" id="pdStepCard2" data-step-target="bulk" style="padding:12px 14px;border-radius:12px;border:1px solid var(--border);background:var(--panel);cursor:pointer;transition:all 0.2s ease;">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
-          <span style="font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">Tahap 2 • Scope Bulk Employee</span>
-          <span class="exec-badge-pill exec-badge-pill--purple" style="font-size:10px;">Akselerasi Input</span>
-        </div>
-        <strong style="font-size:13px;color:var(--text);display:block;margin-bottom:3px;">2. Setup Massal Banyak Karyawan</strong>
-        <p style="margin:0;font-size:11.5px;color:var(--muted);line-height:1.4;">
-          <strong>Mode Bulk:</strong> Form serupa project untuk mempercepat input massal seluruh personil terpilih dalam 1 kali simpan sebelum ditinjau secara personal.
-        </p>
-      </div>
-
-      <!-- Step 3 -->
-      <div class="pd-step-card" id="pdStepCard3" data-step-target="personal" style="padding:12px 14px;border-radius:12px;border:1px solid var(--border);background:var(--panel);cursor:pointer;transition:all 0.2s ease;">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
-          <span style="font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">Tahap 3 • Scope Personal</span>
-          <span class="exec-badge-pill exec-badge-pill--green" style="font-size:10px;">Validasi Gaji Net</span>
-        </div>
-        <strong style="font-size:13px;color:var(--text);display:block;margin-bottom:3px;">3. Validasi Personal &amp; Eksekusi</strong>
-        <p style="margin:0;font-size:11.5px;color:var(--muted);line-height:1.4;">
-          <strong>Mode Personal:</strong> Validasi data spesifik individu (gaji khusus, PTKP, potongan pinjaman), kunci Timesheet &amp; Lembur, lalu buka <strong>Readiness Checker</strong> untuk Generate Gaji Net final.
-        </p>
-      </div>
-    </div>
-  </div>
-
   <div class="payroll-mandatory-legend" style="margin: 0 0 16px 4px; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px;">
     <span class="required-mark" style="color: #ef4444; font-weight: 800; font-size: 14px;">*</span>
     <span>Menandakan field wajib (mandatory) untuk kesiapan kalkulasi &amp; generate Payroll resmi.</span>
@@ -415,27 +352,7 @@
         </div>
 
         <!-- 2. DEDICATED PANEL KONTEN: SCOPE PERSONAL EMPLOYEE -->
-        <div class="pd-employee-scope-card pd-personal-employee-card" id="pdPersonalEmployeeScopeCard" style="border-radius:16px;border:1px solid var(--border);background:var(--panel);padding:20px;margin-bottom:16px;">
-          <div class="pd-employee-scope-header" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid var(--border);">
-            <div class="pd-employee-scope-title-wrap" style="display:flex;align-items:center;gap:12px;">
-              <span class="pd-employee-scope-icon" style="display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:10px;background:rgba(37,99,235,0.15);color:#2563eb;">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-                  <circle cx="12" cy="7" r="4"/>
-                </svg>
-              </span>
-              <div>
-                <strong class="pd-employee-scope-title" id="pdEmployeeScopeTitle" style="font-size:15px;color:var(--text);display:block;">Pilih Karyawan Individual</strong>
-                <p class="pd-employee-scope-subtitle" id="pdEmployeeScopeSubtitle" style="margin:2px 0 0;font-size:12px;color:var(--muted);">
-                  Pilih Employee untuk melihat rekap Attendance &amp; mengonfigurasi policy individual demi pemenuhan Gaji Net.
-                </p>
-              </div>
-            </div>
-            <div style="display:flex;align-items:center;gap:8px;">
-              <span class="exec-badge-pill exec-badge-pill--blue" id="pdEmployeeScopeBadge">Scope: Personal Employee</span>
-            </div>
-          </div>
-
+        <div class="pd-personal-employee-wrap" id="pdPersonalEmployeeScopeCard" style="margin-bottom:16px;">
           <!-- Hidden compatibility elements for older script references -->
           <div style="display:none;" aria-hidden="true">
             <input type="checkbox" id="pdEmployeeModeToggle">
