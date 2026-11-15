@@ -127,9 +127,15 @@
     flex-direction: column !important;
     position: fixed !important;
     z-index: 999999 !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: auto !important;
+    bottom: auto !important;
+    margin: 0 !important;
     opacity: 1 !important;
     visibility: visible !important;
     transform: none !important;
+    animation: none !important;
     width: min(280px, calc(100vw - 24px)) !important;
     max-height: calc(100vh - 32px) !important;
     border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border)) !important;
@@ -1043,9 +1049,11 @@
   });
   window.addEventListener('scroll', () => {
     if (columnPanel && !columnPanel.hidden) closeColumnPanel();
+    if (typeof closeLogFilter === 'function' && logFilterPanel && !logFilterPanel.hidden) closeLogFilter();
   }, { passive: true, capture: true });
   window.addEventListener('resize', () => {
     if (columnPanel && !columnPanel.hidden) closeColumnPanel();
+    if (typeof closeLogFilter === 'function' && logFilterPanel && !logFilterPanel.hidden) closeLogFilter();
   }, { passive: true });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
@@ -1366,7 +1374,7 @@
   const logFilterBadge = root.querySelector('[data-logistics-filter-badge]');
   const logFilterControls = Array.from(root.querySelectorAll('[data-logistics-filter-panel] [data-efp-control]'));
 
-  const positionLogFilter = () => {
+  function positionLogFilter() {
     if (!logFilterToggle || !logFilterPanel) return;
     if (typeof closeColumnPanel === 'function') closeColumnPanel();
 
@@ -1378,66 +1386,55 @@
     }
 
     logFilterPanel.classList.add('is-floating');
-    logFilterPanel.style.position = 'fixed';
-    logFilterPanel.style.zIndex = '999999';
-    logFilterPanel.style.display = 'flex';
-    logFilterPanel.style.opacity = '1';
-    logFilterPanel.style.visibility = 'visible';
+    logFilterPanel.style.setProperty('position', 'fixed', 'important');
+    logFilterPanel.style.setProperty('z-index', '999999', 'important');
+    logFilterPanel.style.setProperty('display', 'flex', 'important');
+    logFilterPanel.style.setProperty('opacity', '1', 'important');
+    logFilterPanel.style.setProperty('visibility', 'visible', 'important');
     logFilterPanel.removeAttribute('hidden');
     logFilterPanel.hidden = false;
     logFilterToggle.setAttribute('aria-expanded', 'true');
 
     const rect = logFilterToggle.getBoundingClientRect();
-    const panelWidth = Math.min(280, window.innerWidth - 24);
-    logFilterPanel.style.width = `${panelWidth}px`;
+    const panelWidth = Math.min(280, window.innerWidth - 16);
+    logFilterPanel.style.setProperty('width', `${panelWidth}px`, 'important');
 
+    const panelHeight = Math.max(logFilterPanel.offsetHeight || 0, 360);
     const margin = 8;
     let left = rect.right - panelWidth;
+    let top = rect.bottom + 6;
     if (left < margin) left = margin;
-    if (left + panelWidth > window.innerWidth - margin) {
-      left = window.innerWidth - panelWidth - margin;
-    }
-
-    const panelHeight = Math.min(logFilterPanel.offsetHeight || 380, window.innerHeight - 24);
-    const spaceBelow = window.innerHeight - rect.bottom - margin;
-
-    let top;
-    if (spaceBelow < Math.min(panelHeight, 300) && rect.top > spaceBelow) {
-      top = rect.top - panelHeight - 6;
-      logFilterPanel.style.transformOrigin = 'bottom right';
-    } else {
-      top = rect.bottom + 6;
-      logFilterPanel.style.transformOrigin = 'top right';
-    }
+    if (left + panelWidth > window.innerWidth - margin) left = window.innerWidth - panelWidth - margin;
+    if (top + panelHeight > window.innerHeight - margin) top = rect.top - panelHeight - 6;
     if (top < margin) top = margin;
-    if (top + panelHeight > window.innerHeight - margin) {
-      top = window.innerHeight - panelHeight - margin;
-    }
 
-    logFilterPanel.style.left = `${Math.round(left)}px`;
-    logFilterPanel.style.top = `${Math.round(top)}px`;
-  };
+    logFilterPanel.style.setProperty('top', `${Math.round(top)}px`, 'important');
+    logFilterPanel.style.setProperty('left', `${Math.round(left)}px`, 'important');
+    logFilterPanel.style.setProperty('right', 'auto', 'important');
+    logFilterPanel.style.setProperty('bottom', 'auto', 'important');
+  }
 
-  const closeLogFilter = () => {
+  function closeLogFilter() {
     if (logFilterPanel) {
       logFilterPanel.hidden = true;
       logFilterPanel.setAttribute('hidden', '');
       logFilterPanel.classList.remove('is-floating');
+      logFilterPanel.style.removeProperty('top');
+      logFilterPanel.style.removeProperty('left');
+      logFilterPanel.style.removeProperty('right');
+      logFilterPanel.style.removeProperty('bottom');
+      logFilterPanel.style.removeProperty('width');
       logFilterPanel.style.removeProperty('position');
       logFilterPanel.style.removeProperty('z-index');
       logFilterPanel.style.removeProperty('display');
       logFilterPanel.style.removeProperty('opacity');
       logFilterPanel.style.removeProperty('visibility');
-      logFilterPanel.style.removeProperty('top');
-      logFilterPanel.style.removeProperty('left');
-      logFilterPanel.style.removeProperty('width');
-      logFilterPanel.style.removeProperty('transform-origin');
       if (logFilterPanel._originalParent && logFilterPanel.parentElement !== logFilterPanel._originalParent) {
         logFilterPanel._originalParent.appendChild(logFilterPanel);
       }
     }
     if (logFilterToggle) logFilterToggle.setAttribute('aria-expanded', 'false');
-  };
+  }
 
   const syncLogFilterIndicators = () => {
     let activeCount = 0;
@@ -1492,28 +1489,11 @@
       }
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !logFilterPanel.hidden) {
+      if (e.key === 'Escape' && logFilterPanel && !logFilterPanel.hidden) {
         closeLogFilter();
         logFilterToggle.focus();
       }
     });
-    window.addEventListener('scroll', () => {
-      if (logFilterPanel && !logFilterPanel.hidden && logFilterPanel.classList.contains('is-floating')) {
-        if (logFilterToggle) {
-          const rect = logFilterToggle.getBoundingClientRect();
-          if (rect.bottom < 0 || rect.top > window.innerHeight) {
-            closeLogFilter();
-            return;
-          }
-        }
-        positionLogFilter();
-      }
-    }, { passive: true, capture: true });
-    window.addEventListener('resize', () => {
-      if (logFilterPanel && !logFilterPanel.hidden && logFilterPanel.classList.contains('is-floating')) {
-        positionLogFilter();
-      }
-    }, { passive: true });
     logFilterControls.forEach(ctrl => {
       ctrl.addEventListener('change', () => {
         syncLogFilterIndicators();
@@ -1615,13 +1595,14 @@
   const logRecapBtn = root.querySelector('[data-logistics-export-pdf-recap-trigger]');
   if (logRecapBtn) {
     logRecapBtn.addEventListener('click', () => {
-      const siteFilterEl = root.querySelector('[data-logistics-site]');
+      const siteFilterEl = logFilterPanel?.querySelector('[data-logistics-site]') || root.querySelector('[data-logistics-site]');
       const activeSite = siteFilterEl ? siteFilterEl.value : (projectSiteId || '');
       const searchVal = searchInput ? searchInput.value.trim() : '';
+      const filterSelect = logFilterPanel?.querySelector('[data-logistics-filter]') || root.querySelector('[data-logistics-filter]');
       const statusVal = filterSelect ? filterSelect.value : '';
-      const posFilter = root.querySelector('[data-logistics-position]')?.value || '';
-      const startVal = root.querySelector('[data-logistics-start]')?.value || '';
-      const endVal = root.querySelector('[data-logistics-end]')?.value || '';
+      const posFilter = logFilterPanel?.querySelector('[data-logistics-position]')?.value || root.querySelector('[data-logistics-position]')?.value || '';
+      const startVal = logFilterPanel?.querySelector('[data-logistics-start]')?.value || root.querySelector('[data-logistics-start]')?.value || '';
+      const endVal = logFilterPanel?.querySelector('[data-logistics-end]')?.value || root.querySelector('[data-logistics-end]')?.value || '';
 
       const exportUrl = logRecapBtn.dataset.exportUrl || (projectSiteId ? `/dashboard/admin/projects/${projectSiteId}/logistics/export-pdf` : '/dashboard/admin/logistics/export-pdf');
 

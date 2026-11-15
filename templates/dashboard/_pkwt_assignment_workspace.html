@@ -29,9 +29,15 @@
     flex-direction: column !important;
     position: fixed !important;
     z-index: 999999 !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: auto !important;
+    bottom: auto !important;
+    margin: 0 !important;
     opacity: 1 !important;
     visibility: visible !important;
     transform: none !important;
+    animation: none !important;
     width: min(280px, calc(100vw - 24px)) !important;
     max-height: calc(100vh - 32px) !important;
     border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border)) !important;
@@ -565,7 +571,7 @@
     }).join('')||'<tr><td colspan="12" class="muted" style="text-align:center;padding:24px 14px;">Belum ada PKWT.</td></tr>';
     applyColumns();
   }
-  async function load(){closeActionMenus();closeColumnPanel();const query=new URLSearchParams(),search=root.querySelector('[data-pkwt-search]').value.trim(),filter=root.querySelector('[data-pkwt-filter]').value,siteSelect=root.querySelector('[data-pkwt-site]'),activeSite=siteSelect?siteSelect.value:(projectSiteId||'');if(search)query.set('search',search);if(filter)query.set('status',filter);if(activeSite)query.set('site_id',activeSite);try{items=await api('/api/employment-contracts?'+query);render()}catch(error){note.textContent=error.message}}
+  async function load(){closeActionMenus();closeColumnPanel();const query=new URLSearchParams(),search=root.querySelector('[data-pkwt-search]').value.trim(),filterEl=pkwtFilterPanel?.querySelector('[data-pkwt-filter]')||root.querySelector('[data-pkwt-filter]'),filter=filterEl?filterEl.value:'',siteSelect=pkwtFilterPanel?.querySelector('[data-pkwt-site]')||root.querySelector('[data-pkwt-site]'),activeSite=siteSelect?siteSelect.value:(projectSiteId||'');if(search)query.set('search',search);if(filter)query.set('status',filter);if(activeSite)query.set('site_id',activeSite);try{items=await api('/api/employment-contracts?'+query);render()}catch(error){note.textContent=error.message}}
   function show(item){
     if(!item)return;
     const documentUrl=scopedUrl(`/api/employment-contracts/${item.id}/document`);
@@ -672,10 +678,12 @@
   window.addEventListener('scroll',()=>{
     if(activeFloatingMenu)closeActionMenus();
     if(columnPanel && !columnPanel.hidden)closeColumnPanel();
+    if(typeof closePkwtFilter === 'function' && pkwtFilterPanel && !pkwtFilterPanel.hidden)closePkwtFilter();
   },{passive:true,capture:true});
   window.addEventListener('resize',()=>{
     if(activeFloatingMenu)closeActionMenus();
     if(columnPanel && !columnPanel.hidden)closeColumnPanel();
+    if(typeof closePkwtFilter === 'function' && pkwtFilterPanel && !pkwtFilterPanel.hidden)closePkwtFilter();
   },{passive:true});
   document.addEventListener('keydown',(e)=>{
     if(e.key==='Escape'){
@@ -819,10 +827,10 @@
   const pkwtFilterBadge = root.querySelector('[data-pkwt-filter-badge]');
   const pkwtFilterControls = Array.from(root.querySelectorAll('[data-pkwt-filter-panel] [data-efp-control]'));
 
-  const positionPkwtFilter = () => {
+  function positionPkwtFilter() {
     if (!pkwtFilterToggle || !pkwtFilterPanel) return;
-    if (typeof closeColumnPanel === 'function') closeColumnPanel();
     if (typeof closeActionMenus === 'function') closeActionMenus();
+    if (typeof closeColumnPanel === 'function') closeColumnPanel();
 
     if (!pkwtFilterPanel._originalParent) {
       pkwtFilterPanel._originalParent = pkwtFilterPanel.parentElement;
@@ -832,66 +840,55 @@
     }
 
     pkwtFilterPanel.classList.add('is-floating');
-    pkwtFilterPanel.style.position = 'fixed';
-    pkwtFilterPanel.style.zIndex = '999999';
-    pkwtFilterPanel.style.display = 'flex';
-    pkwtFilterPanel.style.opacity = '1';
-    pkwtFilterPanel.style.visibility = 'visible';
+    pkwtFilterPanel.style.setProperty('position', 'fixed', 'important');
+    pkwtFilterPanel.style.setProperty('z-index', '999999', 'important');
+    pkwtFilterPanel.style.setProperty('display', 'flex', 'important');
+    pkwtFilterPanel.style.setProperty('opacity', '1', 'important');
+    pkwtFilterPanel.style.setProperty('visibility', 'visible', 'important');
     pkwtFilterPanel.removeAttribute('hidden');
     pkwtFilterPanel.hidden = false;
     pkwtFilterToggle.setAttribute('aria-expanded', 'true');
 
     const rect = pkwtFilterToggle.getBoundingClientRect();
-    const panelWidth = Math.min(280, window.innerWidth - 24);
-    pkwtFilterPanel.style.width = `${panelWidth}px`;
+    const panelWidth = Math.min(280, window.innerWidth - 16);
+    pkwtFilterPanel.style.setProperty('width', `${panelWidth}px`, 'important');
 
+    const panelHeight = Math.max(pkwtFilterPanel.offsetHeight || 0, 360);
     const margin = 8;
     let left = rect.right - panelWidth;
+    let top = rect.bottom + 6;
     if (left < margin) left = margin;
-    if (left + panelWidth > window.innerWidth - margin) {
-      left = window.innerWidth - panelWidth - margin;
-    }
-
-    const panelHeight = Math.min(pkwtFilterPanel.offsetHeight || 380, window.innerHeight - 24);
-    const spaceBelow = window.innerHeight - rect.bottom - margin;
-
-    let top;
-    if (spaceBelow < Math.min(panelHeight, 300) && rect.top > spaceBelow) {
-      top = rect.top - panelHeight - 6;
-      pkwtFilterPanel.style.transformOrigin = 'bottom right';
-    } else {
-      top = rect.bottom + 6;
-      pkwtFilterPanel.style.transformOrigin = 'top right';
-    }
+    if (left + panelWidth > window.innerWidth - margin) left = window.innerWidth - panelWidth - margin;
+    if (top + panelHeight > window.innerHeight - margin) top = rect.top - panelHeight - 6;
     if (top < margin) top = margin;
-    if (top + panelHeight > window.innerHeight - margin) {
-      top = window.innerHeight - panelHeight - margin;
-    }
 
-    pkwtFilterPanel.style.left = `${Math.round(left)}px`;
-    pkwtFilterPanel.style.top = `${Math.round(top)}px`;
-  };
+    pkwtFilterPanel.style.setProperty('top', `${Math.round(top)}px`, 'important');
+    pkwtFilterPanel.style.setProperty('left', `${Math.round(left)}px`, 'important');
+    pkwtFilterPanel.style.setProperty('right', 'auto', 'important');
+    pkwtFilterPanel.style.setProperty('bottom', 'auto', 'important');
+  }
 
-  const closePkwtFilter = () => {
+  function closePkwtFilter() {
     if (pkwtFilterPanel) {
       pkwtFilterPanel.hidden = true;
       pkwtFilterPanel.setAttribute('hidden', '');
       pkwtFilterPanel.classList.remove('is-floating');
+      pkwtFilterPanel.style.removeProperty('top');
+      pkwtFilterPanel.style.removeProperty('left');
+      pkwtFilterPanel.style.removeProperty('right');
+      pkwtFilterPanel.style.removeProperty('bottom');
+      pkwtFilterPanel.style.removeProperty('width');
       pkwtFilterPanel.style.removeProperty('position');
       pkwtFilterPanel.style.removeProperty('z-index');
       pkwtFilterPanel.style.removeProperty('display');
       pkwtFilterPanel.style.removeProperty('opacity');
       pkwtFilterPanel.style.removeProperty('visibility');
-      pkwtFilterPanel.style.removeProperty('top');
-      pkwtFilterPanel.style.removeProperty('left');
-      pkwtFilterPanel.style.removeProperty('width');
-      pkwtFilterPanel.style.removeProperty('transform-origin');
       if (pkwtFilterPanel._originalParent && pkwtFilterPanel.parentElement !== pkwtFilterPanel._originalParent) {
         pkwtFilterPanel._originalParent.appendChild(pkwtFilterPanel);
       }
     }
     if (pkwtFilterToggle) pkwtFilterToggle.setAttribute('aria-expanded', 'false');
-  };
+  }
 
   const syncPkwtFilterIndicators = () => {
     let activeCount = 0;
@@ -951,23 +948,6 @@
         pkwtFilterToggle.focus();
       }
     });
-    window.addEventListener('scroll', () => {
-      if (pkwtFilterPanel && !pkwtFilterPanel.hidden && pkwtFilterPanel.classList.contains('is-floating')) {
-        if (pkwtFilterToggle) {
-          const rect = pkwtFilterToggle.getBoundingClientRect();
-          if (rect.bottom < 0 || rect.top > window.innerHeight) {
-            closePkwtFilter();
-            return;
-          }
-        }
-        positionPkwtFilter();
-      }
-    }, { passive: true, capture: true });
-    window.addEventListener('resize', () => {
-      if (pkwtFilterPanel && !pkwtFilterPanel.hidden && pkwtFilterPanel.classList.contains('is-floating')) {
-        positionPkwtFilter();
-      }
-    }, { passive: true });
     pkwtFilterControls.forEach(ctrl => {
       ctrl.addEventListener('change', () => {
         syncPkwtFilterIndicators();
@@ -1015,14 +995,14 @@
   if (recapExportBtn) {
     recapExportBtn.addEventListener('click', () => {
       const searchVal = searchInput ? searchInput.value.trim() : '';
-      const filterSelect = root.querySelector('[data-pkwt-filter]');
+      const filterSelect = pkwtFilterPanel?.querySelector('[data-pkwt-filter]') || root.querySelector('[data-pkwt-filter]');
       const statusVal = filterSelect ? filterSelect.value : '';
-      const siteSelectEl = root.querySelector('[data-pkwt-site]');
+      const siteSelectEl = pkwtFilterPanel?.querySelector('[data-pkwt-site]') || root.querySelector('[data-pkwt-site]');
       const activeSite = siteSelectEl ? siteSelectEl.value : (projectSiteId || '');
-      const posSelect = root.querySelector('[data-pkwt-position]');
+      const posSelect = pkwtFilterPanel?.querySelector('[data-pkwt-position]') || root.querySelector('[data-pkwt-position]');
       const posVal = posSelect ? posSelect.value : '';
-      const startVal = root.querySelector('[data-pkwt-start]')?.value || '';
-      const endVal = root.querySelector('[data-pkwt-end]')?.value || '';
+      const startVal = pkwtFilterPanel?.querySelector('[data-pkwt-start]')?.value || root.querySelector('[data-pkwt-start]')?.value || '';
+      const endVal = pkwtFilterPanel?.querySelector('[data-pkwt-end]')?.value || root.querySelector('[data-pkwt-end]')?.value || '';
 
       const exportUrl = recapExportBtn.dataset.exportUrl || (projectSiteId ? `/dashboard/admin/projects/${projectSiteId}/pkwt/export-pdf` : '/dashboard/admin/pkwt/export-pdf');
 

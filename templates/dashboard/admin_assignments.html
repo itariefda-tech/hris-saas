@@ -713,9 +713,15 @@
     flex-direction: column !important;
     position: fixed !important;
     z-index: 999999 !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: auto !important;
+    bottom: auto !important;
+    margin: 0 !important;
     opacity: 1 !important;
     visibility: visible !important;
     transform: none !important;
+    animation: none !important;
     width: min(280px, calc(100vw - 24px)) !important;
     max-height: calc(100vh - 32px) !important;
     border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border)) !important;
@@ -1599,7 +1605,7 @@
       const assignFilterBadge = listFilter.querySelector('[data-assignment-filter-badge]');
       const efpControls = Array.from(listFilter.querySelectorAll('[data-assignment-filter-panel] [data-efp-control]'));
 
-      const positionAssignFilter = () => {
+      function positionAssignFilter() {
         if (!assignFilterToggle || !assignFilterPanel) return;
 
         if (!assignFilterPanel._originalParent) {
@@ -1610,88 +1616,78 @@
         }
 
         assignFilterPanel.classList.add('is-floating');
-        assignFilterPanel.style.position = 'fixed';
-        assignFilterPanel.style.zIndex = '999999';
-        assignFilterPanel.style.display = 'flex';
-        assignFilterPanel.style.opacity = '1';
-        assignFilterPanel.style.visibility = 'visible';
+        assignFilterPanel.style.setProperty('position', 'fixed', 'important');
+        assignFilterPanel.style.setProperty('z-index', '999999', 'important');
+        assignFilterPanel.style.setProperty('display', 'flex', 'important');
+        assignFilterPanel.style.setProperty('opacity', '1', 'important');
+        assignFilterPanel.style.setProperty('visibility', 'visible', 'important');
         assignFilterPanel.removeAttribute('hidden');
         assignFilterPanel.hidden = false;
         assignFilterToggle.setAttribute('aria-expanded', 'true');
 
         const rect = assignFilterToggle.getBoundingClientRect();
-        const panelWidth = Math.min(280, window.innerWidth - 24);
-        assignFilterPanel.style.width = `${panelWidth}px`;
+        const panelWidth = Math.min(280, window.innerWidth - 16);
+        assignFilterPanel.style.setProperty('width', `${panelWidth}px`, 'important');
 
+        const panelHeight = Math.max(assignFilterPanel.offsetHeight || 0, 360);
         const margin = 8;
         let left = rect.right - panelWidth;
+        let top = rect.bottom + 6;
         if (left < margin) left = margin;
-        if (left + panelWidth > window.innerWidth - margin) {
-          left = window.innerWidth - panelWidth - margin;
-        }
-
-        const panelHeight = Math.min(assignFilterPanel.offsetHeight || 380, window.innerHeight - 24);
-        const spaceBelow = window.innerHeight - rect.bottom - margin;
-
-        let top;
-        if (spaceBelow < Math.min(panelHeight, 300) && rect.top > spaceBelow) {
-          top = rect.top - panelHeight - 6;
-          assignFilterPanel.style.transformOrigin = 'bottom right';
-        } else {
-          top = rect.bottom + 6;
-          assignFilterPanel.style.transformOrigin = 'top right';
-        }
+        if (left + panelWidth > window.innerWidth - margin) left = window.innerWidth - panelWidth - margin;
+        if (top + panelHeight > window.innerHeight - margin) top = rect.top - panelHeight - 6;
         if (top < margin) top = margin;
-        if (top + panelHeight > window.innerHeight - margin) {
-          top = window.innerHeight - panelHeight - margin;
-        }
 
-        assignFilterPanel.style.left = `${Math.round(left)}px`;
-        assignFilterPanel.style.top = `${Math.round(top)}px`;
-      };
+        assignFilterPanel.style.setProperty('top', `${Math.round(top)}px`, 'important');
+        assignFilterPanel.style.setProperty('left', `${Math.round(left)}px`, 'important');
+        assignFilterPanel.style.setProperty('right', 'auto', 'important');
+        assignFilterPanel.style.setProperty('bottom', 'auto', 'important');
+      }
 
-      const closeAssignFilter = () => {
+      function closeAssignFilter() {
         if (assignFilterPanel) {
           assignFilterPanel.hidden = true;
           assignFilterPanel.setAttribute('hidden', '');
           assignFilterPanel.classList.remove('is-floating');
+          assignFilterPanel.style.removeProperty('top');
+          assignFilterPanel.style.removeProperty('left');
+          assignFilterPanel.style.removeProperty('right');
+          assignFilterPanel.style.removeProperty('bottom');
+          assignFilterPanel.style.removeProperty('width');
           assignFilterPanel.style.removeProperty('position');
           assignFilterPanel.style.removeProperty('z-index');
           assignFilterPanel.style.removeProperty('display');
           assignFilterPanel.style.removeProperty('opacity');
           assignFilterPanel.style.removeProperty('visibility');
-          assignFilterPanel.style.removeProperty('top');
-          assignFilterPanel.style.removeProperty('left');
-          assignFilterPanel.style.removeProperty('width');
-          assignFilterPanel.style.removeProperty('transform-origin');
           if (assignFilterPanel._originalParent && assignFilterPanel.parentElement !== assignFilterPanel._originalParent) {
             assignFilterPanel._originalParent.appendChild(assignFilterPanel);
           }
         }
         if (assignFilterToggle) assignFilterToggle.setAttribute('aria-expanded', 'false');
-      };
+      }
 
       const syncAssignFilterIndicators = () => {
         let count = 0;
-        const statusVal = listFilter.querySelector('#assignment-filter-status')?.value;
+        const panelOrForm = assignFilterPanel || listFilter;
+        const statusVal = panelOrForm.querySelector('#assignment-filter-status')?.value;
         if (statusVal) count++;
-        const siteVal = listFilter.querySelector('#assignment-list-filter-project')?.value;
+        const siteVal = panelOrForm.querySelector('#assignment-list-filter-project')?.value;
         if (siteVal) count++;
-        const posVal = listFilter.querySelector('#assignment-filter-position')?.value;
+        const posVal = panelOrForm.querySelector('#assignment-filter-position')?.value;
         if (posVal) count++;
-        const startVal = listFilter.querySelector('input[name="period_start"]')?.value;
-        const endVal = listFilter.querySelector('input[name="period_end"]')?.value;
+        const startVal = panelOrForm.querySelector('input[name="period_start"]')?.value;
+        const endVal = panelOrForm.querySelector('input[name="period_end"]')?.value;
         if (startVal || endVal) count++;
 
         // Update has-value on fields
-        listFilter.querySelector('#assignment-filter-status')?.closest('.employee-filter-field')?.classList.toggle('has-value', Boolean(statusVal));
-        listFilter.querySelector('#assignment-list-filter-project')?.closest('.employee-filter-field')?.classList.toggle('has-value', Boolean(siteVal));
-        listFilter.querySelector('#assignment-filter-position')?.closest('.employee-filter-field')?.classList.toggle('has-value', Boolean(posVal));
-        const startField = listFilter.querySelector('input[name="period_start"]')?.closest('.employee-filter-field');
+        panelOrForm.querySelector('#assignment-filter-status')?.closest('.employee-filter-field')?.classList.toggle('has-value', Boolean(statusVal));
+        panelOrForm.querySelector('#assignment-list-filter-project')?.closest('.employee-filter-field')?.classList.toggle('has-value', Boolean(siteVal));
+        panelOrForm.querySelector('#assignment-filter-position')?.closest('.employee-filter-field')?.classList.toggle('has-value', Boolean(posVal));
+        const startField = panelOrForm.querySelector('input[name="period_start"]')?.closest('.employee-filter-field');
         if (startField) {
           startField.classList.toggle('has-value', Boolean(startVal));
         }
-        const endField = listFilter.querySelector('input[name="period_end"]')?.closest('.employee-filter-field');
+        const endField = panelOrForm.querySelector('input[name="period_end"]')?.closest('.employee-filter-field');
         if (endField) {
           endField.classList.toggle('has-value', Boolean(endVal));
         }
@@ -1724,8 +1720,10 @@
           closeAssignFilter();
           assignFilterToggle.focus();
         });
-        assignFilterPanel.querySelector('[data-assignment-filter-apply]')?.addEventListener('click', () => {
+        assignFilterPanel.querySelector('[data-assignment-filter-apply]')?.addEventListener('click', (e) => {
+          e.preventDefault();
           closeAssignFilter();
+          listFilter.submit();
         });
         assignFilterPanel.querySelector('[data-assignment-filter-reset]')?.addEventListener('click', (e) => {
           e.preventDefault();
@@ -1755,21 +1753,10 @@
           }
         });
         window.addEventListener('scroll', () => {
-          if (assignFilterPanel && !assignFilterPanel.hidden && assignFilterPanel.classList.contains('is-floating')) {
-            if (assignFilterToggle) {
-              const rect = assignFilterToggle.getBoundingClientRect();
-              if (rect.bottom < 0 || rect.top > window.innerHeight) {
-                closeAssignFilter();
-                return;
-              }
-            }
-            positionAssignFilter();
-          }
+          if (assignFilterPanel && !assignFilterPanel.hidden) closeAssignFilter();
         }, { passive: true, capture: true });
         window.addEventListener('resize', () => {
-          if (assignFilterPanel && !assignFilterPanel.hidden && assignFilterPanel.classList.contains('is-floating')) {
-            positionAssignFilter();
-          }
+          if (assignFilterPanel && !assignFilterPanel.hidden) closeAssignFilter();
         }, { passive: true });
         efpControls.forEach(ctrl => {
           ctrl.addEventListener('change', syncAssignFilterIndicators);
