@@ -9,10 +9,21 @@
   .pkwt-create-form .input{height:40px !important;border-radius:10px !important;font-size:13px !important;box-sizing:border-box !important}
   .pkwt-create-form .pkwt-actions{flex:0 0 auto !important;display:flex !important;align-items:flex-end !important;margin:0 !important}
   .pkwt-create-form .pkwt-actions .btn{height:40px !important;border-radius:10px !important;padding:0 20px !important;font-weight:700 !important;white-space:nowrap !important}
-  /* PKWT Filter Toolbar — Mirroring Assignment Cluster */
-  .pkwt-filter-row{display:flex !important;align-items:center !important;justify-content:flex-end !important;gap:8px !important;flex-wrap:wrap !important;width:100% !important;margin-left:auto !important;overflow:visible !important;position:relative !important;z-index:60 !important;padding:12px 16px !important;border-radius:14px !important;border:1px solid var(--border) !important;background:var(--panel) !important;margin-bottom:16px !important;box-sizing:border-box !important}
+  /* PKWT Filter Toolbar — Mirroring Assignment Cluster & Unbounded Dropdown */
+  .pkwt-shell,
+  .pkwt-panel,
+  .pkwt-card,
+  .pkwt-panel > .pkwt-card,
+  .pkwt-panel > .card,
+  .pkwt-shell .card,
+  .project-pkwt-workspace .card,
+  .project-pkwt-workspace .pkwt-card {
+    overflow: visible !important;
+  }
+  .pkwt-filter-row{display:flex !important;align-items:center !important;justify-content:flex-end !important;gap:8px !important;flex-wrap:wrap !important;width:100% !important;margin-left:auto !important;overflow:visible !important;position:relative !important;z-index:100 !important;padding:12px 16px !important;border-radius:14px !important;border:1px solid var(--border) !important;background:var(--panel) !important;margin-bottom:16px !important;box-sizing:border-box !important}
   html[data-theme="light"] .pkwt-filter-row{background:linear-gradient(145deg,#ffffff 0%,#f8fafc 100%) !important;border-color:rgba(226,232,240,.95) !important;box-shadow:0 2px 10px rgba(148,163,184,.08) !important}
-  .pkwt-filter-row .employee-filter-panel{width:min(260px, calc(100vw - 32px)) !important;right:0 !important;}
+  .pkwt-filter-row .employee-filter-shell{position:relative !important;overflow:visible !important;z-index:101 !important;}
+  .pkwt-filter-row .employee-filter-panel{position:absolute !important;top:calc(100% + 8px) !important;right:0 !important;z-index:99999 !important;width:min(280px, calc(100vw - 32px)) !important;max-height:calc(100vh - 32px) !important;}
   .pkwt-column-selector{flex:0 0 auto !important;margin-left:0 !important;position:relative !important;}
   .pkwt-filter-row > .pkwt-scroll-controls{margin-left:auto !important;}
   .pkwt-filter-row > .pkwt-column-selector{margin-left:0 !important;}
@@ -783,12 +794,32 @@
   const pkwtFilterControls = Array.from(root.querySelectorAll('[data-pkwt-filter-panel] [data-efp-control]'));
 
   const closePkwtFilter = () => {
-    if (pkwtFilterPanel) pkwtFilterPanel.hidden = true;
+    if (pkwtFilterPanel) {
+      pkwtFilterPanel.hidden = true;
+      pkwtFilterPanel.style.removeProperty('top');
+      pkwtFilterPanel.style.removeProperty('bottom');
+      pkwtFilterPanel.style.removeProperty('transform-origin');
+    }
     if (pkwtFilterToggle) pkwtFilterToggle.setAttribute('aria-expanded', 'false');
   };
   const openPkwtFilter = () => {
     closeColumnPanel();
-    if (pkwtFilterPanel) pkwtFilterPanel.hidden = false;
+    if (pkwtFilterPanel) {
+      if (pkwtFilterToggle) {
+        const rect = pkwtFilterToggle.getBoundingClientRect();
+        const spaceBelow = window.innerHeight - rect.bottom;
+        if (spaceBelow < 340 && rect.top > spaceBelow) {
+          pkwtFilterPanel.style.top = 'auto';
+          pkwtFilterPanel.style.bottom = 'calc(100% + 8px)';
+          pkwtFilterPanel.style.transformOrigin = 'bottom right';
+        } else {
+          pkwtFilterPanel.style.top = 'calc(100% + 8px)';
+          pkwtFilterPanel.style.bottom = 'auto';
+          pkwtFilterPanel.style.transformOrigin = 'top right';
+        }
+      }
+      pkwtFilterPanel.hidden = false;
+    }
     if (pkwtFilterToggle) pkwtFilterToggle.setAttribute('aria-expanded', 'true');
   };
 

@@ -683,6 +683,31 @@
     .assignment-employee-bulk-option { grid-template-columns:auto minmax(0, 1fr) minmax(90px, auto); }
     .assignment-employee-bulk-division { max-width:150px; }
   }
+  .assignment-card,
+  .assignment-card.exec-card,
+  .assignment-workspace > .card,
+  .card.hr-binder,
+  .hr-binder.card,
+  .assignment-filter-row {
+    overflow: visible !important;
+  }
+  .assignment-filter-row {
+    position: relative !important;
+    z-index: 100 !important;
+  }
+  .assignment-filter-row .employee-filter-shell {
+    position: relative !important;
+    overflow: visible !important;
+    z-index: 101 !important;
+  }
+  .assignment-filter-row .employee-filter-panel {
+    position: absolute !important;
+    top: calc(100% + 8px) !important;
+    right: 0 !important;
+    z-index: 99999 !important;
+    width: min(280px, calc(100vw - 32px)) !important;
+    max-height: calc(100vh - 32px) !important;
+  }
 </style>
 {% endblock %}
 
@@ -1550,11 +1575,31 @@
       const efpControls = Array.from(listFilter.querySelectorAll('[data-assignment-filter-panel] [data-efp-control]'));
 
       const closeAssignFilter = () => {
-        if (assignFilterPanel) assignFilterPanel.hidden = true;
+        if (assignFilterPanel) {
+          assignFilterPanel.hidden = true;
+          assignFilterPanel.style.removeProperty('top');
+          assignFilterPanel.style.removeProperty('bottom');
+          assignFilterPanel.style.removeProperty('transform-origin');
+        }
         if (assignFilterToggle) assignFilterToggle.setAttribute('aria-expanded', 'false');
       };
       const openAssignFilter = () => {
-        if (assignFilterPanel) assignFilterPanel.hidden = false;
+        if (assignFilterPanel) {
+          if (assignFilterToggle) {
+            const rect = assignFilterToggle.getBoundingClientRect();
+            const spaceBelow = window.innerHeight - rect.bottom;
+            if (spaceBelow < 340 && rect.top > spaceBelow) {
+              assignFilterPanel.style.top = 'auto';
+              assignFilterPanel.style.bottom = 'calc(100% + 8px)';
+              assignFilterPanel.style.transformOrigin = 'bottom right';
+            } else {
+              assignFilterPanel.style.top = 'calc(100% + 8px)';
+              assignFilterPanel.style.bottom = 'auto';
+              assignFilterPanel.style.transformOrigin = 'top right';
+            }
+          }
+          assignFilterPanel.hidden = false;
+        }
         if (assignFilterToggle) assignFilterToggle.setAttribute('aria-expanded', 'true');
       };
 

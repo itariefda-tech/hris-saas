@@ -37,6 +37,7 @@ main.content .hr-settings-shell .hr-binder.card {
   box-shadow: none !important;
   padding: 0 !important;
   margin: 0 !important;
+  overflow: visible !important;
 }
 
 .hr-binder-panel,
@@ -51,6 +52,7 @@ main.content .hr-settings-shell .hr-binder-panel {
   box-shadow: none !important;
   padding: 0 !important;
   margin: 0 !important;
+  overflow: visible !important;
 }
 
 /* Hide legacy child tabs when marked hidden */
@@ -177,19 +179,24 @@ html[data-theme="light"] .hr-binder-tabs .tab-btn.hr-binder-tab:not(.active) .hr
 /* ── 2. Executive Card Surfaces & Headers (.exec-card, .tso-card) ── */
 .assignment-card.exec-card,
 .pkwt-card.exec-card,
+.logistics-card.exec-card,
 .card.exec-card:not(.project-scope-card):not(.assignment-scope-card):not(.pkwt-scope-card),
 .tso-card:not(.project-scope-card):not(.assignment-scope-card):not(.pkwt-scope-card),
 .assignment-card,
 .pkwt-card,
+.logistics-card,
 .assignment-workspace > .card,
-.pkwt-panel > .pkwt-card {
+.pkwt-panel > .pkwt-card,
+.logistics-panel > .logistics-card,
+.pkwt-panel > .card,
+.logistics-panel > .card {
   position: relative;
   background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
   border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
   border-radius: 16px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
   padding: 20px 22px !important;
-  overflow: hidden;
+  overflow: visible !important;
   transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
   margin: 0;
   box-sizing: border-box;
@@ -341,6 +348,7 @@ html[data-theme="light"] .exec-card__subtitle {
 
 .exec-card__body {
   padding: 0 !important;
+  overflow: visible !important;
 }
 
 /* ── 3. Executive Badge Pills ── */

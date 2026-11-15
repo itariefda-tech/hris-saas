@@ -75,7 +75,17 @@
     .logistics-field[style*="span 3"],
     .logistics-field[style*="span 2"] { grid-column: span 1 !important; }
   }
-  /* Logistics Filter Toolbar — Mirroring Assignment Cluster */
+  /* Logistics Filter Toolbar — Mirroring Assignment Cluster & Unbounded Dropdown */
+  .logistics-shell,
+  .logistics-panel,
+  .logistics-card,
+  .logistics-panel > .logistics-card,
+  .logistics-panel > .card,
+  .logistics-shell .card,
+  .project-logistics-workspace .card,
+  .project-logistics-workspace .logistics-card {
+    overflow: visible !important;
+  }
   .logistics-filter-row {
     display: flex !important;
     align-items: center !important;
@@ -86,7 +96,7 @@
     margin-left: auto !important;
     overflow: visible !important;
     position: relative !important;
-    z-index: 60 !important;
+    z-index: 100 !important;
     box-sizing: border-box !important;
     padding: 12px 16px !important;
     border-radius: 14px !important;
@@ -99,9 +109,18 @@
     border-color: rgba(226, 232, 240, 0.95) !important;
     box-shadow: 0 2px 8px rgba(148, 163, 184, 0.06) !important;
   }
+  .logistics-filter-row .employee-filter-shell {
+    position: relative !important;
+    overflow: visible !important;
+    z-index: 101 !important;
+  }
   .logistics-filter-row .employee-filter-panel {
-    width: min(260px, calc(100vw - 32px)) !important;
+    position: absolute !important;
+    top: calc(100% + 8px) !important;
     right: 0 !important;
+    z-index: 99999 !important;
+    width: min(280px, calc(100vw - 32px)) !important;
+    max-height: calc(100vh - 32px) !important;
   }
   .logistics-column-selector {
     flex: 0 0 auto !important;
@@ -1322,12 +1341,32 @@
   const logFilterControls = Array.from(root.querySelectorAll('[data-logistics-filter-panel] [data-efp-control]'));
 
   const closeLogFilter = () => {
-    if (logFilterPanel) logFilterPanel.hidden = true;
+    if (logFilterPanel) {
+      logFilterPanel.hidden = true;
+      logFilterPanel.style.removeProperty('top');
+      logFilterPanel.style.removeProperty('bottom');
+      logFilterPanel.style.removeProperty('transform-origin');
+    }
     if (logFilterToggle) logFilterToggle.setAttribute('aria-expanded', 'false');
   };
   const openLogFilter = () => {
     closeColumnPanel();
-    if (logFilterPanel) logFilterPanel.hidden = false;
+    if (logFilterPanel) {
+      if (logFilterToggle) {
+        const rect = logFilterToggle.getBoundingClientRect();
+        const spaceBelow = window.innerHeight - rect.bottom;
+        if (spaceBelow < 340 && rect.top > spaceBelow) {
+          logFilterPanel.style.top = 'auto';
+          logFilterPanel.style.bottom = 'calc(100% + 8px)';
+          logFilterPanel.style.transformOrigin = 'bottom right';
+        } else {
+          logFilterPanel.style.top = 'calc(100% + 8px)';
+          logFilterPanel.style.bottom = 'auto';
+          logFilterPanel.style.transformOrigin = 'top right';
+        }
+      }
+      logFilterPanel.hidden = false;
+    }
     if (logFilterToggle) logFilterToggle.setAttribute('aria-expanded', 'true');
   };
 
