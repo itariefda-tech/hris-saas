@@ -34355,6 +34355,12 @@ def _list_assignments(
                 ]
             )
             params.extend([period_end, period_start])
+        elif period_start:
+            clauses.append("date(COALESCE(NULLIF(a.end_date, ''), '9999-12-31')) >= date(?)")
+            params.append(period_start)
+        elif period_end:
+            clauses.append("date(a.start_date) <= date(?)")
+            params.append(period_end)
         if clauses:
             base_query += " WHERE " + " AND ".join(clauses)
         base_query += " ORDER BY a.created_at DESC, a.id DESC"
@@ -34446,6 +34452,12 @@ def _count_assignments(
                 ]
             )
             params.extend([period_end, period_start])
+        elif period_start:
+            clauses.append("date(COALESCE(NULLIF(a.end_date, ''), '9999-12-31')) >= date(?)")
+            params.append(period_start)
+        elif period_end:
+            clauses.append("date(a.start_date) <= date(?)")
+            params.append(period_end)
         if clauses:
             base_query += " WHERE " + " AND ".join(clauses)
         cur = conn.execute(base_query, tuple(params))
@@ -91653,42 +91665,47 @@ def admin_bp() -> Blueprint:
                     abort(400)
             except ValueError:
                 abort(400)
-        date_mode = (request.args.get("date_mode") or "date").strip().lower()
+        period_start = (request.args.get("period_start") or "").strip() or None
+        period_end = (request.args.get("period_end") or "").strip() or None
+        if period_start:
+            try:
+                period_start = date.fromisoformat(period_start).isoformat()
+            except ValueError:
+                period_start = None
+        if period_end:
+            try:
+                period_end = date.fromisoformat(period_end).isoformat()
+            except ValueError:
+                period_end = None
+        if period_start and period_end and period_end < period_start:
+            abort(400)
+
+        date_mode = (request.args.get("date_mode") or ("range" if (period_start or period_end) else "date")).strip().lower()
         if date_mode not in {"date", "month", "year", "range"}:
             date_mode = "date"
-        period_start = None
-        period_end = None
         filter_date = (request.args.get("filter_date") or "").strip()
         filter_month = (request.args.get("filter_month") or "").strip()
         filter_year = (request.args.get("filter_year") or "").strip()
-        try:
-            if date_mode == "date" and filter_date:
-                selected_date = date.fromisoformat(filter_date)
-                period_start = period_end = selected_date.isoformat()
-            elif date_mode == "month" and re.fullmatch(r"\d{4}-\d{2}", filter_month):
-                year_value, month_value = (int(value) for value in filter_month.split("-"))
-                period_start = date(year_value, month_value, 1).isoformat()
-                period_end = date(
-                    year_value,
-                    month_value,
-                    calendar.monthrange(year_value, month_value)[1],
-                ).isoformat()
-            elif date_mode == "year" and re.fullmatch(r"\d{4}", filter_year):
-                year_value = int(filter_year)
-                period_start = date(year_value, 1, 1).isoformat()
-                period_end = date(year_value, 12, 31).isoformat()
-        except ValueError:
-            period_start = None
-            period_end = None
-
-        if date_mode == "range":
+        if not (period_start or period_end):
             try:
-                period_start = date.fromisoformat(request.args.get("period_start", "")).isoformat()
-                period_end = date.fromisoformat(request.args.get("period_end", "")).isoformat()
-                if period_end < period_start:
-                    abort(400)
+                if date_mode == "date" and filter_date:
+                    selected_date = date.fromisoformat(filter_date)
+                    period_start = period_end = selected_date.isoformat()
+                elif date_mode == "month" and re.fullmatch(r"\d{4}-\d{2}", filter_month):
+                    year_value, month_value = (int(value) for value in filter_month.split("-"))
+                    period_start = date(year_value, month_value, 1).isoformat()
+                    period_end = date(
+                        year_value,
+                        month_value,
+                        calendar.monthrange(year_value, month_value)[1],
+                    ).isoformat()
+                elif date_mode == "year" and re.fullmatch(r"\d{4}", filter_year):
+                    year_value = int(filter_year)
+                    period_start = date(year_value, 1, 1).isoformat()
+                    period_end = date(year_value, 12, 31).isoformat()
             except ValueError:
-                abort(400)
+                period_start = None
+                period_end = None
 
         selected_position_id = None
         if request.args.get("position_id"):
@@ -95961,7 +95978,7 @@ def admin_bp() -> Blueprint:
         flash(f"{success_count} penempatan berhasil {action_verb}.")
         return redirect(_project_action_return("admin.assignments"))
 
-    @bp.route("/projects/<int:site_id>/assignments/export-pdf", methods=["GET"], endpoint="project_assignments_export_pdf")
+    @bp.route("/projects/<int:site_id>/assignments/export-pdf", methods=["GET", "POST"], endpoint="project_assignments_export_pdf")
     @bp.route("/assignments/export-pdf", methods=["GET", "POST"], endpoint="assignments_export_pdf")
     def assignments_export_pdf(site_id: int | None = None):
         user = _current_user()

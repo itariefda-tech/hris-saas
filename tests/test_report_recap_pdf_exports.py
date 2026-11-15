@@ -163,13 +163,15 @@ def test_assignment_export_pdf_endpoint(test_client_app):
     assert "attachment; filename=" in resp.headers.get("Content-Disposition", "")
     assert ".pdf" in resp.headers.get("Content-Disposition", "")
 
-    # 2. Filtered by site_id and selected columns
+    # 2. Filtered by site_id, period_start, period_end and selected columns
     resp_filtered = test_client_app.post(
         "/dashboard/admin/assignments/export-pdf",
         data={
             "csrf_token": "test-csrf",
             "site_id": "101",
             "status": "ACTIVE",
+            "period_start": "2026-01-01",
+            "period_end": "2026-12-31",
             "columns": ["no", "name", "position", "status"],
         },
         headers={"X-CSRF-Token": "test-csrf"},
@@ -177,6 +179,20 @@ def test_assignment_export_pdf_endpoint(test_client_app):
     assert resp_filtered.status_code == 200
     assert resp_filtered.mimetype == "application/pdf"
     assert resp_filtered.data.startswith(b"%PDF-")
+
+    # 3. Project scoped assignments export with POST
+    resp_proj = test_client_app.post(
+        "/dashboard/admin/projects/101/assignments/export-pdf",
+        data={
+            "csrf_token": "test-csrf",
+            "status": "ACTIVE",
+            "columns": ["no", "name", "position", "status"],
+        },
+        headers={"X-CSRF-Token": "test-csrf"},
+    )
+    assert resp_proj.status_code == 200
+    assert resp_proj.mimetype == "application/pdf"
+    assert resp_proj.data.startswith(b"%PDF-")
 
 
 def test_pkwt_export_pdf_endpoint(test_client_app):
@@ -266,6 +282,20 @@ def test_flyout_filter_panels_and_logistics_save_pdf():
     assert 'data-assignment-filter-apply' in assign_src
     assert 'data-assignment-filter-reset' in assign_src
     assert 'data-assignment-filter-count' in assign_src
+
+    # Assignment has straight scroll controls and export modal
+    assert 'data-straight-scroll-btn="left"' in assign_src
+    assert 'data-straight-scroll-btn="right"' in assign_src
+    assert 'id="assignmentExportOpenBtn"' in assign_src
+    assert 'id="assignment-export-modal"' in assign_src
+    assert 'id="assignmentExportPdfBtn"' in assign_src
+    assert 'name="period_start"' in assign_src
+    assert 'name="period_end"' in assign_src
+    # Obsolete date mode radios removed
+    assert 'name="date_mode"' not in assign_src
+    assert 'name="filter_date"' not in assign_src
+    assert 'name="filter_month"' not in assign_src
+    assert 'name="filter_year"' not in assign_src
 
     # 2. PKWT has flyout filter panel & controls
     assert 'class="employee-filter-shell" data-pkwt-filter-shell' in pkwt_src

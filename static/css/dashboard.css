@@ -6736,3 +6736,141 @@ html[data-theme="light"] .employee-filter-field input {
   outline: none !important;
 }
 
+/* =========================================================================
+   Standard Icon Buttons (Matching Employee List)
+   ========================================================================= */
+.employee-icon-btn {
+  width: 38px !important;
+  min-width: 38px !important;
+  max-width: 38px !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border-radius: 10px !important;
+  border: 1.5px solid var(--border) !important;
+  background: color-mix(in srgb, var(--panel) 80%, var(--border)) !important;
+  color: var(--text) !important;
+  position: relative !important;
+  cursor: pointer !important;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  text-decoration: none !important;
+  box-sizing: border-box !important;
+}
+.employee-icon-btn:hover,
+.employee-icon-btn:focus-visible {
+  border-color: var(--accent) !important;
+  background: color-mix(in srgb, var(--panel) 90%, var(--accent) 10%) !important;
+  transform: translateY(-1px) !important;
+  box-shadow: 0 4px 12px rgba(37,99,235,0.2) !important;
+  outline: none !important;
+  color: var(--accent) !important;
+}
+.employee-icon-btn svg {
+  width: 16px !important;
+  height: 16px !important;
+  stroke: currentColor !important;
+  flex-shrink: 0 !important;
+}
+html[data-theme="light"] .employee-icon-btn {
+  background: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  color: #1e293b !important;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.04) !important;
+}
+html[data-theme="light"] .employee-icon-btn:hover,
+html[data-theme="light"] .employee-icon-btn:focus-visible {
+  background: #ffffff !important;
+  border-color: #2563eb !important;
+  color: #2563eb !important;
+  box-shadow: 0 4px 12px rgba(37,99,235,0.15) !important;
+}
+
+/* Scroll controls */
+.employee-straight-scroll-controls {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+.employee-scroll-btn {
+  cursor: pointer !important;
+}
+
+/* Modal Backbone (Matching Employee List) */
+.employee-modal-backdrop {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 120 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 18px !important;
+  background: rgba(15,23,42,.46) !important;
+  backdrop-filter: blur(2px) !important;
+}
+.employee-modal-backdrop[hidden] {
+  display: none !important;
+}
+.employee-modal-card {
+  width: min(100%, 880px) !important;
+  max-height: min(92vh, 900px) !important;
+  overflow: auto !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 12px !important;
+  background: var(--panel) !important;
+  box-shadow: 0 28px 80px rgba(0,0,0,.42) !important;
+  box-sizing: border-box !important;
+}
+.employee-modal-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 14px !important;
+  padding: 16px 20px !important;
+  border-bottom: 1px solid var(--border) !important;
+}
+.employee-modal-header h3 {
+  margin: 0 !important;
+  color: var(--text) !important;
+  font-size: 16px !important;
+  font-weight: 800 !important;
+}
+.employee-modal-close {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 32px !important;
+  height: 32px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--muted) !important;
+  font-size: 22px !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+}
+.employee-modal-close:hover,
+.employee-modal-close:focus-visible {
+  background: rgba(148,163,184,.14) !important;
+  color: var(--text) !important;
+  outline: none !important;
+}
+.employee-modal-body {
+  display: grid !important;
+  gap: 16px !important;
+  padding: 20px !important;
+}
+.employee-export-modal {
+  width: min(100%, 420px) !important;
+}
+html[data-theme="light"] .employee-modal-card {
+  background: var(--card-light, #ffffff) !important;
+  box-shadow: 0 28px 80px rgba(15,23,42,.24) !important;
+}
+html[data-theme="light"] .employee-modal-header h3 {
+  color: var(--ink, #1e293b) !important;
+}
+
+
