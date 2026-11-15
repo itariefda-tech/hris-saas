@@ -708,6 +708,31 @@
     width: min(280px, calc(100vw - 32px)) !important;
     max-height: calc(100vh - 32px) !important;
   }
+  .employee-filter-panel.is-floating {
+    display: flex !important;
+    flex-direction: column !important;
+    position: fixed !important;
+    z-index: 999999 !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    transform: none !important;
+    width: min(280px, calc(100vw - 24px)) !important;
+    max-height: calc(100vh - 32px) !important;
+    border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border)) !important;
+    border-radius: 16px !important;
+    background: var(--panel) !important;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35), 0 4px 16px rgba(0, 0, 0, 0.15) !important;
+    overflow: hidden !important;
+  }
+  html[data-theme="light"] .employee-filter-panel.is-floating {
+    background: #ffffff !important;
+    border-color: rgba(203, 213, 225, 0.95) !important;
+    box-shadow: 0 16px 48px rgba(15, 23, 42, 0.2), 0 4px 16px rgba(15, 23, 42, 0.1) !important;
+  }
+  .employee-filter-panel.is-floating .employee-filter-panel-body {
+    overflow-y: auto !important;
+    max-height: min(480px, 62vh) !important;
+  }
 </style>
 {% endblock %}
 
@@ -956,7 +981,7 @@
   </header>
   {% endif %}
   <div class="exec-card__body">
-  <form class="assignment-list-filter{% if project_context %} project-workforce-filter{% else %} assignment-list-filter--single{% endif %}" method="get" action="{{ url_for('admin.project_assignments', site_id=project_context.site_id) if project_context else url_for('admin.assignments') }}" data-assignment-list-filter>
+  <form class="assignment-list-filter{% if project_context %} project-workforce-filter{% else %} assignment-list-filter--single{% endif %}" id="assignmentListFilterForm" method="get" action="{{ url_for('admin.project_assignments', site_id=project_context.site_id) if project_context else url_for('admin.assignments') }}" data-assignment-list-filter>
     <input type="hidden" name="tab" value="list" />
     {% if assignment_filters.employee_id %}
     <p class="muted">Konteks Payroll: Employee #{{ assignment_filters.employee_id }}.</p>
@@ -1574,33 +1599,76 @@
       const assignFilterBadge = listFilter.querySelector('[data-assignment-filter-badge]');
       const efpControls = Array.from(listFilter.querySelectorAll('[data-assignment-filter-panel] [data-efp-control]'));
 
+      const positionAssignFilter = () => {
+        if (!assignFilterToggle || !assignFilterPanel) return;
+
+        if (!assignFilterPanel._originalParent) {
+          assignFilterPanel._originalParent = assignFilterPanel.parentElement;
+        }
+        if (assignFilterPanel.parentElement !== document.body) {
+          document.body.appendChild(assignFilterPanel);
+        }
+
+        assignFilterPanel.classList.add('is-floating');
+        assignFilterPanel.style.position = 'fixed';
+        assignFilterPanel.style.zIndex = '999999';
+        assignFilterPanel.style.display = 'flex';
+        assignFilterPanel.style.opacity = '1';
+        assignFilterPanel.style.visibility = 'visible';
+        assignFilterPanel.removeAttribute('hidden');
+        assignFilterPanel.hidden = false;
+        assignFilterToggle.setAttribute('aria-expanded', 'true');
+
+        const rect = assignFilterToggle.getBoundingClientRect();
+        const panelWidth = Math.min(280, window.innerWidth - 24);
+        assignFilterPanel.style.width = `${panelWidth}px`;
+
+        const margin = 8;
+        let left = rect.right - panelWidth;
+        if (left < margin) left = margin;
+        if (left + panelWidth > window.innerWidth - margin) {
+          left = window.innerWidth - panelWidth - margin;
+        }
+
+        const panelHeight = Math.min(assignFilterPanel.offsetHeight || 380, window.innerHeight - 24);
+        const spaceBelow = window.innerHeight - rect.bottom - margin;
+
+        let top;
+        if (spaceBelow < Math.min(panelHeight, 300) && rect.top > spaceBelow) {
+          top = rect.top - panelHeight - 6;
+          assignFilterPanel.style.transformOrigin = 'bottom right';
+        } else {
+          top = rect.bottom + 6;
+          assignFilterPanel.style.transformOrigin = 'top right';
+        }
+        if (top < margin) top = margin;
+        if (top + panelHeight > window.innerHeight - margin) {
+          top = window.innerHeight - panelHeight - margin;
+        }
+
+        assignFilterPanel.style.left = `${Math.round(left)}px`;
+        assignFilterPanel.style.top = `${Math.round(top)}px`;
+      };
+
       const closeAssignFilter = () => {
         if (assignFilterPanel) {
           assignFilterPanel.hidden = true;
+          assignFilterPanel.setAttribute('hidden', '');
+          assignFilterPanel.classList.remove('is-floating');
+          assignFilterPanel.style.removeProperty('position');
+          assignFilterPanel.style.removeProperty('z-index');
+          assignFilterPanel.style.removeProperty('display');
+          assignFilterPanel.style.removeProperty('opacity');
+          assignFilterPanel.style.removeProperty('visibility');
           assignFilterPanel.style.removeProperty('top');
-          assignFilterPanel.style.removeProperty('bottom');
+          assignFilterPanel.style.removeProperty('left');
+          assignFilterPanel.style.removeProperty('width');
           assignFilterPanel.style.removeProperty('transform-origin');
+          if (assignFilterPanel._originalParent && assignFilterPanel.parentElement !== assignFilterPanel._originalParent) {
+            assignFilterPanel._originalParent.appendChild(assignFilterPanel);
+          }
         }
         if (assignFilterToggle) assignFilterToggle.setAttribute('aria-expanded', 'false');
-      };
-      const openAssignFilter = () => {
-        if (assignFilterPanel) {
-          if (assignFilterToggle) {
-            const rect = assignFilterToggle.getBoundingClientRect();
-            const spaceBelow = window.innerHeight - rect.bottom;
-            if (spaceBelow < 340 && rect.top > spaceBelow) {
-              assignFilterPanel.style.top = 'auto';
-              assignFilterPanel.style.bottom = 'calc(100% + 8px)';
-              assignFilterPanel.style.transformOrigin = 'bottom right';
-            } else {
-              assignFilterPanel.style.top = 'calc(100% + 8px)';
-              assignFilterPanel.style.bottom = 'auto';
-              assignFilterPanel.style.transformOrigin = 'top right';
-            }
-          }
-          assignFilterPanel.hidden = false;
-        }
-        if (assignFilterToggle) assignFilterToggle.setAttribute('aria-expanded', 'true');
       };
 
       const syncAssignFilterIndicators = () => {
@@ -1645,39 +1713,64 @@
       if (assignFilterToggle && assignFilterPanel) {
         assignFilterToggle.addEventListener('click', (e) => {
           e.stopPropagation();
-          if (assignFilterPanel.hidden) openAssignFilter(); else closeAssignFilter();
+          if (assignFilterPanel.hidden || !assignFilterPanel.classList.contains('is-floating')) {
+            positionAssignFilter();
+          } else {
+            closeAssignFilter();
+          }
         });
-        listFilter.querySelector('[data-assignment-filter-close]')?.addEventListener('click', (e) => {
+        assignFilterPanel.querySelector('[data-assignment-filter-close]')?.addEventListener('click', (e) => {
           e.preventDefault();
           closeAssignFilter();
           assignFilterToggle.focus();
         });
-        listFilter.querySelector('[data-assignment-filter-reset]')?.addEventListener('click', (e) => {
+        assignFilterPanel.querySelector('[data-assignment-filter-apply]')?.addEventListener('click', () => {
+          closeAssignFilter();
+        });
+        assignFilterPanel.querySelector('[data-assignment-filter-reset]')?.addEventListener('click', (e) => {
           e.preventDefault();
-          const statusEl = listFilter.querySelector('#assignment-filter-status');
+          const statusEl = assignFilterPanel.querySelector('#assignment-filter-status');
           if (statusEl) statusEl.value = '';
-          const siteEl = listFilter.querySelector('#assignment-list-filter-project');
+          const siteEl = assignFilterPanel.querySelector('#assignment-list-filter-project');
           if (siteEl) siteEl.value = '';
-          const posEl = listFilter.querySelector('#assignment-filter-position');
+          const posEl = assignFilterPanel.querySelector('#assignment-filter-position');
           if (posEl) posEl.value = '';
-          const startEl = listFilter.querySelector('input[name="period_start"]');
+          const startEl = assignFilterPanel.querySelector('input[name="period_start"]');
           if (startEl) startEl.value = '';
-          const endEl = listFilter.querySelector('input[name="period_end"]');
+          const endEl = assignFilterPanel.querySelector('input[name="period_end"]');
           if (endEl) endEl.value = '';
           syncAssignFilterIndicators();
+          closeAssignFilter();
           listFilter.submit();
         });
         document.addEventListener('click', (e) => {
-          if (!assignFilterPanel.hidden && !assignFilterShell?.contains(e.target)) {
+          if (assignFilterPanel && !assignFilterPanel.hidden && !assignFilterPanel.contains(e.target) && !assignFilterToggle?.contains(e.target)) {
             closeAssignFilter();
           }
         });
         document.addEventListener('keydown', (e) => {
-          if (e.key === 'Escape' && !assignFilterPanel.hidden) {
+          if (e.key === 'Escape' && assignFilterPanel && !assignFilterPanel.hidden) {
             closeAssignFilter();
             assignFilterToggle.focus();
           }
         });
+        window.addEventListener('scroll', () => {
+          if (assignFilterPanel && !assignFilterPanel.hidden && assignFilterPanel.classList.contains('is-floating')) {
+            if (assignFilterToggle) {
+              const rect = assignFilterToggle.getBoundingClientRect();
+              if (rect.bottom < 0 || rect.top > window.innerHeight) {
+                closeAssignFilter();
+                return;
+              }
+            }
+            positionAssignFilter();
+          }
+        }, { passive: true, capture: true });
+        window.addEventListener('resize', () => {
+          if (assignFilterPanel && !assignFilterPanel.hidden && assignFilterPanel.classList.contains('is-floating')) {
+            positionAssignFilter();
+          }
+        }, { passive: true });
         efpControls.forEach(ctrl => {
           ctrl.addEventListener('change', syncAssignFilterIndicators);
           ctrl.addEventListener('input', syncAssignFilterIndicators);

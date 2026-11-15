@@ -122,6 +122,31 @@
     width: min(280px, calc(100vw - 32px)) !important;
     max-height: calc(100vh - 32px) !important;
   }
+  .employee-filter-panel.is-floating {
+    display: flex !important;
+    flex-direction: column !important;
+    position: fixed !important;
+    z-index: 999999 !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    transform: none !important;
+    width: min(280px, calc(100vw - 24px)) !important;
+    max-height: calc(100vh - 32px) !important;
+    border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border)) !important;
+    border-radius: 16px !important;
+    background: var(--panel) !important;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35), 0 4px 16px rgba(0, 0, 0, 0.15) !important;
+    overflow: hidden !important;
+  }
+  html[data-theme="light"] .employee-filter-panel.is-floating {
+    background: #ffffff !important;
+    border-color: rgba(203, 213, 225, 0.95) !important;
+    box-shadow: 0 16px 48px rgba(15, 23, 42, 0.2), 0 4px 16px rgba(15, 23, 42, 0.1) !important;
+  }
+  .employee-filter-panel.is-floating .employee-filter-panel-body {
+    overflow-y: auto !important;
+    max-height: min(480px, 62vh) !important;
+  }
   .logistics-column-selector {
     flex: 0 0 auto !important;
     margin-left: 0 !important;
@@ -946,11 +971,12 @@
 
   function positionColumnPanel() {
     if (!columnToggle || !columnPanel) return;
+    if (typeof closeLogFilter === 'function') closeLogFilter();
     if (!columnPanel._originalParent) columnPanel._originalParent = columnPanel.parentElement;
-    root.appendChild(columnPanel);
+    if (columnPanel.parentElement !== document.body) document.body.appendChild(columnPanel);
     columnPanel.classList.add('is-floating');
     columnPanel.style.position = 'fixed';
-    columnPanel.style.zIndex = '99999';
+    columnPanel.style.zIndex = '999999';
     columnPanel.style.display = 'flex';
     columnPanel.style.opacity = '1';
     columnPanel.style.visibility = 'visible';
@@ -1340,34 +1366,77 @@
   const logFilterBadge = root.querySelector('[data-logistics-filter-badge]');
   const logFilterControls = Array.from(root.querySelectorAll('[data-logistics-filter-panel] [data-efp-control]'));
 
+  const positionLogFilter = () => {
+    if (!logFilterToggle || !logFilterPanel) return;
+    if (typeof closeColumnPanel === 'function') closeColumnPanel();
+
+    if (!logFilterPanel._originalParent) {
+      logFilterPanel._originalParent = logFilterPanel.parentElement;
+    }
+    if (logFilterPanel.parentElement !== document.body) {
+      document.body.appendChild(logFilterPanel);
+    }
+
+    logFilterPanel.classList.add('is-floating');
+    logFilterPanel.style.position = 'fixed';
+    logFilterPanel.style.zIndex = '999999';
+    logFilterPanel.style.display = 'flex';
+    logFilterPanel.style.opacity = '1';
+    logFilterPanel.style.visibility = 'visible';
+    logFilterPanel.removeAttribute('hidden');
+    logFilterPanel.hidden = false;
+    logFilterToggle.setAttribute('aria-expanded', 'true');
+
+    const rect = logFilterToggle.getBoundingClientRect();
+    const panelWidth = Math.min(280, window.innerWidth - 24);
+    logFilterPanel.style.width = `${panelWidth}px`;
+
+    const margin = 8;
+    let left = rect.right - panelWidth;
+    if (left < margin) left = margin;
+    if (left + panelWidth > window.innerWidth - margin) {
+      left = window.innerWidth - panelWidth - margin;
+    }
+
+    const panelHeight = Math.min(logFilterPanel.offsetHeight || 380, window.innerHeight - 24);
+    const spaceBelow = window.innerHeight - rect.bottom - margin;
+
+    let top;
+    if (spaceBelow < Math.min(panelHeight, 300) && rect.top > spaceBelow) {
+      top = rect.top - panelHeight - 6;
+      logFilterPanel.style.transformOrigin = 'bottom right';
+    } else {
+      top = rect.bottom + 6;
+      logFilterPanel.style.transformOrigin = 'top right';
+    }
+    if (top < margin) top = margin;
+    if (top + panelHeight > window.innerHeight - margin) {
+      top = window.innerHeight - panelHeight - margin;
+    }
+
+    logFilterPanel.style.left = `${Math.round(left)}px`;
+    logFilterPanel.style.top = `${Math.round(top)}px`;
+  };
+
   const closeLogFilter = () => {
     if (logFilterPanel) {
       logFilterPanel.hidden = true;
+      logFilterPanel.setAttribute('hidden', '');
+      logFilterPanel.classList.remove('is-floating');
+      logFilterPanel.style.removeProperty('position');
+      logFilterPanel.style.removeProperty('z-index');
+      logFilterPanel.style.removeProperty('display');
+      logFilterPanel.style.removeProperty('opacity');
+      logFilterPanel.style.removeProperty('visibility');
       logFilterPanel.style.removeProperty('top');
-      logFilterPanel.style.removeProperty('bottom');
+      logFilterPanel.style.removeProperty('left');
+      logFilterPanel.style.removeProperty('width');
       logFilterPanel.style.removeProperty('transform-origin');
+      if (logFilterPanel._originalParent && logFilterPanel.parentElement !== logFilterPanel._originalParent) {
+        logFilterPanel._originalParent.appendChild(logFilterPanel);
+      }
     }
     if (logFilterToggle) logFilterToggle.setAttribute('aria-expanded', 'false');
-  };
-  const openLogFilter = () => {
-    closeColumnPanel();
-    if (logFilterPanel) {
-      if (logFilterToggle) {
-        const rect = logFilterToggle.getBoundingClientRect();
-        const spaceBelow = window.innerHeight - rect.bottom;
-        if (spaceBelow < 340 && rect.top > spaceBelow) {
-          logFilterPanel.style.top = 'auto';
-          logFilterPanel.style.bottom = 'calc(100% + 8px)';
-          logFilterPanel.style.transformOrigin = 'bottom right';
-        } else {
-          logFilterPanel.style.top = 'calc(100% + 8px)';
-          logFilterPanel.style.bottom = 'auto';
-          logFilterPanel.style.transformOrigin = 'top right';
-        }
-      }
-      logFilterPanel.hidden = false;
-    }
-    if (logFilterToggle) logFilterToggle.setAttribute('aria-expanded', 'true');
   };
 
   const syncLogFilterIndicators = () => {
@@ -1394,27 +1463,31 @@
   if (logFilterToggle && logFilterPanel) {
     logFilterToggle.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (logFilterPanel.hidden) openLogFilter(); else closeLogFilter();
+      if (logFilterPanel.hidden || !logFilterPanel.classList.contains('is-floating')) {
+        positionLogFilter();
+      } else {
+        closeLogFilter();
+      }
     });
-    root.querySelector('[data-logistics-filter-close]')?.addEventListener('click', (e) => {
+    logFilterPanel.querySelector('[data-logistics-filter-close]')?.addEventListener('click', (e) => {
       e.preventDefault();
       closeLogFilter();
       logFilterToggle.focus();
     });
-    root.querySelector('[data-logistics-filter-apply]')?.addEventListener('click', (e) => {
+    logFilterPanel.querySelector('[data-logistics-filter-apply]')?.addEventListener('click', (e) => {
       e.preventDefault();
       closeLogFilter();
       syncLogFilterIndicators();
       renderRows();
     });
-    root.querySelector('[data-logistics-filter-reset]')?.addEventListener('click', (e) => {
+    logFilterPanel.querySelector('[data-logistics-filter-reset]')?.addEventListener('click', (e) => {
       e.preventDefault();
       logFilterControls.forEach(ctrl => ctrl.value = '');
       syncLogFilterIndicators();
       renderRows();
     });
     document.addEventListener('click', (e) => {
-      if (!logFilterPanel.hidden && !logFilterShell?.contains(e.target)) {
+      if (logFilterPanel && !logFilterPanel.hidden && !logFilterPanel.contains(e.target) && !logFilterToggle?.contains(e.target)) {
         closeLogFilter();
       }
     });
@@ -1424,6 +1497,23 @@
         logFilterToggle.focus();
       }
     });
+    window.addEventListener('scroll', () => {
+      if (logFilterPanel && !logFilterPanel.hidden && logFilterPanel.classList.contains('is-floating')) {
+        if (logFilterToggle) {
+          const rect = logFilterToggle.getBoundingClientRect();
+          if (rect.bottom < 0 || rect.top > window.innerHeight) {
+            closeLogFilter();
+            return;
+          }
+        }
+        positionLogFilter();
+      }
+    }, { passive: true, capture: true });
+    window.addEventListener('resize', () => {
+      if (logFilterPanel && !logFilterPanel.hidden && logFilterPanel.classList.contains('is-floating')) {
+        positionLogFilter();
+      }
+    }, { passive: true });
     logFilterControls.forEach(ctrl => {
       ctrl.addEventListener('change', () => {
         syncLogFilterIndicators();

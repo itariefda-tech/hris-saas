@@ -24,6 +24,31 @@
   html[data-theme="light"] .pkwt-filter-row{background:linear-gradient(145deg,#ffffff 0%,#f8fafc 100%) !important;border-color:rgba(226,232,240,.95) !important;box-shadow:0 2px 10px rgba(148,163,184,.08) !important}
   .pkwt-filter-row .employee-filter-shell{position:relative !important;overflow:visible !important;z-index:101 !important;}
   .pkwt-filter-row .employee-filter-panel{position:absolute !important;top:calc(100% + 8px) !important;right:0 !important;z-index:99999 !important;width:min(280px, calc(100vw - 32px)) !important;max-height:calc(100vh - 32px) !important;}
+  .employee-filter-panel.is-floating {
+    display: flex !important;
+    flex-direction: column !important;
+    position: fixed !important;
+    z-index: 999999 !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    transform: none !important;
+    width: min(280px, calc(100vw - 24px)) !important;
+    max-height: calc(100vh - 32px) !important;
+    border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border)) !important;
+    border-radius: 16px !important;
+    background: var(--panel) !important;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35), 0 4px 16px rgba(0, 0, 0, 0.15) !important;
+    overflow: hidden !important;
+  }
+  html[data-theme="light"] .employee-filter-panel.is-floating {
+    background: #ffffff !important;
+    border-color: rgba(203, 213, 225, 0.95) !important;
+    box-shadow: 0 16px 48px rgba(15, 23, 42, 0.2), 0 4px 16px rgba(15, 23, 42, 0.1) !important;
+  }
+  .employee-filter-panel.is-floating .employee-filter-panel-body {
+    overflow-y: auto !important;
+    max-height: min(480px, 62vh) !important;
+  }
   .pkwt-column-selector{flex:0 0 auto !important;margin-left:0 !important;position:relative !important;}
   .pkwt-filter-row > .pkwt-scroll-controls{margin-left:auto !important;}
   .pkwt-filter-row > .pkwt-column-selector{margin-left:0 !important;}
@@ -571,11 +596,12 @@
   function positionColumnPanel(){
     if(!columnToggle||!columnPanel)return;
     closeActionMenus();
+    if (typeof closePkwtFilter === 'function') closePkwtFilter();
     if(!columnPanel._originalParent)columnPanel._originalParent=columnPanel.parentElement;
-    root.appendChild(columnPanel);
+    if(columnPanel.parentElement !== document.body) document.body.appendChild(columnPanel);
     columnPanel.classList.add('is-floating');
     columnPanel.style.position='fixed';
-    columnPanel.style.zIndex='99999';
+    columnPanel.style.zIndex='999999';
     columnPanel.style.display='flex';
     columnPanel.style.opacity='1';
     columnPanel.style.visibility='visible';
@@ -793,34 +819,78 @@
   const pkwtFilterBadge = root.querySelector('[data-pkwt-filter-badge]');
   const pkwtFilterControls = Array.from(root.querySelectorAll('[data-pkwt-filter-panel] [data-efp-control]'));
 
+  const positionPkwtFilter = () => {
+    if (!pkwtFilterToggle || !pkwtFilterPanel) return;
+    if (typeof closeColumnPanel === 'function') closeColumnPanel();
+    if (typeof closeActionMenus === 'function') closeActionMenus();
+
+    if (!pkwtFilterPanel._originalParent) {
+      pkwtFilterPanel._originalParent = pkwtFilterPanel.parentElement;
+    }
+    if (pkwtFilterPanel.parentElement !== document.body) {
+      document.body.appendChild(pkwtFilterPanel);
+    }
+
+    pkwtFilterPanel.classList.add('is-floating');
+    pkwtFilterPanel.style.position = 'fixed';
+    pkwtFilterPanel.style.zIndex = '999999';
+    pkwtFilterPanel.style.display = 'flex';
+    pkwtFilterPanel.style.opacity = '1';
+    pkwtFilterPanel.style.visibility = 'visible';
+    pkwtFilterPanel.removeAttribute('hidden');
+    pkwtFilterPanel.hidden = false;
+    pkwtFilterToggle.setAttribute('aria-expanded', 'true');
+
+    const rect = pkwtFilterToggle.getBoundingClientRect();
+    const panelWidth = Math.min(280, window.innerWidth - 24);
+    pkwtFilterPanel.style.width = `${panelWidth}px`;
+
+    const margin = 8;
+    let left = rect.right - panelWidth;
+    if (left < margin) left = margin;
+    if (left + panelWidth > window.innerWidth - margin) {
+      left = window.innerWidth - panelWidth - margin;
+    }
+
+    const panelHeight = Math.min(pkwtFilterPanel.offsetHeight || 380, window.innerHeight - 24);
+    const spaceBelow = window.innerHeight - rect.bottom - margin;
+
+    let top;
+    if (spaceBelow < Math.min(panelHeight, 300) && rect.top > spaceBelow) {
+      top = rect.top - panelHeight - 6;
+      pkwtFilterPanel.style.transformOrigin = 'bottom right';
+    } else {
+      top = rect.bottom + 6;
+      pkwtFilterPanel.style.transformOrigin = 'top right';
+    }
+    if (top < margin) top = margin;
+    if (top + panelHeight > window.innerHeight - margin) {
+      top = window.innerHeight - panelHeight - margin;
+    }
+
+    pkwtFilterPanel.style.left = `${Math.round(left)}px`;
+    pkwtFilterPanel.style.top = `${Math.round(top)}px`;
+  };
+
   const closePkwtFilter = () => {
     if (pkwtFilterPanel) {
       pkwtFilterPanel.hidden = true;
+      pkwtFilterPanel.setAttribute('hidden', '');
+      pkwtFilterPanel.classList.remove('is-floating');
+      pkwtFilterPanel.style.removeProperty('position');
+      pkwtFilterPanel.style.removeProperty('z-index');
+      pkwtFilterPanel.style.removeProperty('display');
+      pkwtFilterPanel.style.removeProperty('opacity');
+      pkwtFilterPanel.style.removeProperty('visibility');
       pkwtFilterPanel.style.removeProperty('top');
-      pkwtFilterPanel.style.removeProperty('bottom');
+      pkwtFilterPanel.style.removeProperty('left');
+      pkwtFilterPanel.style.removeProperty('width');
       pkwtFilterPanel.style.removeProperty('transform-origin');
+      if (pkwtFilterPanel._originalParent && pkwtFilterPanel.parentElement !== pkwtFilterPanel._originalParent) {
+        pkwtFilterPanel._originalParent.appendChild(pkwtFilterPanel);
+      }
     }
     if (pkwtFilterToggle) pkwtFilterToggle.setAttribute('aria-expanded', 'false');
-  };
-  const openPkwtFilter = () => {
-    closeColumnPanel();
-    if (pkwtFilterPanel) {
-      if (pkwtFilterToggle) {
-        const rect = pkwtFilterToggle.getBoundingClientRect();
-        const spaceBelow = window.innerHeight - rect.bottom;
-        if (spaceBelow < 340 && rect.top > spaceBelow) {
-          pkwtFilterPanel.style.top = 'auto';
-          pkwtFilterPanel.style.bottom = 'calc(100% + 8px)';
-          pkwtFilterPanel.style.transformOrigin = 'bottom right';
-        } else {
-          pkwtFilterPanel.style.top = 'calc(100% + 8px)';
-          pkwtFilterPanel.style.bottom = 'auto';
-          pkwtFilterPanel.style.transformOrigin = 'top right';
-        }
-      }
-      pkwtFilterPanel.hidden = false;
-    }
-    if (pkwtFilterToggle) pkwtFilterToggle.setAttribute('aria-expanded', 'true');
   };
 
   const syncPkwtFilterIndicators = () => {
@@ -847,36 +917,57 @@
   if (pkwtFilterToggle && pkwtFilterPanel) {
     pkwtFilterToggle.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (pkwtFilterPanel.hidden) openPkwtFilter(); else closePkwtFilter();
+      if (pkwtFilterPanel.hidden || !pkwtFilterPanel.classList.contains('is-floating')) {
+        positionPkwtFilter();
+      } else {
+        closePkwtFilter();
+      }
     });
-    root.querySelector('[data-pkwt-filter-close]')?.addEventListener('click', (e) => {
+    pkwtFilterPanel.querySelector('[data-pkwt-filter-close]')?.addEventListener('click', (e) => {
       e.preventDefault();
       closePkwtFilter();
       pkwtFilterToggle.focus();
     });
-    root.querySelector('[data-pkwt-filter-apply]')?.addEventListener('click', (e) => {
+    pkwtFilterPanel.querySelector('[data-pkwt-filter-apply]')?.addEventListener('click', (e) => {
       e.preventDefault();
       closePkwtFilter();
       syncPkwtFilterIndicators();
       load();
     });
-    root.querySelector('[data-pkwt-filter-reset]')?.addEventListener('click', (e) => {
+    pkwtFilterPanel.querySelector('[data-pkwt-filter-reset]')?.addEventListener('click', (e) => {
       e.preventDefault();
       pkwtFilterControls.forEach(ctrl => ctrl.value = '');
       syncPkwtFilterIndicators();
       load();
     });
     document.addEventListener('click', (e) => {
-      if (!pkwtFilterPanel.hidden && !pkwtFilterShell?.contains(e.target)) {
+      if (pkwtFilterPanel && !pkwtFilterPanel.hidden && !pkwtFilterPanel.contains(e.target) && !pkwtFilterToggle?.contains(e.target)) {
         closePkwtFilter();
       }
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !pkwtFilterPanel.hidden) {
+      if (e.key === 'Escape' && pkwtFilterPanel && !pkwtFilterPanel.hidden) {
         closePkwtFilter();
         pkwtFilterToggle.focus();
       }
     });
+    window.addEventListener('scroll', () => {
+      if (pkwtFilterPanel && !pkwtFilterPanel.hidden && pkwtFilterPanel.classList.contains('is-floating')) {
+        if (pkwtFilterToggle) {
+          const rect = pkwtFilterToggle.getBoundingClientRect();
+          if (rect.bottom < 0 || rect.top > window.innerHeight) {
+            closePkwtFilter();
+            return;
+          }
+        }
+        positionPkwtFilter();
+      }
+    }, { passive: true, capture: true });
+    window.addEventListener('resize', () => {
+      if (pkwtFilterPanel && !pkwtFilterPanel.hidden && pkwtFilterPanel.classList.contains('is-floating')) {
+        positionPkwtFilter();
+      }
+    }, { passive: true });
     pkwtFilterControls.forEach(ctrl => {
       ctrl.addEventListener('change', () => {
         syncPkwtFilterIndicators();
