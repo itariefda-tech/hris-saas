@@ -9,12 +9,13 @@
   .pkwt-create-form .input{height:40px !important;border-radius:10px !important;font-size:13px !important;box-sizing:border-box !important}
   .pkwt-create-form .pkwt-actions{flex:0 0 auto !important;display:flex !important;align-items:flex-end !important;margin:0 !important}
   .pkwt-create-form .pkwt-actions .btn{height:40px !important;border-radius:10px !important;padding:0 20px !important;font-weight:700 !important;white-space:nowrap !important}
-  /* PKWT Filter Toolbar */
-  .pkwt-filter-row{display:flex !important;align-items:center !important;gap:10px !important;flex-wrap:nowrap !important;overflow:visible !important;position:relative !important;z-index:60 !important;padding:12px 16px !important;border-radius:14px !important;border:1px solid var(--border) !important;background:var(--panel) !important;margin-bottom:16px !important;box-sizing:border-box !important}
+  /* PKWT Filter Toolbar — Mirroring Assignment Cluster */
+  .pkwt-filter-row{display:flex !important;align-items:center !important;justify-content:flex-end !important;gap:8px !important;flex-wrap:wrap !important;width:100% !important;margin-left:auto !important;overflow:visible !important;position:relative !important;z-index:60 !important;padding:12px 16px !important;border-radius:14px !important;border:1px solid var(--border) !important;background:var(--panel) !important;margin-bottom:16px !important;box-sizing:border-box !important}
   html[data-theme="light"] .pkwt-filter-row{background:linear-gradient(145deg,#ffffff 0%,#f8fafc 100%) !important;border-color:rgba(226,232,240,.95) !important;box-shadow:0 2px 10px rgba(148,163,184,.08) !important}
-  .pkwt-filter-row input[data-pkwt-search]{flex:0 1 280px !important;min-width:200px !important;max-width:320px !important;height:40px !important;border-radius:10px !important;font-size:13.5px !important}
-  .pkwt-filter-row select[data-pkwt-filter]{flex:0 0 160px !important;min-width:140px !important;height:40px !important;border-radius:10px !important;font-size:13.5px !important}
-  .pkwt-filter-row button[data-pkwt-refresh]{height:40px !important;padding:0 14px !important;border-radius:10px !important;flex:0 0 auto !important;display:inline-flex !important;align-items:center !important;gap:6px !important}
+  .pkwt-filter-row .employee-filter-panel{width:min(260px, calc(100vw - 32px)) !important;right:0 !important;}
+  .pkwt-column-selector{flex:0 0 auto !important;margin-left:0 !important;position:relative !important;}
+  .pkwt-filter-row > .pkwt-scroll-controls{margin-left:auto !important;}
+  .pkwt-filter-row > .pkwt-column-selector{margin-left:0 !important;}
   /* Column Management Button & Floating Panel */
   .pkwt-column-selector{position:relative;display:inline-flex}
   .assignment-column-trigger{display:inline-flex !important;align-items:center !important;justify-content:center !important;width:40px !important;min-width:40px !important;height:40px !important;min-height:40px !important;padding:0 !important;border-radius:10px !important;border:1.5px solid var(--border) !important;background:color-mix(in srgb,var(--panel) 80%,var(--border)) !important;color:var(--muted) !important;cursor:pointer !important;transition:all .15s ease !important}
@@ -139,17 +140,32 @@
         {% endif %}
       </header>
       <div class="exec-card__body">
-        <div class="pkwt-filter-row{% if project_context %} project-filter project-pkwt-filter project-filter-card{% endif %}">
-          <input class="input" data-pkwt-search placeholder="{{ 'Cari NIK, nama, nomor surat...' if project_context else 'Cari NIK, nama, nomor surat, client, site, branch, atau project' }}">
-          <button class="btn secondary" data-pkwt-refresh type="button" title="Refresh data PKWT">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>
-            <span>Refresh</span>
+        <div class="pkwt-filter-row{% if project_context %} project-filter project-pkwt-filter project-filter-card{% endif %}" style="display:flex; align-items:center; justify-content:flex-end; gap:8px; flex-wrap:wrap; width:100%; margin-left:auto;">
+          <!-- 1. Button Geser Kiri & Kanan -->
+          <div class="employee-straight-scroll-controls pkwt-scroll-controls" data-straight-scroll-controls style="margin-left:auto !important;">
+            <button type="button" class="btn secondary employee-icon-btn employee-scroll-btn" data-straight-scroll-btn="left" aria-label="Geser ke kiri" title="Geser ke kiri">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="15 18 9 12 15 6"></polyline>
+              </svg>
+            </button>
+            <button type="button" class="btn secondary employee-icon-btn employee-scroll-btn" data-straight-scroll-btn="right" aria-label="Geser ke kanan" title="Geser ke kanan">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="9 18 15 12 9 6"></polyline>
+              </svg>
+            </button>
+          </div>
+
+          <!-- 2. Refresh Button -->
+          <button class="btn secondary employee-filter-trigger employee-icon-btn" data-pkwt-refresh type="button" aria-label="Refresh data PKWT" title="Refresh">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.19"/>
+            </svg>
           </button>
 
-          <!-- Flyout Filter Shell & Trigger -->
+          <!-- 3. Filter Button (Matching Employee & Assignment List) -->
           <div class="employee-filter-shell" data-pkwt-filter-shell>
-            <button class="btn secondary employee-filter-trigger" type="button" data-pkwt-filter-toggle aria-expanded="false" title="Filter PKWT">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <button class="btn secondary employee-filter-trigger employee-icon-btn" type="button" data-pkwt-filter-toggle aria-expanded="false" title="Filter" aria-label="Filter PKWT">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
               </svg>
               <span class="employee-filter-count" data-pkwt-filter-count hidden>0</span>
@@ -209,18 +225,53 @@
                   </select>
                 </div>
                 {% endif %}
+
+                <!-- Jabatan -->
+                <div class="employee-filter-field employee-filter-field--position" data-efp-field>
+                  <span class="employee-filter-field__label">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                    Jabatan
+                    <span class="efp-active-dot" aria-hidden="true"></span>
+                  </span>
+                  <select class="input" data-pkwt-position name="position" aria-label="Filter Jabatan" data-efp-control>
+                    <option value="">Semua Jabatan</option>
+                    {% for pos in assignment_positions|default([]) %}
+                    <option value="{{ pos.name if pos.name is defined else pos }}">{{ pos.name if pos.name is defined else pos }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+
+                <!-- Periode Mulai -->
+                <div class="employee-filter-field employee-filter-field--period employee-filter-field--period-start" data-efp-field>
+                  <span class="employee-filter-field__label">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                    Periode Mulai
+                    <span class="efp-active-dot" aria-hidden="true"></span>
+                  </span>
+                  <input class="input" type="date" name="period_start" data-pkwt-start data-efp-control />
+                </div>
+
+                <!-- Periode Sampai -->
+                <div class="employee-filter-field employee-filter-field--period employee-filter-field--period-end" data-efp-field>
+                  <span class="employee-filter-field__label">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                    Periode Sampai
+                    <span class="efp-active-dot" aria-hidden="true"></span>
+                  </span>
+                  <input class="input" type="date" name="period_end" data-pkwt-end data-efp-control />
+                </div>
               </div>
             </div>
           </div>
 
-          <button class="btn secondary report-export-btn-icon pkwt-export-pdf-recap-btn" id="pkwtExportPdfRecapBtn" data-pkwt-export-pdf-recap-trigger type="button" title="Ekspor Rekap PKWT ke PDF" data-export-url="{{ url_for('admin.project_pkwt_export_pdf', site_id=project_context.site_id) if project_context else url_for('admin.pkwt_export_pdf') }}">
-            <svg class="pkwt-pdf-icon" aria-hidden="true" viewBox="0 0 28 24" focusable="false" width="17" height="15"><path d="M5 1.5h11l6 6v15H5z" fill="#dc2626" stroke="#dc2626" stroke-width="1.2" stroke-linejoin="round"/><path d="M16 1.5v6h6" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/><text x="7.1" y="18" fill="#ffffff" stroke="none" font-size="7" font-family="Arial,sans-serif" font-weight="800" letter-spacing=".15px">PDF</text></svg>
-            <span>Ekspor PDF</span>
-          </button>
-          <div class="assignment-column-selector pkwt-column-selector" data-component="PkwtColumnSelector" style="margin-left:auto; flex:0 0 auto;">
-            <button class="btn secondary assignment-column-trigger icon-btn" type="button" data-pkwt-column-toggle aria-expanded="false" aria-controls="pkwtColumnSelectorPanel" aria-label="Kelola Kolom" title="Kelola Kolom (Column Visibility)">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M4 6h16M4 12h16M4 18h16M8 6v12M14 6v12"/>
+          <!-- 4. Manage Column (4-Square Icon Button) -->
+          <div class="assignment-column-selector pkwt-column-selector" data-component="PkwtColumnSelector" data-column-selector style="position:relative; margin-left:0 !important; flex:0 0 auto !important;">
+            <button class="btn secondary employee-column-trigger employee-icon-btn" type="button" data-pkwt-column-toggle aria-expanded="false" aria-controls="pkwtColumnSelectorPanel" aria-label="Manage Columns" title="Kelola kolom (Manage Columns)">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="7"></rect>
+                <rect x="14" y="3" width="7" height="7"></rect>
+                <rect x="14" y="14" width="7" height="7"></rect>
+                <rect x="3" y="14" width="7" height="7"></rect>
               </svg>
             </button>
             <div class="assignment-column-selector-panel pkwt-column-selector-panel" id="pkwtColumnSelectorPanel" hidden data-pkwt-column-panel role="menu" aria-label="Pilih Kolom Tampil">
@@ -238,6 +289,49 @@
               <label class="assignment-column-option"><input type="checkbox" value="document" checked data-pkwt-column-option><span>Dokumen</span></label>
             </div>
           </div>
+
+          <!-- 5. Field Search -->
+          <input class="input employee-search-input" data-pkwt-search type="search" placeholder="{{ 'Cari NIK, nama, surat...' if project_context else 'Cari NIK, nama, surat, site...' }}" style="height:38px; min-height:38px; border-radius:10px; font-size:13.5px; padding:6px 12px; width:220px;" />
+
+          <!-- 6. Button Search -->
+          <button class="btn secondary employee-icon-btn employee-search-trigger" type="button" data-pkwt-search-btn aria-label="Search" title="Cari">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+          </button>
+
+          <!-- 7. Button Export (Opens Modal) -->
+          <button class="btn secondary employee-icon-btn pkwt-export-open-btn" id="pkwtExportOpenBtn" type="button" data-pkwt-export-open aria-haspopup="dialog" aria-controls="pkwt-export-modal" title="Export" aria-label="Export">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+          </button>
+        </div>
+
+        <!-- 8. Export PKWT Modal -->
+        <div class="employee-modal-backdrop" id="pkwt-export-modal" data-pkwt-export-modal hidden aria-hidden="true">
+          <section class="employee-modal-card employee-export-modal" role="dialog" aria-modal="true" aria-labelledby="pkwt-export-title" style="max-width: 420px;">
+            <div class="employee-modal-header">
+              <h3 id="pkwt-export-title">Export PKWT</h3>
+              <button class="employee-modal-close" type="button" data-pkwt-export-close aria-label="Tutup pilihan export">&times;</button>
+            </div>
+            <div class="employee-modal-body">
+              <p style="margin:0 0 16px 0; font-size:13.5px; color:var(--muted); line-height:1.45;">Ekspor rekap data PKWT yang sedang tampil di tabel ke dokumen PDF (memproyeksikan filter dan kolom aktif).</p>
+              <div style="display:flex; justify-content:center;">
+                <button class="btn primary pkwt-export-pdf-recap-btn" id="pkwtExportPdfRecapBtn" data-pkwt-export-pdf-recap-trigger type="button" data-export-url="{{ url_for('admin.project_pkwt_export_pdf', site_id=project_context.site_id) if project_context else url_for('admin.pkwt_export_pdf') }}" style="width:100%; justify-content:center; min-height:42px; display:inline-flex; align-items:center; gap:8px; font-weight:750; font-size:13.5px; border-radius:10px;">
+                  <svg class="pkwt-pdf-icon" aria-hidden="true" viewBox="0 0 28 24" focusable="false" width="18" height="16">
+                    <path d="M5 1.5h11l6 6v15H5z" fill="#dc2626" stroke="#dc2626" stroke-width="1.2" stroke-linejoin="round"/>
+                    <path d="M16 1.5v6h6" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/>
+                    <text x="7.1" y="18" fill="#ffffff" stroke="none" font-size="7" font-family="Arial,sans-serif" font-weight="800" letter-spacing=".15px">PDF</text>
+                  </svg>
+                  <span>Export to PDF</span>
+                </button>
+              </div>
+            </div>
+          </section>
         </div>
         <div class="pkwt-table-wrap project-table-wrap{% if project_context %} project-table-card{% endif %}">
           <table class="table pkwt-table{% if project_context %} project-table{% endif %}" data-column-selector-table aria-label="Daftar PKWT">
@@ -345,10 +439,32 @@
     menu.style.left=`${Math.round(left)}px`;
     menu.style.top=`${Math.round(top)}px`;
   }
+  function getFilteredItems() {
+    const posFilter = (root.querySelector('[data-pkwt-position]')?.value || '').trim().toLowerCase();
+    const startFilter = root.querySelector('[data-pkwt-start]')?.value || '';
+    const endFilter = root.querySelector('[data-pkwt-end]')?.value || '';
+
+    return items.filter(i => {
+      if (posFilter) {
+        const itemPos = (i.assignment?.position || i.job_title || '').toLowerCase();
+        if (!itemPos.includes(posFilter)) return false;
+      }
+      if (startFilter) {
+        const itemEnd = i.end_date || i.start_date || '';
+        if (itemEnd && itemEnd < startFilter) return false;
+      }
+      if (endFilter) {
+        const itemStart = i.start_date || i.end_date || '';
+        if (itemStart && itemStart > endFilter) return false;
+      }
+      return true;
+    });
+  }
   function render(){
     closeActionMenus();
     closeColumnPanel();
-    rows.innerHTML=items.map((i,idx)=>{
+    const list = getFilteredItems();
+    rows.innerHTML=list.map((i,idx)=>{
       const isDraft=i.contract_status==='DRAFT'&&!i.activated_at;
       const isActive=['ACTIVE','EXPIRING'].includes(i.contract_status);
       const documentUrl=scopedUrl(`/api/employment-contracts/${i.id}/document`);
@@ -626,13 +742,37 @@
   });
   const siteSelect = root.querySelector('[data-pkwt-site]');
   if (siteSelect) siteSelect.onchange = load;
-  root.querySelector('[data-pkwt-refresh]').onclick = load;
-  root.querySelector('[data-pkwt-filter]').onchange = load;
+  root.querySelector('[data-pkwt-refresh]')?.addEventListener('click', load);
+  root.querySelector('[data-pkwt-filter]')?.addEventListener('change', load);
   let timer;
-  root.querySelector('[data-pkwt-search]').oninput = () => {
-    clearTimeout(timer);
-    timer = setTimeout(load, 300);
-  };
+  const searchInput = root.querySelector('[data-pkwt-search]');
+  const searchBtn = root.querySelector('[data-pkwt-search-btn]');
+  if (searchBtn) searchBtn.addEventListener('click', load);
+  if (searchInput) {
+    searchInput.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = setTimeout(load, 300);
+    });
+    searchInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        load();
+      }
+    });
+  }
+
+  // Straight horizontal scroll controls for PKWT table
+  const pkwtTableWrap = root.querySelector('.pkwt-table-wrap');
+  root.querySelectorAll('[data-straight-scroll-btn="left"]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (pkwtTableWrap) pkwtTableWrap.scrollBy({ left: -320, behavior: 'smooth' });
+    });
+  });
+  root.querySelectorAll('[data-straight-scroll-btn="right"]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (pkwtTableWrap) pkwtTableWrap.scrollBy({ left: 320, behavior: 'smooth' });
+    });
+  });
 
   // PKWT Flyout Filter Panel logic
   const pkwtFilterShell = root.querySelector('[data-pkwt-filter-shell]');
@@ -686,6 +826,7 @@
     root.querySelector('[data-pkwt-filter-apply]')?.addEventListener('click', (e) => {
       e.preventDefault();
       closePkwtFilter();
+      syncPkwtFilterIndicators();
       load();
     });
     root.querySelector('[data-pkwt-filter-reset]')?.addEventListener('click', (e) => {
@@ -710,9 +851,40 @@
         syncPkwtFilterIndicators();
         load();
       });
+      ctrl.addEventListener('input', syncPkwtFilterIndicators);
     });
     syncPkwtFilterIndicators();
   }
+
+  // Export Modal Controls
+  const pkwtExportModal = root.querySelector('#pkwt-export-modal');
+  const pkwtExportOpenBtn = root.querySelector('#pkwtExportOpenBtn');
+  const closePkwtExportModal = () => {
+    if (pkwtExportModal) {
+      pkwtExportModal.hidden = true;
+      pkwtExportModal.setAttribute('aria-hidden', 'true');
+    }
+    pkwtExportOpenBtn?.focus();
+  };
+  const openPkwtExportModal = () => {
+    if (pkwtExportModal) {
+      pkwtExportModal.hidden = false;
+      pkwtExportModal.setAttribute('aria-hidden', 'false');
+      pkwtExportModal.querySelector('#pkwtExportPdfRecapBtn')?.focus();
+    }
+  };
+  pkwtExportOpenBtn?.addEventListener('click', openPkwtExportModal);
+  root.querySelectorAll('[data-pkwt-export-close]').forEach(btn => {
+    btn.addEventListener('click', closePkwtExportModal);
+  });
+  pkwtExportModal?.addEventListener('click', e => {
+    if (e.target === pkwtExportModal) closePkwtExportModal();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && pkwtExportModal && !pkwtExportModal.hidden) {
+      closePkwtExportModal();
+    }
+  });
 
   applyColumns();
   load();
@@ -720,12 +892,15 @@
   const recapExportBtn = root.querySelector('[data-pkwt-export-pdf-recap-trigger]');
   if (recapExportBtn) {
     recapExportBtn.addEventListener('click', () => {
-      const searchInput = root.querySelector('[data-pkwt-search]');
+      const searchVal = searchInput ? searchInput.value.trim() : '';
       const filterSelect = root.querySelector('[data-pkwt-filter]');
+      const statusVal = filterSelect ? filterSelect.value : '';
       const siteSelectEl = root.querySelector('[data-pkwt-site]');
       const activeSite = siteSelectEl ? siteSelectEl.value : (projectSiteId || '');
-      const searchVal = searchInput ? searchInput.value.trim() : '';
-      const statusVal = filterSelect ? filterSelect.value : '';
+      const posSelect = root.querySelector('[data-pkwt-position]');
+      const posVal = posSelect ? posSelect.value : '';
+      const startVal = root.querySelector('[data-pkwt-start]')?.value || '';
+      const endVal = root.querySelector('[data-pkwt-end]')?.value || '';
 
       const exportUrl = recapExportBtn.dataset.exportUrl || (projectSiteId ? `/dashboard/admin/projects/${projectSiteId}/pkwt/export-pdf` : '/dashboard/admin/pkwt/export-pdf');
 
@@ -768,6 +943,30 @@
         form.appendChild(sInput);
       }
 
+      if (posVal) {
+        const pInput = document.createElement('input');
+        pInput.type = 'hidden';
+        pInput.name = 'position';
+        pInput.value = posVal;
+        form.appendChild(pInput);
+      }
+
+      if (startVal) {
+        const startInput = document.createElement('input');
+        startInput.type = 'hidden';
+        startInput.name = 'period_start';
+        startInput.value = startVal;
+        form.appendChild(startInput);
+      }
+
+      if (endVal) {
+        const endInput = document.createElement('input');
+        endInput.type = 'hidden';
+        endInput.name = 'period_end';
+        endInput.value = endVal;
+        form.appendChild(endInput);
+      }
+
       const validCols = ['no','name','nik','site','position','period','contract','history','status','remaining','document'];
       validCols.forEach(colKey => {
         if (activeColumns.has(colKey)) {
@@ -781,6 +980,7 @@
 
       document.body.appendChild(form);
       form.submit();
+      closePkwtExportModal();
       setTimeout(() => form.remove(), 1000);
     });
   }

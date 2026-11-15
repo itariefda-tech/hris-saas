@@ -75,13 +75,18 @@
     .logistics-field[style*="span 3"],
     .logistics-field[style*="span 2"] { grid-column: span 1 !important; }
   }
+  /* Logistics Filter Toolbar — Mirroring Assignment Cluster */
   .logistics-filter-row {
     display: flex !important;
-    flex-direction: row !important;
     align-items: center !important;
-    gap: 12px !important;
-    flex-wrap: nowrap !important;
+    justify-content: flex-end !important;
+    gap: 8px !important;
+    flex-wrap: wrap !important;
     width: 100% !important;
+    margin-left: auto !important;
+    overflow: visible !important;
+    position: relative !important;
+    z-index: 60 !important;
     box-sizing: border-box !important;
     padding: 12px 16px !important;
     border-radius: 14px !important;
@@ -94,38 +99,20 @@
     border-color: rgba(226, 232, 240, 0.95) !important;
     box-shadow: 0 2px 8px rgba(148, 163, 184, 0.06) !important;
   }
-  .logistics-filter-row .input {
-    height: 40px !important;
-    border-radius: 10px !important;
-    box-sizing: border-box !important;
+  .logistics-filter-row .employee-filter-panel {
+    width: min(260px, calc(100vw - 32px)) !important;
+    right: 0 !important;
   }
-  .logistics-filter-row [data-logistics-search] {
-    flex: 1 1 auto !important;
-    min-width: 180px !important;
-    width: auto !important;
-  }
-  .logistics-filter-row [data-logistics-filter] {
-    flex: 0 0 170px !important;
-    width: 170px !important;
-    min-width: 140px !important;
-    max-width: 180px !important;
-  }
-  .logistics-filter-row [data-logistics-refresh] {
+  .logistics-column-selector {
     flex: 0 0 auto !important;
-    height: 40px !important;
-    padding: 0 16px !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    gap: 6px !important;
-    white-space: nowrap !important;
+    margin-left: 0 !important;
+    position: relative !important;
   }
-  @media (max-width: 600px) {
-    .logistics-filter-row {
-      flex-wrap: wrap !important;
-    }
-    .logistics-filter-row [data-logistics-search] {
-      width: 100% !important;
-    }
+  .logistics-filter-row > .logistics-scroll-controls {
+    margin-left: auto !important;
+  }
+  .logistics-filter-row > .logistics-column-selector {
+    margin-left: 0 !important;
   }
   /* Logistics Column Selector & Visibility */
   .logistics-column-selector { position: relative; display: inline-flex; }
@@ -459,17 +446,32 @@
       </header>
       {% endif %}
       <div class="exec-card__body">
-        <div class="logistics-filter-row">
-          <input class="input" data-logistics-search placeholder="Cari NIK, nama employee, project/site...">
-          <button class="btn secondary" data-logistics-refresh type="button" title="Refresh data logistik">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>
-            <span>Refresh</span>
+        <div class="logistics-filter-row" style="display:flex; align-items:center; justify-content:flex-end; gap:8px; flex-wrap:wrap; width:100%; margin-left:auto;">
+          <!-- 1. Button Geser Kiri & Kanan -->
+          <div class="employee-straight-scroll-controls logistics-scroll-controls" data-straight-scroll-controls style="margin-left:auto !important;">
+            <button type="button" class="btn secondary employee-icon-btn employee-scroll-btn" data-straight-scroll-btn="left" aria-label="Geser ke kiri" title="Geser ke kiri">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="15 18 9 12 15 6"></polyline>
+              </svg>
+            </button>
+            <button type="button" class="btn secondary employee-icon-btn employee-scroll-btn" data-straight-scroll-btn="right" aria-label="Geser ke kanan" title="Geser ke kanan">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="9 18 15 12 9 6"></polyline>
+              </svg>
+            </button>
+          </div>
+
+          <!-- 2. Refresh Button -->
+          <button class="btn secondary employee-filter-trigger employee-icon-btn" data-logistics-refresh type="button" aria-label="Refresh data logistik" title="Refresh">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.19"/>
+            </svg>
           </button>
 
-          <!-- Flyout Filter Shell & Trigger -->
+          <!-- 3. Filter Button (Matching Employee & Assignment List) -->
           <div class="employee-filter-shell" data-logistics-filter-shell>
-            <button class="btn secondary employee-filter-trigger" type="button" data-logistics-filter-toggle aria-expanded="false" title="Filter Logistik">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <button class="btn secondary employee-filter-trigger employee-icon-btn" type="button" data-logistics-filter-toggle aria-expanded="false" title="Filter" aria-label="Filter Logistik">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
               </svg>
               <span class="employee-filter-count" data-logistics-filter-count hidden>0</span>
@@ -524,18 +526,53 @@
                   </select>
                 </div>
                 {% endif %}
+
+                <!-- Jabatan -->
+                <div class="employee-filter-field employee-filter-field--position" data-efp-field>
+                  <span class="employee-filter-field__label">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                    Jabatan
+                    <span class="efp-active-dot" aria-hidden="true"></span>
+                  </span>
+                  <select class="input" data-logistics-position name="position" aria-label="Filter Jabatan" data-efp-control>
+                    <option value="">Semua Jabatan</option>
+                    {% for pos in assignment_positions|default([]) %}
+                    <option value="{{ pos.name if pos.name is defined else pos }}">{{ pos.name if pos.name is defined else pos }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+
+                <!-- Periode Mulai -->
+                <div class="employee-filter-field employee-filter-field--period employee-filter-field--period-start" data-efp-field>
+                  <span class="employee-filter-field__label">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                    Periode Mulai
+                    <span class="efp-active-dot" aria-hidden="true"></span>
+                  </span>
+                  <input class="input" type="date" name="period_start" data-logistics-start data-efp-control />
+                </div>
+
+                <!-- Periode Sampai -->
+                <div class="employee-filter-field employee-filter-field--period employee-filter-field--period-end" data-efp-field>
+                  <span class="employee-filter-field__label">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                    Periode Sampai
+                    <span class="efp-active-dot" aria-hidden="true"></span>
+                  </span>
+                  <input class="input" type="date" name="period_end" data-logistics-end data-efp-control />
+                </div>
               </div>
             </div>
           </div>
 
-          <button class="btn secondary report-export-btn-icon logistics-export-pdf-recap-btn" id="logisticsExportPdfRecapBtn" data-logistics-export-pdf-recap-trigger type="button" title="Ekspor Rekap Logistik ke PDF" data-export-url="{{ url_for('admin.project_logistics_export_pdf', site_id=project_context.site_id) if project_context else url_for('admin.logistics_export_pdf') }}">
-            <svg class="pkwt-pdf-icon" aria-hidden="true" viewBox="0 0 28 24" focusable="false" width="17" height="15"><path d="M5 1.5h11l6 6v15H5z" fill="#dc2626" stroke="#dc2626" stroke-width="1.2" stroke-linejoin="round"/><path d="M16 1.5v6h6" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/><text x="7.1" y="18" fill="#ffffff" stroke="none" font-size="7" font-family="Arial,sans-serif" font-weight="800" letter-spacing=".15px">PDF</text></svg>
-            <span>Ekspor PDF</span>
-          </button>
-          <div class="assignment-column-selector logistics-column-selector" data-component="LogisticsColumnSelector" style="margin-left:auto; flex:0 0 auto;">
-            <button class="btn secondary assignment-column-trigger icon-btn" type="button" data-logistics-column-toggle aria-expanded="false" aria-controls="logisticsColumnSelectorPanel" aria-label="Kelola Kolom" title="Kelola Kolom (Column Visibility)">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M4 6h16M4 12h16M4 18h16M8 6v12M14 6v12"/>
+          <!-- 4. Manage Column (4-Square Icon Button) -->
+          <div class="assignment-column-selector logistics-column-selector" data-component="LogisticsColumnSelector" data-column-selector style="position:relative; margin-left:0 !important; flex:0 0 auto !important;">
+            <button class="btn secondary employee-column-trigger employee-icon-btn" type="button" data-logistics-column-toggle aria-expanded="false" aria-controls="logisticsColumnSelectorPanel" aria-label="Manage Columns" title="Kelola kolom (Manage Columns)">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="7"></rect>
+                <rect x="14" y="3" width="7" height="7"></rect>
+                <rect x="14" y="14" width="7" height="7"></rect>
+                <rect x="3" y="14" width="7" height="7"></rect>
               </svg>
             </button>
             <div class="assignment-column-selector-panel logistics-column-selector-panel" id="logisticsColumnSelectorPanel" hidden data-logistics-column-panel role="menu" aria-label="Pilih Kolom Tampil">
@@ -552,6 +589,49 @@
               <label class="assignment-column-option"><input type="checkbox" value="induction" checked data-logistics-column-option><span>Induksi</span></label>
             </div>
           </div>
+
+          <!-- 5. Field Search -->
+          <input class="input employee-search-input" data-logistics-search type="search" placeholder="Cari NIK, nama employee, project..." style="height:38px; min-height:38px; border-radius:10px; font-size:13.5px; padding:6px 12px; width:220px;" />
+
+          <!-- 6. Button Search -->
+          <button class="btn secondary employee-icon-btn employee-search-trigger" type="button" data-logistics-search-btn aria-label="Search" title="Cari">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+          </button>
+
+          <!-- 7. Button Export (Opens Modal) -->
+          <button class="btn secondary employee-icon-btn logistics-export-open-btn" id="logisticsExportOpenBtn" type="button" data-logistics-export-open aria-haspopup="dialog" aria-controls="logistics-export-modal" title="Export" aria-label="Export">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+          </button>
+        </div>
+
+        <!-- 8. Export Logistics Modal -->
+        <div class="employee-modal-backdrop" id="logistics-export-modal" data-logistics-export-modal hidden aria-hidden="true">
+          <section class="employee-modal-card employee-export-modal" role="dialog" aria-modal="true" aria-labelledby="logistics-export-title" style="max-width: 420px;">
+            <div class="employee-modal-header">
+              <h3 id="logistics-export-title">Export Logistik</h3>
+              <button class="employee-modal-close" type="button" data-logistics-export-close aria-label="Tutup pilihan export">&times;</button>
+            </div>
+            <div class="employee-modal-body">
+              <p style="margin:0 0 16px 0; font-size:13.5px; color:var(--muted); line-height:1.45;">Ekspor rekap data ceklist logistik ke dokumen PDF (memproyeksikan filter dan kolom aktif).</p>
+              <div style="display:flex; justify-content:center;">
+                <button class="btn primary logistics-export-pdf-recap-btn" id="logisticsExportPdfRecapBtn" data-logistics-export-pdf-recap-trigger type="button" data-export-url="{{ url_for('admin.project_logistics_export_pdf', site_id=project_context.site_id) if project_context else url_for('admin.logistics_export_pdf') }}" style="width:100%; justify-content:center; min-height:42px; display:inline-flex; align-items:center; gap:8px; font-weight:750; font-size:13.5px; border-radius:10px;">
+                  <svg class="pkwt-pdf-icon" aria-hidden="true" viewBox="0 0 28 24" focusable="false" width="18" height="16">
+                    <path d="M5 1.5h11l6 6v15H5z" fill="#dc2626" stroke="#dc2626" stroke-width="1.2" stroke-linejoin="round"/>
+                    <path d="M16 1.5v6h6" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/>
+                    <text x="7.1" y="18" fill="#ffffff" stroke="none" font-size="7" font-family="Arial,sans-serif" font-weight="800" letter-spacing=".15px">PDF</text>
+                  </svg>
+                  <span>Export to PDF</span>
+                </button>
+              </div>
+            </div>
+          </section>
         </div>
 
         <div class="pkwt-table-wrap project-table-wrap">
@@ -952,6 +1032,20 @@
       list = list.filter(i => i.completeness_status === st);
     }
 
+    const posFilter = (root.querySelector('[data-logistics-position]')?.value || '').trim().toLowerCase();
+    const startFilter = root.querySelector('[data-logistics-start]')?.value || '';
+    const endFilter = root.querySelector('[data-logistics-end]')?.value || '';
+
+    if (posFilter) {
+      list = list.filter(i => (i.position_name || '').toLowerCase().includes(posFilter));
+    }
+    if (startFilter) {
+      list = list.filter(i => (i.form_date || '') >= startFilter);
+    }
+    if (endFilter) {
+      list = list.filter(i => (i.form_date || '') <= endFilter);
+    }
+
     if (!list.length) {
       rows.innerHTML = '<tr><td colspan="11" style="text-align:center;padding:24px 16px;color:var(--muted);">Belum ada form ceklist proses kepegawaian.</td></tr>';
       return;
@@ -1271,13 +1365,14 @@
     root.querySelector('[data-logistics-filter-apply]')?.addEventListener('click', (e) => {
       e.preventDefault();
       closeLogFilter();
-      loadData();
+      syncLogFilterIndicators();
+      renderRows();
     });
     root.querySelector('[data-logistics-filter-reset]')?.addEventListener('click', (e) => {
       e.preventDefault();
       logFilterControls.forEach(ctrl => ctrl.value = '');
       syncLogFilterIndicators();
-      loadData();
+      renderRows();
     });
     document.addEventListener('click', (e) => {
       if (!logFilterPanel.hidden && !logFilterShell?.contains(e.target)) {
@@ -1293,11 +1388,67 @@
     logFilterControls.forEach(ctrl => {
       ctrl.addEventListener('change', () => {
         syncLogFilterIndicators();
-        loadData();
+        renderRows();
       });
+      ctrl.addEventListener('input', syncLogFilterIndicators);
     });
     syncLogFilterIndicators();
   }
+
+  // Straight horizontal scroll controls for Logistics table
+  const logTableWrap = root.querySelector('.project-table-wrap') || root.querySelector('.pkwt-table-wrap');
+  root.querySelectorAll('[data-straight-scroll-btn="left"]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (logTableWrap) logTableWrap.scrollBy({ left: -320, behavior: 'smooth' });
+    });
+  });
+  root.querySelectorAll('[data-straight-scroll-btn="right"]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (logTableWrap) logTableWrap.scrollBy({ left: 320, behavior: 'smooth' });
+    });
+  });
+
+  // Search Button & Enter key
+  const searchBtn = root.querySelector('[data-logistics-search-btn]');
+  if (searchBtn) searchBtn.addEventListener('click', renderRows);
+  if (searchInput) {
+    searchInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        renderRows();
+      }
+    });
+  }
+
+  // Export Modal Controls
+  const logExportModal = root.querySelector('#logistics-export-modal');
+  const logExportOpenBtn = root.querySelector('#logisticsExportOpenBtn');
+  const closeLogExportModal = () => {
+    if (logExportModal) {
+      logExportModal.hidden = true;
+      logExportModal.setAttribute('aria-hidden', 'true');
+    }
+    logExportOpenBtn?.focus();
+  };
+  const openLogExportModal = () => {
+    if (logExportModal) {
+      logExportModal.hidden = false;
+      logExportModal.setAttribute('aria-hidden', 'false');
+      logExportModal.querySelector('#logisticsExportPdfRecapBtn')?.focus();
+    }
+  };
+  logExportOpenBtn?.addEventListener('click', openLogExportModal);
+  root.querySelectorAll('[data-logistics-export-close]').forEach(btn => {
+    btn.addEventListener('click', closeLogExportModal);
+  });
+  logExportModal?.addEventListener('click', e => {
+    if (e.target === logExportModal) closeLogExportModal();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && logExportModal && !logExportModal.hidden) {
+      closeLogExportModal();
+    }
+  });
 
   // Row actions (Detail & Sync Payroll)
   root.addEventListener('click', async event => {
@@ -1339,6 +1490,9 @@
       const activeSite = siteFilterEl ? siteFilterEl.value : (projectSiteId || '');
       const searchVal = searchInput ? searchInput.value.trim() : '';
       const statusVal = filterSelect ? filterSelect.value : '';
+      const posFilter = root.querySelector('[data-logistics-position]')?.value || '';
+      const startVal = root.querySelector('[data-logistics-start]')?.value || '';
+      const endVal = root.querySelector('[data-logistics-end]')?.value || '';
 
       const exportUrl = logRecapBtn.dataset.exportUrl || (projectSiteId ? `/dashboard/admin/projects/${projectSiteId}/logistics/export-pdf` : '/dashboard/admin/logistics/export-pdf');
 
@@ -1381,6 +1535,30 @@
         form.appendChild(sInput);
       }
 
+      if (posFilter) {
+        const p = document.createElement('input');
+        p.type = 'hidden';
+        p.name = 'position';
+        p.value = posFilter;
+        form.appendChild(p);
+      }
+
+      if (startVal) {
+        const s = document.createElement('input');
+        s.type = 'hidden';
+        s.name = 'period_start';
+        s.value = startVal;
+        form.appendChild(s);
+      }
+
+      if (endVal) {
+        const e = document.createElement('input');
+        e.type = 'hidden';
+        e.name = 'period_end';
+        e.value = endVal;
+        form.appendChild(e);
+      }
+
       const validCols = ['no','name','nik','site','position','date','total_fee','remaining_balance','status','induction'];
       validCols.forEach(colKey => {
         if (activeColumns.has(colKey)) {
@@ -1394,6 +1572,7 @@
 
       document.body.appendChild(form);
       form.submit();
+      closeLogExportModal();
       setTimeout(() => form.remove(), 1000);
     });
   }

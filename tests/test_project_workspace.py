@@ -876,7 +876,7 @@ def test_project_route_map_is_unique_and_workspace_has_no_business_post_route(pr
     identities = [(rule.rule, tuple(sorted(rule.methods - {"HEAD", "OPTIONS"}))) for rule in rules]
 
     assert len(identities) == len(set(identities))
-    assert not any("POST" in methods for _rule, methods in identities if not _rule.endswith("/setup/payroll-scheme"))
+    assert not any("POST" in methods for _rule, methods in identities if not (_rule.endswith("/setup/payroll-scheme") or _rule.endswith("/export-pdf")))
     assert {
         "/dashboard/admin/projects",
         "/dashboard/admin/projects/<int:site_id>",

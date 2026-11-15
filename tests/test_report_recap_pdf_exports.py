@@ -307,6 +307,17 @@ def test_flyout_filter_panels_and_logistics_save_pdf():
     assert 'data-pkwt-filter-apply' in pkwt_src
     assert 'data-pkwt-filter-reset' in pkwt_src
     assert 'data-pkwt-filter-count' in pkwt_src
+    assert 'data-straight-scroll-btn="left"' in pkwt_src
+    assert 'data-straight-scroll-btn="right"' in pkwt_src
+    assert 'id="pkwtExportOpenBtn"' in pkwt_src
+    assert 'id="pkwt-export-modal"' in pkwt_src
+    assert 'id="pkwtExportPdfRecapBtn"' in pkwt_src
+    assert 'data-pkwt-search-btn' in pkwt_src
+    assert 'name="period_start"' in pkwt_src
+    assert 'name="period_end"' in pkwt_src
+    assert 'employee-filter-field--period-start' in pkwt_src
+    assert 'employee-filter-field--period-end' in pkwt_src
+    assert 'employee-filter-field--position' in pkwt_src
 
     # 3. Logistics has flyout filter panel & controls
     assert 'class="employee-filter-shell" data-logistics-filter-shell' in logistics_src
@@ -315,6 +326,17 @@ def test_flyout_filter_panels_and_logistics_save_pdf():
     assert 'data-logistics-filter-apply' in logistics_src
     assert 'data-logistics-filter-reset' in logistics_src
     assert 'data-logistics-filter-count' in logistics_src
+    assert 'data-straight-scroll-btn="left"' in logistics_src
+    assert 'data-straight-scroll-btn="right"' in logistics_src
+    assert 'id="logisticsExportOpenBtn"' in logistics_src
+    assert 'id="logistics-export-modal"' in logistics_src
+    assert 'id="logisticsExportPdfRecapBtn"' in logistics_src
+    assert 'data-logistics-search-btn' in logistics_src
+    assert 'name="period_start"' in logistics_src
+    assert 'name="period_end"' in logistics_src
+    assert 'employee-filter-field--period-start' in logistics_src
+    assert 'employee-filter-field--period-end' in logistics_src
+    assert 'employee-filter-field--position' in logistics_src
 
     # 4. Logistics create form has save-to-pdf button
     assert 'data-logistics-save-pdf' in logistics_src

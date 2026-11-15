@@ -96126,7 +96126,7 @@ def admin_bp() -> Blueprint:
             headers={"Content-Disposition": f'attachment; filename="{filename}"'},
         )
 
-    @bp.route("/projects/<int:site_id>/pkwt/export-pdf", methods=["GET"], endpoint="project_pkwt_export_pdf")
+    @bp.route("/projects/<int:site_id>/pkwt/export-pdf", methods=["GET", "POST"], endpoint="project_pkwt_export_pdf")
     @bp.route("/pkwt/export-pdf", methods=["GET", "POST"], endpoint="pkwt_export_pdf")
     def pkwt_export_recap_pdf(site_id: int | None = None):
         from services import pkwt
@@ -96234,7 +96234,7 @@ def admin_bp() -> Blueprint:
             headers={"Content-Disposition": f'attachment; filename="{filename}"'},
         )
 
-    @bp.route("/projects/<int:site_id>/logistics/export-pdf", methods=["GET"], endpoint="project_logistics_export_pdf")
+    @bp.route("/projects/<int:site_id>/logistics/export-pdf", methods=["GET", "POST"], endpoint="project_logistics_export_pdf")
     @bp.route("/logistics/export-pdf", methods=["GET", "POST"], endpoint="logistics_export_pdf")
     def logistics_export_recap_pdf(site_id: int | None = None):
         from services import logistics_onboarding
