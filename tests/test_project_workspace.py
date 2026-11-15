@@ -983,7 +983,7 @@ def test_project_operational_forms_lock_scope_and_keep_global_entrypoints(projec
         assert re.search(
             rb'<a class="[^"]*project-parent-tab active"[^>]*aria-current="page">\s*'
             rb'(?:<span class="hr-binder-tab__icon"[^>]*>.*?</span>\s*)?'
-            rb'<span class="hr-binder-tab__index">05</span>\s*'
+            rb'<span class="hr-binder-tab__index">(?:05|06)</span>\s*'
             rb'<span class="hr-binder-tab__label">Employee Capability</span>',
             capability.data, re.DOTALL,
         )

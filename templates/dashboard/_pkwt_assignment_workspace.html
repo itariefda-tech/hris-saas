@@ -140,6 +140,14 @@
       </header>
       <div class="exec-card__body">
         <div class="pkwt-filter-row{% if project_context %} project-filter project-pkwt-filter project-filter-card{% endif %}">
+          {% if not project_context %}
+          <select class="input" data-pkwt-site style="flex:0 0 180px; min-width:150px; height:40px; border-radius:10px; font-size:13.5px;">
+            <option value="">Semua Project</option>
+            {% for s in sites %}
+            <option value="{{ s.id }}" {% if (selected_site and selected_site.id == s.id) or (assignment_filters and assignment_filters.site_id == s.id|string) or (request.args.get('site_id') == s.id|string) %}selected{% endif %}>{{ s.name }}</option>
+            {% endfor %}
+          </select>
+          {% endif %}
           <input class="input" data-pkwt-search placeholder="{{ 'Cari NIK, nama, nomor surat...' if project_context else 'Cari NIK, nama, nomor surat, client, site, branch, atau project' }}">
           <select class="input" data-pkwt-filter>
             <option value="">Semua status</option>
@@ -155,7 +163,7 @@
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>
             <span>Refresh</span>
           </button>
-          <button class="btn secondary report-export-btn-icon pkwt-export-pdf-recap-btn" id="pkwtExportPdfRecapBtn" data-pkwt-export-pdf-recap-trigger type="button" aria-haspopup="dialog" aria-expanded="false" title="Ekspor Rekap PKWT ke PDF">
+          <button class="btn secondary report-export-btn-icon pkwt-export-pdf-recap-btn" id="pkwtExportPdfRecapBtn" data-pkwt-export-pdf-recap-trigger type="button" title="Ekspor Rekap PKWT ke PDF" data-export-url="{{ url_for('admin.project_pkwt_export_pdf', site_id=project_context.site_id) if project_context else url_for('admin.pkwt_export_pdf') }}">
             <svg class="pkwt-pdf-icon" aria-hidden="true" viewBox="0 0 28 24" focusable="false" width="17" height="15"><path d="M5 1.5h11l6 6v15H5z" fill="#dc2626" stroke="#dc2626" stroke-width="1.2" stroke-linejoin="round"/><path d="M16 1.5v6h6" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/><text x="7.1" y="18" fill="#ffffff" stroke="none" font-size="7" font-family="Arial,sans-serif" font-weight="800" letter-spacing=".15px">PDF</text></svg>
             <span>Ekspor PDF</span>
           </button>
@@ -204,90 +212,6 @@
         </div>
       </div>
     </article>
-
-  <dialog id="pkwtExportPdfRecapDialog" class="report-export-dialog" data-pkwt-export-pdf-recap-dialog aria-labelledby="pkwtExportPdfRecapTitle">
-    <form class="report-export-form" method="post" action="{{ url_for('admin.project_pkwt_export_pdf' if project_context else 'admin.pkwt_export_pdf', site_id=project_context.site_id if project_context else none) }}" target="_blank" data-pkwt-export-pdf-recap-form>
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <header class="report-export-header">
-        <h3 class="report-export-title" id="pkwtExportPdfRecapTitle">Ekspor PDF Rekap PKWT</h3>
-        <p class="report-export-subtitle">Sesuaikan filter data dan tentukan kolom yang ingin dicantumkan pada rekap kontrak kerja PKWT.</p>
-      </header>
-
-      <section class="report-export-section">
-        <div class="report-export-section-title">Filter Data Rekap</div>
-        <div class="report-export-grid">
-          <div class="report-export-field">
-            <label for="export-pkwt-site">Project / Site</label>
-            <select class="input" id="export-pkwt-site" name="site_id">
-              <option value="">Semua Project</option>
-              {% for s in sites %}
-              <option value="{{ s.id }}" {% if (selected_site and selected_site.id == s.id) or (assignment_filters.site_id == s.id|string) %}selected{% endif %}>{{ s.name }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="report-export-field">
-            <label for="export-pkwt-status">Status Kontrak</label>
-            <select class="input" id="export-pkwt-status" name="status">
-              <option value="">Semua Status</option>
-              <option value="DRAFT">DRAFT</option>
-              <option value="ACTIVE">ACTIVE</option>
-              <option value="EXPIRING">EXPIRING</option>
-              <option value="EXPIRED">EXPIRED</option>
-              <option value="ENDED">ENDED</option>
-              <option value="RENEWED">RENEWED</option>
-              <option value="STOPPED">STOPPED</option>
-            </select>
-          </div>
-          <div class="report-export-field" style="grid-column: 1 / -1;">
-            <label for="export-pkwt-search">Kata Kunci Pencarian</label>
-            <input class="input" id="export-pkwt-search" name="search" placeholder="Cari NIK, nama employee, nomor surat..." />
-          </div>
-        </div>
-      </section>
-
-      <section class="report-export-section">
-        <div class="report-export-section-title">
-          <span>Pilih Kolom Rekap</span>
-          <div style="display:inline-flex;gap:6px;">
-            <button type="button" class="btn secondary" data-action="select-all" style="padding:2px 8px;font-size:11px;min-height:24px;height:24px;">Pilih Semua</button>
-            <button type="button" class="btn secondary" data-action="deselect-all" style="padding:2px 8px;font-size:11px;min-height:24px;height:24px;">Hapus Semua</button>
-          </div>
-        </div>
-        <div class="report-export-columns-wrap">
-          <div class="report-export-columns-grid">
-            {% set pkwt_cols = [
-              ("no", "No", true),
-              ("name", "Nama Employee", true),
-              ("nik", "NIK", true),
-              ("site", "Project / Site", true),
-              ("position", "Jabatan", true),
-              ("period", "Periode PKWT", true),
-              ("contract", "No. Surat", true),
-              ("history", "Riwayat PKWT", true),
-              ("status", "Status", true),
-              ("remaining", "Sisa Hari", true),
-              ("document", "Status Dokumen", true)
-            ] %}
-            {% for c_key, c_label, c_checked in pkwt_cols %}
-            <label class="report-export-col-option">
-              <input type="checkbox" name="columns" value="{{ c_key }}" {% if c_checked %}checked{% endif %} />
-              <span>{{ c_label }}</span>
-            </label>
-            {% endfor %}
-          </div>
-        </div>
-        <div class="report-export-column-error" style="display:none;color:#ef4444;font-size:12px;margin-top:4px;">Pilih minimal 1 kolom untuk diekspor ke PDF.</div>
-      </section>
-
-      <footer class="report-export-actions">
-        <button class="btn secondary" type="button" data-pkwt-export-cancel>Batal</button>
-        <button class="btn primary pkwt-btn-with-icon" type="submit">
-          <svg class="pkwt-pdf-icon" aria-hidden="true" viewBox="0 0 28 24" focusable="false" width="18" height="15"><path d="M5 1.5h11l6 6v15H5z" fill="#dc2626" stroke="#dc2626" stroke-width="1.2" stroke-linejoin="round"/><path d="M16 1.5v6h6" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/><text x="7.1" y="18" fill="#ffffff" stroke="none" font-size="7" font-family="Arial,sans-serif" font-weight="800" letter-spacing=".15px">PDF</text></svg>
-          <span>Unduh PDF</span>
-        </button>
-      </footer>
-    </form>
-  </dialog>
     <section class="card exec-card pkwt-card pkwt-detail{% if project_context %} card{% endif %}" data-pkwt-detail hidden></section>
   </section>
   <dialog class="pkwt-wage-dialog" data-pkwt-wage-dialog aria-labelledby="pkwt-wage-title" style="border:1px solid var(--border);border-radius:14px;background:var(--panel);color:var(--text);padding:22px;width:min(440px,calc(100vw - 32px));box-shadow:0 16px 48px rgba(15,23,42,.3);">
@@ -439,7 +363,7 @@
     }).join('')||'<tr><td colspan="12" class="muted" style="text-align:center;padding:24px 14px;">Belum ada PKWT.</td></tr>';
     applyColumns();
   }
-  async function load(){closeActionMenus();closeColumnPanel();const query=new URLSearchParams(),search=root.querySelector('[data-pkwt-search]').value.trim(),filter=root.querySelector('[data-pkwt-filter]').value;if(search)query.set('search',search);if(filter)query.set('status',filter);if(projectSiteId)query.set('site_id',projectSiteId);try{items=await api('/api/employment-contracts?'+query);render()}catch(error){note.textContent=error.message}}
+  async function load(){closeActionMenus();closeColumnPanel();const query=new URLSearchParams(),search=root.querySelector('[data-pkwt-search]').value.trim(),filter=root.querySelector('[data-pkwt-filter]').value,siteSelect=root.querySelector('[data-pkwt-site]'),activeSite=siteSelect?siteSelect.value:(projectSiteId||'');if(search)query.set('search',search);if(filter)query.set('status',filter);if(activeSite)query.set('site_id',activeSite);try{items=await api('/api/employment-contracts?'+query);render()}catch(error){note.textContent=error.message}}
   function show(item){
     if(!item)return;
     const documentUrl=scopedUrl(`/api/employment-contracts/${item.id}/document`);
@@ -650,76 +574,84 @@
       show(items.find(item=>item.id===contractId));
     }catch(error){note.textContent=error.message}
   });
-  root.querySelector('[data-pkwt-refresh]').onclick=load;root.querySelector('[data-pkwt-filter]').onchange=load;let timer;root.querySelector('[data-pkwt-search]').oninput=()=>{clearTimeout(timer);timer=setTimeout(load,300)};applyColumns();load();
+  const siteSelect = root.querySelector('[data-pkwt-site]');
+  if (siteSelect) siteSelect.onchange = load;
+  root.querySelector('[data-pkwt-refresh]').onclick = load;
+  root.querySelector('[data-pkwt-filter]').onchange = load;
+  let timer;
+  root.querySelector('[data-pkwt-search]').oninput = () => {
+    clearTimeout(timer);
+    timer = setTimeout(load, 300);
+  };
+  applyColumns();
+  load();
 
   const recapExportBtn = root.querySelector('[data-pkwt-export-pdf-recap-trigger]');
-  const recapExportDialog = document.getElementById('pkwtExportPdfRecapDialog');
-  if (recapExportBtn && recapExportDialog) {
-    const cancelBtn = recapExportDialog.querySelector('[data-pkwt-export-cancel]');
-    const selectAllBtn = recapExportDialog.querySelector("[data-action='select-all']");
-    const deselectAllBtn = recapExportDialog.querySelector("[data-action='deselect-all']");
-    const colError = recapExportDialog.querySelector('.report-export-column-error');
-    const exportForm = recapExportDialog.querySelector('form');
-
+  if (recapExportBtn) {
     recapExportBtn.addEventListener('click', () => {
       const searchInput = root.querySelector('[data-pkwt-search]');
       const filterSelect = root.querySelector('[data-pkwt-filter]');
-      const dlgSearch = recapExportDialog.querySelector('#export-pkwt-search');
-      const dlgStatus = recapExportDialog.querySelector('#export-pkwt-status');
-      const dlgSite = recapExportDialog.querySelector('#export-pkwt-site');
+      const siteSelectEl = root.querySelector('[data-pkwt-site]');
+      const activeSite = siteSelectEl ? siteSelectEl.value : (projectSiteId || '');
+      const searchVal = searchInput ? searchInput.value.trim() : '';
+      const statusVal = filterSelect ? filterSelect.value : '';
 
-      if (searchInput && dlgSearch) dlgSearch.value = searchInput.value;
-      if (filterSelect && dlgStatus) dlgStatus.value = filterSelect.value;
-      if (projectSiteId && dlgSite) dlgSite.value = projectSiteId;
+      const exportUrl = recapExportBtn.dataset.exportUrl || (projectSiteId ? `/dashboard/admin/projects/${projectSiteId}/pkwt/export-pdf` : '/dashboard/admin/pkwt/export-pdf');
 
-      recapExportDialog.querySelectorAll("input[name='columns']").forEach(input => {
-        input.checked = activeColumns.has(input.value);
-      });
+      const form = document.createElement('form');
+      form.method = 'POST';
+      form.action = exportUrl;
+      form.target = '_blank';
+      form.style.display = 'none';
 
-      if (typeof recapExportDialog.showModal === 'function') {
-        recapExportDialog.showModal();
-      } else {
-        recapExportDialog.setAttribute('open', '');
+      const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || (document.querySelector('input[name="csrf_token"]')?.value) || '';
+      if (csrfToken) {
+        const csrfInput = document.createElement('input');
+        csrfInput.type = 'hidden';
+        csrfInput.name = 'csrf_token';
+        csrfInput.value = csrfToken;
+        form.appendChild(csrfInput);
       }
+
+      if (activeSite) {
+        const siteInput = document.createElement('input');
+        siteInput.type = 'hidden';
+        siteInput.name = 'site_id';
+        siteInput.value = activeSite;
+        form.appendChild(siteInput);
+      }
+
+      if (statusVal) {
+        const statusInput = document.createElement('input');
+        statusInput.type = 'hidden';
+        statusInput.name = 'status';
+        statusInput.value = statusVal;
+        form.appendChild(statusInput);
+      }
+
+      if (searchVal) {
+        const sInput = document.createElement('input');
+        sInput.type = 'hidden';
+        sInput.name = 'search';
+        sInput.value = searchVal;
+        form.appendChild(sInput);
+      }
+
+      const validCols = ['no','name','nik','site','position','period','contract','history','status','remaining','document'];
+      validCols.forEach(colKey => {
+        if (activeColumns.has(colKey)) {
+          const colInput = document.createElement('input');
+          colInput.type = 'hidden';
+          colInput.name = 'columns';
+          colInput.value = colKey;
+          form.appendChild(colInput);
+        }
+      });
+
+      document.body.appendChild(form);
+      form.submit();
+      setTimeout(() => form.remove(), 1000);
     });
-
-    if (cancelBtn) {
-      cancelBtn.addEventListener('click', () => {
-        if (typeof recapExportDialog.close === 'function') {
-          recapExportDialog.close();
-        } else {
-          recapExportDialog.removeAttribute('open');
-        }
-      });
-    }
-
-    if (selectAllBtn) {
-      selectAllBtn.addEventListener('click', () => {
-        recapExportDialog.querySelectorAll("input[name='columns']").forEach(i => i.checked = true);
-        if (colError) colError.style.display = 'none';
-      });
-    }
-
-    if (deselectAllBtn) {
-      deselectAllBtn.addEventListener('click', () => {
-        recapExportDialog.querySelectorAll("input[name='columns']").forEach(i => i.checked = false);
-      });
-    }
-
-    if (exportForm) {
-      exportForm.addEventListener('submit', (e) => {
-        const checked = recapExportDialog.querySelectorAll("input[name='columns']:checked");
-        if (checked.length === 0) {
-          e.preventDefault();
-          if (colError) colError.style.display = 'block';
-          return false;
-        }
-        if (colError) colError.style.display = 'none';
-        setTimeout(() => {
-          if (typeof recapExportDialog.close === 'function') recapExportDialog.close();
-        }, 500);
-      });
-    }
   }
 })();
 </script>

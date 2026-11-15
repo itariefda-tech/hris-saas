@@ -128,6 +128,10 @@
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>
             <span>Refresh</span>
           </button>
+          <button class="btn secondary report-export-btn-icon pkwt-export-pdf-recap-btn" id="adminPkwtExportPdfRecapBtn" type="button" title="Ekspor Rekap PKWT ke PDF" data-export-url="{{ url_for('admin.pkwt_export_pdf') }}">
+            <svg class="pkwt-pdf-icon" aria-hidden="true" viewBox="0 0 28 24" focusable="false" width="17" height="15"><path d="M5 1.5h11l6 6v15H5z" fill="#dc2626" stroke="#dc2626" stroke-width="1.2" stroke-linejoin="round"/><path d="M16 1.5v6h6" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/><text x="7.1" y="18" fill="#ffffff" stroke="none" font-size="7" font-family="Arial,sans-serif" font-weight="800" letter-spacing=".15px">PDF</text></svg>
+            <span>Ekspor PDF</span>
+          </button>
           <details class="pkwt-column-manager">
             <summary class="btn secondary">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
@@ -315,6 +319,80 @@
     }catch(error){note.textContent=error.message}
   });
   root.querySelector('[data-pkwt-refresh]').onclick=load;root.querySelector('[data-pkwt-filter]').onchange=load;let timer;root.querySelector('[data-pkwt-search]').oninput=()=>{clearTimeout(timer);timer=setTimeout(load,300)};applyColumns();selectTab('list');load();
+
+  const adminExportBtn = root.querySelector('#adminPkwtExportPdfRecapBtn');
+  if (adminExportBtn) {
+    adminExportBtn.addEventListener('click', () => {
+      const searchInput = root.querySelector('[data-pkwt-search]');
+      const filterSelect = root.querySelector('[data-pkwt-filter]');
+      const searchVal = searchInput ? searchInput.value.trim() : '';
+      const statusVal = filterSelect ? filterSelect.value : '';
+
+      const form = document.createElement('form');
+      form.method = 'POST';
+      form.action = adminExportBtn.dataset.exportUrl || '/dashboard/admin/pkwt/export-pdf';
+      form.target = '_blank';
+      form.style.display = 'none';
+
+      const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+      if (csrfToken) {
+        const csrfInput = document.createElement('input');
+        csrfInput.type = 'hidden';
+        csrfInput.name = 'csrf_token';
+        csrfInput.value = csrfToken;
+        form.appendChild(csrfInput);
+      }
+
+      if (projectSiteId) {
+        const siteInput = document.createElement('input');
+        siteInput.type = 'hidden';
+        siteInput.name = 'site_id';
+        siteInput.value = projectSiteId;
+        form.appendChild(siteInput);
+      }
+
+      if (statusVal) {
+        const statusInput = document.createElement('input');
+        statusInput.type = 'hidden';
+        statusInput.name = 'status';
+        statusInput.value = statusVal;
+        form.appendChild(statusInput);
+      }
+
+      if (searchVal) {
+        const sInput = document.createElement('input');
+        sInput.type = 'hidden';
+        sInput.name = 'search';
+        sInput.value = searchVal;
+        form.appendChild(sInput);
+      }
+
+      const colMap = {
+        employee: ['name', 'nik'],
+        project: ['site', 'position'],
+        period: ['period'],
+        contract: ['contract'],
+        history: ['history'],
+        status: ['status', 'remaining'],
+        document: ['document']
+      };
+      const exportedCols = new Set(['no']);
+      activeColumns.forEach(c => {
+        (colMap[c] || [c]).forEach(k => exportedCols.add(k));
+      });
+      exportedCols.forEach(colKey => {
+        const colInput = document.createElement('input');
+        colInput.type = 'hidden';
+        colInput.name = 'columns';
+        colInput.value = colKey;
+        form.appendChild(colInput);
+      });
+
+      document.body.appendChild(form);
+      form.submit();
+      setTimeout(() => form.remove(), 1000);
+    });
+  }
 })();
 </script>
 <script src="{{ url_for('static', filename='js/pkwt_pdf_export.js') }}" defer></script>

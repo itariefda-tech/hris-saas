@@ -127,6 +127,10 @@
       width: 100% !important;
     }
   }
+  /* Logistics Column Selector & Visibility */
+  .logistics-column-selector { position: relative; display: inline-flex; }
+  .logistics-table [hidden], .logistics-table [data-logistics-col][hidden] { display: none !important; }
+  .logistics-table th[data-logistics-col] { vertical-align: middle !important; }
 </style>
 
 {% set active_site_id = project_context.site_id if project_context else ((selected_site.id if selected_site else None) or (assignment_filters.site_id if assignment_filters else None) or cur_site_id or request.args.get('site_id') or '') %}
@@ -452,121 +456,74 @@
       {% endif %}
       <div class="exec-card__body">
         <div class="logistics-filter-row">
+          {% if not project_context %}
+          <select class="input" data-logistics-site style="flex:0 0 180px; width:180px; min-width:150px; max-width:200px;">
+            <option value="">Semua Project</option>
+            {% for s in sites %}
+            <option value="{{ s.id }}" {% if (selected_site and selected_site.id == s.id) or (assignment_filters and assignment_filters.site_id == s.id|string) or (request.args.get('site_id') == s.id|string) %}selected{% endif %}>{{ s.name }}</option>
+            {% endfor %}
+          </select>
+          {% endif %}
           <input class="input" data-logistics-search placeholder="Cari NIK, nama employee, project/site...">
           <select class="input" data-logistics-filter>
             <option value="">Semua Status</option>
             <option value="LENGKAP">Logistik Lengkap</option>
             <option value="KURANG">Logistik Kurang</option>
           </select>
-          <button class="btn secondary" data-logistics-refresh type="button">
+          <button class="btn secondary" data-logistics-refresh type="button" title="Refresh data logistik">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>
             <span>Refresh</span>
           </button>
-          <button class="btn secondary report-export-btn-icon logistics-export-pdf-recap-btn" id="logisticsExportPdfRecapBtn" data-logistics-export-pdf-recap-trigger type="button" aria-haspopup="dialog" aria-expanded="false" title="Ekspor Rekap Logistik ke PDF">
+          <button class="btn secondary report-export-btn-icon logistics-export-pdf-recap-btn" id="logisticsExportPdfRecapBtn" data-logistics-export-pdf-recap-trigger type="button" title="Ekspor Rekap Logistik ke PDF" data-export-url="{{ url_for('admin.project_logistics_export_pdf', site_id=project_context.site_id) if project_context else url_for('admin.logistics_export_pdf') }}">
             <svg class="pkwt-pdf-icon" aria-hidden="true" viewBox="0 0 28 24" focusable="false" width="17" height="15"><path d="M5 1.5h11l6 6v15H5z" fill="#dc2626" stroke="#dc2626" stroke-width="1.2" stroke-linejoin="round"/><path d="M16 1.5v6h6" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/><text x="7.1" y="18" fill="#ffffff" stroke="none" font-size="7" font-family="Arial,sans-serif" font-weight="800" letter-spacing=".15px">PDF</text></svg>
             <span>Ekspor PDF</span>
           </button>
+          <div class="assignment-column-selector logistics-column-selector" data-component="LogisticsColumnSelector" style="margin-left:auto; flex:0 0 auto;">
+            <button class="btn secondary assignment-column-trigger icon-btn" type="button" data-logistics-column-toggle aria-expanded="false" aria-controls="logisticsColumnSelectorPanel" aria-label="Kelola Kolom" title="Kelola Kolom (Column Visibility)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 6h16M4 12h16M4 18h16M8 6v12M14 6v12"/>
+              </svg>
+            </button>
+            <div class="assignment-column-selector-panel logistics-column-selector-panel" id="logisticsColumnSelectorPanel" hidden data-logistics-column-panel role="menu" aria-label="Pilih Kolom Tampil">
+              <div class="assignment-column-panel-title">Kelola Kolom</div>
+              <label class="assignment-column-option"><input type="checkbox" value="no" checked data-logistics-column-option><span>No</span></label>
+              <label class="assignment-column-option"><input type="checkbox" value="name" checked data-logistics-column-option><span>Nama Employee</span></label>
+              <label class="assignment-column-option"><input type="checkbox" value="nik" checked data-logistics-column-option><span>NIK</span></label>
+              <label class="assignment-column-option"><input type="checkbox" value="site" checked data-logistics-column-option><span>{{ 'Project' if project_context else 'Project / Site' }}</span></label>
+              <label class="assignment-column-option"><input type="checkbox" value="position" checked data-logistics-column-option><span>Jabatan</span></label>
+              <label class="assignment-column-option"><input type="checkbox" value="date" checked data-logistics-column-option><span>Tanggal Form</span></label>
+              <label class="assignment-column-option"><input type="checkbox" value="total_fee" checked data-logistics-column-option><span>Total Biaya (DP)</span></label>
+              <label class="assignment-column-option"><input type="checkbox" value="remaining_balance" checked data-logistics-column-option><span>Sisa Piutang</span></label>
+              <label class="assignment-column-option"><input type="checkbox" value="status" checked data-logistics-column-option><span>Status Logistik</span></label>
+              <label class="assignment-column-option"><input type="checkbox" value="induction" checked data-logistics-column-option><span>Induksi</span></label>
+            </div>
+          </div>
         </div>
 
         <div class="pkwt-table-wrap project-table-wrap">
-          <table class="table logistics-table">
+          <table class="table logistics-table" data-column-selector-table aria-label="Daftar Form Ceklist Proses Kepegawaian">
             <thead>
               <tr>
-                <th>NIK / Nama</th>
-                <th>Site / Jabatan</th>
-                <th>Tanggal Form</th>
-                <th>Total Biaya (DP)</th>
-                <th>Sisa Piutang (Cicilan)</th>
-                <th>Status Logistik</th>
-                <th>Induksi</th>
-                <th>Aksi</th>
+                <th data-logistics-col="no" style="width:50px;text-align:center;">No</th>
+                <th data-logistics-col="name" style="min-width:180px;">Nama Employee</th>
+                <th data-logistics-col="nik" style="min-width:120px;text-align:center;">NIK</th>
+                <th data-logistics-col="site" style="min-width:160px;">{{ 'Project' if project_context else 'Project / Site' }}</th>
+                <th data-logistics-col="position" style="min-width:140px;">Jabatan</th>
+                <th data-logistics-col="date" style="min-width:120px;text-align:center;">Tanggal Form</th>
+                <th data-logistics-col="total_fee" style="min-width:140px;text-align:right;">Total Biaya (DP)</th>
+                <th data-logistics-col="remaining_balance" style="min-width:150px;text-align:right;">Sisa Piutang (Cicilan)</th>
+                <th data-logistics-col="status" style="width:110px;text-align:center;">Status Logistik</th>
+                <th data-logistics-col="induction" style="width:90px;text-align:center;">Induksi</th>
+                <th data-logistics-col="action" style="width:140px;text-align:center;">Aksi</th>
               </tr>
             </thead>
             <tbody data-logistics-rows>
-              <tr><td colspan="8">Memuat data form logistik...</td></tr>
+              <tr><td colspan="11">Memuat data form logistik...</td></tr>
             </tbody>
           </table>
         </div>
       </div>
     </article>
-
-    <dialog id="logisticsExportPdfRecapDialog" class="report-export-dialog" data-logistics-export-pdf-recap-dialog aria-labelledby="logisticsExportPdfRecapTitle">
-      <form class="report-export-form" method="post" action="{{ url_for('admin.project_logistics_export_pdf' if project_context else 'admin.logistics_export_pdf', site_id=project_context.site_id if project_context else none) }}" target="_blank" data-logistics-export-pdf-recap-form>
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <header class="report-export-header">
-          <h3 class="report-export-title" id="logisticsExportPdfRecapTitle">Ekspor PDF Rekap Logistik &amp; Registrasi</h3>
-          <p class="report-export-subtitle">Sesuaikan filter data dan tentukan kolom yang ingin dicantumkan pada rekap form ceklist proses kepegawaian.</p>
-        </header>
-
-        <section class="report-export-section">
-          <div class="report-export-section-title">Filter Data Rekap</div>
-          <div class="report-export-grid">
-            <div class="report-export-field">
-              <label for="export-logistics-site">Project / Site</label>
-              <select class="input" id="export-logistics-site" name="site_id">
-                <option value="">Semua Project</option>
-                {% for s in sites %}
-                <option value="{{ s.id }}" {% if (selected_site and selected_site.id == s.id) or (assignment_filters.site_id == s.id|string) %}selected{% endif %}>{{ s.name }}</option>
-                {% endfor %}
-              </select>
-            </div>
-            <div class="report-export-field">
-              <label for="export-logistics-status">Status Logistik</label>
-              <select class="input" id="export-logistics-status" name="status">
-                <option value="">Semua Status</option>
-                <option value="LENGKAP">Logistik Lengkap</option>
-                <option value="KURANG">Logistik Kurang</option>
-              </select>
-            </div>
-            <div class="report-export-field" style="grid-column: 1 / -1;">
-              <label for="export-logistics-search">Kata Kunci Pencarian</label>
-              <input class="input" id="export-logistics-search" name="search" placeholder="Cari NIK, nama employee, project/site..." />
-            </div>
-          </div>
-        </section>
-
-        <section class="report-export-section">
-          <div class="report-export-section-title">
-            <span>Pilih Kolom Rekap</span>
-            <div style="display:inline-flex;gap:6px;">
-              <button type="button" class="btn secondary" data-action="select-all" style="padding:2px 8px;font-size:11px;min-height:24px;height:24px;">Pilih Semua</button>
-              <button type="button" class="btn secondary" data-action="deselect-all" style="padding:2px 8px;font-size:11px;min-height:24px;height:24px;">Hapus Semua</button>
-            </div>
-          </div>
-          <div class="report-export-columns-wrap">
-            <div class="report-export-columns-grid">
-              {% set log_cols = [
-                ("no", "No", true),
-                ("name", "Nama Employee", true),
-                ("nik", "NIK", true),
-                ("site", "Project / Site", true),
-                ("position", "Jabatan", true),
-                ("date", "Tanggal Form", true),
-                ("total_fee", "Total Biaya (DP)", true),
-                ("remaining_balance", "Sisa Piutang (Cicilan)", true),
-                ("status", "Status Logistik", true),
-                ("induction", "Induksi Operasional", true)
-              ] %}
-              {% for c_key, c_label, c_checked in log_cols %}
-              <label class="report-export-col-option">
-                <input type="checkbox" name="columns" value="{{ c_key }}" {% if c_checked %}checked{% endif %} />
-                <span>{{ c_label }}</span>
-              </label>
-              {% endfor %}
-            </div>
-          </div>
-          <div class="report-export-column-error" style="display:none;color:#ef4444;font-size:12px;margin-top:4px;">Pilih minimal 1 kolom untuk diekspor ke PDF.</div>
-        </section>
-
-        <footer class="report-export-actions">
-          <button class="btn secondary" type="button" data-logistics-export-cancel>Batal</button>
-          <button class="btn primary pkwt-btn-with-icon" type="submit">
-            <svg class="pkwt-pdf-icon" aria-hidden="true" viewBox="0 0 28 24" focusable="false" width="18" height="15"><path d="M5 1.5h11l6 6v15H5z" fill="#dc2626" stroke="#dc2626" stroke-width="1.2" stroke-linejoin="round"/><path d="M16 1.5v6h6" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/><text x="7.1" y="18" fill="#ffffff" stroke="none" font-size="7" font-family="Arial,sans-serif" font-weight="800" letter-spacing=".15px">PDF</text></svg>
-            <span>Unduh PDF</span>
-          </button>
-        </footer>
-      </form>
-    </dialog>
 
     <!-- Detail Box -->
     <section class="card exec-card logistics-card logistics-detail-box" data-logistics-detail hidden></section>
@@ -808,21 +765,133 @@
     return payload.data;
   }
 
+  const columnStorageKey = 'hris:logistics:list-columns-v1';
+  const defaultColumns = ['no', 'name', 'nik', 'site', 'position', 'date', 'total_fee', 'remaining_balance', 'status', 'induction', 'action'];
+  function selectedColumns() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(columnStorageKey) || 'null');
+      return Array.isArray(saved) && saved.length ? new Set([...saved, 'name', 'action']) : new Set(defaultColumns);
+    } catch {
+      return new Set(defaultColumns);
+    }
+  }
+  let activeColumns = selectedColumns();
+  function applyColumns() {
+    root.querySelectorAll('[data-logistics-col]').forEach(cell => {
+      cell.hidden = !activeColumns.has(cell.dataset.logisticsCol);
+    });
+    root.querySelectorAll('[data-logistics-column-option]').forEach(input => {
+      input.checked = activeColumns.has(input.value);
+    });
+    try {
+      localStorage.setItem(columnStorageKey, JSON.stringify([...activeColumns]));
+    } catch {}
+  }
+
+  const columnToggle = root.querySelector('[data-logistics-column-toggle]');
+  const columnPanel = root.querySelector('[data-logistics-column-panel]');
+
+  function positionColumnPanel() {
+    if (!columnToggle || !columnPanel) return;
+    if (!columnPanel._originalParent) columnPanel._originalParent = columnPanel.parentElement;
+    root.appendChild(columnPanel);
+    columnPanel.classList.add('is-floating');
+    columnPanel.style.position = 'fixed';
+    columnPanel.style.zIndex = '99999';
+    columnPanel.style.display = 'flex';
+    columnPanel.style.opacity = '1';
+    columnPanel.style.visibility = 'visible';
+    columnPanel.removeAttribute('hidden');
+    columnPanel.hidden = false;
+    columnToggle.setAttribute('aria-expanded', 'true');
+    const rect = columnToggle.getBoundingClientRect();
+    const panelWidth = Math.max(columnPanel.offsetWidth || 0, 140);
+    const panelHeight = Math.max(columnPanel.offsetHeight || 0, 260);
+    const margin = 8;
+    let left = rect.right - panelWidth;
+    let top = rect.bottom + 6;
+    if (left < margin) left = margin;
+    if (left + panelWidth > window.innerWidth - margin) left = window.innerWidth - panelWidth - margin;
+    if (top + panelHeight > window.innerHeight - margin) top = rect.top - panelHeight - 6;
+    if (top < margin) top = margin;
+    columnPanel.style.left = `${Math.round(left)}px`;
+    columnPanel.style.top = `${Math.round(top)}px`;
+  }
+
+  function closeColumnPanel() {
+    if (!columnPanel) return;
+    columnPanel.hidden = true;
+    columnPanel.setAttribute('hidden', '');
+    columnPanel.classList.remove('is-floating');
+    columnPanel.style.removeProperty('top');
+    columnPanel.style.removeProperty('left');
+    columnPanel.style.removeProperty('position');
+    columnPanel.style.removeProperty('z-index');
+    columnPanel.style.removeProperty('display');
+    columnPanel.style.removeProperty('opacity');
+    columnPanel.style.removeProperty('visibility');
+    if (columnPanel._originalParent && columnPanel.parentElement !== columnPanel._originalParent) {
+      columnPanel._originalParent.appendChild(columnPanel);
+    }
+    columnToggle?.setAttribute('aria-expanded', 'false');
+  }
+
+  if (columnToggle && columnPanel) {
+    columnToggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (columnPanel.hidden || !columnPanel.classList.contains('is-floating')) {
+        positionColumnPanel();
+      } else {
+        closeColumnPanel();
+      }
+    });
+    root.querySelectorAll('[data-logistics-column-option]').forEach(input => {
+      input.addEventListener('change', () => {
+        if (input.checked) activeColumns.add(input.value);
+        else {
+          if (activeColumns.size <= 2) { input.checked = true; return; }
+          activeColumns.delete(input.value);
+        }
+        applyColumns();
+      });
+    });
+  }
+
+  document.addEventListener('click', (e) => {
+    if (columnPanel && !columnPanel.hidden && !columnPanel.contains(e.target) && !columnToggle?.contains(e.target)) {
+      closeColumnPanel();
+    }
+  });
+  window.addEventListener('scroll', () => {
+    if (columnPanel && !columnPanel.hidden) closeColumnPanel();
+  }, { passive: true, capture: true });
+  window.addEventListener('resize', () => {
+    if (columnPanel && !columnPanel.hidden) closeColumnPanel();
+  }, { passive: true });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (columnPanel && !columnPanel.hidden) closeColumnPanel();
+    }
+  });
+
   function renderRows() {
-    if (!projectSiteId) {
-      rows.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:28px 16px;color:var(--muted);font-weight:650;">Silakan pilih Project pada filter di atas untuk memuat daftar form ceklist kepegawaian.</td></tr>';
-      return;
+    closeColumnPanel();
+    const siteFilterEl = root.querySelector('[data-logistics-site]');
+    const activeSite = siteFilterEl ? siteFilterEl.value : (projectSiteId || '');
+    let list = items;
+    if (activeSite) {
+      list = list.filter(i => String(i.site_id) === String(activeSite));
     }
 
-    let list = items.filter(i => String(i.site_id) === String(projectSiteId));
     const q = (searchInput?.value || '').toLowerCase().trim();
     const st = filterSelect?.value;
 
     if (q) {
       list = list.filter(i =>
-        (i.employee_name || '').toLowerCase().includes(q) ||
+        (i.employee_name || i.candidate_name || '').toLowerCase().includes(q) ||
         (i.employee_nik || '').toLowerCase().includes(q) ||
-        (i.project_name || i.site_name || '').toLowerCase().includes(q)
+        (i.project_name || i.site_name || '').toLowerCase().includes(q) ||
+        (i.position_name || '').toLowerCase().includes(q)
       );
     }
     if (st) {
@@ -830,56 +899,65 @@
     }
 
     if (!list.length) {
-      rows.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:24px 16px;color:var(--muted);">Belum ada form ceklist proses kepegawaian untuk project ${esc(projectName || 'terpilih')}.</td></tr>`;
+      rows.innerHTML = '<tr><td colspan="11" style="text-align:center;padding:24px 16px;color:var(--muted);">Belum ada form ceklist proses kepegawaian.</td></tr>';
       return;
     }
 
-    rows.innerHTML = list.map(item => `
+    rows.innerHTML = list.map((item, idx) => `
       <tr>
-        <td>
-          <div style="font-weight:700;">${esc(item.employee_name || item.candidate_name)}</div>
-          <div style="font-size:12px;color:var(--muted);">${esc(item.employee_nik)}</div>
+        <td data-logistics-col="no" style="text-align:center;">${idx + 1}</td>
+        <td data-logistics-col="name">
+          <strong style="color:var(--text);">${esc(item.employee_name || item.candidate_name)}</strong>
         </td>
-        <td>
-          <div>${esc(item.site_name || item.project_name)}</div>
-          <div style="font-size:12px;color:var(--muted);">${esc(item.position_name)}</div>
+        <td data-logistics-col="nik" style="text-align:center;">
+          <span style="font-family:monospace;font-size:12px;color:var(--muted);">${esc(item.employee_nik)}</span>
         </td>
-        <td>${esc(item.form_date)}</td>
-        <td>
-          <div>${fmtMoney(item.total_fee)}</div>
+        <td data-logistics-col="site">
+          <span>${esc(item.site_name || item.project_name)}</span>
+        </td>
+        <td data-logistics-col="position">
+          <span style="color:var(--muted);">${esc(item.position_name)}</span>
+        </td>
+        <td data-logistics-col="date" style="text-align:center;">
+          <span>${esc(item.form_date)}</span>
+        </td>
+        <td data-logistics-col="total_fee" style="text-align:right;">
+          <div style="font-weight:700;">${fmtMoney(item.total_fee)}</div>
           <div style="font-size:11px;color:#10b981;">DP: ${fmtMoney(item.down_payment)}</div>
         </td>
-        <td>
+        <td data-logistics-col="remaining_balance" style="text-align:right;">
           <div style="font-weight:700;color:#f59e0b;">${fmtMoney(item.remaining_balance)}</div>
           <div style="font-size:11px;color:var(--muted);">${item.installment_count ? item.installment_count + 'x @ ' + fmtMoney(item.monthly_installment) : '-'}</div>
         </td>
-        <td>
+        <td data-logistics-col="status" style="text-align:center;">
           <span class="logistics-badge ${item.completeness_status}">${esc(item.completeness_status)}</span>
         </td>
-        <td>
+        <td data-logistics-col="induction" style="text-align:center;">
           <span class="logistics-badge ${item.operational_induction_passed ? 'LENGKAP' : 'KURANG'}">
             ${item.operational_induction_passed ? 'YES' : 'NO'}
           </span>
         </td>
-        <td>
-          <div style="display:flex;gap:6px;">
+        <td data-logistics-col="action" style="text-align:center;">
+          <div style="display:flex;gap:6px;justify-content:center;">
             <button class="btn secondary" data-action="detail" data-id="${item.id}" style="padding:4px 8px;font-size:12px;">Detail</button>
             <button class="btn secondary" data-action="sync-payroll" data-id="${item.id}" style="padding:4px 8px;font-size:12px;" title="Sinkronkan potongan registrasi ke Payroll">Sync REG</button>
           </div>
         </td>
       </tr>
     `).join('');
+    applyColumns();
   }
 
   async function loadData() {
     try {
-      if (!projectSiteId) {
-        items = [];
-        renderRows();
-        return;
-      }
+      const siteFilterEl = root.querySelector('[data-logistics-site]');
+      const activeSite = siteFilterEl ? siteFilterEl.value : (projectSiteId || '');
       const query = new URLSearchParams();
-      query.set('site_id', projectSiteId);
+      if (activeSite) query.set('site_id', activeSite);
+      const searchVal = searchInput ? searchInput.value.trim() : '';
+      if (searchVal) query.set('search', searchVal);
+      const statusVal = filterSelect ? filterSelect.value : '';
+      if (statusVal) query.set('status', statusVal);
       items = await api('/api/onboarding-logistics?' + query.toString());
       renderRows();
     } catch(err) {
@@ -1081,6 +1159,8 @@
     }
   });
 
+  const siteFilterEl = root.querySelector('[data-logistics-site]');
+  if (siteFilterEl) siteFilterEl.onchange = loadData;
   if (refreshBtn) refreshBtn.onclick = loadData;
   if (filterSelect) filterSelect.onchange = renderRows;
   if (searchInput) {
@@ -1092,69 +1172,72 @@
   }
 
   const logRecapBtn = root.querySelector('[data-logistics-export-pdf-recap-trigger]');
-  const logRecapDialog = document.getElementById('logisticsExportPdfRecapDialog');
-  if (logRecapBtn && logRecapDialog) {
-    const cancelBtn = logRecapDialog.querySelector('[data-logistics-export-cancel]');
-    const selectAllBtn = logRecapDialog.querySelector("[data-action='select-all']");
-    const deselectAllBtn = logRecapDialog.querySelector("[data-action='deselect-all']");
-    const colError = logRecapDialog.querySelector('.report-export-column-error');
-    const exportForm = logRecapDialog.querySelector('form');
-
+  if (logRecapBtn) {
     logRecapBtn.addEventListener('click', () => {
-      const dlgSearch = logRecapDialog.querySelector('#export-logistics-search');
-      const dlgStatus = logRecapDialog.querySelector('#export-logistics-status');
-      const dlgSite = logRecapDialog.querySelector('#export-logistics-site');
+      const siteFilterEl = root.querySelector('[data-logistics-site]');
+      const activeSite = siteFilterEl ? siteFilterEl.value : (projectSiteId || '');
+      const searchVal = searchInput ? searchInput.value.trim() : '';
+      const statusVal = filterSelect ? filterSelect.value : '';
 
-      if (searchInput && dlgSearch) dlgSearch.value = searchInput.value;
-      if (filterSelect && dlgStatus) dlgStatus.value = filterSelect.value;
-      if (projectSiteId && dlgSite) dlgSite.value = projectSiteId;
+      const exportUrl = logRecapBtn.dataset.exportUrl || (projectSiteId ? `/dashboard/admin/projects/${projectSiteId}/logistics/export-pdf` : '/dashboard/admin/logistics/export-pdf');
 
-      if (typeof logRecapDialog.showModal === 'function') {
-        logRecapDialog.showModal();
-      } else {
-        logRecapDialog.setAttribute('open', '');
+      const form = document.createElement('form');
+      form.method = 'POST';
+      form.action = exportUrl;
+      form.target = '_blank';
+      form.style.display = 'none';
+
+      const csrfToken = getCsrfToken();
+      if (csrfToken) {
+        const csrfInput = document.createElement('input');
+        csrfInput.type = 'hidden';
+        csrfInput.name = 'csrf_token';
+        csrfInput.value = csrfToken;
+        form.appendChild(csrfInput);
       }
+
+      if (activeSite) {
+        const siteInput = document.createElement('input');
+        siteInput.type = 'hidden';
+        siteInput.name = 'site_id';
+        siteInput.value = activeSite;
+        form.appendChild(siteInput);
+      }
+
+      if (statusVal) {
+        const statusInput = document.createElement('input');
+        statusInput.type = 'hidden';
+        statusInput.name = 'status';
+        statusInput.value = statusVal;
+        form.appendChild(statusInput);
+      }
+
+      if (searchVal) {
+        const sInput = document.createElement('input');
+        sInput.type = 'hidden';
+        sInput.name = 'search';
+        sInput.value = searchVal;
+        form.appendChild(sInput);
+      }
+
+      const validCols = ['no','name','nik','site','position','date','total_fee','remaining_balance','status','induction'];
+      validCols.forEach(colKey => {
+        if (activeColumns.has(colKey)) {
+          const colInput = document.createElement('input');
+          colInput.type = 'hidden';
+          colInput.name = 'columns';
+          colInput.value = colKey;
+          form.appendChild(colInput);
+        }
+      });
+
+      document.body.appendChild(form);
+      form.submit();
+      setTimeout(() => form.remove(), 1000);
     });
-
-    if (cancelBtn) {
-      cancelBtn.addEventListener('click', () => {
-        if (typeof logRecapDialog.close === 'function') {
-          logRecapDialog.close();
-        } else {
-          logRecapDialog.removeAttribute('open');
-        }
-      });
-    }
-
-    if (selectAllBtn) {
-      selectAllBtn.addEventListener('click', () => {
-        logRecapDialog.querySelectorAll("input[name='columns']").forEach(i => i.checked = true);
-        if (colError) colError.style.display = 'none';
-      });
-    }
-
-    if (deselectAllBtn) {
-      deselectAllBtn.addEventListener('click', () => {
-        logRecapDialog.querySelectorAll("input[name='columns']").forEach(i => i.checked = false);
-      });
-    }
-
-    if (exportForm) {
-      exportForm.addEventListener('submit', (e) => {
-        const checked = logRecapDialog.querySelectorAll("input[name='columns']:checked");
-        if (checked.length === 0) {
-          e.preventDefault();
-          if (colError) colError.style.display = 'block';
-          return false;
-        }
-        if (colError) colError.style.display = 'none';
-        setTimeout(() => {
-          if (typeof logRecapDialog.close === 'function') logRecapDialog.close();
-        }, 500);
-      });
-    }
   }
 
+  applyColumns();
   syncLogisticsItemStates();
   loadData();
 })();

@@ -34224,6 +34224,7 @@ def _list_assignments(
     period_end: str | None = None,
     employee_id: int | None = None,
     position_id: int | None = None,
+    search: str | None = None,
 ) -> list[dict]:
     start = time.perf_counter()
     if limit is None and ADMIN_LIST_LIMIT > 0:
@@ -34302,6 +34303,16 @@ def _list_assignments(
         if status:
             clauses.append("a.status = ?")
             params.append(status)
+        if search:
+            q_val = f"%{str(search).strip()}%"
+            clauses.append(
+                "(lower(COALESCE(NULLIF(e.full_name, ''), NULLIF(e.name, ''), u.name, '')) LIKE lower(?) "
+                "OR lower(COALESCE(NULLIF(ee.employee_number, ''), NULLIF(e.employee_number, ''), NULLIF(e.nik, ''), '')) LIKE lower(?) "
+                "OR lower(COALESCE(c.name, s.client_name, '')) LIKE lower(?) "
+                "OR lower(COALESCE(s.name, '')) LIKE lower(?) "
+                "OR lower(COALESCE(a.job_title, '')) LIKE lower(?))"
+            )
+            params.extend([q_val] * 5)
         if position_id:
             clauses.append("(a.position_id = ? OR (a.position_id IS NULL AND lower(trim(a.job_title)) = (SELECT lower(trim(name)) FROM positions WHERE id = ?)))")
             params.extend([int(position_id), int(position_id)])
@@ -34337,6 +34348,7 @@ def _count_assignments(
     period_end: str | None = None,
     employee_id: int | None = None,
     position_id: int | None = None,
+    search: str | None = None,
 ) -> int:
     conn = _db_connect()
     try:
@@ -34382,6 +34394,16 @@ def _count_assignments(
         if status:
             clauses.append("a.status = ?")
             params.append(status)
+        if search:
+            q_val = f"%{str(search).strip()}%"
+            clauses.append(
+                "(lower(COALESCE(NULLIF(e.full_name, ''), NULLIF(e.name, ''), u.name, '')) LIKE lower(?) "
+                "OR lower(COALESCE(NULLIF(ee.employee_number, ''), NULLIF(e.employee_number, ''), NULLIF(e.nik, ''), '')) LIKE lower(?) "
+                "OR lower(COALESCE(c.name, s.client_name, '')) LIKE lower(?) "
+                "OR lower(COALESCE(s.name, '')) LIKE lower(?) "
+                "OR lower(COALESCE(a.job_title, '')) LIKE lower(?))"
+            )
+            params.extend([q_val] * 5)
         if position_id:
             clauses.append("(a.position_id = ? OR (a.position_id IS NULL AND lower(trim(a.job_title)) = (SELECT lower(trim(name)) FROM positions WHERE id = ?)))")
             params.extend([int(position_id), int(position_id)])
@@ -91649,6 +91671,7 @@ def admin_bp() -> Blueprint:
         selected_status = (request.args.get("status") or "").strip().upper()
         if selected_status not in {"ACTIVE", "ENDED"}:
             selected_status = None
+        selected_search = (request.args.get("search") or "").strip() or None
 
         can_list_assignments = bool(
             tenant_id is not None
@@ -91666,6 +91689,7 @@ def admin_bp() -> Blueprint:
             position_id=selected_position_id,
             period_start=period_start,
             period_end=period_end,
+            search=selected_search,
         ) if can_list_assignments else 0
         total_pages = max(1, math.ceil(total_assignments / 10))
         assignment_page = max(1, request.args.get("page", 1, type=int))
@@ -91682,6 +91706,7 @@ def admin_bp() -> Blueprint:
             position_id=selected_position_id,
             period_start=period_start,
             period_end=period_end,
+            search=selected_search,
         ) if can_list_assignments else []
         assignment_has_next = assignment_page < total_pages
         page_args = {
@@ -91692,6 +91717,7 @@ def admin_bp() -> Blueprint:
             "filter_month": filter_month, "filter_year": filter_year,
             "position_id": selected_position_id or "",
             "status": selected_status or "",
+            "search": selected_search or "",
         }
         employee_readiness = _assignment_employee_candidates(user, tenant_id=tenant_id)
         assignment_positions = _assignment_structure_positions(user, tenant_id=tenant_id)
@@ -91773,6 +91799,7 @@ def admin_bp() -> Blueprint:
                 "filter_year": filter_year,
                 "position_id": selected_position_id,
                 "status": selected_status,
+                "search": selected_search,
             },
             assignment_filter_years=range(date.today().year + 5, date.today().year - 16, -1),
             assignment_work_mode_options=_list_operational_work_mode_policies(tenant_id, include_global=True) if tenant_id else _list_operational_work_mode_policies(),
@@ -95804,7 +95831,6 @@ def admin_bp() -> Blueprint:
         flash("Assignment diarsipkan.")
         return redirect(_project_action_return("admin.assignments"))
 
-    @bp.route("/projects/<int:project_site_id>/assignments/bulk-action", methods=["POST"], endpoint="project_assignments_bulk")
     @bp.route("/assignments/bulk-action", methods=["POST"], endpoint="assignments_bulk")
     def assignments_bulk(project_site_id=None):
         user = _current_user()
@@ -95904,7 +95930,7 @@ def admin_bp() -> Blueprint:
         flash(f"{success_count} penempatan berhasil {action_verb}.")
         return redirect(_project_action_return("admin.assignments"))
 
-    @bp.route("/projects/<int:site_id>/assignments/export-pdf", methods=["GET", "POST"], endpoint="project_assignments_export_pdf")
+    @bp.route("/projects/<int:site_id>/assignments/export-pdf", methods=["GET"], endpoint="project_assignments_export_pdf")
     @bp.route("/assignments/export-pdf", methods=["GET", "POST"], endpoint="assignments_export_pdf")
     def assignments_export_pdf(site_id: int | None = None):
         user = _current_user()
@@ -95931,6 +95957,7 @@ def admin_bp() -> Blueprint:
         status = (req_data.get("status") or "").strip().upper() or None
         if status not in {"ACTIVE", "ENDED"}:
             status = None
+        search = (req_data.get("search") or "").strip() or None
 
         date_mode = (req_data.get("date_mode") or "date").strip().lower()
         filter_date = (req_data.get("filter_date") or "").strip()
@@ -95996,6 +96023,7 @@ def admin_bp() -> Blueprint:
             position_id=position_id,
             period_start=period_start,
             period_end=period_end,
+            search=search,
         )
 
         data_rows = build_assignment_data_rows(raw_assignments)
@@ -96016,6 +96044,8 @@ def admin_bp() -> Blueprint:
             ("Project / Site", site_name),
             ("Status", status or "Semua Status"),
         ]
+        if search:
+            filters_info.append(("Kata Kunci", search))
         if position_id:
             conn = _db_connect()
             try:
@@ -96048,7 +96078,7 @@ def admin_bp() -> Blueprint:
             headers={"Content-Disposition": f'attachment; filename="{filename}"'},
         )
 
-    @bp.route("/projects/<int:site_id>/pkwt/export-pdf", methods=["GET", "POST"], endpoint="project_pkwt_export_pdf")
+    @bp.route("/projects/<int:site_id>/pkwt/export-pdf", methods=["GET"], endpoint="project_pkwt_export_pdf")
     @bp.route("/pkwt/export-pdf", methods=["GET", "POST"], endpoint="pkwt_export_pdf")
     def pkwt_export_recap_pdf(site_id: int | None = None):
         from services import pkwt
@@ -96156,7 +96186,7 @@ def admin_bp() -> Blueprint:
             headers={"Content-Disposition": f'attachment; filename="{filename}"'},
         )
 
-    @bp.route("/projects/<int:site_id>/logistics/export-pdf", methods=["GET", "POST"], endpoint="project_logistics_export_pdf")
+    @bp.route("/projects/<int:site_id>/logistics/export-pdf", methods=["GET"], endpoint="project_logistics_export_pdf")
     @bp.route("/logistics/export-pdf", methods=["GET", "POST"], endpoint="logistics_export_pdf")
     def logistics_export_recap_pdf(site_id: int | None = None):
         from services import logistics_onboarding
