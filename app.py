@@ -7286,6 +7286,37 @@ def create_app() -> Flask:
         finally:
             conn.close()
 
+    @app.route("/api/onboarding-logistics/<int:checklist_id>/export-pdf", methods=["GET"])
+    def api_onboarding_logistics_export_pdf(checklist_id: int):
+        from services import logistics_onboarding
+        from services.report_export_pdf import render_logistics_checklist_pdf
+        user = _current_user()
+        if not user:
+            identity, _context, denied = _mobile_bearer_identity()
+            if not denied and identity:
+                user = identity[0]
+        if not user:
+            return jsonify(ok=False, message="Unauthorized"), 401
+        conn = _db_connect()
+        try:
+            logistics_onboarding.ensure_schema(conn)
+            data = logistics_onboarding.get_checklist(conn, checklist_id)
+            if not data:
+                return jsonify(ok=False, message="Data tidak ditemukan"), 404
+            tenant_id = _resolve_tenant_id_for_user(user)
+            if tenant_id and data.get("tenant_id") and int(data["tenant_id"]) != tenant_id:
+                abort(404)
+            user_name = getattr(user, "name", "Admin") or "Admin"
+            pdf_bytes = render_logistics_checklist_pdf(data, user_name=user_name)
+            filename = f"Form-Ceklist-Kepegawaian-{checklist_id}.pdf"
+            return Response(
+                pdf_bytes,
+                mimetype="application/pdf",
+                headers={"Content-Disposition": f'inline; filename="{filename}"'},
+            )
+        finally:
+            conn.close()
+
     @app.route("/api/projects/<int:project_site_id>/holidays", methods=["GET"])
     @app.route("/api/holidays", methods=["GET"])
     def holiday_list_api(project_site_id: int | None = None):
@@ -96294,6 +96325,37 @@ def admin_bp() -> Blueprint:
             mimetype="application/pdf",
             headers={"Content-Disposition": f'attachment; filename="{filename}"'},
         )
+
+    @bp.route("/projects/<int:site_id>/logistics/<int:checklist_id>/pdf", methods=["GET"], endpoint="project_logistics_single_pdf")
+    @bp.route("/logistics/<int:checklist_id>/pdf", methods=["GET"], endpoint="logistics_single_pdf")
+    def logistics_single_form_pdf(checklist_id: int, site_id: int | None = None):
+        from services import logistics_onboarding
+        from services.report_export_pdf import render_logistics_checklist_pdf
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        if not _effective_permissions_for(user).get("logistics_view"):
+            abort(403)
+        conn = _db_connect()
+        try:
+            logistics_onboarding.ensure_schema(conn)
+            data = logistics_onboarding.get_checklist(conn, checklist_id)
+            if not data:
+                abort(404)
+            tenant_id = _resolve_tenant_id_for_user(user)
+            if tenant_id and data.get("tenant_id") and int(data["tenant_id"]) != tenant_id:
+                abort(404)
+            if site_id is not None and int(data.get("site_id") or 0) != site_id:
+                abort(404)
+            user_name = getattr(user, "name", None) or getattr(user, "email", "Admin")
+            pdf_bytes = render_logistics_checklist_pdf(data, user_name=user_name)
+            filename = f"Form-Ceklist-Kepegawaian-{checklist_id}.pdf"
+            return Response(
+                pdf_bytes,
+                mimetype="application/pdf",
+                headers={"Content-Disposition": f'inline; filename="{filename}"'},
+            )
+        finally:
+            conn.close()
 
     @bp.route("/policies/create", methods=["POST"])
     def policies_create():

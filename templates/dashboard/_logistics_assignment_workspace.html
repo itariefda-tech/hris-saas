@@ -421,8 +421,12 @@
             </div>
           </div>
 
-          <div style="margin-top: 20px; display: flex; gap: 10px;">
+          <div style="margin-top: 20px; display: flex; gap: 10px; flex-wrap: wrap;">
             <button class="btn primary" type="submit">Simpan Form Ceklist Proses Kepegawaian</button>
+            <button class="btn secondary pkwt-btn-with-icon" type="button" data-logistics-save-pdf>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+              Simpan & Ekspor PDF
+            </button>
             <button class="btn secondary" type="reset">Reset Form</button>
           </div>
         </form>
@@ -456,24 +460,74 @@
       {% endif %}
       <div class="exec-card__body">
         <div class="logistics-filter-row">
-          {% if not project_context %}
-          <select class="input" data-logistics-site style="flex:0 0 180px; width:180px; min-width:150px; max-width:200px;">
-            <option value="">Semua Project</option>
-            {% for s in sites %}
-            <option value="{{ s.id }}" {% if (selected_site and selected_site.id == s.id) or (assignment_filters and assignment_filters.site_id == s.id|string) or (request.args.get('site_id') == s.id|string) %}selected{% endif %}>{{ s.name }}</option>
-            {% endfor %}
-          </select>
-          {% endif %}
           <input class="input" data-logistics-search placeholder="Cari NIK, nama employee, project/site...">
-          <select class="input" data-logistics-filter>
-            <option value="">Semua Status</option>
-            <option value="LENGKAP">Logistik Lengkap</option>
-            <option value="KURANG">Logistik Kurang</option>
-          </select>
           <button class="btn secondary" data-logistics-refresh type="button" title="Refresh data logistik">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>
             <span>Refresh</span>
           </button>
+
+          <!-- Flyout Filter Shell & Trigger -->
+          <div class="employee-filter-shell" data-logistics-filter-shell>
+            <button class="btn secondary employee-filter-trigger" type="button" data-logistics-filter-toggle aria-expanded="false" title="Filter Logistik">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+              </svg>
+              <span class="employee-filter-count" data-logistics-filter-count hidden>0</span>
+            </button>
+            <div class="employee-filter-panel" id="logisticsFilterPanel" hidden data-logistics-filter-panel>
+              <div class="employee-filter-panel-header">
+                <div class="employee-filter-panel-header-main">
+                  <span class="employee-filter-panel-title">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+                    Logistik
+                    <span class="employee-filter-panel-badge" data-logistics-filter-badge hidden>0</span>
+                  </span>
+                  <div class="employee-filter-panel-header-actions">
+                    <button class="employee-filter-panel-reset" type="button" data-logistics-filter-reset aria-label="Reset filter" title="Reset filter">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"></path><polyline points="3 3 3 9 9 9"></polyline></svg>
+                    </button>
+                    <button class="employee-filter-panel-apply" type="button" data-logistics-filter-apply>Apply</button>
+                  </div>
+                </div>
+                <button type="button" class="employee-filter-panel-close" data-logistics-filter-close aria-label="Tutup filter panel">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+              </div>
+              <div class="employee-filter-panel-body">
+                <!-- Status Logistik -->
+                <div class="employee-filter-field employee-filter-field--status" data-efp-field>
+                  <span class="employee-filter-field__label">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                    Status Logistik
+                    <span class="efp-active-dot" aria-hidden="true"></span>
+                  </span>
+                  <select class="input" data-logistics-filter data-efp-control>
+                    <option value="">Semua Status</option>
+                    <option value="LENGKAP">Logistik Lengkap</option>
+                    <option value="KURANG">Logistik Kurang</option>
+                  </select>
+                </div>
+
+                <!-- Project / Site -->
+                {% if not project_context %}
+                <div class="employee-filter-field employee-filter-field--project" data-efp-field>
+                  <span class="employee-filter-field__label">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg>
+                    Project / Site
+                    <span class="efp-active-dot" aria-hidden="true"></span>
+                  </span>
+                  <select class="input" data-logistics-site data-efp-control>
+                    <option value="">Semua Project</option>
+                    {% for s in sites %}
+                    <option value="{{ s.id }}" {% if (selected_site and selected_site.id == s.id) or (assignment_filters and assignment_filters.site_id == s.id|string) or (request.args.get('site_id') == s.id|string) %}selected{% endif %}>{{ s.name }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+
           <button class="btn secondary report-export-btn-icon logistics-export-pdf-recap-btn" id="logisticsExportPdfRecapBtn" data-logistics-export-pdf-recap-trigger type="button" title="Ekspor Rekap Logistik ke PDF" data-export-url="{{ url_for('admin.project_logistics_export_pdf', site_id=project_context.site_id) if project_context else url_for('admin.logistics_export_pdf') }}">
             <svg class="pkwt-pdf-icon" aria-hidden="true" viewBox="0 0 28 24" focusable="false" width="17" height="15"><path d="M5 1.5h11l6 6v15H5z" fill="#dc2626" stroke="#dc2626" stroke-width="1.2" stroke-linejoin="round"/><path d="M16 1.5v6h6" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/><text x="7.1" y="18" fill="#ffffff" stroke="none" font-size="7" font-family="Arial,sans-serif" font-weight="800" letter-spacing=".15px">PDF</text></svg>
             <span>Ekspor PDF</span>
@@ -1020,8 +1074,12 @@
           <p style="font-size:13px;color:var(--muted);">${esc(data.shortage_items?.join(', ') || data.notes || 'Tidak ada catatan kekurangan.')}</p>
         </div>
 
-        <div style="margin-top:16px;display:flex;gap:10px;">
+        <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;">
           <button class="btn secondary" data-action="sync-payroll" data-id="${data.id}">Sinkronkan ke Payroll (REG)</button>
+          <a class="btn secondary pkwt-btn-with-icon" href="/api/onboarding-logistics/${data.id}/export-pdf" target="_blank" style="display:inline-flex;align-items:center;gap:6px;">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+            Ekspor PDF Form
+          </a>
           <button class="btn secondary" onclick="window.print()">Cetak Tanda Terima</button>
           <button class="btn secondary" onclick="document.querySelector('[data-logistics-detail]').hidden=true;">Tutup</button>
         </div>
@@ -1031,111 +1089,214 @@
     }
   }
 
-  // Handle Create Checklist Form Submit
+  // Handle Create Checklist Form Submit & Save-to-PDF
+  async function submitLogisticsForm(exportPdf = false) {
+    if (!form) return;
+    setNote('');
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const savePdfBtn = form.querySelector('[data-logistics-save-pdf]');
+    const origBtnText = submitBtn ? submitBtn.textContent : '';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = exportPdf ? 'Menyimpan & Ekspor PDF...' : 'Menyimpan Form...';
+    }
+    if (savePdfBtn) savePdfBtn.disabled = true;
+
+    try {
+      const fd = new FormData(form);
+      const empSelect = form.querySelector('[name=employee_id]');
+      const selectedEmp = empSelect ? empSelect.selectedOptions[0] : null;
+      const optSite = selectedEmp ? (selectedEmp.dataset.siteId || '') : '';
+      const rawSiteId = fd.get('site_id') || optSite || projectSiteId || '';
+      const siteIdVal = parseInt(rawSiteId, 10);
+      if (!siteIdVal) {
+        throw new Error('Project / Site penempatan karyawan belum terpasang.');
+      }
+
+      const payload = {
+        csrf_token: getCsrfToken(),
+        employee_id: parseInt(fd.get('employee_id')),
+        site_id: siteIdVal,
+        candidate_name: selectedEmp ? (selectedEmp.dataset.name || '') : '',
+        position_name: fd.get('position_name') || '',
+        form_date: fd.get('form_date') || todayStr,
+        completeness_status: fd.get('completeness_status') || 'KURANG',
+        shortage_items: fd.get('shortage_items') ? [fd.get('shortage_items')] : [],
+        notes: fd.get('logistics_notes') || '',
+        operational_induction_passed: fd.get('operational_induction_passed') ? 1 : 0,
+        induction_date: fd.get('induction_date') || todayStr,
+        registration_fee: {
+          payment_date: fd.get('reg_payment_date') || todayStr,
+          duty_start_date: fd.get('reg_duty_start_date') || todayStr,
+          total_fee: parseFloat(fd.get('reg_total_fee')) || 0,
+          down_payment: parseFloat(fd.get('reg_down_payment')) || 0,
+          tenor_months: parseInt(fd.get('reg_tenor_months')) || 3,
+          deduction_start_period: fd.get('reg_deduction_start_period') || '',
+          receiver_name: fd.get('reg_receiver_name') || '',
+          hrd_officer_name: fd.get('reg_hrd_officer_name') || '',
+          cashier_name: fd.get('reg_cashier_name') || '',
+        },
+        admin_docs: [
+          { code: 'reg_statement', name: 'Surat Pernyataan Registrasi', is_checked: fd.get('doc_reg_statement') ? 1 : 0 },
+          { code: 'bank_account_form', name: 'Form Rekening Bank', is_checked: fd.get('doc_bank_account_form') ? 1 : 0 },
+          { code: 'pre_employment_induction', name: 'Pre Employment Induction', is_checked: fd.get('doc_pre_employment_induction') ? 1 : 0 },
+          { code: 'assignment_letter_spt', name: 'Surat Tugas (SPT)', is_checked: fd.get('doc_assignment_letter_spt') ? 1 : 0 },
+          { code: 'training_statement', name: 'Surat Pernyataan Training', is_checked: fd.get('doc_training_statement') ? 1 : 0 },
+          { code: 'photo', name: 'Foto', is_checked: fd.get('doc_photo') ? 1 : 0 },
+        ],
+        logistics_items: []
+      };
+
+      const shortageList = [];
+      // Gather logistics items with quantities & received status
+      form.querySelectorAll('.logistics-item-row').forEach(row => {
+        const qtyInput = row.querySelector('input[type=number]');
+        const sizeInput = row.querySelector('input[type=text]');
+        const chkInput = row.querySelector('.logistics-item-chk');
+        const itemName = row.querySelector('span')?.textContent?.trim() || '';
+        if (qtyInput) {
+          const qty = parseInt(qtyInput.value, 10) || 0;
+          const code = qtyInput.name.replace('item_qty_', '');
+          const isReceived = chkInput && !chkInput.disabled && chkInput.checked;
+          const recStatus = qty > 0 ? (isReceived ? 'RECEIVED' : 'SHORTAGE') : 'NOT_ELIGIBLE';
+          payload.logistics_items.push({
+            code: code,
+            name: itemName,
+            size: sizeInput ? sizeInput.value.trim() : '',
+            quantity: qty,
+            received_status: recStatus
+          });
+          if (qty > 0 && !isReceived) {
+            const sz = sizeInput && sizeInput.value ? ` (${sizeInput.value.trim()})` : '';
+            shortageList.push(`${itemName}${sz} [${qty}x]`);
+          }
+        }
+      });
+
+      payload.completeness_status = shortageList.length > 0 ? 'KURANG' : 'LENGKAP';
+      payload.shortage_items = shortageList;
+
+      const saved = await api('/api/onboarding-logistics', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+
+      if (exportPdf && saved && saved.id) {
+        window.open('/api/onboarding-logistics/' + saved.id + '/export-pdf', '_blank');
+        setNote('Form Ceklist Proses Kepegawaian berhasil disimpan dan diekspor ke PDF!', 'success');
+      } else {
+        setNote('Form Ceklist Proses Kepegawaian berhasil disimpan ke database!', 'success');
+      }
+
+      form.reset();
+      form.querySelector('[name=form_date]').value = todayStr;
+      recalculateFees();
+      syncLogisticsItemStates();
+      await loadData();
+    } catch(err) {
+      setNote(err.message, 'error');
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = origBtnText;
+      }
+      if (savePdfBtn) savePdfBtn.disabled = false;
+    }
+  }
+
   if (form) {
     form.addEventListener('submit', async event => {
       event.preventDefault();
-      setNote('');
-      const submitBtn = form.querySelector('button[type="submit"]');
-      const origBtnText = submitBtn ? submitBtn.textContent : '';
-      if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.textContent = 'Menyimpan Form...';
-      }
-      try {
-        const fd = new FormData(form);
-        const empSelect = form.querySelector('[name=employee_id]');
-        const selectedEmp = empSelect ? empSelect.selectedOptions[0] : null;
-        const optSite = selectedEmp ? (selectedEmp.dataset.siteId || '') : '';
-        const rawSiteId = fd.get('site_id') || optSite || projectSiteId || '';
-        const siteIdVal = parseInt(rawSiteId, 10);
-        if (!siteIdVal) {
-          throw new Error('Project / Site penempatan karyawan belum terpasang.');
-        }
+      await submitLogisticsForm(false);
+    });
 
-        const payload = {
-          csrf_token: getCsrfToken(),
-          employee_id: parseInt(fd.get('employee_id')),
-          site_id: siteIdVal,
-          candidate_name: selectedEmp ? (selectedEmp.dataset.name || '') : '',
-          position_name: fd.get('position_name') || '',
-          form_date: fd.get('form_date') || todayStr,
-          completeness_status: fd.get('completeness_status') || 'KURANG',
-          shortage_items: fd.get('shortage_items') ? [fd.get('shortage_items')] : [],
-          notes: fd.get('logistics_notes') || '',
-          operational_induction_passed: fd.get('operational_induction_passed') ? 1 : 0,
-          induction_date: fd.get('induction_date') || todayStr,
-          registration_fee: {
-            payment_date: fd.get('reg_payment_date') || todayStr,
-            duty_start_date: fd.get('reg_duty_start_date') || todayStr,
-            total_fee: parseFloat(fd.get('reg_total_fee')) || 0,
-            down_payment: parseFloat(fd.get('reg_down_payment')) || 0,
-            tenor_months: parseInt(fd.get('reg_tenor_months')) || 3,
-            deduction_start_period: fd.get('reg_deduction_start_period') || '',
-            receiver_name: fd.get('reg_receiver_name') || '',
-            hrd_officer_name: fd.get('reg_hrd_officer_name') || '',
-            cashier_name: fd.get('reg_cashier_name') || '',
-          },
-          admin_docs: [
-            { code: 'reg_statement', name: 'Surat Pernyataan Registrasi', is_checked: fd.get('doc_reg_statement') ? 1 : 0 },
-            { code: 'bank_account_form', name: 'Form Rekening Bank', is_checked: fd.get('doc_bank_account_form') ? 1 : 0 },
-            { code: 'pre_employment_induction', name: 'Pre Employment Induction', is_checked: fd.get('doc_pre_employment_induction') ? 1 : 0 },
-            { code: 'assignment_letter_spt', name: 'Surat Tugas (SPT)', is_checked: fd.get('doc_assignment_letter_spt') ? 1 : 0 },
-            { code: 'training_statement', name: 'Surat Pernyataan Training', is_checked: fd.get('doc_training_statement') ? 1 : 0 },
-            { code: 'photo', name: 'Foto', is_checked: fd.get('doc_photo') ? 1 : 0 },
-          ],
-          logistics_items: []
-        };
+    const savePdfBtn = form.querySelector('[data-logistics-save-pdf]');
+    if (savePdfBtn) {
+      savePdfBtn.addEventListener('click', async event => {
+        event.preventDefault();
+        await submitLogisticsForm(true);
+      });
+    }
+  }
 
-        const shortageList = [];
-        // Gather logistics items with quantities & received status
-        form.querySelectorAll('.logistics-item-row').forEach(row => {
-          const qtyInput = row.querySelector('input[type=number]');
-          const sizeInput = row.querySelector('input[type=text]');
-          const chkInput = row.querySelector('.logistics-item-chk');
-          const itemName = row.querySelector('span')?.textContent?.trim() || '';
-          if (qtyInput) {
-            const qty = parseInt(qtyInput.value, 10) || 0;
-            const code = qtyInput.name.replace('item_qty_', '');
-            const isReceived = chkInput && !chkInput.disabled && chkInput.checked;
-            const recStatus = qty > 0 ? (isReceived ? 'RECEIVED' : 'SHORTAGE') : 'NOT_ELIGIBLE';
-            payload.logistics_items.push({
-              code: code,
-              name: itemName,
-              size: sizeInput ? sizeInput.value.trim() : '',
-              quantity: qty,
-              received_status: recStatus
-            });
-            if (qty > 0 && !isReceived) {
-              const sz = sizeInput && sizeInput.value ? ` (${sizeInput.value.trim()})` : '';
-              shortageList.push(`${itemName}${sz} [${qty}x]`);
-            }
-          }
-        });
+  // Logistics Flyout Filter Panel logic
+  const logFilterShell = root.querySelector('[data-logistics-filter-shell]');
+  const logFilterToggle = root.querySelector('[data-logistics-filter-toggle]');
+  const logFilterPanel = root.querySelector('[data-logistics-filter-panel]');
+  const logFilterCountBadge = root.querySelector('[data-logistics-filter-count]');
+  const logFilterBadge = root.querySelector('[data-logistics-filter-badge]');
+  const logFilterControls = Array.from(root.querySelectorAll('[data-logistics-filter-panel] [data-efp-control]'));
 
-        payload.completeness_status = shortageList.length > 0 ? 'KURANG' : 'LENGKAP';
-        payload.shortage_items = shortageList;
+  const closeLogFilter = () => {
+    if (logFilterPanel) logFilterPanel.hidden = true;
+    if (logFilterToggle) logFilterToggle.setAttribute('aria-expanded', 'false');
+  };
+  const openLogFilter = () => {
+    closeColumnPanel();
+    if (logFilterPanel) logFilterPanel.hidden = false;
+    if (logFilterToggle) logFilterToggle.setAttribute('aria-expanded', 'true');
+  };
 
-        await api('/api/onboarding-logistics', {
-          method: 'POST',
-          body: JSON.stringify(payload)
-        });
+  const syncLogFilterIndicators = () => {
+    let activeCount = 0;
+    logFilterControls.forEach(ctrl => {
+      const hasVal = Boolean(String(ctrl.value || '').trim());
+      if (hasVal) activeCount++;
+      const field = ctrl.closest('.employee-filter-field');
+      if (field) field.classList.toggle('has-value', hasVal);
+    });
+    if (logFilterToggle) {
+      logFilterToggle.classList.toggle('has-active-filters', activeCount > 0);
+    }
+    if (logFilterCountBadge) {
+      logFilterCountBadge.hidden = activeCount === 0;
+      logFilterCountBadge.textContent = String(activeCount);
+    }
+    if (logFilterBadge) {
+      logFilterBadge.hidden = activeCount === 0;
+      logFilterBadge.textContent = String(activeCount);
+    }
+  };
 
-        setNote('Form Ceklist Proses Kepegawaian berhasil disimpan ke database!', 'success');
-        form.reset();
-        form.querySelector('[name=form_date]').value = todayStr;
-        recalculateFees();
-        syncLogisticsItemStates();
-        await loadData();
-      } catch(err) {
-        setNote(err.message, 'error');
-      } finally {
-        if (submitBtn) {
-          submitBtn.disabled = false;
-          submitBtn.textContent = origBtnText;
-        }
+  if (logFilterToggle && logFilterPanel) {
+    logFilterToggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (logFilterPanel.hidden) openLogFilter(); else closeLogFilter();
+    });
+    root.querySelector('[data-logistics-filter-close]')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      closeLogFilter();
+      logFilterToggle.focus();
+    });
+    root.querySelector('[data-logistics-filter-apply]')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      closeLogFilter();
+      loadData();
+    });
+    root.querySelector('[data-logistics-filter-reset]')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      logFilterControls.forEach(ctrl => ctrl.value = '');
+      syncLogFilterIndicators();
+      loadData();
+    });
+    document.addEventListener('click', (e) => {
+      if (!logFilterPanel.hidden && !logFilterShell?.contains(e.target)) {
+        closeLogFilter();
       }
     });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !logFilterPanel.hidden) {
+        closeLogFilter();
+        logFilterToggle.focus();
+      }
+    });
+    logFilterControls.forEach(ctrl => {
+      ctrl.addEventListener('change', () => {
+        syncLogFilterIndicators();
+        loadData();
+      });
+    });
+    syncLogFilterIndicators();
   }
 
   // Row actions (Detail & Sync Payroll)

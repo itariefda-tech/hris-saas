@@ -935,60 +935,120 @@
     <input type="hidden" name="employee_id" value="{{ assignment_filters.employee_id }}" />
     {% endif %}
     <div class="assignment-filter-row">
-      {% if not project_context %}
-      <div class="assignment-filter-control assignment-filter-project" style="flex:0 0 145px; width:145px; max-width:155px;">
-        <select class="input" id="assignment-list-filter-project" name="site_id" aria-label="Filter Project" data-assignment-list-site-filter style="width:100%;">
-          <option value="">Semua Project</option>
-          {% for s in sites %}
-          <option value="{{ s.id }}" {% if assignment_filters.site_id == s.id|string %}selected{% endif %}>{{ s.name }}</option>
-          {% endfor %}
-        </select>
+      <div class="assignment-filter-control" style="flex:1 1 260px; min-width:180px; max-width:360px;">
+        <input class="input" id="assignment-filter-search" name="search" type="search" placeholder="Cari NIK, nama, client..." value="{{ assignment_filters.search or '' }}" style="width:100%; height:40px; border-radius:10px; font-size:13.5px;" />
       </div>
-      {% else %}
-      <input type="hidden" name="site_id" value="{{ project_context.site_id }}" />
-      {% endif %}
-      <div class="assignment-filter-control" style="flex:0 1 180px; min-width:140px; max-width:200px;">
-        <input class="input" id="assignment-filter-search" name="search" type="search" placeholder="Cari NIK, nama, client..." value="{{ assignment_filters.search or '' }}" style="width:100%;" />
-      </div>
-      <div class="assignment-filter-control" style="flex:0 0 120px; width:120px; max-width:130px;">
-        <select class="input" id="assignment-filter-status" name="status" aria-label="Filter Status" style="width:100%;">
-          <option value="">Semua Status</option>
-          <option value="ACTIVE" {% if assignment_filters.status == 'ACTIVE' %}selected{% endif %}>ACTIVE</option>
-          <option value="ENDED" {% if assignment_filters.status == 'ENDED' %}selected{% endif %}>ENDED</option>
-        </select>
-      </div>
-      <fieldset class="assignment-filter-toggle">
-        <legend class="label">Periode</legend>
-        <label><input type="radio" name="date_mode" value="range" {% if assignment_filters.date_mode == 'range' %}checked{% endif %} /> Rentang</label>
-        <label><input type="radio" name="date_mode" value="date" {% if assignment_filters.date_mode == 'date' %}checked{% endif %} /> Tanggal</label>
-        <label><input type="radio" name="date_mode" value="month" {% if assignment_filters.date_mode == 'month' %}checked{% endif %} /> Bulan</label>
-        <label><input type="radio" name="date_mode" value="year" {% if assignment_filters.date_mode == 'year' %}checked{% endif %} /> Tahun</label>
-      </fieldset>
-      <div class="assignment-filter-control assignment-date-filter" data-assignment-date-mode="date" {% if assignment_filters.date_mode != 'date' %}hidden{% endif %} style="flex:0 0 135px; width:135px;">
-        <input class="input" id="assignment-filter-date" type="date" name="filter_date" aria-label="Pilih tanggal" value="{{ assignment_filters.filter_date }}" />
-      </div>
-      <div class="assignment-filter-control assignment-date-filter" data-assignment-date-mode="month" {% if assignment_filters.date_mode != 'month' %}hidden{% endif %} style="flex:0 0 135px; width:135px;">
-        <input class="input" id="assignment-filter-month" type="month" name="filter_month" aria-label="Pilih bulan" value="{{ assignment_filters.filter_month }}" />
-      </div>
-      <div class="assignment-filter-control assignment-date-filter" data-assignment-date-mode="year" {% if assignment_filters.date_mode != 'year' %}hidden{% endif %} style="flex:0 0 110px; width:110px;">
-        <select class="input" id="assignment-filter-year" name="filter_year" aria-label="Pilih tahun">
-          <option value="">Pilih tahun</option>
-          {% for year in assignment_filter_years %}
-          <option value="{{ year }}" {% if assignment_filters.filter_year == year|string %}selected{% endif %}>{{ year }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="assignment-filter-control assignment-date-filter" data-assignment-date-mode="range" {% if assignment_filters.date_mode != 'range' %}hidden{% endif %} style="flex:0 0 240px; width:240px;">
-        <label>Mulai<input class="input" type="date" name="period_start" value="{{ assignment_filters.period_start or '' }}" /></label>
-        <label>Akhir<input class="input" type="date" name="period_end" value="{{ assignment_filters.period_end or '' }}" /></label>
-      </div>
-      <div class="assignment-filter-control assignment-filter-position" style="flex:0 0 145px; width:145px; max-width:155px;">
-        <select class="input" id="assignment-filter-position" name="position_id" aria-label="Filter Jabatan" style="width:100%;">
-          <option value="">Semua Jabatan</option>
-          {% for pos in assignment_positions %}
-          <option value="{{ pos.id }}" {% if assignment_filters.position_id == pos.id %}selected{% endif %}>{{ pos.name }}</option>
-          {% endfor %}
-        </select>
+
+      <!-- Flyout Filter Shell & Trigger -->
+      <div class="employee-filter-shell" data-assignment-filter-shell>
+        <button class="btn secondary employee-filter-trigger" type="button" data-assignment-filter-toggle aria-expanded="false" title="Filter Assignment">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+          </svg>
+          <span class="employee-filter-count" data-assignment-filter-count hidden>0</span>
+        </button>
+        <div class="employee-filter-panel" id="assignmentFilterPanel" hidden data-assignment-filter-panel>
+          <div class="employee-filter-panel-header">
+            <div class="employee-filter-panel-header-main">
+              <span class="employee-filter-panel-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+                Assignment
+                <span class="employee-filter-panel-badge" data-assignment-filter-badge hidden>0</span>
+              </span>
+              <div class="employee-filter-panel-header-actions">
+                <button class="employee-filter-panel-reset" type="button" data-assignment-filter-reset aria-label="Reset filter" title="Reset filter">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"></path><polyline points="3 3 3 9 9 9"></polyline></svg>
+                </button>
+                <button class="employee-filter-panel-apply" type="submit" data-assignment-filter-apply>Apply</button>
+              </div>
+            </div>
+            <button type="button" class="employee-filter-panel-close" data-assignment-filter-close aria-label="Tutup filter panel">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+          </div>
+          <div class="employee-filter-panel-body">
+            <!-- Status Penempatan -->
+            <div class="employee-filter-field employee-filter-field--status" data-efp-field>
+              <span class="employee-filter-field__label">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                Status Penempatan
+                <span class="efp-active-dot" aria-hidden="true"></span>
+              </span>
+              <select class="input" id="assignment-filter-status" name="status" aria-label="Filter Status" data-efp-control>
+                <option value="">Semua Status</option>
+                <option value="ACTIVE" {% if assignment_filters.status == 'ACTIVE' %}selected{% endif %}>ACTIVE</option>
+                <option value="ENDED" {% if assignment_filters.status == 'ENDED' %}selected{% endif %}>ENDED</option>
+              </select>
+            </div>
+
+            <!-- Project / Site -->
+            {% if not project_context %}
+            <div class="employee-filter-field employee-filter-field--project" data-efp-field>
+              <span class="employee-filter-field__label">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg>
+                Project / Site
+                <span class="efp-active-dot" aria-hidden="true"></span>
+              </span>
+              <select class="input" id="assignment-list-filter-project" name="site_id" aria-label="Filter Project" data-assignment-list-site-filter data-efp-control>
+                <option value="">Semua Project</option>
+                {% for s in sites %}
+                <option value="{{ s.id }}" {% if assignment_filters.site_id == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            {% else %}
+            <input type="hidden" name="site_id" value="{{ project_context.site_id }}" />
+            {% endif %}
+
+            <!-- Jabatan -->
+            <div class="employee-filter-field employee-filter-field--position" data-efp-field>
+              <span class="employee-filter-field__label">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                Jabatan
+                <span class="efp-active-dot" aria-hidden="true"></span>
+              </span>
+              <select class="input" id="assignment-filter-position" name="position_id" aria-label="Filter Jabatan" data-efp-control>
+                <option value="">Semua Jabatan</option>
+                {% for pos in assignment_positions %}
+                <option value="{{ pos.id }}" {% if assignment_filters.position_id == pos.id %}selected{% endif %}>{{ pos.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+
+            <!-- Periode Penempatan -->
+            <div class="employee-filter-field employee-filter-field--period" data-efp-field>
+              <span class="employee-filter-field__label">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                Periode Penempatan
+                <span class="efp-active-dot" aria-hidden="true"></span>
+              </span>
+              <fieldset class="assignment-filter-toggle" style="display:flex;gap:4px;padding:6px;border:1px solid var(--border);border-radius:8px;background:color-mix(in srgb,var(--panel) 90%,var(--border));margin:0;">
+                <label style="font-size:11px;display:flex;align-items:center;gap:2px;"><input type="radio" name="date_mode" value="range" {% if assignment_filters.date_mode == 'range' or not assignment_filters.date_mode %}checked{% endif %} /> Rentang</label>
+                <label style="font-size:11px;display:flex;align-items:center;gap:2px;"><input type="radio" name="date_mode" value="date" {% if assignment_filters.date_mode == 'date' %}checked{% endif %} /> Tanggal</label>
+                <label style="font-size:11px;display:flex;align-items:center;gap:2px;"><input type="radio" name="date_mode" value="month" {% if assignment_filters.date_mode == 'month' %}checked{% endif %} /> Bulan</label>
+                <label style="font-size:11px;display:flex;align-items:center;gap:2px;"><input type="radio" name="date_mode" value="year" {% if assignment_filters.date_mode == 'year' %}checked{% endif %} /> Tahun</label>
+              </fieldset>
+              <div class="assignment-filter-control assignment-date-filter" data-assignment-date-mode="date" {% if assignment_filters.date_mode != 'date' %}hidden{% endif %} style="margin-top:4px;">
+                <input class="input" id="assignment-filter-date" type="date" name="filter_date" aria-label="Pilih tanggal" value="{{ assignment_filters.filter_date }}" />
+              </div>
+              <div class="assignment-filter-control assignment-date-filter" data-assignment-date-mode="month" {% if assignment_filters.date_mode != 'month' %}hidden{% endif %} style="margin-top:4px;">
+                <input class="input" id="assignment-filter-month" type="month" name="filter_month" aria-label="Pilih bulan" value="{{ assignment_filters.filter_month }}" />
+              </div>
+              <div class="assignment-filter-control assignment-date-filter" data-assignment-date-mode="year" {% if assignment_filters.date_mode != 'year' %}hidden{% endif %} style="margin-top:4px;">
+                <select class="input" id="assignment-filter-year" name="filter_year" aria-label="Pilih tahun">
+                  <option value="">Pilih tahun</option>
+                  {% for year in assignment_filter_years %}
+                  <option value="{{ year }}" {% if assignment_filters.filter_year == year|string %}selected{% endif %}>{{ year }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="assignment-filter-control assignment-date-filter" data-assignment-date-mode="range" {% if assignment_filters.date_mode and assignment_filters.date_mode != 'range' %}hidden{% endif %} style="margin-top:4px; display:grid; gap:4px;">
+                <label style="font-size:10.5px;color:var(--muted);display:flex;flex-direction:column;gap:2px;">Mulai<input class="input" type="date" name="period_start" value="{{ assignment_filters.period_start or '' }}" /></label>
+                <label style="font-size:10.5px;color:var(--muted);display:flex;flex-direction:column;gap:2px;">Akhir<input class="input" type="date" name="period_end" value="{{ assignment_filters.period_end or '' }}" /></label>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
       <div class="assignment-column-selector" data-component="ColumnSelector" data-column-selector style="margin-left:auto; flex:0 0 auto;">
         <button class="btn secondary assignment-column-trigger icon-btn" type="button" data-column-selector-toggle aria-expanded="false" aria-controls="assignmentColumnSelectorPanel" aria-label="Kelola Kolom" title="Kelola Kolom (Column Visibility)">
@@ -1432,7 +1492,7 @@
     if (listFilter) {
       const dateModeInputs = listFilter.querySelectorAll('input[name="date_mode"]');
       const syncDateMode = () => {
-        const mode = listFilter.querySelector('input[name="date_mode"]:checked')?.value || "date";
+        const mode = listFilter.querySelector('input[name="date_mode"]:checked')?.value || "range";
         listFilter.querySelectorAll("[data-assignment-date-mode]").forEach((row) => {
           const active = row.dataset.assignmentDateMode === mode;
           row.hidden = !active;
@@ -1442,20 +1502,100 @@
       dateModeInputs.forEach((input) => {
         input.addEventListener("change", () => {
           syncDateMode();
-          listFilter.submit();
+          syncAssignFilterIndicators();
         });
       });
       syncDateMode();
 
-      // Auto-submit on change for project, position, status, year, date, month
-      const autoSubmitControls = listFilter.querySelectorAll(
-        'select[name="site_id"], select[name="position_id"], select[name="status"], select[name="filter_year"], input[name="filter_date"], input[name="filter_month"]'
-      );
-      autoSubmitControls.forEach((ctl) => {
-        ctl.addEventListener("change", () => {
+      // Assignment Flyout Filter Panel logic
+      const assignFilterShell = listFilter.querySelector('[data-assignment-filter-shell]');
+      const assignFilterToggle = listFilter.querySelector('[data-assignment-filter-toggle]');
+      const assignFilterPanel = listFilter.querySelector('[data-assignment-filter-panel]');
+      const assignFilterCountBadge = listFilter.querySelector('[data-assignment-filter-count]');
+      const assignFilterBadge = listFilter.querySelector('[data-assignment-filter-badge]');
+      const efpControls = Array.from(listFilter.querySelectorAll('[data-assignment-filter-panel] [data-efp-control]'));
+
+      const closeAssignFilter = () => {
+        if (assignFilterPanel) assignFilterPanel.hidden = true;
+        if (assignFilterToggle) assignFilterToggle.setAttribute('aria-expanded', 'false');
+      };
+      const openAssignFilter = () => {
+        if (assignFilterPanel) assignFilterPanel.hidden = false;
+        if (assignFilterToggle) assignFilterToggle.setAttribute('aria-expanded', 'true');
+      };
+
+      const syncAssignFilterIndicators = () => {
+        let count = 0;
+        const statusVal = listFilter.querySelector('#assignment-filter-status')?.value;
+        if (statusVal) count++;
+        const siteVal = listFilter.querySelector('#assignment-list-filter-project')?.value;
+        if (siteVal) count++;
+        const posVal = listFilter.querySelector('#assignment-filter-position')?.value;
+        if (posVal) count++;
+        const dateMode = listFilter.querySelector('input[name="date_mode"]:checked')?.value || 'range';
+        if (dateMode === 'date' && listFilter.querySelector('#assignment-filter-date')?.value) count++;
+        if (dateMode === 'month' && listFilter.querySelector('#assignment-filter-month')?.value) count++;
+        if (dateMode === 'year' && listFilter.querySelector('#assignment-filter-year')?.value) count++;
+        if (dateMode === 'range' && (listFilter.querySelector('input[name="period_start"]')?.value || listFilter.querySelector('input[name="period_end"]')?.value)) count++;
+
+        // Update has-value on fields
+        listFilter.querySelector('#assignment-filter-status')?.closest('.employee-filter-field')?.classList.toggle('has-value', Boolean(statusVal));
+        listFilter.querySelector('#assignment-list-filter-project')?.closest('.employee-filter-field')?.classList.toggle('has-value', Boolean(siteVal));
+        listFilter.querySelector('#assignment-filter-position')?.closest('.employee-filter-field')?.classList.toggle('has-value', Boolean(posVal));
+        const periodField = listFilter.querySelector('input[name="date_mode"]')?.closest('.employee-filter-field');
+        if (periodField) {
+          periodField.classList.toggle('has-value', (dateMode !== 'range') || Boolean(listFilter.querySelector('input[name="period_start"]')?.value || listFilter.querySelector('input[name="period_end"]')?.value));
+        }
+
+        if (assignFilterToggle) {
+          assignFilterToggle.classList.toggle('has-active-filters', count > 0);
+        }
+        if (assignFilterCountBadge) {
+          assignFilterCountBadge.hidden = count === 0;
+          assignFilterCountBadge.textContent = String(count);
+        }
+        if (assignFilterBadge) {
+          assignFilterBadge.hidden = count === 0;
+          assignFilterBadge.textContent = String(count);
+        }
+      };
+
+      if (assignFilterToggle && assignFilterPanel) {
+        assignFilterToggle.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (assignFilterPanel.hidden) openAssignFilter(); else closeAssignFilter();
+        });
+        listFilter.querySelector('[data-assignment-filter-close]')?.addEventListener('click', (e) => {
+          e.preventDefault();
+          closeAssignFilter();
+          assignFilterToggle.focus();
+        });
+        listFilter.querySelector('[data-assignment-filter-reset]')?.addEventListener('click', (e) => {
+          e.preventDefault();
+          listFilter.querySelectorAll('#assignment-filter-status, #assignment-list-filter-project, #assignment-filter-position, #assignment-filter-year').forEach(s => s.value = '');
+          listFilter.querySelectorAll('#assignment-filter-date, #assignment-filter-month, input[name="period_start"], input[name="period_end"]').forEach(i => i.value = '');
+          const rangeRadio = listFilter.querySelector('input[name="date_mode"][value="range"]');
+          if (rangeRadio) rangeRadio.checked = true;
+          syncDateMode();
+          syncAssignFilterIndicators();
           listFilter.submit();
         });
-      });
+        document.addEventListener('click', (e) => {
+          if (!assignFilterPanel.hidden && !assignFilterShell?.contains(e.target)) {
+            closeAssignFilter();
+          }
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && !assignFilterPanel.hidden) {
+            closeAssignFilter();
+            assignFilterToggle.focus();
+          }
+        });
+        efpControls.forEach(ctrl => {
+          ctrl.addEventListener('change', syncAssignFilterIndicators);
+        });
+        syncAssignFilterIndicators();
+      }
 
       const searchInput = listFilter.querySelector('input[name="search"]');
       if (searchInput) {

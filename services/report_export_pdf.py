@@ -18,6 +18,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 from reportlab.platypus import (
+    KeepTogether,
     Paragraph,
     SimpleDocTemplate,
     Spacer,
@@ -215,21 +216,23 @@ class NumberedCanvas(canvas.Canvas):
         self.setFont("Helvetica", 7.5)
         self.setFillColor(colors.HexColor("#64748b"))
 
+        page_w = self._pagesize[0] if hasattr(self, "_pagesize") else landscape(A4)[0]
+
         # Footer line
         self.setStrokeColor(colors.HexColor("#e2e8f0"))
         self.setLineWidth(0.6)
-        self.line(12 * mm, 11 * mm, landscape(A4)[0] - 12 * mm, 11 * mm)
+        self.line(12 * mm, 11 * mm, page_w - 12 * mm, 11 * mm)
 
         # Left footer: System & Confidentiality
         self.drawString(
             12 * mm,
             7.5 * mm,
-            "HRIS SaaS  |  Dokumen Rekapitulasi Operasional Internal (Confidential)",
+            "HRIS SaaS  |  Dokumen Resmi Operasional Internal (Confidential)",
         )
 
         # Right footer: Page X of Y
         page_str = f"Halaman {self._pageNumber} dari {page_count}"
-        self.drawRightString(landscape(A4)[0] - 12 * mm, 7.5 * mm, page_str)
+        self.drawRightString(page_w - 12 * mm, 7.5 * mm, page_str)
         self.restoreState()
 
 
@@ -486,4 +489,341 @@ def render_recap_pdf(
     elements.append(main_table)
 
     doc.build(elements, canvasmaker=NumberedCanvas)
+    return buffer.getvalue()
+
+
+def render_logistics_checklist_pdf(
+    checklist: dict[str, Any],
+    *,
+    company_name: str = "PT. GRUP MITRA INDONESIA",
+    user_name: str = "Admin",
+) -> bytes:
+    """Generate official single document PDF for Onboarding & Logistics Checklist."""
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        leftMargin=12 * mm,
+        rightMargin=12 * mm,
+        topMargin=10 * mm,
+        bottomMargin=14 * mm,
+    )
+
+    styles = getSampleStyleSheet()
+    title_style = ParagraphStyle(
+        "ChecklistTitle",
+        parent=styles["Normal"],
+        fontName="Helvetica-Bold",
+        fontSize=12,
+        leading=15,
+        textColor=colors.HexColor("#0f172a"),
+        alignment=TA_CENTER,
+    )
+    subtitle_style = ParagraphStyle(
+        "ChecklistSubtitle",
+        parent=styles["Normal"],
+        fontName="Helvetica-Bold",
+        fontSize=10,
+        leading=13,
+        textColor=colors.HexColor("#1e293b"),
+        alignment=TA_CENTER,
+    )
+    desc_style = ParagraphStyle(
+        "ChecklistDesc",
+        parent=styles["Normal"],
+        fontName="Helvetica",
+        fontSize=8,
+        leading=11,
+        textColor=colors.HexColor("#64748b"),
+        alignment=TA_CENTER,
+    )
+    section_heading = ParagraphStyle(
+        "ChecklistSectionHeading",
+        parent=styles["Normal"],
+        fontName="Helvetica-Bold",
+        fontSize=8.5,
+        leading=11,
+        textColor=colors.HexColor("#1e40af"),
+        spaceBefore=5,
+        spaceAfter=2.5,
+    )
+    cell_style = ParagraphStyle(
+        "ChecklistCell",
+        parent=styles["Normal"],
+        fontName="Helvetica",
+        fontSize=7.5,
+        leading=9.5,
+        textColor=colors.HexColor("#1e293b"),
+    )
+    cell_bold = ParagraphStyle(
+        "ChecklistCellBold",
+        parent=styles["Normal"],
+        fontName="Helvetica-Bold",
+        fontSize=7.5,
+        leading=9.5,
+        textColor=colors.HexColor("#0f172a"),
+    )
+    cell_center = ParagraphStyle(
+        "ChecklistCellCenter",
+        parent=cell_style,
+        alignment=TA_CENTER,
+    )
+    th_style = ParagraphStyle(
+        "ChecklistTH",
+        parent=styles["Normal"],
+        fontName="Helvetica-Bold",
+        fontSize=7.5,
+        leading=9.5,
+        textColor=colors.HexColor("#0f172a"),
+        alignment=TA_CENTER,
+    )
+
+    story: list[Any] = []
+
+    # 1. Header Banner
+    story.append(Paragraph(company_name.upper(), title_style))
+    story.append(Paragraph("FORM CEKLIST PROSES KEPEGAWAIAN", subtitle_style))
+    story.append(
+        Paragraph(
+            "(Tanda Terima Registrasi, Administrasi, Distribusi Logistik & Induksi Operasional)",
+            desc_style,
+        )
+    )
+    story.append(Spacer(1, 2.5 * mm))
+
+    # 2. Metadata Box
+    emp_name = str(checklist.get("employee_name") or "-")
+    emp_nik = str(checklist.get("employee_nik") or "-")
+    site_name = str(checklist.get("site_name") or "-")
+    pos_name = str(checklist.get("position_name") or "-")
+    form_date = _fmt_date(checklist.get("form_date"))
+    status_kelengkapan = str(checklist.get("completeness_status") or "KURANG")
+
+    meta_rows = [
+        [
+            Paragraph("<b>Nama Karyawan:</b> " + emp_name, cell_style),
+            Paragraph("<b>Project / Site:</b> " + site_name, cell_style),
+        ],
+        [
+            Paragraph("<b>NIK:</b> " + emp_nik, cell_style),
+            Paragraph("<b>Jabatan:</b> " + pos_name, cell_style),
+        ],
+        [
+            Paragraph("<b>Tanggal Form:</b> " + form_date, cell_style),
+            Paragraph(
+                "<b>Status Kelengkapan:</b> <font color='"
+                + ("#16a34a" if status_kelengkapan == "LENGKAP" else "#dc2626")
+                + "'><b>"
+                + status_kelengkapan
+                + "</b></font>",
+                cell_style,
+            ),
+        ],
+    ]
+    meta_table = Table(meta_rows, colWidths=[93 * mm, 93 * mm])
+    meta_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f8fafc")),
+                ("BOX", (0, 0), (-1, -1), 0.7, colors.HexColor("#cbd5e1")),
+                ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#e2e8f0")),
+                ("TOPPADDING", (0, 0), (-1, -1), 2.5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
+                ("LEFTPADDING", (0, 0), (-1, -1), 5),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+            ]
+        )
+    )
+    story.append(meta_table)
+    story.append(Spacer(1, 2.5 * mm))
+
+    # 3. Bagian 1: Tanda Terima Registrasi
+    story.append(Paragraph("1. TANDA TERIMA BIAYA REGISTRASI & ANGSURAN PAYROLL", section_heading))
+    reg = checklist.get("registration_fee") or {}
+    total_fee = _fmt_money(reg.get("total_amount") or 0)
+    paid_fee = _fmt_money(reg.get("paid_amount") or 0)
+    remain_fee = _fmt_money(reg.get("remaining_amount") or 0)
+    inst_count = str(reg.get("installment_count") or 0)
+    monthly_ded = _fmt_money(reg.get("monthly_deduction") or 0)
+
+    fee_data = [
+        [
+            Paragraph("<b>Total Biaya Registrasi</b>", cell_style),
+            Paragraph("<b>Bayar Tunai (Cash)</b>", cell_style),
+            Paragraph("<b>Sisa Tagihan</b>", cell_style),
+            Paragraph("<b>Periode Angsuran</b>", cell_style),
+            Paragraph("<b>Potongan Payroll / Bulan</b>", cell_style),
+        ],
+        [
+            Paragraph(total_fee, cell_bold),
+            Paragraph(paid_fee, cell_style),
+            Paragraph(remain_fee, cell_bold),
+            Paragraph(f"{inst_count} Bulan", cell_style),
+            Paragraph(monthly_ded, cell_bold),
+        ],
+    ]
+    fee_table = Table(fee_data, colWidths=[38 * mm, 37 * mm, 37 * mm, 36 * mm, 38 * mm])
+    fee_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f1f5f9")),
+                ("BOX", (0, 0), (-1, -1), 0.7, colors.HexColor("#cbd5e1")),
+                ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#e2e8f0")),
+                ("TOPPADDING", (0, 0), (-1, -1), 2.5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
+                ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+            ]
+        )
+    )
+    story.append(fee_table)
+    story.append(Spacer(1, 2.5 * mm))
+
+    # 4. Bagian 2: Kelengkapan Berkas Administrasi
+    story.append(Paragraph("2. KELENGKAPAN BERKAS ADMINISTRASI RECRUITMENT", section_heading))
+    admin_docs = checklist.get("admin_docs") or []
+    doc_data = [
+        [
+            Paragraph("No", th_style),
+            Paragraph("Nama Dokumen Persyaratan", th_style),
+            Paragraph("Status Berkas", th_style),
+            Paragraph("Keterangan / Catatan", th_style),
+        ]
+    ]
+    for idx, d in enumerate(admin_docs, 1):
+        is_sub = bool(d.get("is_submitted"))
+        st_text = "<font color='#16a34a'><b>[✓] Lengkap</b></font>" if is_sub else "<font color='#dc2626'>[  ] Belum</font>"
+        doc_data.append(
+            [
+                Paragraph(str(idx), cell_center),
+                Paragraph(str(d.get("doc_name") or "-"), cell_style),
+                Paragraph(st_text, cell_center),
+                Paragraph(str(d.get("notes") or "-"), cell_style),
+            ]
+        )
+    doc_table = Table(doc_data, colWidths=[10 * mm, 80 * mm, 36 * mm, 60 * mm])
+    doc_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f1f5f9")),
+                ("BOX", (0, 0), (-1, -1), 0.7, colors.HexColor("#cbd5e1")),
+                ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#e2e8f0")),
+                ("TOPPADDING", (0, 0), (-1, -1), 2),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+            ]
+        )
+    )
+    story.append(doc_table)
+    story.append(Spacer(1, 2.5 * mm))
+
+    # 5. Bagian 3: Tanda Terima Distribusi Logistik
+    story.append(Paragraph("3. TANDA TERIMA DISTRIBUSI LOGISTIK & SERAGAM", section_heading))
+    log_items = checklist.get("logistics_items") or []
+    log_data = [
+        [
+            Paragraph("No", th_style),
+            Paragraph("Kategori", th_style),
+            Paragraph("Nama Item Logistik", th_style),
+            Paragraph("Ukuran", th_style),
+            Paragraph("Qty", th_style),
+            Paragraph("Status Penerimaan", th_style),
+            Paragraph("Keterangan", th_style),
+        ]
+    ]
+    cat_labels = {
+        "UNIFORM_SHOES": "Pakaian & Sepatu",
+        "ACCESSORIES": "Aksesoris & Atribut",
+        "TACTICAL_ID": "Peralatan Tugas & ID",
+    }
+    for idx, itm in enumerate(log_items, 1):
+        is_recv = str(itm.get("received_status") or "").upper() == "RECEIVED"
+        st_text = "<font color='#16a34a'><b>[✓] Diterima</b></font>" if is_recv else "<font color='#dc2626'>[  ] Kurang</font>"
+        cat_name = cat_labels.get(itm.get("category"), itm.get("category") or "-")
+        log_data.append(
+            [
+                Paragraph(str(idx), cell_center),
+                Paragraph(cat_name, cell_style),
+                Paragraph(str(itm.get("item_name") or "-"), cell_style),
+                Paragraph(str(itm.get("size") or "-"), cell_center),
+                Paragraph(str(itm.get("quantity") or 0), cell_center),
+                Paragraph(st_text, cell_center),
+                Paragraph(str(itm.get("notes") or "-"), cell_style),
+            ]
+        )
+    log_table = Table(log_data, colWidths=[8 * mm, 34 * mm, 52 * mm, 16 * mm, 14 * mm, 30 * mm, 32 * mm])
+    log_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f1f5f9")),
+                ("BOX", (0, 0), (-1, -1), 0.7, colors.HexColor("#cbd5e1")),
+                ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#e2e8f0")),
+                ("TOPPADDING", (0, 0), (-1, -1), 1.8),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 1.8),
+            ]
+        )
+    )
+    story.append(log_table)
+    story.append(Spacer(1, 2.5 * mm))
+
+    # 6. Bagian 4: Induksi Operasional & Catatan
+    story.append(Paragraph("4. INDUKSI OPERASIONAL & CATATAN KHUSUS", section_heading))
+    ind_passed = bool(checklist.get("operational_induction_passed"))
+    ind_status_str = "<font color='#16a34a'><b>[✓] LULUS INDUKSI OPERASIONAL</b></font>" if ind_passed else "<font color='#dc2626'><b>[  ] BELUM LULUS INDUKSI</b></font>"
+    ind_date_str = _fmt_date(checklist.get("induction_date"))
+    ind_notes_str = str(checklist.get("notes") or "-")
+
+    ind_data = [
+        [
+            Paragraph("<b>Status Induksi:</b> " + ind_status_str, cell_style),
+            Paragraph("<b>Tanggal Induksi:</b> " + ind_date_str, cell_style),
+        ],
+        [
+            Paragraph("<b>Catatan / Instruksi Khusus:</b> " + ind_notes_str, cell_style),
+            Paragraph("", cell_style),
+        ],
+    ]
+    ind_table = Table(ind_data, colWidths=[93 * mm, 93 * mm])
+    ind_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f8fafc")),
+                ("BOX", (0, 0), (-1, -1), 0.7, colors.HexColor("#cbd5e1")),
+                ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#e2e8f0")),
+                ("SPAN", (0, 1), (1, 1)),
+                ("TOPPADDING", (0, 0), (-1, -1), 2.5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
+                ("LEFTPADDING", (0, 0), (-1, -1), 5),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+            ]
+        )
+    )
+    story.append(ind_table)
+    story.append(Spacer(1, 4 * mm))
+
+    # 7. Signature Block
+    sig_data = [
+        [
+            Paragraph("Yang Menyerahkan,<br/><b>Petugas HR / Logistik</b>", cell_center),
+            Paragraph("Mengetahui,<br/><b>Operations / Project Lead</b>", cell_center),
+            Paragraph("Yang Menerima,<br/><b>Karyawan / Anggota</b>", cell_center),
+        ],
+        [
+            Paragraph("<br/><br/><br/>( ..................................... )", cell_center),
+            Paragraph("<br/><br/><br/>( ..................................... )", cell_center),
+            Paragraph(f"<br/><br/><br/>( <b>{emp_name}</b> )", cell_center),
+        ],
+    ]
+    sig_table = Table(sig_data, colWidths=[62 * mm, 62 * mm, 62 * mm])
+    sig_table.setStyle(
+        TableStyle(
+            [
+                ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("TOPPADDING", (0, 0), (-1, -1), 2),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+            ]
+        )
+    )
+    story.append(KeepTogether(sig_table))
+
+    doc.build(story, canvasmaker=NumberedCanvas)
     return buffer.getvalue()

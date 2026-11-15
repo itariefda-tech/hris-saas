@@ -140,29 +140,79 @@
       </header>
       <div class="exec-card__body">
         <div class="pkwt-filter-row{% if project_context %} project-filter project-pkwt-filter project-filter-card{% endif %}">
-          {% if not project_context %}
-          <select class="input" data-pkwt-site style="flex:0 0 180px; min-width:150px; height:40px; border-radius:10px; font-size:13.5px;">
-            <option value="">Semua Project</option>
-            {% for s in sites %}
-            <option value="{{ s.id }}" {% if (selected_site and selected_site.id == s.id) or (assignment_filters and assignment_filters.site_id == s.id|string) or (request.args.get('site_id') == s.id|string) %}selected{% endif %}>{{ s.name }}</option>
-            {% endfor %}
-          </select>
-          {% endif %}
           <input class="input" data-pkwt-search placeholder="{{ 'Cari NIK, nama, nomor surat...' if project_context else 'Cari NIK, nama, nomor surat, client, site, branch, atau project' }}">
-          <select class="input" data-pkwt-filter>
-            <option value="">Semua status</option>
-            <option>DRAFT</option>
-            <option>ACTIVE</option>
-            <option>EXPIRING</option>
-            <option>EXPIRED</option>
-            <option>ENDED</option>
-            <option>RENEWED</option>
-            <option>STOPPED</option>
-          </select>
           <button class="btn secondary" data-pkwt-refresh type="button" title="Refresh data PKWT">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>
             <span>Refresh</span>
           </button>
+
+          <!-- Flyout Filter Shell & Trigger -->
+          <div class="employee-filter-shell" data-pkwt-filter-shell>
+            <button class="btn secondary employee-filter-trigger" type="button" data-pkwt-filter-toggle aria-expanded="false" title="Filter PKWT">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+              </svg>
+              <span class="employee-filter-count" data-pkwt-filter-count hidden>0</span>
+            </button>
+            <div class="employee-filter-panel" id="pkwtFilterPanel" hidden data-pkwt-filter-panel>
+              <div class="employee-filter-panel-header">
+                <div class="employee-filter-panel-header-main">
+                  <span class="employee-filter-panel-title">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+                    PKWT
+                    <span class="employee-filter-panel-badge" data-pkwt-filter-badge hidden>0</span>
+                  </span>
+                  <div class="employee-filter-panel-header-actions">
+                    <button class="employee-filter-panel-reset" type="button" data-pkwt-filter-reset aria-label="Reset filter" title="Reset filter">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"></path><polyline points="3 3 3 9 9 9"></polyline></svg>
+                    </button>
+                    <button class="employee-filter-panel-apply" type="button" data-pkwt-filter-apply>Apply</button>
+                  </div>
+                </div>
+                <button type="button" class="employee-filter-panel-close" data-pkwt-filter-close aria-label="Tutup filter panel">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+              </div>
+              <div class="employee-filter-panel-body">
+                <!-- Status Kontrak -->
+                <div class="employee-filter-field employee-filter-field--status" data-efp-field>
+                  <span class="employee-filter-field__label">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                    Status Kontrak
+                    <span class="efp-active-dot" aria-hidden="true"></span>
+                  </span>
+                  <select class="input" data-pkwt-filter data-efp-control>
+                    <option value="">Semua status</option>
+                    <option>DRAFT</option>
+                    <option>ACTIVE</option>
+                    <option>EXPIRING</option>
+                    <option>EXPIRED</option>
+                    <option>ENDED</option>
+                    <option>RENEWED</option>
+                    <option>STOPPED</option>
+                  </select>
+                </div>
+
+                <!-- Project / Site -->
+                {% if not project_context %}
+                <div class="employee-filter-field employee-filter-field--project" data-efp-field>
+                  <span class="employee-filter-field__label">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg>
+                    Project / Site
+                    <span class="efp-active-dot" aria-hidden="true"></span>
+                  </span>
+                  <select class="input" data-pkwt-site data-efp-control>
+                    <option value="">Semua Project</option>
+                    {% for s in sites %}
+                    <option value="{{ s.id }}" {% if (selected_site and selected_site.id == s.id) or (assignment_filters and assignment_filters.site_id == s.id|string) or (request.args.get('site_id') == s.id|string) %}selected{% endif %}>{{ s.name }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+
           <button class="btn secondary report-export-btn-icon pkwt-export-pdf-recap-btn" id="pkwtExportPdfRecapBtn" data-pkwt-export-pdf-recap-trigger type="button" title="Ekspor Rekap PKWT ke PDF" data-export-url="{{ url_for('admin.project_pkwt_export_pdf', site_id=project_context.site_id) if project_context else url_for('admin.pkwt_export_pdf') }}">
             <svg class="pkwt-pdf-icon" aria-hidden="true" viewBox="0 0 28 24" focusable="false" width="17" height="15"><path d="M5 1.5h11l6 6v15H5z" fill="#dc2626" stroke="#dc2626" stroke-width="1.2" stroke-linejoin="round"/><path d="M16 1.5v6h6" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/><text x="7.1" y="18" fill="#ffffff" stroke="none" font-size="7" font-family="Arial,sans-serif" font-weight="800" letter-spacing=".15px">PDF</text></svg>
             <span>Ekspor PDF</span>
@@ -583,6 +633,87 @@
     clearTimeout(timer);
     timer = setTimeout(load, 300);
   };
+
+  // PKWT Flyout Filter Panel logic
+  const pkwtFilterShell = root.querySelector('[data-pkwt-filter-shell]');
+  const pkwtFilterToggle = root.querySelector('[data-pkwt-filter-toggle]');
+  const pkwtFilterPanel = root.querySelector('[data-pkwt-filter-panel]');
+  const pkwtFilterCountBadge = root.querySelector('[data-pkwt-filter-count]');
+  const pkwtFilterBadge = root.querySelector('[data-pkwt-filter-badge]');
+  const pkwtFilterControls = Array.from(root.querySelectorAll('[data-pkwt-filter-panel] [data-efp-control]'));
+
+  const closePkwtFilter = () => {
+    if (pkwtFilterPanel) pkwtFilterPanel.hidden = true;
+    if (pkwtFilterToggle) pkwtFilterToggle.setAttribute('aria-expanded', 'false');
+  };
+  const openPkwtFilter = () => {
+    closeColumnPanel();
+    if (pkwtFilterPanel) pkwtFilterPanel.hidden = false;
+    if (pkwtFilterToggle) pkwtFilterToggle.setAttribute('aria-expanded', 'true');
+  };
+
+  const syncPkwtFilterIndicators = () => {
+    let activeCount = 0;
+    pkwtFilterControls.forEach(ctrl => {
+      const hasVal = Boolean(String(ctrl.value || '').trim());
+      if (hasVal) activeCount++;
+      const field = ctrl.closest('.employee-filter-field');
+      if (field) field.classList.toggle('has-value', hasVal);
+    });
+    if (pkwtFilterToggle) {
+      pkwtFilterToggle.classList.toggle('has-active-filters', activeCount > 0);
+    }
+    if (pkwtFilterCountBadge) {
+      pkwtFilterCountBadge.hidden = activeCount === 0;
+      pkwtFilterCountBadge.textContent = String(activeCount);
+    }
+    if (pkwtFilterBadge) {
+      pkwtFilterBadge.hidden = activeCount === 0;
+      pkwtFilterBadge.textContent = String(activeCount);
+    }
+  };
+
+  if (pkwtFilterToggle && pkwtFilterPanel) {
+    pkwtFilterToggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (pkwtFilterPanel.hidden) openPkwtFilter(); else closePkwtFilter();
+    });
+    root.querySelector('[data-pkwt-filter-close]')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      closePkwtFilter();
+      pkwtFilterToggle.focus();
+    });
+    root.querySelector('[data-pkwt-filter-apply]')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      closePkwtFilter();
+      load();
+    });
+    root.querySelector('[data-pkwt-filter-reset]')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      pkwtFilterControls.forEach(ctrl => ctrl.value = '');
+      syncPkwtFilterIndicators();
+      load();
+    });
+    document.addEventListener('click', (e) => {
+      if (!pkwtFilterPanel.hidden && !pkwtFilterShell?.contains(e.target)) {
+        closePkwtFilter();
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !pkwtFilterPanel.hidden) {
+        closePkwtFilter();
+        pkwtFilterToggle.focus();
+      }
+    });
+    pkwtFilterControls.forEach(ctrl => {
+      ctrl.addEventListener('change', () => {
+        syncPkwtFilterIndicators();
+        load();
+      });
+    });
+    syncPkwtFilterIndicators();
+  }
+
   applyColumns();
   load();
 

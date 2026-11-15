@@ -225,3 +225,65 @@ def test_logistics_export_pdf_endpoint(test_client_app):
     assert resp_post.status_code == 200
     assert resp_post.mimetype == "application/pdf"
     assert resp_post.data.startswith(b"%PDF-")
+
+
+def test_logistics_single_form_pdf_endpoints(test_client_app):
+    """Verify single checklist form PDF generation endpoints."""
+    # 1. API endpoint
+    api_resp = test_client_app.get("/api/onboarding-logistics/3001/export-pdf")
+    assert api_resp.status_code == 200
+    assert api_resp.mimetype == "application/pdf"
+    assert api_resp.data.startswith(b"%PDF-")
+    assert "Form-Ceklist-Kepegawaian-3001.pdf" in api_resp.headers.get("Content-Disposition", "")
+
+    # 2. Admin dashboard route
+    dash_resp = test_client_app.get("/dashboard/admin/logistics/3001/pdf")
+    assert dash_resp.status_code == 200
+    assert dash_resp.mimetype == "application/pdf"
+    assert dash_resp.data.startswith(b"%PDF-")
+
+    # 3. Project scoped route
+    proj_resp = test_client_app.get("/dashboard/admin/projects/101/logistics/3001/pdf")
+    assert proj_resp.status_code == 200
+    assert proj_resp.mimetype == "application/pdf"
+    assert proj_resp.data.startswith(b"%PDF-")
+
+    # 4. Project mismatch returns 404
+    mismatch_resp = test_client_app.get("/dashboard/admin/projects/102/logistics/3001/pdf")
+    assert mismatch_resp.status_code == 404
+
+
+def test_flyout_filter_panels_and_logistics_save_pdf():
+    """Verify flyout filter panel structure and logistics save-to-pdf button across the 3 workspaces."""
+    assign_src = (ROOT / "templates/dashboard/admin_assignments.html").read_text(encoding="utf-8")
+    pkwt_src = (ROOT / "templates/dashboard/_pkwt_assignment_workspace.html").read_text(encoding="utf-8")
+    logistics_src = (ROOT / "templates/dashboard/_logistics_assignment_workspace.html").read_text(encoding="utf-8")
+
+    # 1. Assignment has flyout filter panel & controls
+    assert 'class="employee-filter-shell" data-assignment-filter-shell' in assign_src
+    assert 'data-assignment-filter-toggle' in assign_src
+    assert 'class="employee-filter-panel" id="assignmentFilterPanel"' in assign_src
+    assert 'data-assignment-filter-apply' in assign_src
+    assert 'data-assignment-filter-reset' in assign_src
+    assert 'data-assignment-filter-count' in assign_src
+
+    # 2. PKWT has flyout filter panel & controls
+    assert 'class="employee-filter-shell" data-pkwt-filter-shell' in pkwt_src
+    assert 'data-pkwt-filter-toggle' in pkwt_src
+    assert 'class="employee-filter-panel" id="pkwtFilterPanel"' in pkwt_src
+    assert 'data-pkwt-filter-apply' in pkwt_src
+    assert 'data-pkwt-filter-reset' in pkwt_src
+    assert 'data-pkwt-filter-count' in pkwt_src
+
+    # 3. Logistics has flyout filter panel & controls
+    assert 'class="employee-filter-shell" data-logistics-filter-shell' in logistics_src
+    assert 'data-logistics-filter-toggle' in logistics_src
+    assert 'class="employee-filter-panel" id="logisticsFilterPanel"' in logistics_src
+    assert 'data-logistics-filter-apply' in logistics_src
+    assert 'data-logistics-filter-reset' in logistics_src
+    assert 'data-logistics-filter-count' in logistics_src
+
+    # 4. Logistics create form has save-to-pdf button
+    assert 'data-logistics-save-pdf' in logistics_src
+    assert 'Simpan & Ekspor PDF' in logistics_src
+
