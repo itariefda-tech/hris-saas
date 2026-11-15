@@ -6891,6 +6891,14 @@ html[data-theme="light"] .employee-modal-header h3 {
   z-index: 60 !important;
   padding-bottom: 2px !important;
 }
+.assignment-filter-row > .assignment-scroll-controls {
+  margin-left: auto !important;
+}
+.assignment-filter-row > .assignment-column-selector,
+.assignment-column-selector {
+  flex: 0 0 auto !important;
+  margin-left: 0 !important;
+}
 .assignment-filter-row .employee-filter-panel {
   width: min(260px, calc(100vw - 32px)) !important;
   right: 0 !important;

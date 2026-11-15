@@ -750,7 +750,7 @@ html[data-theme="light"] .pkwt-filter-row {
 
 .assignment-column-selector {
   flex: 0 0 auto !important;
-  margin-left: auto !important;
+  margin-left: 0 !important;
 }
 
 /* Segmented Pill Toggles */

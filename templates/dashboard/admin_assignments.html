@@ -179,7 +179,9 @@
   .assignment-filter-control { min-width:0; flex:0 0 auto; }
   .assignment-filter-project { flex:0 0 150px !important; width:150px !important; max-width:160px !important; }
   .assignment-filter-position { flex:0 0 150px !important; width:150px !important; max-width:160px !important; }
-  .assignment-column-selector { flex:0 0 auto !important; position:relative !important; }
+  .assignment-column-selector { flex:0 0 auto !important; margin-left:0 !important; position:relative !important; }
+  .assignment-filter-row > .assignment-scroll-controls { margin-left:auto !important; }
+  .assignment-filter-row > .assignment-column-selector { margin-left:0 !important; }
   .assignment-table thead th,
   .assignment-table th { text-align:center !important; }
   .assignment-filter-empty { padding:12px 0; }
@@ -937,7 +939,7 @@
     {% endif %}
         <div class="assignment-filter-row" style="display:flex; align-items:center; justify-content:flex-end; gap:8px; flex-wrap:wrap; width:100%; margin-left:auto;">
       <!-- 1. Button Geser Kiri & Kanan -->
-      <div class="employee-straight-scroll-controls assignment-scroll-controls" data-straight-scroll-controls>
+      <div class="employee-straight-scroll-controls assignment-scroll-controls" data-straight-scroll-controls style="margin-left:auto !important;">
         <button type="button" class="btn secondary employee-icon-btn employee-scroll-btn" data-straight-scroll-btn="left" aria-label="Geser ke kiri" title="Geser ke kiri">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>
@@ -1057,7 +1059,7 @@
       </div>
 
       <!-- 4. Manage Column (4-Square Icon Button) -->
-      <div class="assignment-column-selector" data-component="ColumnSelector" data-column-selector style="position:relative;">
+      <div class="assignment-column-selector" data-component="ColumnSelector" data-column-selector style="position:relative; margin-left:0 !important; flex:0 0 auto !important;">
         <button class="btn secondary employee-column-trigger employee-icon-btn" type="button" data-column-selector-toggle aria-expanded="false" aria-controls="assignmentColumnSelectorPanel" aria-label="Manage Columns" title="Kelola kolom (Manage Columns)">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3" y="3" width="7" height="7"></rect>
