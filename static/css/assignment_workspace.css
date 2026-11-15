@@ -196,10 +196,13 @@ html[data-theme="light"] .hr-binder-tabs .tab-btn.hr-binder-tab:not(.active) .hr
   border-radius: 16px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
   padding: 20px 22px !important;
-  overflow: visible !important;
+  overflow: hidden;
   transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
   margin: 0;
   box-sizing: border-box;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
 }
 
 /* Canonical uniform panel spacing across Assignment, PKWT, and Logistics */
@@ -208,6 +211,10 @@ html[data-theme="light"] .hr-binder-tabs .tab-btn.hr-binder-tab:not(.active) .hr
 .logistics-shell {
   display: grid !important;
   gap: 18px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
 }
 
 .assignment-workspace > .card,
@@ -220,6 +227,10 @@ html[data-theme="light"] .hr-binder-tabs .tab-btn.hr-binder-tab:not(.active) .hr
 .logistics-panel > .card,
 .logistics-panel > .logistics-card {
   margin: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
 }
 
 .pkwt-panel,
@@ -227,6 +238,10 @@ html[data-theme="light"] .hr-binder-tabs .tab-btn.hr-binder-tab:not(.active) .hr
   display: grid !important;
   gap: 18px !important;
   padding: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
 }
 
 html[data-theme="light"] .assignment-card.exec-card,

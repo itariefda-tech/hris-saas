@@ -1,7 +1,28 @@
 <style>
-  .logistics-shell { display: grid; gap: 18px; }
-  .logistics-panel { display: grid; gap: 18px; margin: 0 !important; padding: 0 !important; }
-  .logistics-card, .logistics-panel > .logistics-card, .logistics-panel > .card {
+  .logistics-shell {
+    display: grid;
+    gap: 18px;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+  .logistics-panel {
+    display: grid;
+    gap: 18px;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+  .logistics-card,
+  .logistics-panel > .logistics-card,
+  .logistics-panel > .card,
+  .logistics-shell .card,
+  .project-logistics-workspace .card,
+  .project-logistics-workspace .logistics-card {
     border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
     border-radius: 16px;
     padding: 20px 22px;
@@ -9,6 +30,24 @@
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
     box-sizing: border-box;
     margin: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    overflow: hidden;
+  }
+  .logistics-card .exec-card__body {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+  .logistics-panel .project-table-wrap,
+  .logistics-panel .pkwt-table-wrap {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    overflow-x: auto !important;
+    box-sizing: border-box !important;
   }
   html[data-theme="light"] .logistics-card,
   html[data-theme="light"] .logistics-panel > .logistics-card,
@@ -19,21 +58,55 @@
   }
   .logistics-form-section { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 10px; }
   .logistics-section-title { font-size: 13px; font-weight: 850; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
-  .logistics-fields-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-  .logistics-fields-3col { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  .logistics-field { display: grid; gap: 5px; }
-  .logistics-field label { font-size: 11.5px; color: var(--muted); font-weight: 700; text-transform: uppercase; }
+  .logistics-fields-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+  }
+  .logistics-fields-3col {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+  }
+  .logistics-field { display: grid; gap: 5px; min-width: 0; }
+  .logistics-field label {
+    font-size: 11.5px;
+    color: var(--muted);
+    font-weight: 700;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .logistics-field .input[readonly] { background: color-mix(in srgb, var(--panel) 70%, var(--border)); cursor: not-allowed; }
-  .logistics-items-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 10px; }
-  .logistics-category-box { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; background: color-mix(in srgb, var(--panel) 94%, var(--accent) 3%); }
+  .logistics-items-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    gap: 16px;
+    margin-top: 10px;
+    width: 100%;
+    min-width: 0;
+  }
+  .logistics-category-box {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+    background: color-mix(in srgb, var(--panel) 94%, var(--accent) 3%);
+    min-width: 0;
+    box-sizing: border-box;
+  }
   .logistics-category-box h4 { font-size: 12px; font-weight: 800; text-transform: uppercase; margin: 0 0 8px; color: var(--text); border-bottom: 1px solid var(--border); padding-bottom: 6px; }
   .logistics-col-header { display: flex; align-items: center; justify-content: space-between; padding: 0 0 6px 0; margin-bottom: 4px; border-bottom: 1px solid var(--border); font-size: 10.5px; font-weight: 800; text-transform: uppercase; color: var(--muted); letter-spacing: 0.04em; }
   .logistics-col-header > span { flex: 1 1 auto; min-width: 0; }
   .logistics-col-header-inputs { display: grid; grid-template-columns: 48px 44px 70px; gap: 6px; text-align: center; flex-shrink: 0; }
   .logistics-col-header-inputs--2col,
   .logistics-item-inputs--2col { grid-template-columns: 44px 70px !important; }
-  .logistics-item-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px dashed var(--border); font-size: 12px; }
-  .logistics-item-row > span { flex: 1 1 auto; min-width: 0; font-weight: 600; line-height: 1.3; }
+  .logistics-item-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px dashed var(--border); font-size: 12px; min-width: 0; }
+  .logistics-item-row > span { flex: 1 1 auto; min-width: 0; font-weight: 600; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .logistics-item-inputs { display: grid; grid-template-columns: 48px 44px 70px; gap: 6px; align-items: center; flex-shrink: 0; }
   .logistics-item-inputs input[type="text"] { width: 48px; padding: 3px 4px; font-size: 11.5px; text-align: center; height: 28px; border-radius: 6px; border: 1.5px solid var(--border); background: var(--panel); color: var(--text); box-sizing: border-box; }
   .logistics-item-inputs input[type="number"] { width: 44px; padding: 3px 2px; font-size: 12px; text-align: center; height: 28px; border-radius: 6px; border: 1.5px solid var(--border); background: var(--panel); color: var(--text); box-sizing: border-box; }
@@ -49,7 +122,21 @@
   html[data-theme="light"] .logistics-item-chk-wrap { background: #ffffff; border-color: #cbd5e1; color: #334155; }
   html[data-theme="light"] .logistics-item-chk-wrap.is-received { background: #ecfdf5; border-color: rgba(16, 185, 129, 0.45); color: #059669; }
   html[data-theme="light"] .logistics-item-chk-wrap.is-disabled { background: #f1f5f9; border-color: #e2e8f0; color: #94a3b8; }
-  .logistics-checkbox-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .logistics-checkbox-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+  }
+  .logistics-induction-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 200px;
+    gap: 12px;
+    align-items: flex-end;
+    width: 100%;
+    min-width: 0;
+  }
   .logistics-checkbox-pill { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); font-size: 13px; font-weight: 600; cursor: pointer; }
   .logistics-checkbox-pill input { width: 16px; height: 16px; accent-color: var(--accent); }
   .logistics-badge { display: inline-flex; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; }
@@ -65,26 +152,14 @@
   .pkwt-note--error { display: flex; align-items: center; gap: 8px; background: rgba(239, 68, 68, 0.12); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.25); }
   .pkwt-note--success { display: flex; align-items: center; gap: 8px; background: rgba(16, 185, 129, 0.12); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.25); }
   .pkwt-note--info { display: flex; align-items: center; gap: 8px; background: rgba(59, 130, 246, 0.12); color: #3b82f6; border: 1px solid rgba(59, 130, 246, 0.25); }
-  @media (max-width: 1080px) {
-    .logistics-fields-grid, .logistics-fields-3col, .logistics-items-grid, .logistics-checkbox-grid { grid-template-columns: 1fr 1fr; }
-    .logistics-field[style*="span 3"],
-    .logistics-field[style*="span 2"] { grid-column: span 2 !important; }
-  }
-  @media (max-width: 680px) {
-    .logistics-fields-grid, .logistics-fields-3col, .logistics-items-grid, .logistics-checkbox-grid { grid-template-columns: 1fr; }
+  @media (max-width: 1280px) {
     .logistics-field[style*="span 3"],
     .logistics-field[style*="span 2"] { grid-column: span 1 !important; }
   }
-  /* Logistics Filter Toolbar — Mirroring Assignment Cluster & Unbounded Dropdown */
-  .logistics-shell,
-  .logistics-panel,
-  .logistics-card,
-  .logistics-panel > .logistics-card,
-  .logistics-panel > .card,
-  .logistics-shell .card,
-  .project-logistics-workspace .card,
-  .project-logistics-workspace .logistics-card {
-    overflow: visible !important;
+  @media (max-width: 768px) {
+    .logistics-induction-grid { grid-template-columns: 1fr; }
+    .logistics-field[style*="span 3"],
+    .logistics-field[style*="span 2"] { grid-column: span 1 !important; }
   }
   .logistics-filter-row {
     display: flex !important;
@@ -93,6 +168,8 @@
     gap: 8px !important;
     flex-wrap: wrap !important;
     width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
     margin-left: auto !important;
     overflow: visible !important;
     position: relative !important;
@@ -443,15 +520,15 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
               Bagian 4: Induksi Operasional
             </div>
-            <div class="logistics-fields-grid" style="align-items: flex-end;">
-              <div class="logistics-field" style="grid-column: span 3;">
+            <div class="logistics-induction-grid">
+              <div class="logistics-field">
                 <label>Konfirmasi Penerimaan Induksi</label>
-                <label class="logistics-checkbox-pill" style="margin-top: 0; min-height: 40px; box-sizing: border-box; white-space: nowrap;">
+                <label class="logistics-checkbox-pill" style="margin-top: 0; min-height: 40px; box-sizing: border-box; white-space: normal; line-height: 1.35;">
                   <input type="checkbox" name="operational_induction_passed" value="1" checked>
                   <span>Telah menerima Induksi dan telah memahami Tugas dan Situasi Project (YES)</span>
                 </label>
               </div>
-              <div class="logistics-field" style="grid-column: span 1;">
+              <div class="logistics-field">
                 <label>Tanggal Induksi</label>
                 <input class="input" type="date" name="induction_date" style="height: 40px;">
               </div>
