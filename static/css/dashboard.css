@@ -6461,7 +6461,7 @@ html[data-theme="light"] .employee-filter-trigger {
   z-index: 9999 !important;
   display: flex !important;
   flex-direction: column !important;
-  width: min(300px, calc(100vw - 32px)) !important;
+  width: min(260px, calc(100vw - 32px)) !important;
   overflow: hidden !important;
   border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border)) !important;
   border-radius: 16px !important;
@@ -6671,7 +6671,9 @@ html[data-theme="light"] .employee-filter-panel-header {
 .employee-filter-field--status::before    { background: linear-gradient(90deg, #3b82f6, #60a5fa) !important; }
 .employee-filter-field--project::before   { background: linear-gradient(90deg, #10b981, #34d399) !important; }
 .employee-filter-field--position::before  { background: linear-gradient(90deg, #f59e0b, #fbbf24) !important; }
-.employee-filter-field--period::before    { background: linear-gradient(90deg, #8b5cf6, #a78bfa) !important; }
+.employee-filter-field--period::before,
+.employee-filter-field--period-start::before,
+.employee-filter-field--period-end::before { background: linear-gradient(90deg, #8b5cf6, #a78bfa) !important; }
 
 .employee-filter-field__label {
   display: flex !important;
@@ -6874,3 +6876,22 @@ html[data-theme="light"] .employee-modal-header h3 {
 }
 
 
+
+/* Assignment Toolbar Right Alignment */
+.assignment-filter-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+  flex-wrap: wrap !important;
+  width: 100% !important;
+  margin-left: auto !important;
+  overflow: visible !important;
+  position: relative !important;
+  z-index: 60 !important;
+  padding-bottom: 2px !important;
+}
+.assignment-filter-row .employee-filter-panel {
+  width: min(260px, calc(100vw - 32px)) !important;
+  right: 0 !important;
+}

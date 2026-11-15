@@ -291,6 +291,9 @@ def test_flyout_filter_panels_and_logistics_save_pdf():
     assert 'id="assignmentExportPdfBtn"' in assign_src
     assert 'name="period_start"' in assign_src
     assert 'name="period_end"' in assign_src
+    assert 'employee-filter-field--period-start' in assign_src
+    assert 'employee-filter-field--period-end' in assign_src
+    assert 'justify-content:flex-end' in assign_src or 'justify-content: flex-end' in assign_src
     # Obsolete date mode radios removed
     assert 'name="date_mode"' not in assign_src
     assert 'name="filter_date"' not in assign_src

@@ -171,7 +171,8 @@
     color: #2563eb !important;
   }
   .assignment-list-filter { display:block; margin-bottom:16px; }
-  .assignment-filter-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; width:100%; overflow:visible !important; position:relative !important; z-index:60 !important; padding-bottom:2px; }
+  .assignment-filter-row { display:flex !important; align-items:center !important; justify-content:flex-end !important; gap:8px !important; flex-wrap:wrap !important; width:100% !important; margin-left:auto !important; overflow:visible !important; position:relative !important; z-index:60 !important; padding-bottom:2px !important; }
+  .assignment-filter-row .employee-filter-panel { width:min(260px, calc(100vw - 32px)) !important; right:0 !important; }
   .assignment-filter-toggle { display:inline-flex; align-items:center; min-width:0; margin:0; padding:3px 8px; border:1px solid var(--border); border-radius:10px; flex:0 0 auto; }
   .assignment-filter-toggle label { display:inline-flex; align-items:center; gap:4px; margin-right:8px; font-size:12px; }
   .assignment-filter-toggle label:last-child { margin-right:0; }
@@ -934,7 +935,7 @@
     <p class="muted">Konteks Payroll: Employee #{{ assignment_filters.employee_id }}.</p>
     <input type="hidden" name="employee_id" value="{{ assignment_filters.employee_id }}" />
     {% endif %}
-        <div class="assignment-filter-row">
+        <div class="assignment-filter-row" style="display:flex; align-items:center; justify-content:flex-end; gap:8px; flex-wrap:wrap; width:100%; margin-left:auto;">
       <!-- 1. Button Geser Kiri & Kanan -->
       <div class="employee-straight-scroll-controls assignment-scroll-controls" data-straight-scroll-controls>
         <button type="button" class="btn secondary employee-icon-btn employee-scroll-btn" data-straight-scroll-btn="left" aria-label="Geser ke kiri" title="Geser ke kiri">
@@ -1032,23 +1033,24 @@
               </select>
             </div>
 
-            <!-- Periode Penempatan: Item 3: Hapus scope rentang/tanggal/bulan/tahun, HANYA pick date mulai dan sampai -->
-            <div class="employee-filter-field employee-filter-field--period" data-efp-field>
+            <!-- Periode Mulai (Row 1) -->
+            <div class="employee-filter-field employee-filter-field--period employee-filter-field--period-start" data-efp-field>
               <span class="employee-filter-field__label">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-                Periode Penempatan
+                Periode Mulai
                 <span class="efp-active-dot" aria-hidden="true"></span>
               </span>
-              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:4px;">
-                <label style="font-size:11px; font-weight:700; text-transform:uppercase; color:var(--muted); display:flex; flex-direction:column; gap:4px;">
-                  Mulai
-                  <input class="input" type="date" name="period_start" value="{{ assignment_filters.period_start or '' }}" data-efp-control />
-                </label>
-                <label style="font-size:11px; font-weight:700; text-transform:uppercase; color:var(--muted); display:flex; flex-direction:column; gap:4px;">
-                  Sampai
-                  <input class="input" type="date" name="period_end" value="{{ assignment_filters.period_end or '' }}" data-efp-control />
-                </label>
-              </div>
+              <input class="input" type="date" name="period_start" value="{{ assignment_filters.period_start or '' }}" data-efp-control />
+            </div>
+
+            <!-- Periode Sampai (Row 2) -->
+            <div class="employee-filter-field employee-filter-field--period employee-filter-field--period-end" data-efp-field>
+              <span class="employee-filter-field__label">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                Periode Sampai
+                <span class="efp-active-dot" aria-hidden="true"></span>
+              </span>
+              <input class="input" type="date" name="period_end" value="{{ assignment_filters.period_end or '' }}" data-efp-control />
             </div>
           </div>
         </div>
@@ -1570,9 +1572,13 @@
         listFilter.querySelector('#assignment-filter-status')?.closest('.employee-filter-field')?.classList.toggle('has-value', Boolean(statusVal));
         listFilter.querySelector('#assignment-list-filter-project')?.closest('.employee-filter-field')?.classList.toggle('has-value', Boolean(siteVal));
         listFilter.querySelector('#assignment-filter-position')?.closest('.employee-filter-field')?.classList.toggle('has-value', Boolean(posVal));
-        const periodField = listFilter.querySelector('.employee-filter-field--period');
-        if (periodField) {
-          periodField.classList.toggle('has-value', Boolean(startVal || endVal));
+        const startField = listFilter.querySelector('input[name="period_start"]')?.closest('.employee-filter-field');
+        if (startField) {
+          startField.classList.toggle('has-value', Boolean(startVal));
+        }
+        const endField = listFilter.querySelector('input[name="period_end"]')?.closest('.employee-filter-field');
+        if (endField) {
+          endField.classList.toggle('has-value', Boolean(endVal));
         }
 
         if (assignFilterToggle) {
