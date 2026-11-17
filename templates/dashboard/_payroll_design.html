@@ -260,6 +260,43 @@
     </div>
   </div>
 
+  <!-- MODAL PENJELASAN FIELD SETUP POLICY PAYROLL (Executive Modal Standard) -->
+  <div class="modal pd-field-info-modal" id="pdFieldInfoModal" aria-hidden="true" role="dialog" aria-labelledby="pdFieldInfoTitle">
+    <div class="modal-card modal-large pd-field-info-modal-card">
+      <!-- Modal Header -->
+      <div class="modal-title exec-card__header exec-card__header--blue pd-field-info-modal__header">
+        <div class="exec-card__title-wrap" style="display:flex;align-items:center;gap:12px;">
+          <div class="exec-card__icon exec-card__icon--blue" style="width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;background:linear-gradient(135deg, #2563eb, #1d4ed8);color:#fff;font-weight:850;font-size:17px;">
+            !
+          </div>
+          <div>
+            <h3 id="pdFieldInfoTitle" class="exec-card__title" style="margin:0;font-size:16px;">Penjelasan Field Setup Payroll</h3>
+            <p class="exec-card__subtitle" id="pdFieldInfoSubtitle" style="margin:2px 0 0;font-size:12px;">Panduan aturan perhitungan, formula matematis, dan dampak operasional.</p>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;margin-left:auto;flex-wrap:wrap;">
+          <span class="exec-badge-pill exec-badge-pill--blue" id="pdFieldInfoBadge">Setup Policy</span>
+          <button type="button" class="payroll-profile-info-close" id="btnClosePdFieldInfoModal" aria-label="Tutup penjelasan field">×</button>
+        </div>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="modal-body pd-field-info-modal__body" id="pdFieldInfoBody">
+        <!-- Konten penjelasan diinjeksi via static/js/payroll_policy_field_info.js -->
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="modal-footer pd-field-info-modal__footer">
+        <div style="font-size:12px;color:var(--muted);">
+          Setup Policy Payroll HRIS SaaS · Berlaku untuk seluruh Scope (Project &amp; Employee)
+        </div>
+        <button type="button" class="btn secondary sm" id="btnClosePdFieldInfoModalFooter" style="height:34px;padding:0 16px;border-radius:8px;font-weight:700;">
+          Tutup
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- 2. PANEL 1: PAYROLL POLICY (Readiness-style panel shell, original blue accent) -->
 
   <section class="gmi-panel exec-card" id="pdProjectPolicyCard" data-scope="project">
@@ -453,7 +490,10 @@
       <div class="pd-form-grid pd-grid-4 pd-policy-fields-shelf">
 
           <div class="form-row" id="payrollProjectCalculationSchemeRow">
-            <label class="label" for="payrollProjectCalculationScheme">Skema Perhitungan <span class="required-mark" aria-hidden="true">*</span></label>
+            <div class="pd-form-label-row">
+              <label class="label" for="payrollProjectCalculationScheme">Skema Perhitungan <span class="required-mark" aria-hidden="true">*</span></label>
+              <button type="button" class="pd-field-info-btn" data-pd-field-info="calculation_scheme" title="Penjelasan Skema Perhitungan" aria-label="Penjelasan Skema Perhitungan">!</button>
+            </div>
             <select id="payrollProjectCalculationScheme" name="payroll_calculation_scheme" form="pdProjectPolicyForm" class="input">
               <option value="PRORATED_ATTENDANCE">Prorated berdasarkan kehadiran</option>
               <option value="FULL_MONTHLY_DEDUCTION">Gaji bulanan penuh dikurangi potongan</option>
@@ -467,7 +507,13 @@
 
         <div class="pd-policy-draft-grid">
 
-          <div class="form-row"><label class="label" for="pdPolicySchedule">Hari Terjadwal <span class="required-mark" aria-hidden="true">*</span></label><input class="input" id="pdPolicySchedule" name="project_schedule_days" type="number" min="1" max="366" step="1" placeholder="21"></div>
+          <div class="form-row">
+            <div class="pd-form-label-row">
+              <label class="label" for="pdPolicySchedule">Hari Terjadwal <span class="required-mark" aria-hidden="true">*</span></label>
+              <button type="button" class="pd-field-info-btn" data-pd-field-info="schedule_days" title="Penjelasan Hari Terjadwal" aria-label="Penjelasan Hari Terjadwal">!</button>
+            </div>
+            <input class="input" id="pdPolicySchedule" name="project_schedule_days" type="number" min="1" max="366" step="1" placeholder="21">
+          </div>
 
           <input id="pdPolicyScheduleStatus" name="project_schedule_status" type="hidden" value="UNRESOLVED">
 
@@ -475,14 +521,33 @@
 
           <input id="pdPolicyDailyStatus" name="daily_status" type="hidden" value="UNRESOLVED">
 
-          <div class="form-row"><label class="label" for="pdPolicyDaily">Treatment Daily <span class="required-mark" aria-hidden="true">*</span></label><select class="input" id="pdPolicyDaily" name="daily_treatment" title="Treatment tunjangan jabatan harian terhadap kehadiran"><option value="ATTENDANCE_DUTY_BASED" selected>Prorata Hari Masuk (Duty-based)</option><option value="FIXED_FULL">Didapat Penuh (Tanpa Hitung Absen)</option><option value="UNRESOLVED">Belum ditetapkan</option></select></div>
+          <div class="form-row">
+            <div class="pd-form-label-row">
+              <label class="label" for="pdPolicyDaily">Treatment Daily <span class="required-mark" aria-hidden="true">*</span></label>
+              <button type="button" class="pd-field-info-btn" data-pd-field-info="daily_treatment" title="Penjelasan Treatment Daily" aria-label="Penjelasan Treatment Daily">!</button>
+            </div>
+            <select class="input" id="pdPolicyDaily" name="daily_treatment" title="Treatment tunjangan jabatan harian terhadap kehadiran">
+              <option value="ATTENDANCE_DUTY_BASED" selected>Prorata Hari Masuk (Duty-based)</option>
+              <option value="FIXED_FULL">Didapat Penuh (Tanpa Hitung Absen)</option>
+              <option value="UNRESOLVED">Belum ditetapkan</option>
+            </select>
+          </div>
 
           <input id="pdPolicyExternalOtStatus" name="external_overtime_status" type="hidden" value="UNRESOLVED">
 
-          <div class="form-row"><label class="label" for="pdPolicyPayDate">Tanggal Bayar Terjadwal</label><input class="input" id="pdPolicyPayDate" name="pay_date" type="date"></div>
+          <div class="form-row">
+            <div class="pd-form-label-row">
+              <label class="label" for="pdPolicyPayDate">Tanggal Bayar Terjadwal</label>
+              <button type="button" class="pd-field-info-btn" data-pd-field-info="pay_date" title="Penjelasan Tanggal Bayar Terjadwal" aria-label="Penjelasan Tanggal Bayar Terjadwal">!</button>
+            </div>
+            <input class="input" id="pdPolicyPayDate" name="pay_date" type="date">
+          </div>
 
           <div class="form-row">
-            <label class="label" for="pdPolicyCorp">Formula Corp Rate</label>
+            <div class="pd-form-label-row">
+              <label class="label" for="pdPolicyCorp">Formula Corp Rate</label>
+              <button type="button" class="pd-field-info-btn" data-pd-field-info="corp_rate" title="Penjelasan Formula Corp Rate" aria-label="Penjelasan Formula Corp Rate">!</button>
+            </div>
             <select class="input" id="pdPolicyCorp" name="corp_rate_formula">
               <option value="BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE" selected>(Gaji + FIX OT) ÷ Hari Terjadwal</option>
               <option value="UNRESOLVED">Belum ditetapkan</option>
@@ -490,7 +555,10 @@
           </div>
 
           <div class="form-row">
-            <label class="label" for="pdPolicyExternalOt">Lembur Eksternal</label>
+            <div class="pd-form-label-row">
+              <label class="label" for="pdPolicyExternalOt">Lembur Eksternal</label>
+              <button type="button" class="pd-field-info-btn" data-pd-field-info="external_overtime" title="Penjelasan Lembur Eksternal" aria-label="Penjelasan Lembur Eksternal">!</button>
+            </div>
             <select class="input" id="pdPolicyExternalOt" name="external_overtime_treatment">
               <option value="SEPARATE_EARNING" selected>Komponen Earning Terpisah</option>
               <option value="UNRESOLVED">Belum ditetapkan</option>
@@ -498,7 +566,10 @@
           </div>
 
           <div class="form-row">
-            <label class="label" for="pdPolicyRounding">Pembulatan (Non-Statutory)</label>
+            <div class="pd-form-label-row">
+              <label class="label" for="pdPolicyRounding">Pembulatan (Non-Statutory)</label>
+              <button type="button" class="pd-field-info-btn" data-pd-field-info="rounding" title="Penjelasan Pembulatan (Non-Statutory)" aria-label="Penjelasan Pembulatan (Non-Statutory)">!</button>
+            </div>
             <select class="input" id="pdPolicyRounding" name="rounding">
               <option value="HALF_UP_IDR" selected>Half-Up ke Rupiah Penuh</option>
               <option value="NONE">Tanpa Pembulatan</option>
@@ -506,7 +577,10 @@
           </div>
 
           <div class="form-row">
-            <label class="label" for="pdPolicyAbsence">Perlakuan Absen</label>
+            <div class="pd-form-label-row">
+              <label class="label" for="pdPolicyAbsence">Perlakuan Absen</label>
+              <button type="button" class="pd-field-info-btn" data-pd-field-info="absence_method" title="Penjelasan Perlakuan Absen" aria-label="Penjelasan Perlakuan Absen">!</button>
+            </div>
             <select class="input" id="pdPolicyAbsence" name="absence_method">
               <option value="BASE_FIX_OT_DIVISOR" selected>Hari Absen × Corp Rate</option>
               <option value="UNRESOLVED">Belum ditetapkan</option>
@@ -686,4 +760,5 @@
 
 <script src="{{ url_for('static', filename='js/payroll_employee_earning.js', v='20261102-employee-compensation-v8') }}" defer></script>
 <script src="{{ url_for('static', filename='js/payroll_generate_readiness.js', v='20261110-readiness-tool') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_policy_field_info.js', v='20261118-field-info-v1') }}" defer></script>
 
