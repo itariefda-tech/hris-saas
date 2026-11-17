@@ -379,7 +379,10 @@
 
           <div class="pd-employee-scope-controls" id="pdEmployeeSingleContainer">
             <div class="form-row pd-employee-select-row">
-              <label class="label" for="pdScopeEmployeeSelect">Employee <span class="required-mark" aria-hidden="true">*</span></label>
+              <div class="pd-form-label-row">
+                <label class="label" for="pdScopeEmployeeSelect">Employee <span class="required-mark" aria-hidden="true">*</span></label>
+                <button type="button" class="pd-field-info-btn" data-pd-field-info="scope_employee" title="Penjelasan Scope Employee" aria-label="Penjelasan Scope Employee">!</button>
+              </div>
               <div class="pd-employee-select-wrapper" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                 <select class="input" id="pdScopeEmployeeSelect" style="flex:1;min-width:240px;" {% if not payroll_selected_project %}disabled{% endif %}>
                   <option value="">Pilih Employee</option>
@@ -759,5 +762,5 @@
 
 <script src="{{ url_for('static', filename='js/payroll_employee_earning.js', v='20261102-employee-compensation-v8') }}" defer></script>
 <script src="{{ url_for('static', filename='js/payroll_generate_readiness.js', v='20261110-readiness-tool') }}" defer></script>
-<script src="{{ url_for('static', filename='js/payroll_policy_field_info.js', v='20261118-field-info-v3-nobadge') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_policy_field_info.js', v='20261118-field-info-v4-allscopes') }}" defer></script>
 

@@ -17,16 +17,45 @@
     <p class="field-hint" id="pdPph21ScopeHint"></p>
     <div class="bpjs-setup__grid pph21-main-grid" style="display:grid;grid-template-columns:repeat(4, minmax(0, 1fr));gap:16px;">
       <div class="form-row">
-        <label class="label" for="pdTaxEmployerSource">Pemberi kerja / pemotong pajak <span class="required-mark" aria-hidden="true">*</span></label>
+        <div class="pd-form-label-row">
+          <label class="label" for="pdTaxEmployerSource">Pemberi kerja / pemotong pajak <span class="required-mark" aria-hidden="true">*</span></label>
+          <button type="button" class="pd-field-info-btn" data-pd-field-info="tax_employer_source" title="Penjelasan Pemberi kerja / pemotong pajak" aria-label="Penjelasan Pemberi kerja / pemotong pajak">!</button>
+        </div>
         <select class="input" id="pdTaxEmployerSource">
           <option value="COMPANY" id="pdTaxSourceCompanyOpt">Perusahaan</option>
           <option value="MANUAL" id="pdTaxSourceManualOpt">Project</option>
         </select>
         <input type="hidden" id="pdTaxEmployer" data-pph-field="employer_reference" maxlength="500">
       </div>
-      <div class="form-row"><label class="label" for="pdPolicyTaxMethod">Metode PPh21 <span class="required-mark" aria-hidden="true">*</span></label><select id="pdPolicyTaxMethod" name="tax_method" class="input"><option value="UNRESOLVED">Pilih metode</option><option value="GROSS">Gross · dipotong dari Employee</option><option value="GROSS_UP">Gross-up · tunjangan pajak dihitung otomatis</option><option value="NET" hidden>Net lama · perlu telaah benefit pajak</option></select></div>
-      <div class="form-row"><label class="label" for="pdPolicyTaxPeriod">Masa pajak PPh21 <span class="required-mark" aria-hidden="true">*</span></label><input class="input" id="pdPolicyTaxPeriod" name="tax_period" type="month" required><small class="field-hint">Bulan pembayaran/terutang. Periode kerja 16–15 tidak membagi TER.</small></div>
-      <div class="form-row"><label class="label" for="pdTaxFacility">Perlakuan fasilitas <span class="required-mark" aria-hidden="true">*</span></label><select class="input" id="pdTaxFacility" data-pph-field="facility"><option value="REGULAR">Reguler · tanpa fasilitas DTP</option><option value="DTP_REVIEW">** DTP belum tersedia · blokir penghitungan</option></select><small class="field-hint"><span class="payroll-field-unavailable" style="color:#ef4444;font-weight:700;" aria-label="Belum didukung">**</span> Perhitungan DTP belum terpasang; pilihan ini <strong>memblokir Generate</strong>. Penempatan Client tidak otomatis memberi fasilitas kepada pemberi kerja alih daya.</small></div>
+      <div class="form-row">
+        <div class="pd-form-label-row">
+          <label class="label" for="pdPolicyTaxMethod">Metode PPh21 <span class="required-mark" aria-hidden="true">*</span></label>
+          <button type="button" class="pd-field-info-btn" data-pd-field-info="tax_method" title="Penjelasan Metode PPh21" aria-label="Penjelasan Metode PPh21">!</button>
+        </div>
+        <select id="pdPolicyTaxMethod" name="tax_method" class="input">
+          <option value="UNRESOLVED">Pilih metode</option>
+          <option value="GROSS">Gross · dipotong dari Employee</option>
+          <option value="GROSS_UP">Gross-up · tunjangan pajak dihitung otomatis</option>
+          <option value="NET" hidden>Net lama · perlu telaah benefit pajak</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <div class="pd-form-label-row">
+          <label class="label" for="pdPolicyTaxPeriod">Masa pajak PPh21 <span class="required-mark" aria-hidden="true">*</span></label>
+          <button type="button" class="pd-field-info-btn" data-pd-field-info="tax_period" title="Penjelasan Masa pajak PPh21" aria-label="Penjelasan Masa pajak PPh21">!</button>
+        </div>
+        <input class="input" id="pdPolicyTaxPeriod" name="tax_period" type="month" required>
+      </div>
+      <div class="form-row">
+        <div class="pd-form-label-row">
+          <label class="label" for="pdTaxFacility">Perlakuan fasilitas <span class="required-mark" aria-hidden="true">*</span></label>
+          <button type="button" class="pd-field-info-btn" data-pd-field-info="tax_facility" title="Penjelasan Perlakuan fasilitas" aria-label="Penjelasan Perlakuan fasilitas">!</button>
+        </div>
+        <select class="input" id="pdTaxFacility" data-pph-field="facility">
+          <option value="REGULAR">Reguler · tanpa fasilitas DTP</option>
+          <option value="DTP_REVIEW">** DTP belum tersedia · blokir penghitungan</option>
+        </select>
+      </div>
     </div>
     <div id="pdPph21Employee" hidden>
       <div class="pph21-tabs" role="tablist" aria-label="Setup PPh21 Employee">
@@ -38,12 +67,66 @@
         <p class="bpjs-setup__membership" id="pdTaxFinance"></p>
         <a id="pdTaxFinanceLink" class="bpjs-setup__finance-link" target="_blank" rel="noopener">Buka Employee Finance ↗</a>
         <div class="bpjs-setup__grid">
-          <div class="form-row"><label class="label" for="pdTaxClass">Klasifikasi penerima penghasilan <span class="required-mark" aria-hidden="true">*</span></label><select class="input" id="pdTaxClass" data-pph-field="income_class"><option value="UNRESOLVED">Belum diverifikasi</option><option value="REGULAR_EMPLOYEE">Pegawai tetap pajak · termasuk PKWT penuh/teratur</option><option value="NONPERMANENT_MONTHLY">Pegawai tidak tetap · dibayar bulanan</option><option value="NONPERMANENT_DAILY">Pegawai tidak tetap · harian/mingguan/borongan</option></select></div>
-          <div class="form-row"><label class="label" for="pdTaxPtkp">PTKP awal tahun / bagian tahun <span class="required-mark" aria-hidden="true">*</span></label><input class="input" id="pdTaxPtkp" data-pph-field="ptkp" readonly><button type="button" class="btn secondary" id="pdTaxCopyFinance">Ambil PTKP Employee Finance</button><small class="field-hint" id="pdTaxCategory"></small></div>
-          <div class="form-row"><label class="label" for="pdTaxIdentity">Identitas pajak <span class="required-mark" aria-hidden="true">*</span></label><select class="input" id="pdTaxIdentity" data-pph-field="identity_status"><option value="UNRESOLVED">Belum diverifikasi</option><option value="VALIDATED">NIK sebagai NPWP / NPWP valid</option><option value="NO_VALID_ID">Identitas belum valid · lengkapi sebelum Generate</option></select></div>
-          <div class="form-row"><label class="label" for="pdTaxSubject">Kewajiban pajak subjektif <span class="required-mark" aria-hidden="true">*</span></label><select class="input" id="pdTaxSubject" data-pph-field="tax_subject"><option value="RESIDENT_FULL_YEAR">Dalam negeri · kewajiban sepanjang tahun</option><option value="RESIDENT_PART_YEAR">Dalam negeri · kewajiban sebagian tahun</option><option value="NON_RESIDENT">** Luar negeri · PPh26/treaty belum tersedia</option></select><small class="field-hint"><span class="payroll-field-unavailable" style="color:#ef4444;font-weight:700;" aria-label="Belum didukung">**</span> PPh26/treaty <strong>belum terpasang</strong>; pilihan luar negeri <strong>memblokir Generate</strong> dan tidak menghitung.</small></div>
-          <div class="form-row"><label class="label" for="pdTaxReviewed">Verifikasi komponen pajak <span class="required-mark" aria-hidden="true">*</span></label><select class="input" id="pdTaxReviewed" data-pph-field="reviewed"><option value="NO">Belum diverifikasi</option><option value="YES">Bruto, pengecualian dan pengurang sudah ditelaah</option></select></div>
-          <div class="form-row"><label class="label" for="pdTaxSupporting">Rujukan verifikasi</label><input class="input" id="pdTaxSupporting" data-pph-field="supporting_reference" maxlength="500" placeholder="Optional · dokumen klasifikasi, identitas, natura/pengecualian/pengurang"></div>
+          <div class="form-row">
+            <div class="pd-form-label-row">
+              <label class="label" for="pdTaxClass">Klasifikasi penerima penghasilan <span class="required-mark" aria-hidden="true">*</span></label>
+              <button type="button" class="pd-field-info-btn" data-pd-field-info="tax_class" title="Penjelasan Klasifikasi penerima penghasilan" aria-label="Penjelasan Klasifikasi penerima penghasilan">!</button>
+            </div>
+            <select class="input" id="pdTaxClass" data-pph-field="income_class">
+              <option value="UNRESOLVED">Belum diverifikasi</option>
+              <option value="REGULAR_EMPLOYEE">Pegawai tetap pajak · termasuk PKWT penuh/teratur</option>
+              <option value="NONPERMANENT_MONTHLY">Pegawai tidak tetap · dibayar bulanan</option>
+              <option value="NONPERMANENT_DAILY">Pegawai tidak tetap · harian/mingguan/borongan</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <div class="pd-form-label-row">
+              <label class="label" for="pdTaxPtkp">PTKP awal tahun / bagian tahun <span class="required-mark" aria-hidden="true">*</span></label>
+              <button type="button" class="pd-field-info-btn" data-pd-field-info="tax_ptkp" title="Penjelasan PTKP awal tahun / bagian tahun" aria-label="Penjelasan PTKP awal tahun / bagian tahun">!</button>
+            </div>
+            <input class="input" id="pdTaxPtkp" data-pph-field="ptkp" readonly>
+            <button type="button" class="btn secondary" id="pdTaxCopyFinance">Ambil PTKP Employee Finance</button>
+            <small class="field-hint" id="pdTaxCategory"></small>
+          </div>
+          <div class="form-row">
+            <div class="pd-form-label-row">
+              <label class="label" for="pdTaxIdentity">Identitas pajak <span class="required-mark" aria-hidden="true">*</span></label>
+              <button type="button" class="pd-field-info-btn" data-pd-field-info="tax_identity" title="Penjelasan Identitas pajak" aria-label="Penjelasan Identitas pajak">!</button>
+            </div>
+            <select class="input" id="pdTaxIdentity" data-pph-field="identity_status">
+              <option value="UNRESOLVED">Belum diverifikasi</option>
+              <option value="VALIDATED">NIK sebagai NPWP / NPWP valid</option>
+              <option value="NO_VALID_ID">Identitas belum valid · lengkapi sebelum Generate</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <div class="pd-form-label-row">
+              <label class="label" for="pdTaxSubject">Kewajiban pajak subjektif <span class="required-mark" aria-hidden="true">*</span></label>
+              <button type="button" class="pd-field-info-btn" data-pd-field-info="tax_subject" title="Penjelasan Kewajiban pajak subjektif" aria-label="Penjelasan Kewajiban pajak subjektif">!</button>
+            </div>
+            <select class="input" id="pdTaxSubject" data-pph-field="tax_subject">
+              <option value="RESIDENT_FULL_YEAR">Dalam negeri · kewajiban sepanjang tahun</option>
+              <option value="RESIDENT_PART_YEAR">Dalam negeri · kewajiban sebagian tahun</option>
+              <option value="NON_RESIDENT">** Luar negeri · PPh26/treaty belum tersedia</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <div class="pd-form-label-row">
+              <label class="label" for="pdTaxReviewed">Verifikasi komponen pajak <span class="required-mark" aria-hidden="true">*</span></label>
+              <button type="button" class="pd-field-info-btn" data-pd-field-info="tax_reviewed" title="Penjelasan Verifikasi komponen pajak" aria-label="Penjelasan Verifikasi komponen pajak">!</button>
+            </div>
+            <select class="input" id="pdTaxReviewed" data-pph-field="reviewed">
+              <option value="NO">Belum diverifikasi</option>
+              <option value="YES">Bruto, pengecualian dan pengurang sudah ditelaah</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <div class="pd-form-label-row">
+              <label class="label" for="pdTaxSupporting">Rujukan verifikasi</label>
+              <button type="button" class="pd-field-info-btn" data-pd-field-info="tax_supporting" title="Penjelasan Rujukan verifikasi" aria-label="Penjelasan Rujukan verifikasi">!</button>
+            </div>
+            <input class="input" id="pdTaxSupporting" data-pph-field="supporting_reference" maxlength="500" placeholder="Optional · dokumen klasifikasi, identitas, natura/pengecualian/pengurang">
+          </div>
         </div>
         <p class="field-hint">PKWT atau perpindahan Project tidak otomatis mengubah klasifikasi pajak. Bukan pegawai, pesangon final, PPh26 dan fasilitas khusus memerlukan jalur terpisah.</p>
       </div>
@@ -56,14 +139,49 @@
       <div id="pdTaxAnnualPanel" role="tabpanel" aria-labelledby="pdTaxTabAnnual" data-tax-panel="annual" hidden>
         <p class="field-hint">Khusus pegawai tetap pajak: masa Desember atau berhenti bekerja/berakhirnya kewajiban subjektif. Gunakan penghasilan aktual; berhenti bekerja biasa tidak otomatis disetahunkan. Saldo sebelum masa ini mencakup semua Project pada pemberi kerja yang sama, tidak termasuk seluruh pembayaran masa ini.</p>
         <div class="bpjs-setup__grid">
-          <div class="form-row"><label class="label" for="pdTaxStart">Bulan mulai bekerja di pemberi kerja tahun ini</label><input class="input" id="pdTaxStart" data-pph-field="start_month" type="number" min="1" max="12" step="1" placeholder="Optional · wajib pada masa terakhir pegawai tetap pajak"></div>
-          <div class="form-row"><label class="label" for="pdTaxEmploymentMonths">Jumlah bulan bekerja aktual tahun ini</label><input class="input" id="pdTaxEmploymentMonths" data-pph-field="employment_months" type="number" min="1" max="12" step="1" placeholder="Optional · wajib pada masa terakhir pegawai tetap pajak"><small class="field-hint">Wajib pada masa terakhir; gabungkan seluruh Project, termasuk rehire. Bulan tanpa hubungan kerja tidak menambah batas biaya jabatan.</small></div>
-          <div class="form-row"><label class="label" for="pdTaxFinal">Alasan masa terakhir</label><select class="input" id="pdTaxFinal" data-pph-field="final_reason"><option value="NONE">Belum masa terakhir · Desember otomatis</option><option value="DECEMBER">Desember</option><option value="TERMINATION">Berhenti bekerja pada pemberi kerja</option><option value="SUBJECT_END">Kewajiban pajak subjektif berakhir</option></select><small class="field-hint">Pindah Client/Project dalam pemberi kerja yang sama bukan berhenti bekerja.</small></div>
-          <div class="form-row" id="pdTaxSubjectMonthsRow" hidden><label class="label" for="pdTaxSubjectMonths">Jumlah bulan kewajiban pajak subjektif</label><input class="input" id="pdTaxSubjectMonths" data-pph-field="subject_months" type="number" min="1" max="12" step="1" placeholder="Optional · wajib pada masa terakhir subjek sebagian tahun"><small class="field-hint">Untuk subjek sebagian tahun: neto × 12/bulan, pajak × bulan/12.</small></div>
+          <div class="form-row">
+            <div class="pd-form-label-row">
+              <label class="label" for="pdTaxStart">Bulan mulai bekerja di pemberi kerja tahun ini</label>
+              <button type="button" class="pd-field-info-btn" data-pd-field-info="tax_start" title="Penjelasan Bulan mulai bekerja tahun ini" aria-label="Penjelasan Bulan mulai bekerja tahun ini">!</button>
+            </div>
+            <input class="input" id="pdTaxStart" data-pph-field="start_month" type="number" min="1" max="12" step="1" placeholder="Optional · wajib pada masa terakhir pegawai tetap pajak">
+          </div>
+          <div class="form-row">
+            <div class="pd-form-label-row">
+              <label class="label" for="pdTaxEmploymentMonths">Jumlah bulan bekerja aktual tahun ini</label>
+              <button type="button" class="pd-field-info-btn" data-pd-field-info="tax_employment_months" title="Penjelasan Jumlah bulan bekerja aktual tahun ini" aria-label="Penjelasan Jumlah bulan bekerja aktual tahun ini">!</button>
+            </div>
+            <input class="input" id="pdTaxEmploymentMonths" data-pph-field="employment_months" type="number" min="1" max="12" step="1" placeholder="Optional · wajib pada masa terakhir pegawai tetap pajak">
+          </div>
+          <div class="form-row">
+            <div class="pd-form-label-row">
+              <label class="label" for="pdTaxFinal">Alasan masa terakhir</label>
+              <button type="button" class="pd-field-info-btn" data-pd-field-info="tax_final" title="Penjelasan Alasan masa terakhir" aria-label="Penjelasan Alasan masa terakhir">!</button>
+            </div>
+            <select class="input" id="pdTaxFinal" data-pph-field="final_reason">
+              <option value="NONE">Belum masa terakhir · Desember otomatis</option>
+              <option value="DECEMBER">Desember</option>
+              <option value="TERMINATION">Berhenti bekerja pada pemberi kerja</option>
+              <option value="SUBJECT_END">Kewajiban pajak subjektif berakhir</option>
+            </select>
+          </div>
+          <div class="form-row" id="pdTaxSubjectMonthsRow" hidden>
+            <div class="pd-form-label-row">
+              <label class="label" for="pdTaxSubjectMonths">Jumlah bulan kewajiban pajak subjektif</label>
+              <button type="button" class="pd-field-info-btn" data-pd-field-info="tax_subject_months" title="Penjelasan Jumlah bulan kewajiban pajak subjektif" aria-label="Penjelasan Jumlah bulan kewajiban pajak subjektif">!</button>
+            </div>
+            <input class="input" id="pdTaxSubjectMonths" data-pph-field="subject_months" type="number" min="1" max="12" step="1" placeholder="Optional · wajib pada masa terakhir subjek sebagian tahun">
+          </div>
         </div>
         <div class="bpjs-setup__grid" id="pdTaxAnnualAmounts"></div>
         <p class="field-hint">Nominal saldo kosong disimpan sebagai Rp0. Pada masa terakhir, seluruh saldo wajib direkonsiliasi dan rujukan wajib mengonfirmasi saldo, termasuk bila nihil.</p>
-        <div class="form-row"><label class="label" for="pdTaxYtdRef">Rujukan rekonsiliasi saldo kumulatif</label><input class="input" id="pdTaxYtdRef" data-pph-field="ytd_reference" maxlength="500" placeholder="Optional · wajib pada masa terakhir · rekap pemberi kerja sampai bulan sebelum masa ini"></div>
+        <div class="form-row">
+          <div class="pd-form-label-row">
+            <label class="label" for="pdTaxYtdRef">Rujukan rekonsiliasi saldo kumulatif</label>
+            <button type="button" class="pd-field-info-btn" data-pd-field-info="tax_ytd_ref" title="Penjelasan Rujukan rekonsiliasi saldo kumulatif" aria-label="Penjelasan Rujukan rekonsiliasi saldo kumulatif">!</button>
+          </div>
+          <input class="input" id="pdTaxYtdRef" data-pph-field="ytd_reference" maxlength="500" placeholder="Optional · wajib pada masa terakhir · rekap pemberi kerja sampai bulan sebelum masa ini">
+        </div>
         <p class="field-hint">Biaya jabatan 5%, maksimum Rp500.000 per bulan bekerja/Rp6 juta setahun. Pengurang hanya iuran pensiun/JHT/JP yang memenuhi syarat dan zakat wajib melalui pemberi kerja. PKP dibulatkan ke bawah ribuan. Pajak Pasal 17 dikurangi pajak yang telah dipotong; selisih negatif menjadi pengembalian Employee.</p>
       </div>
     </div>

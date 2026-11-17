@@ -17,11 +17,20 @@
   <div class="bpjs-setup__body">
     <p class="field-hint" id="pdBpjsScopeHint">Project mengatur upah minimum dan kelas risiko. Kepesertaan serta upah BPJS diisi per Employee.</p>
     <div class="bpjs-setup__grid">
-      <div class="form-row"><label class="label" for="pdPolicyBpjsPeriod">Bulan iuran BPJS <span class="required-mark" aria-hidden="true">*</span></label><input class="input" id="pdPolicyBpjsPeriod" name="bpjs_period" type="month" required></div>
+      <div class="form-row">
+        <div class="pd-form-label-row">
+          <label class="label" for="pdPolicyBpjsPeriod">Bulan iuran BPJS <span class="required-mark" aria-hidden="true">*</span></label>
+          <button type="button" class="pd-field-info-btn" data-pd-field-info="bpjs_period" title="Penjelasan Bulan iuran BPJS" aria-label="Penjelasan Bulan iuran BPJS">!</button>
+        </div>
+        <input class="input" id="pdPolicyBpjsPeriod" name="bpjs_period" type="month" required>
+      </div>
       <div class="form-row" id="pdBpjsRegionRow">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+        <div class="pd-form-label-row">
           <label class="label" for="pdBpjsRegion" style="margin-bottom:0;">Wilayah Upah Minimum <span class="required-mark" aria-hidden="true">*</span></label>
-          <button type="button" id="pdBpjsRegionToggleMode" style="font-size:11px;font-weight:700;color:var(--accent);background:none;border:none;cursor:pointer;padding:0;text-decoration:underline;">Pilih dari Preset</button>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button type="button" id="pdBpjsRegionToggleMode" style="font-size:11px;font-weight:700;color:var(--accent);background:none;border:none;cursor:pointer;padding:0;text-decoration:underline;">Pilih dari Preset</button>
+            <button type="button" class="pd-field-info-btn" data-pd-field-info="bpjs_region" title="Penjelasan Wilayah Upah Minimum" aria-label="Penjelasan Wilayah Upah Minimum">!</button>
+          </div>
         </div>
         <input class="input" id="pdBpjsRegion" data-bpjs-field="minimum_wage_region" maxlength="500" placeholder="Ketik manual / wilayah khusus..." style="width:100%;">
         <select class="input" id="pdBpjsRegionPick" style="display:none;width:100%;margin-top:0;">
@@ -29,12 +38,41 @@
           <option value="MANUAL">Ketik manual / wilayah khusus...</option>
         </select>
       </div>
-      <div class="form-row"><label class="label" for="pdBpjsMinimum">UMP / UMK 2026 (Rp / bulan) <span class="required-mark" aria-hidden="true">*</span></label><input class="input" id="pdBpjsMinimum" data-bpjs-field="minimum_wage" type="number" min="0.01" max="12000000" step="0.01" placeholder="Sesuai keputusan wilayah · wajib untuk Kesehatan aktif"></div>
-      <div class="form-row"><label class="label" for="pdBpjsMinimumRef">Rujukan keputusan upah minimum <span class="required-mark" aria-hidden="true">*</span></label><input class="input" id="pdBpjsMinimumRef" data-bpjs-field="minimum_wage_reference" maxlength="500" placeholder="Nomor keputusan gubernur · wajib untuk Kesehatan aktif"></div>
-      <div class="form-row"><label class="label" for="pdBpjsNpp">NPP BPJS Ketenagakerjaan <span class="required-mark" aria-hidden="true">*</span></label><input class="input" id="pdBpjsNpp" data-bpjs-field="company_registration_number" maxlength="500" placeholder="Nomor pendaftaran perusahaan · wajib untuk Ketenagakerjaan aktif"></div>
-      <div class="form-row"><label class="label" for="pdBpjsRisk">Kelas risiko JKK <span class="required-mark" aria-hidden="true">*</span></label><select class="input" id="pdBpjsRisk" data-bpjs-field="jkk_risk">
-        <option value="UNRESOLVED">Pilih sesuai pendaftaran BPJS</option><option value="VERY_LOW">Sangat rendah · 0,24%</option><option value="LOW">Rendah · 0,54%</option><option value="MEDIUM">Sedang · 0,89%</option><option value="HIGH">Tinggi · 1,27%</option><option value="VERY_HIGH">Sangat tinggi · 1,74%</option>
-      </select></div>
+      <div class="form-row">
+        <div class="pd-form-label-row">
+          <label class="label" for="pdBpjsMinimum">UMP / UMK 2026 (Rp / bulan) <span class="required-mark" aria-hidden="true">*</span></label>
+          <button type="button" class="pd-field-info-btn" data-pd-field-info="bpjs_minimum" title="Penjelasan UMP / UMK 2026" aria-label="Penjelasan UMP / UMK 2026">!</button>
+        </div>
+        <input class="input" id="pdBpjsMinimum" data-bpjs-field="minimum_wage" type="number" min="0.01" max="12000000" step="0.01" placeholder="Sesuai keputusan wilayah · wajib untuk Kesehatan aktif">
+      </div>
+      <div class="form-row">
+        <div class="pd-form-label-row">
+          <label class="label" for="pdBpjsMinimumRef">Rujukan keputusan upah minimum <span class="required-mark" aria-hidden="true">*</span></label>
+          <button type="button" class="pd-field-info-btn" data-pd-field-info="bpjs_minimum_ref" title="Penjelasan Rujukan keputusan upah minimum" aria-label="Penjelasan Rujukan keputusan upah minimum">!</button>
+        </div>
+        <input class="input" id="pdBpjsMinimumRef" data-bpjs-field="minimum_wage_reference" maxlength="500" placeholder="Nomor keputusan gubernur · wajib untuk Kesehatan aktif">
+      </div>
+      <div class="form-row">
+        <div class="pd-form-label-row">
+          <label class="label" for="pdBpjsNpp">NPP BPJS Ketenagakerjaan <span class="required-mark" aria-hidden="true">*</span></label>
+          <button type="button" class="pd-field-info-btn" data-pd-field-info="bpjs_npp" title="Penjelasan NPP BPJS Ketenagakerjaan" aria-label="Penjelasan NPP BPJS Ketenagakerjaan">!</button>
+        </div>
+        <input class="input" id="pdBpjsNpp" data-bpjs-field="company_registration_number" maxlength="500" placeholder="Nomor pendaftaran perusahaan · wajib untuk Ketenagakerjaan aktif">
+      </div>
+      <div class="form-row">
+        <div class="pd-form-label-row">
+          <label class="label" for="pdBpjsRisk">Kelas risiko JKK <span class="required-mark" aria-hidden="true">*</span></label>
+          <button type="button" class="pd-field-info-btn" data-pd-field-info="bpjs_risk" title="Penjelasan Kelas risiko JKK" aria-label="Penjelasan Kelas risiko JKK">!</button>
+        </div>
+        <select class="input" id="pdBpjsRisk" data-bpjs-field="jkk_risk">
+          <option value="UNRESOLVED">Pilih sesuai pendaftaran BPJS</option>
+          <option value="VERY_LOW">Sangat rendah · 0,24%</option>
+          <option value="LOW">Rendah · 0,54%</option>
+          <option value="MEDIUM">Sedang · 0,89%</option>
+          <option value="HIGH">Tinggi · 1,27%</option>
+          <option value="VERY_HIGH">Sangat tinggi · 1,74%</option>
+        </select>
+      </div>
     </div>
     <div id="pdBpjsEmployeeFields" hidden>
       <h5>Data BPJS Employee</h5>
@@ -42,10 +80,36 @@
       <p id="pdBpjsMembership" class="bpjs-setup__membership"></p>
       <a id="pdBpjsFinanceLink" class="bpjs-setup__finance-link" target="_blank" rel="noopener">Buka Employee Finance ↗</a>
       <div class="bpjs-setup__grid">
-        <div class="form-row"><label class="label" for="pdBpjsHealthWage">Upah dilaporkan · Kesehatan (Rp / bulan) <span class="required-mark" aria-hidden="true">*</span></label><input class="input" id="pdBpjsHealthWage" data-bpjs-field="health_wage" type="number" min="0.01" max="100000000000" step="0.01" placeholder="Upah bulanan kepesertaan"></div>
-        <div class="form-row"><label class="label" for="pdBpjsTkWage">Upah dilaporkan · Ketenagakerjaan (Rp / bulan) <span class="required-mark" aria-hidden="true">*</span></label><input class="input" id="pdBpjsTkWage" data-bpjs-field="tk_wage" type="number" min="0.01" max="100000000000" step="0.01" placeholder="Upah bulanan kepesertaan"></div>
-        <div class="form-row" data-personal-field="true"><label class="label" for="pdBpjsFamily">Keluarga tambahan Kesehatan (orang)</label><input class="input" id="pdBpjsFamily" data-bpjs-field="health_extra_dependents" type="number" min="0" max="20" step="1" value="0" placeholder="Optional · kosong = 0 (tidak ada tambahan)"><small class="field-hint" id="pdBpjsFamilyHint">Di luar tanggungan standar; tambahan 1% per orang. Kosong berarti tidak ada tambahan.</small></div>
-        <div class="form-row" data-personal-field="true"><label class="label" for="pdBpjsFamilyConsent">Rujukan surat kuasa keluarga tambahan</label><input class="input" id="pdBpjsFamilyConsent" data-bpjs-field="health_family_consent" maxlength="500" placeholder="Optional · wajib hanya bila ada keluarga tambahan BPJS Kesehatan"><small class="field-hint" id="pdBpjsFamilyConsentHint" hidden>Nilai ditampilkan atau diinput pilih Employee personal</small></div>
+        <div class="form-row">
+          <div class="pd-form-label-row">
+            <label class="label" for="pdBpjsHealthWage">Upah dilaporkan · Kesehatan (Rp / bulan) <span class="required-mark" aria-hidden="true">*</span></label>
+            <button type="button" class="pd-field-info-btn" data-pd-field-info="bpjs_health_wage" title="Penjelasan Upah dilaporkan Kesehatan" aria-label="Penjelasan Upah dilaporkan Kesehatan">!</button>
+          </div>
+          <input class="input" id="pdBpjsHealthWage" data-bpjs-field="health_wage" type="number" min="0.01" max="100000000000" step="0.01" placeholder="Upah bulanan kepesertaan">
+        </div>
+        <div class="form-row">
+          <div class="pd-form-label-row">
+            <label class="label" for="pdBpjsTkWage">Upah dilaporkan · Ketenagakerjaan (Rp / bulan) <span class="required-mark" aria-hidden="true">*</span></label>
+            <button type="button" class="pd-field-info-btn" data-pd-field-info="bpjs_tk_wage" title="Penjelasan Upah dilaporkan Ketenagakerjaan" aria-label="Penjelasan Upah dilaporkan Ketenagakerjaan">!</button>
+          </div>
+          <input class="input" id="pdBpjsTkWage" data-bpjs-field="tk_wage" type="number" min="0.01" max="100000000000" step="0.01" placeholder="Upah bulanan kepesertaan">
+        </div>
+        <div class="form-row" data-personal-field="true">
+          <div class="pd-form-label-row">
+            <label class="label" for="pdBpjsFamily">Keluarga tambahan Kesehatan (orang)</label>
+            <button type="button" class="pd-field-info-btn" data-pd-field-info="bpjs_family" title="Penjelasan Keluarga tambahan Kesehatan" aria-label="Penjelasan Keluarga tambahan Kesehatan">!</button>
+          </div>
+          <input class="input" id="pdBpjsFamily" data-bpjs-field="health_extra_dependents" type="number" min="0" max="20" step="1" value="0" placeholder="Optional · kosong = 0 (tidak ada tambahan)">
+          <small class="field-hint" id="pdBpjsFamilyHint" hidden></small>
+        </div>
+        <div class="form-row" data-personal-field="true">
+          <div class="pd-form-label-row">
+            <label class="label" for="pdBpjsFamilyConsent">Rujukan surat kuasa keluarga tambahan</label>
+            <button type="button" class="pd-field-info-btn" data-pd-field-info="bpjs_family_consent" title="Penjelasan Rujukan surat kuasa keluarga tambahan" aria-label="Penjelasan Rujukan surat kuasa keluarga tambahan">!</button>
+          </div>
+          <input class="input" id="pdBpjsFamilyConsent" data-bpjs-field="health_family_consent" maxlength="500" placeholder="Optional · wajib hanya bila ada keluarga tambahan BPJS Kesehatan">
+          <small class="field-hint" id="pdBpjsFamilyConsentHint" hidden>Nilai ditampilkan atau diinput pilih Employee personal</small>
+        </div>
       </div>
     </div>
     <h5>Tarif dan batas upah resmi</h5>
@@ -53,7 +117,13 @@
     <div class="project-table-wrap bpjs-setup__table" tabindex="0" aria-label="Tarif dan iuran BPJS resmi">
       <table><thead><tr><th>Program</th><th>Perusahaan</th><th>Employee</th><th>Batas upah / bulan</th><th data-bpjs-employee-column hidden>Kepesertaan</th></tr></thead><tbody id="pdBpjsRules"></tbody></table>
     </div>
-    <div id="pdBpjsInactiveRow" class="form-row" hidden><label class="label" for="pdBpjsInactiveReason">Alasan program tidak dihitung</label><input class="input" id="pdBpjsInactiveReason" data-bpjs-field="nonparticipation_reason" maxlength="500" placeholder="Optional · wajib jika ada program BPJS ber-status INACTIVE · dasar pengecualian / status kepesertaan"></div>
+    <div id="pdBpjsInactiveRow" class="form-row" hidden>
+      <div class="pd-form-label-row">
+        <label class="label" for="pdBpjsInactiveReason">Alasan program tidak dihitung</label>
+        <button type="button" class="pd-field-info-btn" data-pd-field-info="bpjs_inactive_reason" title="Penjelasan Alasan program tidak dihitung" aria-label="Penjelasan Alasan program tidak dihitung">!</button>
+      </div>
+      <input class="input" id="pdBpjsInactiveReason" data-bpjs-field="nonparticipation_reason" maxlength="500" placeholder="Optional · wajib jika ada program BPJS ber-status INACTIVE · dasar pengecualian / status kepesertaan">
+    </div>
     <p class="field-hint">JKP tidak menambah potongan Employee atau iuran tambahan perusahaan. Hak manfaat mengikuti syarat kepesertaan. Tarif reguler PPU digunakan; fasilitas keringanan khusus memerlukan verifikasi tersendiri.</p>
     <div id="pdBpjsResult" role="status" aria-live="polite"></div>
     <p class="field-hint" id="pdBpjsUnsaved" hidden>Perubahan BPJS belum disimpan. Simpan Setup untuk memperbarui hasil.</p>

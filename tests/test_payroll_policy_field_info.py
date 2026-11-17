@@ -42,7 +42,71 @@ def test_payroll_design_has_info_modal_structure():
     assert 'id="btnClosePdFieldInfoModal"' in template
     assert 'id="btnClosePdFieldInfoModalFooter"' in template
     assert 'payroll_policy_field_info.js' in template
-    assert "20261118-field-info-v3-nobadge" in template
+    assert "20261118-field-info-v4-allscopes" in template
+
+
+def test_payroll_design_has_info_button_on_scope_employee():
+    root = Path(__file__).resolve().parents[1]
+    template = (root / "templates/dashboard/_payroll_design.html").read_text(encoding="utf-8")
+    assert 'data-pd-field-info="scope_employee"' in template
+
+
+def test_pph21_setup_has_info_buttons_and_no_clutter_hints():
+    root = Path(__file__).resolve().parents[1]
+    template = (root / "templates/dashboard/_payroll_pph21_setup.html").read_text(encoding="utf-8")
+
+    expected_pph21_fields = [
+        ("tax_employer_source", "pdTaxEmployerSource"),
+        ("tax_method", "pdPolicyTaxMethod"),
+        ("tax_period", "pdPolicyTaxPeriod"),
+        ("tax_facility", "pdTaxFacility"),
+        ("tax_class", "pdTaxClass"),
+        ("tax_ptkp", "pdTaxPtkp"),
+        ("tax_identity", "pdTaxIdentity"),
+        ("tax_subject", "pdTaxSubject"),
+        ("tax_reviewed", "pdTaxReviewed"),
+        ("tax_supporting", "pdTaxSupporting"),
+        ("tax_start", "pdTaxStart"),
+        ("tax_employment_months", "pdTaxEmploymentMonths"),
+        ("tax_final", "pdTaxFinal"),
+        ("tax_subject_months", "pdTaxSubjectMonths"),
+        ("tax_ytd_ref", "pdTaxYtdRef"),
+    ]
+
+    for key, input_id in expected_pph21_fields:
+        assert f'id="{input_id}"' in template, f"Missing input id={input_id}"
+        pattern = rf'data-pd-field-info="{key}"'
+        assert pattern in template, f"Missing info button for {key}"
+
+    # Verify clutter hints beneath fields shown in user screenshot are removed
+    assert "Periode kerja 16–15 tidak membagi TER." not in template
+    assert "Perhitungan DTP belum terpasang; pilihan ini memblokir Generate" not in template
+    assert "PPh26/treaty belum terpasang; pilihan luar negeri memblokir Generate" not in template
+    assert "Bulan tanpa hubungan kerja tidak menambah batas biaya jabatan" not in template
+
+
+def test_bpjs_setup_has_info_buttons_and_clean_layout():
+    root = Path(__file__).resolve().parents[1]
+    template = (root / "templates/dashboard/_payroll_bpjs_setup.html").read_text(encoding="utf-8")
+
+    expected_bpjs_fields = [
+        ("bpjs_period", "pdPolicyBpjsPeriod"),
+        ("bpjs_region", "pdBpjsRegion"),
+        ("bpjs_minimum", "pdBpjsMinimum"),
+        ("bpjs_minimum_ref", "pdBpjsMinimumRef"),
+        ("bpjs_npp", "pdBpjsNpp"),
+        ("bpjs_risk", "pdBpjsRisk"),
+        ("bpjs_health_wage", "pdBpjsHealthWage"),
+        ("bpjs_tk_wage", "pdBpjsTkWage"),
+        ("bpjs_family", "pdBpjsFamily"),
+        ("bpjs_family_consent", "pdBpjsFamilyConsent"),
+        ("bpjs_inactive_reason", "pdBpjsInactiveReason"),
+    ]
+
+    for key, input_id in expected_bpjs_fields:
+        assert f'id="{input_id}"' in template, f"Missing input id={input_id}"
+        pattern = rf'data-pd-field-info="{key}"'
+        assert pattern in template, f"Missing info button for {key}"
 
 
 def test_payroll_policy_field_info_js_has_all_detailed_explanations():
@@ -50,6 +114,7 @@ def test_payroll_policy_field_info_js_has_all_detailed_explanations():
     js_content = (root / "static/js/payroll_policy_field_info.js").read_text(encoding="utf-8")
 
     required_keys = [
+        # Main policy
         "calculation_scheme",
         "schedule_days",
         "daily_treatment",
@@ -58,6 +123,36 @@ def test_payroll_policy_field_info_js_has_all_detailed_explanations():
         "external_overtime",
         "rounding",
         "absence_method",
+        # Scope
+        "scope_employee",
+        # PPh21
+        "tax_employer_source",
+        "tax_method",
+        "tax_period",
+        "tax_facility",
+        "tax_class",
+        "tax_ptkp",
+        "tax_identity",
+        "tax_subject",
+        "tax_reviewed",
+        "tax_supporting",
+        "tax_start",
+        "tax_employment_months",
+        "tax_final",
+        "tax_subject_months",
+        "tax_ytd_ref",
+        # BPJS
+        "bpjs_period",
+        "bpjs_region",
+        "bpjs_minimum",
+        "bpjs_minimum_ref",
+        "bpjs_npp",
+        "bpjs_risk",
+        "bpjs_health_wage",
+        "bpjs_tk_wage",
+        "bpjs_family",
+        "bpjs_family_consent",
+        "bpjs_inactive_reason",
     ]
 
     for key in required_keys:
