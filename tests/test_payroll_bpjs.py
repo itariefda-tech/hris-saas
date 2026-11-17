@@ -369,3 +369,84 @@ def test_project_coverage_overrides_older_employee_snapshot_in_payroll_generatio
     assert res_after['employee_total'] == 120000
     assert res_after['company_total'] == 606000
 
+
+def test_employee_scope_auto_fills_from_project_fallback_and_enforces_off(configured_setup):
+    """Scope Project acts as fallback/default: auto-fills personal form, and if project is OFF, personal follows OFF."""
+    fixture, _, conn, _, _, _ = configured_setup
+    seed_finance(conn)
+
+    # 1. Save project with 3 programs (JKK, JKM, JHT active; JP inactive) and custom fallback fields
+    proj = policy(employee=False)
+    proj['minimum_wage'] = '5340000'
+    proj['minimum_wage_region'] = 'DKI JAKARTA'
+    proj['minimum_wage_reference'] = 'Kepgub 1332/2026'
+    proj['company_registration_number'] = 'NPP-99887766'
+    proj['jkk_risk'] = 'LOW'
+    proj['participation'] = {
+        'HEALTH': 'ACTIVE',
+        'JKK': 'ACTIVE',
+        'JKM': 'ACTIVE',
+        'JHT': 'ACTIVE',
+        'JP': 'INACTIVE'
+    }
+    save_official(fixture, value=proj, expected=0)
+
+    # 2. Get Employee scope without any previous employee save
+    resp = policy_api(fixture, employee_id=50500)
+    assert resp.status_code == 200, resp.get_json()
+    emp_bpjs = resp.get_json()['data']['bpjs']
+
+    # Inherits project fallback fields automatically
+    assert emp_bpjs['policy']['minimum_wage'] == '5340000'
+    assert emp_bpjs['policy']['minimum_wage_region'] == 'DKI JAKARTA'
+    assert emp_bpjs['policy']['minimum_wage_reference'] == 'Kepgub 1332/2026'
+    assert emp_bpjs['policy']['company_registration_number'] == 'NPP-99887766'
+    assert emp_bpjs['policy']['jkk_risk'] == 'LOW'
+
+    # Participation follows project: covered programs default to ACTIVE, OFF program (JP) forced to INACTIVE
+    part = emp_bpjs['policy']['participation']
+    assert part['HEALTH'] == 'ACTIVE'
+    assert part['JKK'] == 'ACTIVE'
+    assert part['JKM'] == 'ACTIVE'
+    assert part['JHT'] == 'ACTIVE'
+    assert part['JP'] == 'INACTIVE'
+    assert emp_bpjs['policy']['nonparticipation_reason'] == 'Tidak dicover oleh kebijakan Project'
+
+    # Program rules reflection
+    jp_rule = next(r for r in emp_bpjs['programs'] if r['program'] == 'JP')
+    assert jp_rule['project_covered'] is False
+    assert jp_rule['status'] == 'INACTIVE'
+    assert jp_rule['covered'] is False
+
+    jht_rule = next(r for r in emp_bpjs['programs'] if r['program'] == 'JHT')
+    assert jht_rule['project_covered'] is True
+    assert jht_rule['status'] == 'ACTIVE'
+    assert jht_rule['covered'] is True
+
+    # 3. If employee tries to save JP as ACTIVE, save enforces Project's OFF status
+    emp_attempt = policy(employee=True)
+    emp_attempt['participation'] = {
+        'HEALTH': 'ACTIVE',
+        'JKK': 'ACTIVE',
+        'JKM': 'ACTIVE',
+        'JHT': 'ACTIVE',
+        'JP': 'ACTIVE'  # attempted override to active
+    }
+    saved_emp = save_official(fixture, employee=True, value=emp_attempt, project_version=1)
+    assert saved_emp.status_code == 200, saved_emp.get_json()
+    saved_data = saved_emp.get_json()['data']['bpjs']
+    assert saved_data['policy']['participation']['JP'] == 'INACTIVE'
+
+    # 4. If personal inputs a custom value (e.g. personal custom minimum wage), personal input takes priority
+    emp_custom = policy(employee=True)
+    emp_custom['minimum_wage'] = '6000000'
+    emp_custom['participation']['JHT'] = 'INACTIVE'
+    emp_custom['nonparticipation_reason'] = 'Pengecualian khusus karyawan'
+    saved_custom = save_official(fixture, employee=True, value=emp_custom, project_version=1, expected=1)
+    assert saved_custom.status_code == 200, saved_custom.get_json()
+    custom_data = saved_custom.get_json()['data']['bpjs']
+    assert custom_data['policy']['minimum_wage'] == '6000000'  # personal priority
+    assert custom_data['policy']['participation']['JHT'] == 'INACTIVE'  # personal exception respected
+    assert custom_data['policy']['participation']['JP'] == 'INACTIVE'  # still forced OFF because project is OFF
+
+

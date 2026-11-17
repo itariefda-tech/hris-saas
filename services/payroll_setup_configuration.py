@@ -261,19 +261,42 @@ class SetupConfigurationService:
         else:
             saved = self.latest_employee_policy(period, employee_id)
         effective = saved or project_default
-        settings = effective['settings'] if effective else empty_policy_settings(period, self._policy_period_dates(period))
+        settings = deepcopy(effective['settings']) if effective else empty_policy_settings(period, self._policy_period_dates(period))
+        project_policy_data = deepcopy((effective.get('project_policy') if effective else None) or settings.get('project_policy') or project_policy_defaults())
+        components_data = deepcopy(effective['components']) if effective else empty_policy_components()
+
+        # If inspecting employee scope, merge project_default fallbacks for missing/unresolved fields
+        if employee_id is not None and project_default:
+            proj_settings = project_default.get('settings') or {}
+            for k, v in proj_settings.items():
+                if k not in ('bpjs_policy', 'pph21_policy', 'bpjs_programs'):
+                    if (not settings.get(k) or settings.get(k) == 'UNRESOLVED') and v and v != 'UNRESOLVED':
+                        settings[k] = v
+            proj_policy = project_default.get('project_policy') or proj_settings.get('project_policy') or {}
+            for k, v in proj_policy.items():
+                if k != 'evidence':
+                    if (not project_policy_data.get(k) or project_policy_data.get(k) == 'UNRESOLVED') and v and v != 'UNRESOLVED':
+                        project_policy_data[k] = v
+            for row in components_data:
+                if row.get('mode') == 'UNRESOLVED':
+                    p_row = next((p for p in project_default.get('components', []) if p['code'] == row['code']), None)
+                    if p_row and p_row.get('mode') != 'UNRESOLVED':
+                        row['mode'] = p_row['mode']
+                        if not row.get('reference'): row['reference'] = p_row.get('reference', '')
+
         project_bpjs = project_default['settings'].get('bpjs_policy') if project_default else None
         bpjs = bpjs_contract(settings.get('bpjs_policy') or bpjs_defaults(), settings['bpjs_period'],
             employee=employee_id is not None,
             finance=finance_membership(self.conn, self.tenant_id, employee_id) if employee_id is not None else None,
             saved=bool(saved and saved['settings'].get('bpjs_policy')),
             project_policy=project_bpjs)
+        settings['bpjs_policy'] = bpjs['policy']
         site = self.conn.execute('SELECT payroll_calculation_scheme FROM sites WHERE id=? AND tenant_id=?',
                                  (self.site_id, self.tenant_id)).fetchone()
         return dict(period=period, saved=saved, settings=settings,
-                    project_policy=policy_with_evidence(settings.get('project_policy')),
+                    project_policy=policy_with_evidence(project_policy_data),
                     payroll_calculation_scheme=site['payroll_calculation_scheme'] if site else 'PRORATED_ATTENDANCE',
-                    components=effective['components'] if effective else empty_policy_components(),
+                    components=components_data,
                     effective_scope='employee' if saved and employee_id is not None else 'project',
                     project_default_version=project_default['version_no'] if project_default else 0,
                     component_catalogue=[asdict(CATALOGUE[c]) for c in sorted(OTHER_CODES)],
@@ -363,6 +386,21 @@ class SetupConfigurationService:
             from services.payroll_bpjs import normalize, BpjsError, RULE_VERSION, rules
             try:
                 if employee_id is not None:
+                    project_default = self.latest(incoming['bpjs_period'])
+                    proj_bpjs = project_default.get('settings', {}).get('bpjs_policy') if project_default else None
+                    if proj_bpjs:
+                        proj_part = proj_bpjs.get('participation') or {}
+                        # 1. Fallback fields from project if not input
+                        for field in ('minimum_wage', 'minimum_wage_region', 'minimum_wage_reference', 'company_registration_number', 'jkk_risk'):
+                            if (not incoming['bpjs_policy'].get(field) or incoming['bpjs_policy'].get(field) == 'UNRESOLVED') and proj_bpjs.get(field) and proj_bpjs.get(field) != 'UNRESOLVED':
+                                incoming['bpjs_policy'][field] = proj_bpjs[field]
+                        # 2. If project is OFF -> personal MUST follow project (INACTIVE)
+                        part = incoming['bpjs_policy'].setdefault('participation', {})
+                        for prog in PROGRAMS:
+                            if proj_part.get(prog) == 'INACTIVE':
+                                part[prog] = 'INACTIVE'
+                            elif part.get(prog) in (None, 'UNRESOLVED'):
+                                part[prog] = 'ACTIVE'
                     part = incoming['bpjs_policy'].get('participation', {})
                     if any(v == 'INACTIVE' for v in part.values()) and not incoming['bpjs_policy'].get('nonparticipation_reason', '').strip():
                         incoming['bpjs_policy']['nonparticipation_reason'] = 'Tidak dicover oleh kebijakan Project'
@@ -642,6 +680,18 @@ class SetupConfigurationService:
                         if not emp_incoming['bpjs_policy'].get('health_extra_dependents'):
                             emp_incoming['bpjs_policy']['health_extra_dependents'] = latest['settings']['bpjs_policy']['health_extra_dependents']
                             emp_incoming['bpjs_policy']['health_family_consent'] = latest['settings']['bpjs_policy'].get('health_family_consent', '')
+                    proj_bpjs = project_default.get('settings', {}).get('bpjs_policy') if project_default else None
+                    if proj_bpjs:
+                        proj_part = proj_bpjs.get('participation') or {}
+                        for field in ('minimum_wage', 'minimum_wage_region', 'minimum_wage_reference', 'company_registration_number', 'jkk_risk'):
+                            if (not emp_incoming['bpjs_policy'].get(field) or emp_incoming['bpjs_policy'].get(field) == 'UNRESOLVED') and proj_bpjs.get(field) and proj_bpjs.get(field) != 'UNRESOLVED':
+                                emp_incoming['bpjs_policy'][field] = proj_bpjs[field]
+                        part = emp_incoming['bpjs_policy'].setdefault('participation', {})
+                        for prog in PROGRAMS:
+                            if proj_part.get(prog) == 'INACTIVE':
+                                part[prog] = 'INACTIVE'
+                            elif part.get(prog) in (None, 'UNRESOLVED'):
+                                part[prog] = 'ACTIVE'
                     part = emp_incoming['bpjs_policy'].get('participation', {})
                     if any(v == 'INACTIVE' for v in part.values()) and not emp_incoming['bpjs_policy'].get('nonparticipation_reason', '').strip():
                         emp_incoming['bpjs_policy']['nonparticipation_reason'] = 'Tidak dicover oleh kebijakan Project'

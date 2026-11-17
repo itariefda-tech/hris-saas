@@ -217,10 +217,10 @@
       const colHeader = root.querySelector('#pdBpjsColHeader');
       if (colHeader) colHeader.textContent = employeeScope ? 'Kepesertaan Employee' : 'Cakupan Project (Toggle)';
       root.querySelector('#pdBpjsScopeHint').textContent = isBulk
-        ? 'Pengaturan massal untuk beberapa Employee sekaligus. Nilai upah yang dilaporkan akan diterapkan untuk seluruh Employee yang dipilih.'
+        ? 'Pengaturan massal untuk beberapa Employee sekaligus. Pengaturan Project menjadi fallback (default otomatis); nilai upah yang dilaporkan akan diterapkan untuk seluruh Employee terpilih.'
         : (employeeScope
-          ? 'Pengaturan untuk Employee dan periode terpilih. Nilai awal mengikuti Project; setelah disimpan, pengaturan berlaku khusus untuk Employee ini.'
-          : 'Project menyediakan default wilayah, upah minimum dan kelas risiko. Kepesertaan serta upah BPJS ditetapkan pada scope Employee.');
+          ? 'Pengaturan untuk Employee dan periode terpilih. Pengaturan Project menjadi fallback (default otomatis); jika diubah secara personal, input personal menjadi prioritas.'
+          : 'Project menyediakan default wilayah, upah minimum, kelas risiko, dan cakupan program (fallback). Kepesertaan serta upah BPJS ditetapkan pada scope Employee.');
       fields.forEach(el => { el.value = snapshot.policy[el.dataset.bpjsField]; el.disabled = !data.can_save; });
 
       const familyInput = root.querySelector('#pdBpjsFamily');
@@ -379,10 +379,10 @@
           } else {
             const select = node('select'); select.className = 'input';
             select.dataset.bpjsParticipation = rule.program; select.setAttribute('aria-label', `Kepesertaan ${rule.label}`);
-            [['UNRESOLVED','Belum diverifikasi'],['ACTIVE','Aktif'],['INACTIVE','Tidak dihitung · beralasan']].forEach(([value,text]) => {
+            [['ACTIVE','Aktif'],['INACTIVE','Tidak dihitung · beralasan'],['UNRESOLVED','Belum diverifikasi']].forEach(([value,text]) => {
               const option = node('option', text); option.value = value; select.append(option);
             });
-            const curVal = snapshot.policy.participation ? (snapshot.policy.participation[rule.program] || 'UNRESOLVED') : 'UNRESOLVED';
+            const curVal = snapshot.policy.participation ? (snapshot.policy.participation[rule.program] || 'ACTIVE') : 'ACTIVE';
             select.value = curVal;
             if (curVal === 'INACTIVE') row.classList.add('bpjs-row--inactive');
             select.disabled = !data.can_save;
@@ -439,6 +439,9 @@
         ...Object.fromEntries(fields.map(el => [el.dataset.bpjsField, el.value.trim()])),
         participation: part
       };
+      if (employeeScope && Object.values(part).includes('INACTIVE') && !res.nonparticipation_reason) {
+        res.nonparticipation_reason = 'Tidak dicover oleh kebijakan Project';
+      }
       if (employeeScope && currentTarget?.mode === 'bulk') {
         res.health_extra_dependents = 0;
         res.health_family_consent = '';

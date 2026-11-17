@@ -156,10 +156,31 @@ def finance_membership(conn, tenant_id, employee_id):
 
 
 def contract(policy, period, *, employee=False, finance=None, saved=False, project_policy=None):
-    policy = normalize(policy, employee=employee)
+    policy = deepcopy(policy)
     finance = finance or {}
     project_policy = project_policy or {}
     project_states = project_policy.get('participation') or {}
+
+    if employee and project_policy:
+        # Fallback fields from Project when personal has no input (empty / unresolved)
+        for field in ('minimum_wage', 'minimum_wage_region', 'minimum_wage_reference', 'company_registration_number', 'jkk_risk'):
+            if (not policy.get(field) or policy.get(field) == 'UNRESOLVED') and project_policy.get(field) and project_policy.get(field) != 'UNRESOLVED':
+                policy[field] = project_policy[field]
+
+        # BPJS Coverage enforcement:
+        # If project is OFF (INACTIVE) -> personal MUST follow project (INACTIVE)
+        # If project is ON -> personal defaults to ACTIVE (auto-fill from project) if unresolved
+        part = policy.setdefault('participation', {})
+        for prog in PROGRAMS:
+            if project_states.get(prog) == 'INACTIVE':
+                part[prog] = 'INACTIVE'
+            elif part.get(prog) in (None, 'UNRESOLVED'):
+                part[prog] = 'ACTIVE'
+
+        if any(v == 'INACTIVE' for v in part.values()) and not policy.get('nonparticipation_reason', '').strip():
+            policy['nonparticipation_reason'] = 'Tidak dicover oleh kebijakan Project'
+
+    policy = normalize(policy, employee=employee)
     pending = []
     try:
         programs = rules(period, policy['jkk_risk'])
@@ -175,9 +196,10 @@ def contract(policy, period, *, employee=False, finance=None, saved=False, proje
             rule['covered'] = policy['participation'].get(p_name) != 'INACTIVE'
             rule['status'] = policy['participation'].get(p_name, 'ACTIVE')
         else:
-            rule['project_covered'] = project_states.get(p_name) != 'INACTIVE' if project_states else True
-            rule['covered'] = policy['participation'].get(p_name) == 'ACTIVE'
-            rule['status'] = policy['participation'].get(p_name, 'UNRESOLVED')
+            is_proj_covered = project_states.get(p_name) != 'INACTIVE' if project_states else True
+            rule['project_covered'] = is_proj_covered
+            rule['covered'] = policy['participation'].get(p_name) == 'ACTIVE' and is_proj_covered
+            rule['status'] = 'INACTIVE' if not is_proj_covered else policy['participation'].get(p_name, 'ACTIVE')
 
     if not employee:
         health_active = policy['participation'].get('HEALTH') != 'INACTIVE'
@@ -307,5 +329,5 @@ def resolve_for_payroll(conn, tenant_id, site_id, employee_id, period, *, requir
         raise BpjsError('Setup BPJS belum lengkap: ' + ' '.join(preview['pending']))
     return {**preview['calculation'], 'configuration_revision_id': revision['id'],
             'configuration_version': revision['version_no'], 'site_id': site_id,
-            'employee_id': employee_id, 'payroll_period': period, 'policy_snapshot': policy,
+            'employee_id': employee_id, 'payroll_period': period, 'policy_snapshot': preview['policy'],
             'membership_snapshot': preview['membership']}

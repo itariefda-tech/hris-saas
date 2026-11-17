@@ -121,13 +121,12 @@ legacy program JSON remain historical/compatibility data, never official BPJS in
 Project defaults contain region, applicable 2026 minimum wage/decree reference,
 BPJS Ketenagakerjaan NPP, JKK risk class, and per-program coverage toggles on/off
 (allowing Project contracts to cover 2 programs [JKK + JKM], 3 programs [JKK + JKM + JHT],
-or all 4 programs [JKK + JKM + JHT + JP] as well as BPJS Kesehatan). Non-covered programs
-at Project scope are excluded from employee calculations without requiring individual
-nonparticipation excuses. Employee snapshots add reported monthly
-Health/TK wages, explicit participation per program, a reason for nonparticipation (when an employee is exempted from a project-covered program),
-and additional JKN family count with salary-deduction consent reference. Employee
-Finance remains the sole owner of membership numbers/status; Payroll reads masked
-identities for display and validates current ACTIVE status before calculation.
+or all 4 programs [JKK + JKM + JHT + JP] as well as BPJS Kesehatan).
+Project scope serves as the automatic fallback/default for personal (Employee) scope:
+1. **Auto-fill / Fallback**: Field setup Project (wilayah, upah minimum, rujukan SK, NPP, kelas risiko JKK, serta program aktif yang dicover) secara otomatis mengisikan form personal ketika dibuka atau belum memiliki nilai individual.
+2. **Personal Priority**: Jika personal diinput atau disesuaikan secara khusus (misal upah dilaporkan, penyesuaian UMP khusus personal, atau pengecualian kepesertaan individual), maka nilai input personal menjadi prioritas dan setup Project hanya sebagai fallback.
+3. **Project OFF Enforcement**: Jika suatu program BPJS berstatus OFF (INACTIVE) pada scope Project, maka seluruh Employee pada Project tersebut wajib mengikuti setup Project yang sudah OFF. Program tersebut tidak dapat diaktifkan pada scope personal dan otomatis berstatus tidak dicover tanpa menuntut alasan individual karyawan.
+Sebaliknya, bila program dicover oleh Project, karyawan tetap dapat berstatus tidak dihitung hanya jika ada alasan pengecualian resmi (misal terdaftar mandiri/ganda). Employee Finance tetap menjadi pemilik tunggal nomor/status kepesertaan; Payroll membaca masked identity untuk tampilan dan memvalidasi status ACTIVE saat kalkulasi.
 
 Official rates are read-only: JKN 4% employer/1% Employee (minimum applicable wage,
 maximum Rp12m), JHT 3.7%/2%, JP 2%/1%, JKM employer 0.3%, JKK employer
