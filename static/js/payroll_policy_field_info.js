@@ -2,6 +2,7 @@
  * payroll_policy_field_info.js
  * Modal Penjelasan Rinci Field Setup Policy Payroll
  * Menampilkan panduan komprehensif aturan perhitungan, formula, dan dampak operasional.
+ * Catatan: Badge khusus dihilangkan agar tampilan lapang dan bebas benturan teks.
  */
 (() => {
   'use strict';
@@ -10,15 +11,11 @@
     calculation_scheme: {
       title: 'Skema Perhitungan (Payroll Calculation Scheme)',
       subtitle: 'Metode fundamental kalkulasi penghasilan kotor (Gross Salary) dan perlakuan presensi.',
-      badge: 'Wajib (Mandatory) · Scope Project & Employee',
-      badgeClass: 'exec-badge-pill--blue',
       overview: 'Skema Perhitungan adalah kebijakan penentu utama bagaimana penghasilan dasar karyawan dikalkulasi oleh payroll engine. Pilihan ini berdampak langsung pada struktur slip gaji, apakah penghasilan dihitung secara akumulatif berdasarkan kehadiran aktual karyawan (duty-based prorata) atau menggunakan upah bulanan utuh dengan pengurangan denda absen (full monthly with deduction).',
       optionsTitle: 'Perbandingan Opsi & Perhitungan Output',
       options: [
         {
           name: 'Prorated berdasarkan kehadiran (PRORATED_ATTENDANCE)',
-          tag: 'Duty-based (Per Hari Hadir)',
-          tagClass: 'exec-badge-pill--blue',
           formula: 'Gaji Bruto = Hari Hadir (Attendance Days) × Upah Harian (Daily Rate)\ndi mana: Daily Rate = Gaji Pokok ÷ Hari Terjadwal',
           output: 'Jika skema perhitungan dipilih Prorated berdasarkan kehadiran, maka outputnya akan menghitung upah karyawan hanya berdasarkan jumlah hari kerja aktual saat mereka bertugas/hadir. Hari tidak hadir (mangkir/alpa atau off di luar hak) secara otomatis tidak menghasilkan upah, sehingga tidak ada pemotongan denda absen terpisah di kolom potongan slip gaji.',
           example: 'Gaji Pokok Rp 4.200.000 dengan Hari Terjadwal 21 hari (Daily Rate = Rp 200.000/hari). Jika karyawan hadir 18 hari, maka output Gaji Bruto = 18 × Rp 200.000 = Rp 3.600.000. Kolom potongan absen tercatat Rp 0.',
@@ -26,8 +23,6 @@
         },
         {
           name: 'Gaji bulanan penuh dikurangi potongan (FULL_MONTHLY_DEDUCTION)',
-          tag: 'Full Monthly Baseline',
-          tagClass: 'exec-badge-pill--green',
           formula: 'Gaji Bruto = Gaji Pokok Utuh (Full Salary Base)\nPotongan Absen = Hari Mangkir/Alpa × Corp Rate',
           output: 'Jika skema perhitungan dipilih Gaji bulanan penuh dikurangi potongan, maka outputnya akan menetapkan gaji pokok utuh 1 bulan penuh sebagai baseline penghasilan kotor. Namun, apabila terdapat hari ketidakhadiran tanpa izin sah (mangkir/alpa), sistem akan memotong gaji secara eksplisit pada kolom komponen potongan (deduction).',
           example: 'Gaji Pokok Rp 4.200.000 dengan Hari Terjadwal 21 hari (Corp Rate = Rp 200.000/hari). Jika karyawan alpa 3 hari, output Gaji Bruto tetap tercatat Rp 4.200.000, namun muncul komponen Potongan Absen sebesar Rp 600.000 (3 × Rp 200.000). Gaji kotor setelah penalti presensi menjadi Rp 3.600.000 sebelum potongan PPh 21 dan BPJS.',
@@ -43,15 +38,11 @@
     schedule_days: {
       title: 'Hari Terjadwal (Project Scheduled Days)',
       subtitle: 'Angka patokan total hari kerja operasional standar project dalam satu periode penggajian.',
-      badge: 'Wajib (Mandatory) · Parameter Pembagi (Divisor)',
-      badgeClass: 'exec-badge-pill--blue',
       overview: 'Hari Terjadwal adalah <strong>value yang digunakan untuk menghitung nilai upah harian standar (Daily Rate) dan formula Corporate Daily Rate (Corp Rate)</strong>. Angka ini merepresentasikan jumlah hari kerja normal yang berlaku bagi project/site dalam satu bulan siklus penggajian (standar 21 atau 22 hari kerja untuk pola 5 hari/minggu, atau 25-26 hari kerja untuk pola 6 hari/minggu).',
       optionsTitle: 'Fungsi Perhitungan & Dampak Terhadap Output',
       options: [
         {
           name: '1. Sebagai Pembagi Upah Harian (Daily Rate Divisor)',
-          tag: 'Formula Prorata',
-          tagClass: 'exec-badge-pill--blue',
           formula: 'Daily Rate = Gaji Pokok ÷ Hari Terjadwal',
           output: 'Value ini digunakan secara langsung oleh payroll engine untuk membagi gaji pokok bulanan menjadi nilai satuan rupiah per satu hari kerja.',
           example: 'Jika Gaji Pokok Rp 4.200.000 dan Hari Terjadwal diisi 21 hari, maka Daily Rate = Rp 200.000/hari. Jika Hari Terjadwal diset 25 hari, maka Daily Rate menjadi Rp 168.000/hari.',
@@ -59,8 +50,6 @@
         },
         {
           name: '2. Sebagai Pembagi Formula Corp Rate & Denda Absen',
-          tag: 'Formula Corp Rate',
-          tagClass: 'exec-badge-pill--purple',
           formula: 'Corp Rate = (Gaji Pokok + Fixed OT) ÷ Hari Terjadwal',
           output: 'Value ini menjadi penyebut resmi dalam menghitung Corp Rate yang digunakan sebagai tarif pengali potongan ketidakhadiran (mangkir/alpa) pada skema gaji bulanan penuh.',
           example: 'Gaji Pokok Rp 4.000.000 + Fixed OT Rp 200.000 = Rp 4.200.000. Dibagi Hari Terjadwal 21 = Rp 200.000/hari. Jika karyawan mangkir 2 hari, maka potongan absen = 2 × Rp 200.000 = Rp 400.000.',
@@ -76,15 +65,11 @@
     daily_treatment: {
       title: 'Treatment Daily (Perlakuan Tunjangan Harian)',
       subtitle: 'Kebijakan perhitungan tunjangan harian (makan/transport/kehadiran) terhadap presensi riil.',
-      badge: 'Wajib (Mandatory) · Komponen Tunjangan Presensi',
-      badgeClass: 'exec-badge-pill--blue',
       overview: 'Treatment Daily mengatur bagaimana tunjangan yang melekat pada kehadiran fisik harian (seperti uang makan harian, transport harian, atau insentif kehadiran) diperlakukan terhadap kehadiran aktual karyawan dalam periode berjalan.',
       optionsTitle: 'Perbandingan Opsi & Perhitungan Output',
       options: [
         {
           name: 'Prorata Hari Masuk / Duty-based (ATTENDANCE_DUTY_BASED)',
-          tag: 'Duty-based (Hari Hadir)',
-          tagClass: 'exec-badge-pill--blue',
           formula: 'Total Tunjangan Harian = Hari Hadir Aktual × Besaran Tunjangan Harian',
           output: 'Jika opsi ini dipilih, maka outputnya akan membayarkan tunjangan harian hanya untuk hari-hari saat karyawan benar-benar melakukan check-in dan bertugas di lokasi. Hari off, cuti, sakit, izin, atau absen tidak mendapatkan uang tunjangan harian ini.',
           example: 'Tunjangan makan harian Rp 25.000/hari. Jika karyawan hadir 19 hari dari 21 hari kerja, maka output tunjangan makan yang diterima = 19 × Rp 25.000 = Rp 475.000.',
@@ -92,8 +77,6 @@
         },
         {
           name: 'Didapat Penuh / Tanpa Hitung Absen (FIXED_FULL)',
-          tag: 'Flat Bulanan',
-          tagClass: 'exec-badge-pill--green',
           formula: 'Total Tunjangan Harian = Nominal Flat 1 Bulan Penuh',
           output: 'Jika opsi ini dipilih, maka outputnya akan membayarkan tunjangan harian secara utuh dan flat satu bulan penuh, tanpa dikurangi atau dipengaruhi oleh jumlah hari ketidakhadiran karyawan.',
           example: 'Tunjangan harian Rp 25.000/hari dengan estimasi 21 hari (Rp 525.000). Meskipun karyawan hanya masuk 15 hari, output tunjangan yang diterima tetap utuh Rp 525.000.',
@@ -101,8 +84,6 @@
         },
         {
           name: 'Belum ditetapkan (UNRESOLVED)',
-          tag: 'Perlu Konfirmasi',
-          tagClass: 'exec-badge-pill--amber',
           formula: 'Status Open / Pending Review',
           output: 'Jika opsi ini dipilih, maka outputnya sistem menandai bahwa kebijakan tunjangan harian belum final. Evaluasi kesiapan (Readiness) akan meminta operator menetapkan opsi definitif sebelum proses batch generate dapat dijalankan.',
           example: 'Draf slip gaji akan memunculkan tanda review pada komponen tunjangan harian.',
@@ -118,15 +99,11 @@
     pay_date: {
       title: 'Tanggal Bayar Terjadwal (Scheduled Disbursement Date)',
       subtitle: 'Tanggal resmi pencairan atau distribusi transfer payroll kepada seluruh personil.',
-      badge: 'Jadwal Finansial · Acuan Pajak & Bank',
-      badgeClass: 'exec-badge-pill--blue',
       overview: 'Tanggal Bayar Terjadwal adalah tanggal resmi eksekusi pencairan gaji (payday/disbursement date) dari kas perusahaan kepada rekening karyawan untuk periode penggajian terkait.',
       optionsTitle: 'Fungsi Operasional & Dampak Terhadap Output',
       options: [
         {
           name: '1. Acuan Masa Pajak PPh 21 Efektif (TER)',
-          tag: 'Kepatuhan Pajak DJP',
-          tagClass: 'exec-badge-pill--blue',
           formula: 'Masa Pajak = Bulan & Tahun pada Tanggal Bayar',
           output: 'Berdasarkan regulasi perpajakan resmi (PP 58/2023 dan PMK 168/2023), saat terutangnya PPh 21 adalah pada tanggal pembayaran penghasilan. Tanggal bayar menentukan kategori tarif TER bulanan yang berlaku sah.',
           example: 'Gaji periode kerja Oktober yang dibayarkan pada 01 November 2026 akan terutang dan dilaporkan pada masa pajak November 2026.',
@@ -134,8 +111,6 @@
         },
         {
           name: '2. Validasi Snapshot Kepesertaan BPJS & Batch Transfer Bank',
-          tag: 'Integrasi Finansial',
-          tagClass: 'exec-badge-pill--purple',
           formula: 'Cutoff Validasi Status Aktif BPJS & Bilyet Giro Bank',
           output: 'Menjadi tanggal dasar verifikasi keaktifan nomor kepesertaan BPJS Ketenagakerjaan (NPP) & BPJS Kesehatan. Tanggal ini dicetak formal pada slip gaji dan header file transfer perbankan.',
           example: 'Format file batch payroll perbankan (BCA, Mandiri, BRI) menggunakan value tanggal bayar ini sebagai effective value date transfer.',
@@ -151,15 +126,11 @@
     corp_rate: {
       title: 'Formula Corp Rate (Corporate Daily Rate Formula)',
       subtitle: 'Rumus baku perhitungan upah harian standar perusahaan untuk kompensasi dan penalti presensi.',
-      badge: 'Standar Korporat · Formula Resmi',
-      badgeClass: 'exec-badge-pill--blue',
       overview: 'Formula Corp Rate menetapkan rumus matematika yang digunakan untuk membentuk nilai upah harian standar korporat (Corporate Daily Rate) yang disepakati untuk penempatan Project ini.',
       optionsTitle: 'Perbandingan Opsi & Perhitungan Output',
       options: [
         {
           name: '(Gaji + FIX OT) ÷ Hari Terjadwal (BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE)',
-          tag: 'Formula Standar Operasional',
-          tagClass: 'exec-badge-pill--blue',
           formula: 'Corp Rate = (Gaji Pokok + Fixed Overtime) ÷ Hari Terjadwal',
           output: 'Jika opsi ini dipilih, maka outputnya akan menghitung upah harian dengan menggabungkan Gaji Pokok bersama tunjangan lembur tetap (Fixed OT), kemudian dibagi Hari Terjadwal Project. Nilai Corp Rate ini menjadi patokan resmi dalam menghitung potongan denda ketidakhadiran (alpa) dan kompensasi harian resmi.',
           example: 'Gaji Pokok Rp 4.000.000, Fix OT Rp 200.000, Hari Terjadwal 21 hari. Maka Corp Rate = (4.000.000 + 200.000) ÷ 21 = Rp 200.000/hari. Nilai Rp 200.000 inilah yang menjadi dasar pengali penalti 1 hari absen.',
@@ -167,8 +138,6 @@
         },
         {
           name: 'Belum ditetapkan (UNRESOLVED)',
-          tag: 'Perlu Konfirmasi',
-          tagClass: 'exec-badge-pill--amber',
           formula: 'Status Open / Pending Review',
           output: 'Jika opsi ini dipilih, maka outputnya formula Corp Rate belum disahkan. Sistem akan meminta konfirmasi konfigurasi agar perhitungan potongan denda absen tidak tertunda saat generate slip.',
           example: 'Evaluasi kesiapan generate akan menampilkan status peringatan kuning pada verifikasi policy.',
@@ -184,15 +153,11 @@
     external_overtime: {
       title: 'Lembur Eksternal (External Overtime Treatment)',
       subtitle: 'Penyajian dan perlakuan komponen lembur tugas luar atau jam lembur operasional disetujui.',
-      badge: 'Komponen Earning · Transparansi Lembur',
-      badgeClass: 'exec-badge-pill--blue',
       overview: 'Lembur Eksternal mengatur bagaimana hak atas upah kerja lembur operasional yang telah diverifikasi dan dikunci (Approved Overtime locked dari modul Timesheet) dibukukan pada struktur slip gaji.',
       optionsTitle: 'Perbandingan Opsi & Perhitungan Output',
       options: [
         {
           name: 'Komponen Earning Terpisah (SEPARATE_EARNING)',
-          tag: 'Komponen Mandiri',
-          tagClass: 'exec-badge-pill--blue',
           formula: 'Pendapatan Lembur = Jam Lembur Disetujui × Tarif Upah Lembur Per Jam',
           output: 'Jika opsi ini dipilih, maka outputnya nilai uang lembur yang berasal dari jam kerja lembur disetujui akan disajikan sebagai baris pendapatan mandiri (earning) berlabel "Lembur Disetujui" pada slip gaji. Komponen ini terpisah tegas dari Gaji Pokok maupun Fixed OT.',
           example: 'Karyawan memiliki lembur yang disetujui 12 jam dengan nilai total Rp 350.000. Pada slip gaji, nilai Rp 350.000 akan tercantum di baris khusus "Lembur Disetujui", terpisah dari Gaji Pokok.',
@@ -200,8 +165,6 @@
         },
         {
           name: 'Belum ditetapkan (UNRESOLVED)',
-          tag: 'Perlu Konfirmasi',
-          tagClass: 'exec-badge-pill--amber',
           formula: 'Status Open / Pending Review',
           output: 'Jika opsi ini dipilih, maka outputnya perlakuan lembur belum final; evaluator kesiapan payroll akan menandai perlunya konfirmasi sebelum slip gaji resmi diterbitkan.',
           example: 'Komponen lembur pada rincian payroll akan menunggu mapping kategori earning.',
@@ -217,15 +180,11 @@
     rounding: {
       title: 'Pembulatan Non-Statutory (Rounding Method)',
       subtitle: 'Aturan pembulatan desimal mata uang Rupiah pada komponen penghasilan non-wajib.',
-      badge: 'Standar Perbankan · Kliring Transfer Rapi',
-      badgeClass: 'exec-badge-pill--blue',
       overview: 'Pembulatan Non-Statutory mengatur konversi nilai pecahan sen/desimal pada nominal akhir gaji bersih (Take Home Pay) dan komponen gaji di luar pungutan pajak statutory resmi pemerintah.',
       optionsTitle: 'Perbandingan Opsi & Perhitungan Output',
       options: [
         {
           name: 'Half-Up ke Rupiah Penuh (HALF_UP_IDR)',
-          tag: 'Standar Perbankan Indonesia',
-          tagClass: 'exec-badge-pill--green',
           formula: 'Pecahan desimal ≥ 0,50 dibulatkan ke atas (+Rp 1)\nPecahan desimal < 0,50 dibulatkan ke bawah (Rp 0)',
           output: 'Jika opsi ini dipilih, maka outputnya akan membulatkan total penerimaan bersih (Take Home Pay / THP) menjadi angka bulat Rupiah penuh tanpa angka sen di belakang koma. Hal ini menghilangkan masalah kegagalan transfer pada sistem batch perbankan.',
           example: 'Hasil kalkulasi gaji bersih menghasilkan Rp 4.150.250,65. Dengan pembulatan Half-Up, output slip gaji dan transfer bank menjadi Rp 4.150.251 bulat. Jika hasilnya Rp 4.150.250,40, maka menjadi Rp 4.150.250.',
@@ -233,8 +192,6 @@
         },
         {
           name: 'Tanpa Pembulatan (NONE)',
-          tag: 'Desimal Murni',
-          tagClass: 'exec-badge-pill--amber',
           formula: 'Nilai desimal dipertahankan tanpa pembulatan',
           output: 'Jika opsi ini dipilih, maka outputnya nilai akhir gaji mempertahankan angka desimal apa adanya sesuai hasil kalkulasi matematis murni (misal: Rp 4.150.250,654).',
           example: 'Nilai tetap tampil dengan koma di slip gaji.',
@@ -250,15 +207,11 @@
     absence_method: {
       title: 'Perlakuan Absen (Absence Penalty Method)',
       subtitle: 'Metode dan formula pemotongan gaji akibat ketidakhadiran tanpa izin sah (alpa/mangkir).',
-      badge: 'Deduction Engine · Penalti Absensi',
-      badgeClass: 'exec-badge-pill--blue',
       overview: 'Perlakuan Absen menentukan dasar pengali pemotongan upah ketika karyawan tercatat alpa (mangkir tanpa keterangan) pada skema gaji bulanan penuh (FULL_MONTHLY_DEDUCTION).',
       optionsTitle: 'Perbandingan Opsi & Perhitungan Output',
       options: [
         {
           name: 'Hari Absen × Corp Rate (BASE_FIX_OT_DIVISOR)',
-          tag: 'Standar Korporat Proporsional',
-          tagClass: 'exec-badge-pill--blue',
           formula: 'Total Potongan Absen = Jumlah Hari Mangkir × Nilai Corp Rate\ndi mana: Corp Rate = (Gaji Pokok + Fix OT) ÷ Hari Terjadwal',
           output: 'Jika opsi ini dipilih, maka outputnya setiap 1 hari alpa akan langsung mengurangi penghasilan karyawan sebesar 1 hari nilai Corp Rate resmi. Potongan ini dicatat secara transparan pada slip gaji di kolom "Potongan Absen".',
           example: 'Karyawan mangkir 2 hari kerja. Corp Rate penempatan adalah Rp 200.000/hari. Maka output pada slip gaji: muncul komponen Potongan Absen sebesar Rp 400.000 (2 × Rp 200.000).',
@@ -266,8 +219,6 @@
         },
         {
           name: 'Belum ditetapkan (UNRESOLVED)',
-          tag: 'Perlu Konfirmasi',
-          tagClass: 'exec-badge-pill--amber',
           formula: 'Status Open / Pending Review',
           output: 'Jika opsi ini dipilih, maka outputnya nilai denda potongan absen belum ditentukan. Apabila ada data alpa pada presensi, sistem akan meminta penyesuaian manual oleh operator sebelum slip disahkan.',
           example: 'Draf slip gaji akan memunculkan tanda review pada komponen potongan absensi.',
@@ -289,7 +240,6 @@
 
     const titleEl = document.getElementById('pdFieldInfoTitle');
     const subtitleEl = document.getElementById('pdFieldInfoSubtitle');
-    const badgeEl = document.getElementById('pdFieldInfoBadge');
     const bodyEl = document.getElementById('pdFieldInfoBody');
     const closeBtn = document.getElementById('btnClosePdFieldInfoModal');
     const closeFooterBtn = document.getElementById('btnClosePdFieldInfoModalFooter');
@@ -312,10 +262,6 @@
 
       if (titleEl) titleEl.textContent = data.title;
       if (subtitleEl) subtitleEl.textContent = data.subtitle;
-      if (badgeEl) {
-        badgeEl.textContent = data.badge;
-        badgeEl.className = `exec-badge-pill ${data.badgeClass || 'exec-badge-pill--blue'}`;
-      }
 
       if (bodyEl) {
         let optionsHtml = '';
@@ -329,9 +275,8 @@
               <div class="pd-field-info-options-grid" style="display: grid; grid-template-columns: repeat(${data.options.length > 1 ? 2 : 1}, minmax(0, 1fr)); gap: 14px;">
                 ${data.options.map(opt => `
                   <div class="pd-field-info-option-card" style="border-radius: 14px; border: 1px solid var(--border); background: color-mix(in srgb, var(--panel) 90%, var(--border)); padding: 16px; display: flex; flex-direction: column; gap: 10px;">
-                    <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;">
-                      <strong style="font-size: 13.5px; font-weight: 800; color: var(--text); line-height: 1.3;">${opt.name}</strong>
-                      ${opt.tag ? `<span class="exec-badge-pill ${opt.tagClass || 'exec-badge-pill--blue'}" style="font-size: 10.5px; flex-shrink: 0;">${opt.tag}</span>` : ''}
+                    <div>
+                      <strong style="font-size: 13.5px; font-weight: 800; color: var(--text); line-height: 1.35; display: block;">${opt.name}</strong>
                     </div>
                     ${opt.formula ? `
                       <div style="border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--border)); padding: 8px 12px; font-family: monospace; font-size: 12px; font-weight: 700; color: var(--accent); white-space: pre-wrap; line-height: 1.4;">

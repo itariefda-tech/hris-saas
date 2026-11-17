@@ -36,7 +36,8 @@ def test_payroll_design_has_info_modal_structure():
     assert 'class="modal pd-field-info-modal"' in template
     assert 'id="pdFieldInfoTitle"' in template
     assert 'id="pdFieldInfoSubtitle"' in template
-    assert 'id="pdFieldInfoBadge"' in template
+    # Badges removed from modal to prevent collision
+    assert 'id="pdFieldInfoBadge"' not in template
     assert 'id="pdFieldInfoBody"' in template
     assert 'id="btnClosePdFieldInfoModal"' in template
     assert 'id="btnClosePdFieldInfoModalFooter"' in template
@@ -69,6 +70,10 @@ def test_payroll_policy_field_info_js_has_all_detailed_explanations():
     assert "Hari Terjadwal adalah value yang digunakan untuk menghitung" in js_content or "value yang digunakan untuk menghitung" in js_content
     assert "Corp Rate" in js_content
     assert "Daily Rate" in js_content
+
+    # Badges & tags must NOT be present in options to prevent collision
+    assert "badgeClass" not in js_content
+    assert "tagClass" not in js_content
 
 
 def test_payroll_workspace_css_has_field_info_styles():
