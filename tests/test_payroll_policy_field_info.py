@@ -42,6 +42,7 @@ def test_payroll_design_has_info_modal_structure():
     assert 'id="btnClosePdFieldInfoModal"' in template
     assert 'id="btnClosePdFieldInfoModalFooter"' in template
     assert 'payroll_policy_field_info.js' in template
+    assert "20261118-field-info-v3-nobadge" in template
 
 
 def test_payroll_policy_field_info_js_has_all_detailed_explanations():
@@ -71,9 +72,11 @@ def test_payroll_policy_field_info_js_has_all_detailed_explanations():
     assert "Corp Rate" in js_content
     assert "Daily Rate" in js_content
 
-    # Badges & tags must NOT be present in options to prevent collision
+    # Badges & tags must NOT be present in options or cards to prevent collision
     assert "badgeClass" not in js_content
     assert "tagClass" not in js_content
+    assert "opt.tag" not in js_content
+    assert "opt.badge" not in js_content
 
 
 def test_payroll_workspace_css_has_field_info_styles():
