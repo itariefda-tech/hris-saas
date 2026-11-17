@@ -112,10 +112,20 @@
         </div>
       </div>
     </div>
-    <h5>Tarif dan batas upah resmi</h5>
-    <p class="field-hint">Tarif dan plafon dipilih otomatis menurut bulan iuran BPJS di atas. Porsi perusahaan adalah beban perusahaan.</p>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:6px;">
+      <div>
+        <h5 style="margin:0;">Tarif dan batas upah resmi</h5>
+        <p class="field-hint" style="margin:2px 0 0;">Tarif dan plafon dipilih otomatis menurut bulan iuran BPJS di atas. Porsi perusahaan adalah beban perusahaan.</p>
+      </div>
+      <div id="pdBpjsPresetBar" class="bpjs-preset-bar" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <span style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.04em;color:var(--muted);">Preset Cakupan:</span>
+        <button type="button" class="btn btn-secondary btn-sm" id="pdBpjsPreset2" style="font-size:11.5px;padding:3px 10px;border-radius:8px;font-weight:600;" title="Cakupan 2 Program: JKK + JKM">2 Program (JKK, JKM)</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="pdBpjsPreset3" style="font-size:11.5px;padding:3px 10px;border-radius:8px;font-weight:600;" title="Cakupan 3 Program: JKK + JKM + JHT">3 Program (JKK, JKM, JHT)</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="pdBpjsPreset4" style="font-size:11.5px;padding:3px 10px;border-radius:8px;font-weight:600;" title="Cakupan 4 Program Lengkap: JKK + JKM + JHT + JP">4 Program (Semua)</button>
+      </div>
+    </div>
     <div class="project-table-wrap bpjs-setup__table" tabindex="0" aria-label="Tarif dan iuran BPJS resmi">
-      <table><thead><tr><th>Program</th><th>Perusahaan</th><th>Employee</th><th>Batas upah / bulan</th><th data-bpjs-employee-column hidden>Kepesertaan</th></tr></thead><tbody id="pdBpjsRules"></tbody></table>
+      <table><thead><tr><th>Program</th><th>Perusahaan</th><th>Employee</th><th>Batas upah / bulan</th><th id="pdBpjsColHeader" data-bpjs-employee-column>Cakupan Project (Toggle)</th></tr></thead><tbody id="pdBpjsRules"></tbody></table>
     </div>
     <div id="pdBpjsInactiveRow" class="form-row" hidden>
       <div class="pd-form-label-row">

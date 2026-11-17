@@ -243,3 +243,129 @@ def test_indonesian_provincial_minimum_wages_and_endpoint(configured_setup):
         data = resp.get_json()
         assert data['status'] == 'success'
         assert len(data['data']) == 38
+
+
+def test_project_coverage_2_programs_jkk_jkm(configured_setup):
+    """Project only covers 2 BPJS TK programs: JKK & JKM. JHT & JP are toggled off."""
+    fixture, _, conn, _, _, _ = configured_setup
+    seed_finance(conn)
+
+    proj_policy = policy(employee=False)
+    proj_policy['participation'] = {
+        'HEALTH': 'ACTIVE',
+        'JKK': 'ACTIVE',
+        'JKM': 'ACTIVE',
+        'JHT': 'INACTIVE',
+        'JP': 'INACTIVE'
+    }
+    proj_res = save_official(fixture, value=proj_policy, expected=0)
+    assert proj_res.status_code == 200, proj_res.get_json()
+    proj_bpjs = proj_res.get_json()['data']['bpjs']
+    assert proj_bpjs['ready'] is True
+    assert proj_bpjs['project_coverage'] is not None
+
+    # Employee inherits coverage
+    emp_policy = policy(employee=True)
+    emp_policy['participation'] = {
+        'HEALTH': 'ACTIVE',
+        'JKK': 'ACTIVE',
+        'JKM': 'ACTIVE',
+        'JHT': 'INACTIVE',
+        'JP': 'INACTIVE'
+    }
+    emp_res = save_official(fixture, employee=True, value=emp_policy, project_version=1)
+    assert emp_res.status_code == 200, emp_res.get_json()
+    calc = emp_res.get_json()['data']['bpjs']['calculation']
+
+    # TK deduction for employee is 0 because JHT and JP are inactive!
+    assert calc['items']['employee']['jkk'] == 0
+    assert calc['items']['employee']['jkm'] == 0
+    assert calc['items']['employee']['jht'] == 0
+    assert calc['items']['employee']['jp'] == 0
+    assert calc['employee_total'] == 120000  # Only Health (1% of 12M cap)
+
+    # Employer pays Health + JKK + JKM, 0 for JHT and JP
+    assert calc['items']['company']['jkk'] == 81000   # 0.54% of 15M
+    assert calc['items']['company']['jkm'] == 45000   # 0.3% of 15M
+    assert calc['items']['company']['jht'] == 0
+    assert calc['items']['company']['jp'] == 0
+    assert calc['company_total'] == 480000 + 81000 + 45000  # Health 4% + JKK + JKM = 606000
+
+    # resolve_for_payroll produces identical exact amounts
+    resolved = resolve_for_payroll(conn, 50100, 50300, 50500, '2026-07')
+    assert resolved['employee_total'] == 120000
+    assert resolved['company_total'] == 606000
+
+
+def test_project_coverage_3_programs_jkk_jkm_jht(configured_setup):
+    """Project covers 3 BPJS TK programs: JKK, JKM, & JHT. JP is toggled off."""
+    fixture, _, conn, _, _, _ = configured_setup
+    seed_finance(conn)
+
+    proj_policy = policy(employee=False)
+    proj_policy['participation'] = {
+        'HEALTH': 'ACTIVE',
+        'JKK': 'ACTIVE',
+        'JKM': 'ACTIVE',
+        'JHT': 'ACTIVE',
+        'JP': 'INACTIVE'
+    }
+    proj_res = save_official(fixture, value=proj_policy, expected=0)
+    assert proj_res.status_code == 200, proj_res.get_json()
+
+    emp_policy = policy(employee=True)
+    emp_policy['participation'] = {
+        'HEALTH': 'ACTIVE',
+        'JKK': 'ACTIVE',
+        'JKM': 'ACTIVE',
+        'JHT': 'ACTIVE',
+        'JP': 'INACTIVE'
+    }
+    emp_res = save_official(fixture, employee=True, value=emp_policy, project_version=1)
+    assert emp_res.status_code == 200, emp_res.get_json()
+    calc = emp_res.get_json()['data']['bpjs']['calculation']
+
+    # JHT is active, JP is inactive
+    assert calc['items']['employee']['jht'] == 300000  # 2% of 15M
+    assert calc['items']['employee']['jp'] == 0
+    assert calc['items']['company']['jht'] == 555000   # 3.7% of 15M
+    assert calc['items']['company']['jp'] == 0
+    assert calc['employee_total'] == 120000 + 300000   # Health + JHT = 420000
+    assert calc['company_total'] == 480000 + 81000 + 45000 + 555000  # 1161000
+
+
+def test_project_coverage_overrides_older_employee_snapshot_in_payroll_generation(configured_setup):
+    """If project policy toggles off JHT & JP, resolve_for_payroll enforces project exclusion."""
+    fixture, _, conn, _, _, _ = configured_setup
+    seed_finance(conn)
+
+    # First save project with all active
+    save_official(fixture, value=policy(employee=False), expected=0)
+    # Save employee with all active
+    save_official(fixture, employee=True, value=policy(employee=True), project_version=1)
+
+    # Before update, all 4 are active
+    res_before = resolve_for_payroll(conn, 50100, 50300, 50500, '2026-07')
+    assert res_before['items']['employee']['jht'] == 300000
+    assert res_before['items']['employee']['jp'] > 0
+
+    # Project updates coverage to 2 programs only (JKK + JKM)
+    proj_2 = policy(employee=False)
+    proj_2['participation'] = {
+        'HEALTH': 'ACTIVE',
+        'JKK': 'ACTIVE',
+        'JKM': 'ACTIVE',
+        'JHT': 'INACTIVE',
+        'JP': 'INACTIVE'
+    }
+    save_official(fixture, value=proj_2, expected=1)
+
+    # Payroll generation now respects project non-coverage!
+    res_after = resolve_for_payroll(conn, 50100, 50300, 50500, '2026-07')
+    assert res_after['items']['employee']['jht'] == 0
+    assert res_after['items']['employee']['jp'] == 0
+    assert res_after['items']['company']['jht'] == 0
+    assert res_after['items']['company']['jp'] == 0
+    assert res_after['employee_total'] == 120000
+    assert res_after['company_total'] == 606000
+

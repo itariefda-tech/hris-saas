@@ -133,11 +133,52 @@
       changed();
     });
   }
+
+  const presetBar = root.querySelector('#pdBpjsPresetBar');
+  const preset2Btn = root.querySelector('#pdBpjsPreset2');
+  const preset3Btn = root.querySelector('#pdBpjsPreset3');
+  const preset4Btn = root.querySelector('#pdBpjsPreset4');
+
+  function applyCoveragePreset(coveredSet) {
+    const toggles = root.querySelectorAll('[data-bpjs-program-toggle]');
+    toggles.forEach(toggle => {
+      const prog = toggle.dataset.bpjsProgramToggle;
+      if (prog === 'HEALTH') return;
+      toggle.checked = coveredSet.has(prog);
+      const row = toggle.closest('tr');
+      const label = row?.querySelector('.bpjs-toggle-label');
+      if (label) {
+        label.textContent = toggle.checked ? 'Dicover (ON)' : 'Tidak dicover (OFF)';
+        label.className = `bpjs-toggle-label ${toggle.checked ? 'bpjs-toggle-label--active' : 'bpjs-toggle-label--inactive'}`;
+      }
+      if (row) {
+        if (toggle.checked) row.classList.remove('bpjs-row--inactive');
+        else row.classList.add('bpjs-row--inactive');
+      }
+    });
+    changed();
+  }
+
+  if (preset2Btn) preset2Btn.addEventListener('click', () => applyCoveragePreset(new Set(['JKK', 'JKM'])));
+  if (preset3Btn) preset3Btn.addEventListener('click', () => applyCoveragePreset(new Set(['JKK', 'JKM', 'JHT'])));
+  if (preset4Btn) preset4Btn.addEventListener('click', () => applyCoveragePreset(new Set(['JKK', 'JKM', 'JHT', 'JP'])));
+
   function conditionalFields() {
-    const states = statuses();
+    let states;
+    if (employeeScope) {
+      states = statuses();
+    } else {
+      const toggles = [...root.querySelectorAll('[data-bpjs-program-toggle]')];
+      if (toggles.length) {
+        states = Object.fromEntries(toggles.map(el => [el.dataset.bpjsProgramToggle, el.checked ? 'ACTIVE' : 'INACTIVE']));
+      } else {
+        states = snapshot?.policy?.participation || {};
+      }
+    }
     const inactive = Object.values(states).includes('INACTIVE');
-    const healthInactive = employeeScope && states.HEALTH === 'INACTIVE';
-    const tkInactive = employeeScope && ['JKK','JKM','JHT','JP'].every(key=>states[key]==='INACTIVE');
+    const healthInactive = states.HEALTH === 'INACTIVE';
+    const tkInactive = ['JKK','JKM','JHT','JP'].every(key=>states[key]==='INACTIVE');
+    const jkkInactive = states.JKK === 'INACTIVE';
     const extra = Number(root.querySelector('#pdBpjsFamily').value) > 0;
     root.querySelector('#pdBpjsInactiveRow').hidden = !employeeScope || !inactive;
     root.querySelector('#pdBpjsInactiveReason').required = employeeScope && inactive;
@@ -149,7 +190,10 @@
     root.querySelector('#pdBpjsMinimum').placeholder=healthInactive?'Optional · Kesehatan tidak dihitung':'Sesuai keputusan wilayah';
     root.querySelector('#pdBpjsMinimumRef').placeholder=healthInactive?'Optional · Kesehatan tidak dihitung':'Nomor keputusan gubernur / rujukan resmi';
     root.querySelector('#pdBpjsNpp').placeholder=tkInactive?'Optional · seluruh program TK tidak dihitung':'Nomor pendaftaran perusahaan';
-    root.querySelector('#pdBpjsRisk option[value="UNRESOLVED"]').textContent=employeeScope && states.JKK==='INACTIVE'?'Optional · JKK tidak dihitung':'Pilih sesuai pendaftaran BPJS';
+    const jkkOpt = root.querySelector('#pdBpjsRisk option[value="UNRESOLVED"]');
+    if (jkkOpt) {
+      jkkOpt.textContent = jkkInactive ? 'Optional · JKK tidak dihitung' : 'Pilih sesuai pendaftaran BPJS';
+    }
   }
   function changed() {
     root.querySelector('#pdBpjsUnsaved').hidden = false;
@@ -169,7 +213,9 @@
       currentTarget = target;
       const isBulk = employeeScope && target.mode === 'bulk';
       root.querySelector('#pdBpjsEmployeeFields').hidden = !employeeScope;
-      root.querySelector('[data-bpjs-employee-column]').hidden = !employeeScope;
+      if (presetBar) presetBar.hidden = employeeScope;
+      const colHeader = root.querySelector('#pdBpjsColHeader');
+      if (colHeader) colHeader.textContent = employeeScope ? 'Kepesertaan Employee' : 'Cakupan Project (Toggle)';
       root.querySelector('#pdBpjsScopeHint').textContent = isBulk
         ? 'Pengaturan massal untuk beberapa Employee sekaligus. Nilai upah yang dilaporkan akan diterapkan untuk seluruh Employee yang dipilih.'
         : (employeeScope
@@ -284,15 +330,70 @@
         const effEmployerRate = (isJkk && JKK_RATES[curRisk] != null) ? JKK_RATES[curRisk] : rule.employer_rate;
         row.append(node('td', rule.label), node('td', effEmployerRate ? percent(effEmployerRate) : 'Pilih kelas risiko'),
           node('td', percent(rule.employee_rate)), node('td', rule.cap ? `${rule.floor ? 'UMP/UMK s.d. ' : 'Maks. '}${rupiah(rule.cap)}` : 'Tanpa plafon'));
-        if (employeeScope) {
-          const select = node('select'); select.className = 'input';
-          select.dataset.bpjsParticipation = rule.program; select.setAttribute('aria-label', `Kepesertaan ${rule.label}`);
-          [['UNRESOLVED','Belum diverifikasi'],['ACTIVE','Aktif'],['INACTIVE','Tidak dihitung · beralasan']].forEach(([value,label]) => {
-            const option = node('option',label); option.value = value; select.append(option);
+
+        const cell = node('td');
+        if (!employeeScope) {
+          const isCovered = snapshot.policy.participation ? (snapshot.policy.participation[rule.program] !== 'INACTIVE') : true;
+          if (!isCovered) row.classList.add('bpjs-row--inactive');
+
+          const wrapper = node('label'); wrapper.className = 'bpjs-toggle-wrapper';
+          const switchBox = node('span'); switchBox.className = 'bpjs-toggle-switch';
+          const input = node('input'); input.type = 'checkbox';
+          input.className = 'bpjs-toggle-input';
+          input.dataset.bpjsProgramToggle = rule.program;
+          input.checked = isCovered;
+          input.disabled = !data.can_save;
+          input.setAttribute('aria-label', `Toggle cakupan ${rule.label}`);
+
+          const slider = node('span'); slider.className = 'bpjs-toggle-slider';
+          switchBox.append(input, slider);
+
+          const label = node('span');
+          label.className = `bpjs-toggle-label ${isCovered ? 'bpjs-toggle-label--active' : 'bpjs-toggle-label--inactive'}`;
+          label.textContent = isCovered ? 'Dicover (ON)' : 'Tidak dicover (OFF)';
+
+          input.addEventListener('change', () => {
+            const checked = input.checked;
+            label.textContent = checked ? 'Dicover (ON)' : 'Tidak dicover (OFF)';
+            label.className = `bpjs-toggle-label ${checked ? 'bpjs-toggle-label--active' : 'bpjs-toggle-label--inactive'}`;
+            if (checked) row.classList.remove('bpjs-row--inactive');
+            else row.classList.add('bpjs-row--inactive');
+            changed();
           });
-          select.value = snapshot.policy.participation[rule.program]; select.disabled = !data.can_save;
-          const cell = node('td'); cell.append(select); row.append(cell);
+
+          wrapper.append(switchBox, label);
+          cell.append(wrapper);
+        } else {
+          const projectCovered = rule.project_covered !== false && (!snapshot.project_coverage || snapshot.project_coverage[rule.program] !== false);
+          if (!projectCovered) {
+            row.classList.add('bpjs-row--inactive');
+            const badge = node('span', 'Tidak dicover Project');
+            badge.className = 'exec-badge-pill exec-badge-pill--muted';
+            cell.append(badge);
+
+            const select = node('select'); select.className = 'input'; select.style.display = 'none';
+            select.dataset.bpjsParticipation = rule.program;
+            const opt = node('option', 'Tidak dicover'); opt.value = 'INACTIVE'; select.append(opt);
+            select.value = 'INACTIVE';
+            cell.append(select);
+          } else {
+            const select = node('select'); select.className = 'input';
+            select.dataset.bpjsParticipation = rule.program; select.setAttribute('aria-label', `Kepesertaan ${rule.label}`);
+            [['UNRESOLVED','Belum diverifikasi'],['ACTIVE','Aktif'],['INACTIVE','Tidak dihitung · beralasan']].forEach(([value,text]) => {
+              const option = node('option', text); option.value = value; select.append(option);
+            });
+            const curVal = snapshot.policy.participation ? (snapshot.policy.participation[rule.program] || 'UNRESOLVED') : 'UNRESOLVED';
+            select.value = curVal;
+            if (curVal === 'INACTIVE') row.classList.add('bpjs-row--inactive');
+            select.disabled = !data.can_save;
+            select.addEventListener('change', () => {
+              if (select.value === 'INACTIVE') row.classList.add('bpjs-row--inactive');
+              else row.classList.remove('bpjs-row--inactive');
+            });
+            cell.append(select);
+          }
         }
+        row.append(cell);
         body.append(row);
       });
       const result = root.querySelector('#pdBpjsResult'); result.replaceChildren();
@@ -322,9 +423,22 @@
     },
     read() {
       if (!snapshot.programs.length) return undefined;
-      const res = {...snapshot.policy,
+      let part;
+      if (employeeScope) {
+        part = statuses();
+      } else {
+        const toggles = [...root.querySelectorAll('[data-bpjs-program-toggle]')];
+        if (toggles.length) {
+          part = Object.fromEntries(toggles.map(el => [el.dataset.bpjsProgramToggle, el.checked ? 'ACTIVE' : 'INACTIVE']));
+        } else {
+          part = snapshot.policy.participation;
+        }
+      }
+      const res = {
+        ...snapshot.policy,
         ...Object.fromEntries(fields.map(el => [el.dataset.bpjsField, el.value.trim()])),
-        participation: employeeScope ? statuses() : snapshot.policy.participation};
+        participation: part
+      };
       if (employeeScope && currentTarget?.mode === 'bulk') {
         res.health_extra_dependents = 0;
         res.health_family_consent = '';

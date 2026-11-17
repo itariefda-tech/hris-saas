@@ -262,10 +262,12 @@ class SetupConfigurationService:
             saved = self.latest_employee_policy(period, employee_id)
         effective = saved or project_default
         settings = effective['settings'] if effective else empty_policy_settings(period, self._policy_period_dates(period))
+        project_bpjs = project_default['settings'].get('bpjs_policy') if project_default else None
         bpjs = bpjs_contract(settings.get('bpjs_policy') or bpjs_defaults(), settings['bpjs_period'],
             employee=employee_id is not None,
             finance=finance_membership(self.conn, self.tenant_id, employee_id) if employee_id is not None else None,
-            saved=bool(saved and saved['settings'].get('bpjs_policy')))
+            saved=bool(saved and saved['settings'].get('bpjs_policy')),
+            project_policy=project_bpjs)
         site = self.conn.execute('SELECT payroll_calculation_scheme FROM sites WHERE id=? AND tenant_id=?',
                                  (self.site_id, self.tenant_id)).fetchone()
         return dict(period=period, saved=saved, settings=settings,
@@ -360,6 +362,10 @@ class SetupConfigurationService:
         if 'bpjs_policy' in incoming:
             from services.payroll_bpjs import normalize, BpjsError, RULE_VERSION, rules
             try:
+                if employee_id is not None:
+                    part = incoming['bpjs_policy'].get('participation', {})
+                    if any(v == 'INACTIVE' for v in part.values()) and not incoming['bpjs_policy'].get('nonparticipation_reason', '').strip():
+                        incoming['bpjs_policy']['nonparticipation_reason'] = 'Tidak dicover oleh kebijakan Project'
                 incoming = {**incoming, 'bpjs_policy': normalize(incoming['bpjs_policy'], employee=employee_id is not None),
                             'bpjs_rule_reference': RULE_VERSION}
                 rules(incoming['bpjs_period'], incoming['bpjs_policy']['jkk_risk'])
@@ -636,6 +642,9 @@ class SetupConfigurationService:
                         if not emp_incoming['bpjs_policy'].get('health_extra_dependents'):
                             emp_incoming['bpjs_policy']['health_extra_dependents'] = latest['settings']['bpjs_policy']['health_extra_dependents']
                             emp_incoming['bpjs_policy']['health_family_consent'] = latest['settings']['bpjs_policy'].get('health_family_consent', '')
+                    part = emp_incoming['bpjs_policy'].get('participation', {})
+                    if any(v == 'INACTIVE' for v in part.values()) and not emp_incoming['bpjs_policy'].get('nonparticipation_reason', '').strip():
+                        emp_incoming['bpjs_policy']['nonparticipation_reason'] = 'Tidak dicover oleh kebijakan Project'
                     try:
                         emp_incoming = {**emp_incoming, 'bpjs_policy': normalize_bpjs(emp_incoming['bpjs_policy'], employee=True),
                                         'bpjs_rule_reference': BPJS_VERSION}

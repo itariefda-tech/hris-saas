@@ -122,10 +122,10 @@ def normalize(policy, *, employee=False):
     if int(result['health_extra_dependents']) and (not result['health_family_consent'].strip() or states['HEALTH'] != 'ACTIVE'):
         raise BpjsError('Keluarga tambahan memerlukan kepesertaan Kesehatan aktif dan rujukan surat kuasa pemotongan.')
     if not employee and (result['health_wage'] or result['tk_wage'] or
-                         any(value != 'UNRESOLVED' for value in states.values()) or result['nonparticipation_reason'] or
+                         result['nonparticipation_reason'] or
                          result['health_extra_dependents'] != '0' or result['health_family_consent']):
         raise BpjsError('Upah dan kepesertaan BPJS hanya diisi pada scope Employee.')
-    if 'INACTIVE' in states.values() and not result['nonparticipation_reason'].strip():
+    if employee and 'INACTIVE' in states.values() and not result['nonparticipation_reason'].strip():
         raise BpjsError('Isi alasan untuk program BPJS yang tidak dihitung.')
     return result
 
@@ -155,9 +155,11 @@ def finance_membership(conn, tenant_id, employee_id):
     return dict(row) if row else {}
 
 
-def contract(policy, period, *, employee=False, finance=None, saved=False):
+def contract(policy, period, *, employee=False, finance=None, saved=False, project_policy=None):
     policy = normalize(policy, employee=employee)
     finance = finance or {}
+    project_policy = project_policy or {}
+    project_states = project_policy.get('participation') or {}
     pending = []
     try:
         programs = rules(period, policy['jkk_risk'])
@@ -166,12 +168,26 @@ def contract(policy, period, *, employee=False, finance=None, saved=False):
         pending.append(str(exc))
     if not saved:
         pending.append('Simpan setup BPJS pada scope ini terlebih dahulu.')
+
+    for rule in programs:
+        p_name = rule['program']
+        if not employee:
+            rule['covered'] = policy['participation'].get(p_name) != 'INACTIVE'
+            rule['status'] = policy['participation'].get(p_name, 'ACTIVE')
+        else:
+            rule['project_covered'] = project_states.get(p_name) != 'INACTIVE' if project_states else True
+            rule['covered'] = policy['participation'].get(p_name) == 'ACTIVE'
+            rule['status'] = policy['participation'].get(p_name, 'UNRESOLVED')
+
     if not employee:
-        if not policy['minimum_wage'] or not policy['minimum_wage_region'].strip() or not policy['minimum_wage_reference'].strip():
+        health_active = policy['participation'].get('HEALTH') != 'INACTIVE'
+        tk_active = any(policy['participation'].get(p) != 'INACTIVE' for p in ('JKK', 'JKM', 'JHT', 'JP'))
+        jkk_active = policy['participation'].get('JKK') != 'INACTIVE'
+        if health_active and (not policy['minimum_wage'] or not policy['minimum_wage_region'].strip() or not policy['minimum_wage_reference'].strip()):
             pending.append('Lengkapi wilayah, upah minimum 2026 dan rujukan keputusannya.')
-        if policy['jkk_risk'] == 'UNRESOLVED':
+        if jkk_active and policy['jkk_risk'] == 'UNRESOLVED':
             pending.append('Pilih kelas risiko JKK sesuai pendaftaran perusahaan.')
-        if not policy['company_registration_number'].strip():
+        if tk_active and not policy['company_registration_number'].strip():
             pending.append('Isi NPP BPJS Ketenagakerjaan yang menaungi Project.')
     else:
         states = policy['participation']
@@ -193,9 +209,15 @@ def contract(policy, period, *, employee=False, finance=None, saved=False):
             pending.append('Pilih kelas risiko JKK sesuai pendaftaran perusahaan.')
         if any(states[p] == 'ACTIVE' for p in ('JKK','JKM','JHT','JP')) and not policy['company_registration_number'].strip():
             pending.append('Isi NPP BPJS Ketenagakerjaan yang menaungi Employee.')
+
+    if not employee:
+        project_coverage = {p: policy['participation'].get(p) != 'INACTIVE' for p in PROGRAMS}
+    else:
+        project_coverage = {p: project_states.get(p) != 'INACTIVE' for p in PROGRAMS} if project_states else None
     result = dict(rule_version=RULE_VERSION, policy=policy, period=period, programs=programs,
                   references=REFERENCES, ready=not pending, pending=pending, calculation=None,
                   provincial_minimum_wages=indonesian_provincial_minimum_wages(),
+                  project_coverage=project_coverage,
                   membership={key: ('••••' + str(value)[-4:] if key.endswith('_number') and value else value)
                               for key, value in finance.items()})
     if employee and not pending:
@@ -265,8 +287,22 @@ def resolve_for_payroll(conn, tenant_id, site_id, employee_id, period, *, requir
         if required:
             raise BpjsError('Simpan setup BPJS resmi Employee untuk periode Payroll ini sebelum Generate.')
         return None
+    project_rev = service.latest(period)
+    project_policy = project_rev['settings'].get('bpjs_policy') if project_rev else None
+    if project_policy and project_policy.get('participation'):
+        proj_part = project_policy['participation']
+        adjusted_policy = deepcopy(policy)
+        has_adj = False
+        for prog in PROGRAMS:
+            if proj_part.get(prog) == 'INACTIVE' and adjusted_policy['participation'].get(prog) != 'INACTIVE':
+                adjusted_policy['participation'][prog] = 'INACTIVE'
+                has_adj = True
+        if has_adj:
+            if not adjusted_policy.get('nonparticipation_reason', '').strip():
+                adjusted_policy['nonparticipation_reason'] = 'Tidak dicover oleh kebijakan Project'
+            policy = adjusted_policy
     preview = contract(policy, revision['settings']['bpjs_period'], employee=True,
-        finance=finance, saved=True)
+        finance=finance, saved=True, project_policy=project_policy)
     if not preview['ready']:
         raise BpjsError('Setup BPJS belum lengkap: ' + ' '.join(preview['pending']))
     return {**preview['calculation'], 'configuration_revision_id': revision['id'],

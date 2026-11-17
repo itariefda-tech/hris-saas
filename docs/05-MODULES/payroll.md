@@ -119,8 +119,12 @@ editable BPJS rate matrix are removed from Setup. Existing stored evidence and
 legacy program JSON remain historical/compatibility data, never official BPJS inputs.
 
 Project defaults contain region, applicable 2026 minimum wage/decree reference,
-BPJS Ketenagakerjaan NPP and JKK risk class. Employee snapshots add reported monthly
-Health/TK wages, explicit participation per program, a reason for nonparticipation,
+BPJS Ketenagakerjaan NPP, JKK risk class, and per-program coverage toggles on/off
+(allowing Project contracts to cover 2 programs [JKK + JKM], 3 programs [JKK + JKM + JHT],
+or all 4 programs [JKK + JKM + JHT + JP] as well as BPJS Kesehatan). Non-covered programs
+at Project scope are excluded from employee calculations without requiring individual
+nonparticipation excuses. Employee snapshots add reported monthly
+Health/TK wages, explicit participation per program, a reason for nonparticipation (when an employee is exempted from a project-covered program),
 and additional JKN family count with salary-deduction consent reference. Employee
 Finance remains the sole owner of membership numbers/status; Payroll reads masked
 identities for display and validates current ACTIVE status before calculation.
