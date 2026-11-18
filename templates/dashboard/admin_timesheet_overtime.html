@@ -9,11 +9,48 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/work_time_workspace.css') }}?v={{ boot_id|default('') }}" />
 <script src="{{ url_for('static', filename='js/global_project_filter.js') }}?v={{ boot_id|default('') }}" defer></script>
 <style>
-  .tso-toolbar { grid-template-columns:minmax(220px,1.4fr) repeat(2,minmax(150px,.7fr)) repeat(2,max-content); }
+  .tso-toolbar { grid-template-columns:minmax(240px,1.4fr) minmax(200px,1fr) max-content; }
   .tso-overtime-policy-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
   .tso-overtime-policy-grid .tso-actions { grid-column:1 / -1; justify-content:flex-end; }
   .tso-card-head .tso-actions { flex:0 0 auto; flex-wrap:nowrap; }
   .tso-layout.has-detail { grid-template-columns:minmax(0,1.25fr) minmax(330px,.75fr); }
+  .tso-bulk-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 18px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--panel) 90%, var(--accent) 10%);
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+    margin-bottom: 14px;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.08);
+  }
+  .tso-dialog-modal {
+    max-width: 820px;
+    width: 95vw;
+    border-radius: 16px;
+    border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--border));
+    background: var(--panel);
+    color: var(--text);
+    padding: 0;
+    box-shadow: 0 16px 40px rgba(0,0,0,0.3);
+  }
+  .tso-dialog-modal::backdrop {
+    background: rgba(0,0,0,0.45);
+    backdrop-filter: blur(2px);
+  }
+  .tso-dialog-body {
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .tso-cohort-dialog {
+    max-width: 1140px;
+    width: 96vw;
+  }
   .project-work-time .hr-binder-panel,
   html[data-theme="light"] .project-work-time .hr-binder-panel { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
   @media (max-width:600px) { .tso-card-head .tso-actions { flex-wrap:wrap; } .tso-toolbar { grid-template-columns:1fr; } }
@@ -64,7 +101,7 @@
     </div>
     {% endif %}
     {# 3. LANJUT PANEL CONTENT #}
-    <div class="hr-binder-panel tso-shell" data-tso-root data-workspace-mode="{{ workspace_mode }}"{% if project_context %} data-project-api-prefix="/api/projects/{{ project_context.site_id }}" data-project-period='{{ work_time_period|tojson }}'{% elif selected_site_id %} data-selected-site-id="{{ selected_site_id }}"{% endif %}>
+    <div class="hr-binder-panel tso-shell" data-tso-root data-workspace-mode="{{ workspace_mode }}"{% if project_context %} data-project-api-prefix="/api/projects/{{ project_context.site_id }}" data-project-period='{{ work_time_period|tojson }}'{% endif %} data-selected-site-id="{{ (project_context.site_id if project_context else selected_site_id) or '' }}" data-cutoff-scheme="{{ payroll_cutoff_scheme or 'MONTH_END' }}" data-current-month="{{ current_month }}" data-period-start="{{ period_info.period_start if period_info else '' }}" data-period-end="{{ period_info.period_end if period_info else '' }}">
       {% if workspace_mode == "reconciliation" %}
       <section class="tso-card project-table-card" data-wtrc-root{% if project_context %} data-project-site-id="{{ project_context.site_id }}" data-api-url="/api/projects/{{ project_context.site_id }}/work-time/reconciliation" data-project-period='{{ work_time_period|tojson }}'{% endif %} data-clients='{{ work_time_clients|tojson }}' data-sites='{{ work_time_sites|tojson }}'>
         <div class="tso-card-head">
@@ -134,14 +171,25 @@
           <div class="tso-field">
             <label for="tsoEmployee">Pegawai</label>
             <select class="input" id="tsoEmployee" name="employee_id" required>
+              {% if selected_site_id or project_context %}
+              <option value="ALL">Semua Pegawai (Project Terpilih)</option>
+              {% endif %}
               <option value="">Pilih pegawai</option>
               {% for employee in employees %}<option value="{{ employee.id }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.name or employee.email }} — {{ employee.email }}</option>{% endfor %}
             </select>
           </div>
-          <div class="tso-field"><label for="tsoStart">Periode mulai</label><input class="input" id="tsoStart" name="period_start" type="date" required /></div>
-          <div class="tso-field"><label for="tsoEnd">Periode selesai</label><input class="input" id="tsoEnd" name="period_end" type="date" required /></div>
+          <div class="tso-field">
+            <label for="tsoMonth">Bulan Periode</label>
+            <input class="input" id="tsoMonth" name="month" type="month" value="{{ current_month }}" required />
+            <input type="hidden" name="period_start" id="tsoPeriodStart" value="{{ period_info.period_start if period_info else '' }}" />
+            <input type="hidden" name="period_end" id="tsoPeriodEnd" value="{{ period_info.period_end if period_info else '' }}" />
+            <small class="muted" data-tso-period-label style="display:block; margin-top:4px; font-size:11px;"></small>
+          </div>
           <div class="tso-actions">
-            <button class="btn primary" type="submit">Generate</button>
+            <button class="btn primary" type="submit">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              <span>Generate</span>
+            </button>
             <button class="btn secondary" type="button" data-tso-refresh>Refresh</button>
           </div>
         </form>
@@ -162,6 +210,24 @@
             <div><h3>{{ "Daftar Timesheet" if workspace_mode == "timesheet" else "Timesheet sumber Overtime" }}</h3><div class="muted">{{ "Submit, approve, reject, export, dan pilih detail." if workspace_mode == "timesheet" else "Pilih Timesheet approved untuk request dan period lock Overtime." }}</div></div>
             <div class="tso-actions"><select class="input" data-tso-status-filter aria-label="Filter status"><option value="">Semua status</option><option value="draft">Draft</option><option value="submitted">Submitted</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select><button class="btn secondary" type="button" data-tso-refresh>Refresh</button></div>
           </div>
+          <!-- Bulk Toolbar Timesheet -->
+          <div class="tso-bulk-toolbar" data-tso-bulk-toolbar hidden style="display:none; margin:12px 16px 0 16px;">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <span class="badge" style="background:var(--accent); color:#fff; font-weight:700; padding:4px 10px; border-radius:20px;" data-tso-bulk-count>0 dipilih</span>
+              <span class="muted" style="font-size:12px;">Aksi massal Timesheet</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <button class="btn primary" type="button" data-tso-bulk-approve style="font-weight:600;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>Approve Terpilih</span>
+              </button>
+              <button class="btn secondary" type="button" data-tso-bulk-submit style="color:var(--accent); font-weight:600;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                <span>Submit Terpilih</span>
+              </button>
+              <button class="btn secondary" type="button" data-tso-bulk-cancel>Batal</button>
+            </div>
+          </div>
           <div class="tso-table-wrap">
             {% if project_context %}
             <form class="project-filter project-filter-card" method="get" aria-label="Filter periode Work Time Project">
@@ -171,7 +237,7 @@
             </form>
             <p class="muted">Hanya data Project ini. Periode Timesheet lintas penempatan dikelola melalui Work Time global.</p>
             {% endif %}
-            <table class="tso-table"><thead><tr><th>Pegawai</th><th>Periode</th><th>Versi</th><th>Status</th><th>Aksi</th></tr></thead><tbody data-tso-timesheet-body><tr><td colspan="5" class="muted">Memuat Timesheet...</td></tr></tbody></table>
+            <table class="tso-table"><thead><tr><th style="width:40px; text-align:center;"><input type="checkbox" data-tso-select-all title="Pilih semua" style="width:16px; height:16px; margin:0; accent-color:var(--accent); cursor:pointer;" /></th><th>Pegawai</th><th>Periode</th><th>Versi</th><th>Status</th><th>Aksi</th></tr></thead><tbody data-tso-timesheet-body><tr><td colspan="6" class="muted">Memuat Timesheet...</td></tr></tbody></table>
           </div>
         </div>
 
@@ -230,6 +296,103 @@
   </form>
 </dialog>
 
+<dialog class="tso-dialog-modal" data-tso-single-modal aria-labelledby="tsoSingleModalTitle">
+  <div class="tso-dialog-body">
+    <header style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; border-bottom:1px solid var(--border); padding-bottom:14px;">
+      <div>
+        <h3 id="tsoSingleModalTitle" style="margin:0 0 4px 0; font-size:18px; font-weight:800;" data-tso-single-title>Draft Timesheet Pegawai</h3>
+        <div class="muted" style="font-size:13px;" data-tso-single-meta>Periode ...</div>
+      </div>
+      <div style="display:flex; align-items:center; gap:10px;">
+        <span data-tso-single-status></span>
+        <button class="btn secondary" type="button" data-tso-single-close aria-label="Tutup dialog" style="padding:6px 12px; font-weight:700;">&times;</button>
+      </div>
+    </header>
+
+    <div style="display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px;" data-tso-single-kpis></div>
+
+    <div data-tso-single-blockers style="display:none;"></div>
+
+    <div>
+      <h4 style="margin:6px 0 10px 0; font-size:13.5px; font-weight:750;">Rincian Kehadiran Harian</h4>
+      <div style="max-height:260px; overflow-y:auto; border:1px solid var(--border); border-radius:10px;">
+        <table class="tso-table" style="margin:0;">
+          <thead>
+            <tr>
+              <th>Tanggal</th>
+              <th>Status</th>
+              <th>Jam Masuk - Pulang</th>
+              <th>Menit Kerja</th>
+            </tr>
+          </thead>
+          <tbody data-tso-single-entries>
+            <tr><td colspan="4" class="muted">Memuat entri...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <footer style="display:flex; justify-content:flex-end; align-items:center; gap:10px; border-top:1px solid var(--border); padding-top:14px;">
+      <button class="btn secondary" type="button" data-tso-single-close>Tutup</button>
+      <button class="btn primary" type="button" data-tso-single-submit style="font-weight:700;">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        <span>Submit Timesheet</span>
+      </button>
+    </footer>
+  </div>
+</dialog>
+
+<dialog class="tso-dialog-modal tso-cohort-dialog" data-tso-cohort-modal aria-labelledby="tsoCohortModalTitle">
+  <div class="tso-dialog-body">
+    <header style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; border-bottom:1px solid var(--border); padding-bottom:14px;">
+      <div>
+        <h3 id="tsoCohortModalTitle" style="margin:0 0 4px 0; font-size:18px; font-weight:800;">Draft Matriks Timesheet — Semua Pegawai</h3>
+        <div class="muted" style="font-size:13px;" data-tso-cohort-meta>Memuat ringkasan matriks...</div>
+      </div>
+      <button class="btn secondary" type="button" data-tso-cohort-close aria-label="Tutup dialog" style="padding:6px 12px; font-weight:700;">&times;</button>
+    </header>
+
+    <div style="display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px;" data-tso-cohort-kpis>
+      <article class="tso-kpi project-kpi-summary-card"><span>Total Pegawai</span><strong data-tso-cohort-kpi="total">0</strong><span>Dalam Project</span></article>
+      <article class="tso-kpi project-kpi-summary-card"><span>Siap Submit</span><strong data-tso-cohort-kpi="ready" style="color:var(--success, #10b981);">0</strong><span>Tanpa Blocker</span></article>
+      <article class="tso-kpi project-kpi-summary-card"><span>Ada Kendala</span><strong data-tso-cohort-kpi="blocker" style="color:var(--danger, #ef4444);">0</strong><span>Perlu Perbaikan</span></article>
+      <article class="tso-kpi project-kpi-summary-card"><span>Total Jam Kerja</span><strong data-tso-cohort-kpi="hours">0 jam</strong><span>Semua Pegawai</span></article>
+    </div>
+
+    <div style="max-height:340px; overflow-y:auto; border:1px solid var(--border); border-radius:12px;">
+      <table class="tso-table" style="margin:0; width:100%;">
+        <thead>
+          <tr>
+            <th style="width:36px; text-align:center;">No</th>
+            <th>Pegawai / NIK</th>
+            <th style="text-align:center;">Hari Kerja</th>
+            <th style="text-align:center;">Hadir</th>
+            <th style="text-align:center;">Off</th>
+            <th style="text-align:center;">Cuti/Izin</th>
+            <th style="text-align:center;">Alpa</th>
+            <th style="text-align:right;">Total Jam</th>
+            <th style="text-align:center;">Status Draft</th>
+          </tr>
+        </thead>
+        <tbody data-tso-cohort-body>
+          <tr><td colspan="9" class="muted" style="text-align:center; padding:20px;">Memuat matriks...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <footer style="display:flex; justify-content:space-between; align-items:center; gap:12px; border-top:1px solid var(--border); padding-top:14px;">
+      <div class="muted" style="font-size:12px;" data-tso-cohort-footer-info>Siap submit untuk semua timesheet yang valid.</div>
+      <div style="display:flex; align-items:center; gap:10px;">
+        <button class="btn secondary" type="button" data-tso-cohort-close>Tutup</button>
+        <button class="btn primary" type="button" data-tso-cohort-submit-all style="font-weight:700;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+          <span data-tso-cohort-submit-text>Submit Semua Timesheet</span>
+        </button>
+      </div>
+    </footer>
+  </div>
+</dialog>
+
 {% if workspace_mode == "exceptions" %}<script src="{{ url_for('static', filename='js/work_time_exception_phase2.js') }}"></script>{% endif %}
 {% if workspace_mode == "reconciliation" %}<script src="{{ url_for('static', filename='js/work_time_reconciliation_phase4.js') }}"></script>{% endif %}
 
@@ -269,6 +432,10 @@
   if (root.dataset.projectApiPrefix) selectedId = Number(initialScope.get('timesheet_id') || 0) || null;
   const actionDialog = document.querySelector('[data-tso-action-dialog]');
   const actionForm = actionDialog?.querySelector('[data-tso-action-form]');
+  const singleModal = document.querySelector('[data-tso-single-modal]');
+  const cohortModal = document.querySelector('[data-tso-cohort-modal]');
+  singleModal?.querySelectorAll('[data-tso-single-close]').forEach((btn) => btn.addEventListener('click', () => singleModal.close()));
+  cohortModal?.querySelectorAll('[data-tso-cohort-close]').forEach((btn) => btn.addEventListener('click', () => cohortModal.close()));
 
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[char]));
   const statusBadge = (value) => `<span class="tso-status is-${esc(String(value || 'draft').toLowerCase())}">${esc(value || 'draft')}</span>`;
@@ -286,6 +453,48 @@
   const formatAmount = (value) => new Intl.NumberFormat('id-ID', {style:'currency',currency:'IDR',maximumFractionDigits:0}).format(Number(value || 0));
   const scopeLabel = (item) => root.dataset.projectApiPrefix ? 'Project terpilih' : [item.client_name || (item.client_id ? `Client #${item.client_id}` : 'Semua client'), item.site_name || (item.site_id ? `Site #${item.site_id}` : 'Semua site')].join(' · ');
   const priorRosterLabel = (value) => typeof value === 'object' && value ? `${value.state || 'roster'}${value.shift_id ? ` / shift #${value.shift_id}` : ''}` : (value || 'off_day');
+
+  function resolvePeriodDates(monthVal, scheme) {
+    if (!monthVal || !/^\d{4}-\d{2}$/.test(monthVal)) return { start: '', end: '' };
+    const [yearStr, monthStr] = monthVal.split('-');
+    const year = parseInt(yearStr, 10);
+    const month = parseInt(monthStr, 10);
+    if (scheme === 'MID_MONTH') {
+      let prevYear = year;
+      let prevMonth = month - 1;
+      if (prevMonth === 0) {
+        prevMonth = 12;
+        prevYear = year - 1;
+      }
+      const start = `${prevYear}-${String(prevMonth).padStart(2, '0')}-16`;
+      const end = `${year}-${String(month).padStart(2, '0')}-15`;
+      return { start, end };
+    } else {
+      const lastDay = new Date(year, month, 0).getDate();
+      const start = `${year}-${String(month).padStart(2, '0')}-01`;
+      const end = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+      return { start, end };
+    }
+  }
+
+  function updatePeriodDisplay() {
+    const monthInput = root.querySelector('#tsoMonth');
+    if (!monthInput) return;
+    const monthVal = monthInput.value;
+    const scheme = root.dataset.cutoffScheme || 'MONTH_END';
+    const bounds = resolvePeriodDates(monthVal, scheme);
+    const startInput = root.querySelector('#tsoPeriodStart');
+    const endInput = root.querySelector('#tsoPeriodEnd');
+    if (startInput) startInput.value = bounds.start;
+    if (endInput) endInput.value = bounds.end;
+    const label = root.querySelector('[data-tso-period-label]');
+    if (label) {
+      label.textContent = bounds.start && bounds.end
+        ? `${bounds.start} s/d ${bounds.end} (${scheme === 'MID_MONTH' ? 'Skema 16-15' : 'Skema 1-31'})`
+        : '';
+    }
+  }
+
   function confirmAction({title, message, submit='Konfirmasi', noteRequired=false, noteLabel='Catatan/alasan'}) {
     if (!actionDialog || !actionForm) return Promise.resolve(null);
     actionDialog.querySelector('[data-tso-action-title]').textContent = title;
@@ -307,11 +516,35 @@
     });
   }
   actionDialog?.querySelectorAll('[data-tso-action-close]').forEach((button) => button.addEventListener('click', () => actionDialog.close()));
+
   function updateKpis() {
     const counts = {total:timesheets.length,draft:0,submitted:0,approved:0};
     timesheets.forEach((item) => { if (counts[item.status] != null) counts[item.status] += 1; });
     Object.entries(counts).forEach(([key,value]) => { const node=root.querySelector(`[data-tso-kpi="${key}"]`); if(node) node.textContent=value; });
   }
+
+  function updateBulkToolbar() {
+    const bulkToolbar = root.querySelector('[data-tso-bulk-toolbar]');
+    if (!bulkToolbar) return;
+    const checked = root.querySelectorAll('[data-tso-row-checkbox]:checked');
+    const totalVisible = root.querySelectorAll('[data-tso-row-checkbox]');
+    const count = checked.length;
+    const selectAllBox = root.querySelector('[data-tso-select-all]');
+    if (selectAllBox) {
+      selectAllBox.checked = totalVisible.length > 0 && checked.length === totalVisible.length;
+      selectAllBox.indeterminate = checked.length > 0 && checked.length < totalVisible.length;
+    }
+    if (count > 0) {
+      bulkToolbar.hidden = false;
+      bulkToolbar.style.display = 'flex';
+      const badge = bulkToolbar.querySelector('[data-tso-bulk-count]');
+      if (badge) badge.textContent = `${count} dipilih`;
+    } else {
+      bulkToolbar.hidden = true;
+      bulkToolbar.style.display = 'none';
+    }
+  }
+
   function rowActions(item) {
     const actions = [`<button class="btn secondary" type="button" data-tso-detail-id="${item.id}">Detail</button>`];
     if (mode === 'overtime') {
@@ -326,20 +559,186 @@
     if (item.status === 'approved' && item.locked_at) actions.push(`<a class="btn secondary" href="${apiUrl(`/api/timesheets/${item.id}/export.csv`)}">CSV</a>`);
     return actions.join(' ');
   }
+
   function renderList() {
     const filter = root.querySelector('[data-tso-status-filter]').value;
     const rows = filter ? timesheets.filter((item) => item.status === filter) : timesheets;
-    body.innerHTML = rows.length ? rows.map((item) => `<tr><td><strong>${esc(item.employee_name || item.employee_email || `Employee #${item.employee_id}`)}</strong><br><span class="muted">${esc(item.employee_email || '')}</span></td><td>${esc(item.period_start)}<br>${esc(item.period_end)}</td><td>v${esc(item.timesheet_version)}</td><td>${statusBadge(item.status)}${item.locked_at ? '<br><small class="muted">Locked</small>' : ''}</td><td><div class="tso-actions">${rowActions(item)}</div></td></tr>`).join('') : '<tr><td colspan="5" class="muted">Belum ada Timesheet pada scope ini.</td></tr>';
+    const selectAllBox = root.querySelector('[data-tso-select-all]');
+    if (selectAllBox) { selectAllBox.checked = false; selectAllBox.indeterminate = false; }
+    updateBulkToolbar();
+    body.innerHTML = rows.length ? rows.map((item) => `<tr>
+      <td style="text-align:center; vertical-align:middle;">
+        <input type="checkbox" data-tso-row-checkbox value="${item.id}" data-status="${esc(item.status)}" style="width:16px; height:16px; margin:0; accent-color:var(--accent); cursor:pointer;" aria-label="Pilih timesheet ${esc(item.employee_name || item.id)}" />
+      </td>
+      <td><strong>${esc(item.employee_name || item.employee_email || `Employee #${item.employee_id}`)}</strong><br><span class="muted">${esc(item.employee_email || '')}</span></td>
+      <td>${esc(item.period_start)}<br>${esc(item.period_end)}</td>
+      <td>v${esc(item.timesheet_version)}</td>
+      <td>${statusBadge(item.status)}${item.locked_at ? '<br><small class="muted">Locked</small>' : ''}</td>
+      <td><div class="tso-actions">${rowActions(item)}</div></td>
+    </tr>`).join('') : '<tr><td colspan="6" class="muted">Belum ada Timesheet pada scope ini.</td></tr>';
   }
+
   async function loadTimesheets() {
     setStatus('Memuat Timesheet...');
     const params = new URLSearchParams({limit: '200'});
     if (initialScope.has('employee_id')) params.set('employee_id', initialScope.get('employee_id'));
-    if (initialScope.get('period_start')) params.set('period_start', initialScope.get('period_start'));
-    if (initialScope.get('period_end')) params.set('period_end', initialScope.get('period_end'));
-    try { timesheets = await api(`/api/timesheets?${params}`); const clientId=Number(initialScope.get('client_id') || 0); const siteId=Number(initialScope.get('site_id') || 0); if(clientId) timesheets=timesheets.filter((item)=>Number(item.client_id)===clientId); if(siteId) timesheets=timesheets.filter((item)=>Number(item.site_id)===siteId); updateKpis(); renderList(); setStatus(`${timesheets.length} Timesheet dimuat.`, true); if(selectedId) await loadDetail(selectedId); }
-    catch (error) { setStatus(error.message, false); body.innerHTML='<tr><td colspan="5" class="muted">Gagal memuat Timesheet.</td></tr>'; }
+    const startInput = root.querySelector('#tsoPeriodStart');
+    const endInput = root.querySelector('#tsoPeriodEnd');
+    const pStart = (startInput && startInput.value) ? startInput.value : initialScope.get('period_start');
+    const pEnd = (endInput && endInput.value) ? endInput.value : initialScope.get('period_end');
+    if (pStart) params.set('period_start', pStart);
+    if (pEnd) params.set('period_end', pEnd);
+    try {
+      timesheets = await api(`/api/timesheets?${params}`);
+      const clientId = Number(initialScope.get('client_id') || 0);
+      const siteId = Number(root.dataset.selectedSiteId || initialScope.get('site_id') || 0);
+      if (clientId) timesheets = timesheets.filter((item) => Number(item.client_id) === clientId);
+      if (siteId) timesheets = timesheets.filter((item) => Number(item.site_id) === siteId);
+      updateKpis();
+      renderList();
+      setStatus(`${timesheets.length} Timesheet dimuat.`, true);
+      if (selectedId) await loadDetail(selectedId, false);
+    } catch (error) {
+      setStatus(error.message, false);
+      body.innerHTML = '<tr><td colspan="6" class="muted">Gagal memuat Timesheet.</td></tr>';
+    }
   }
+
+  let activeModalTimesheet = null;
+  function openSingleModalWithData(item) {
+    if (!singleModal) return;
+    activeModalTimesheet = item;
+    const summary = item.summary || {};
+    const entries = item.entries || [];
+    const blockers = item.blockers || [];
+    singleModal.querySelector('[data-tso-single-title]').textContent = item.employee_name || item.employee_email || `Pegawai #${item.employee_id}`;
+    singleModal.querySelector('[data-tso-single-meta]').textContent = `NIK: ${item.employee_nik || '-'} · Periode: ${item.period_start} s/d ${item.period_end} · v${item.timesheet_version || 1}`;
+    singleModal.querySelector('[data-tso-single-status]').innerHTML = statusBadge(item.status || 'draft');
+
+    const kpiWrap = singleModal.querySelector('[data-tso-single-kpis]');
+    const netMins = Number(summary.net_work_minutes || 0);
+    const netHours = Math.round((netMins / 60) * 10) / 10;
+    kpiWrap.innerHTML = `
+      <article class="tso-kpi project-kpi-summary-card"><span>Hari Kerja</span><strong>${summary.scheduled_work_days || 0}</strong><span>Roster</span></article>
+      <article class="tso-kpi project-kpi-summary-card"><span>Hadir</span><strong style="color:var(--success, #10b981);">${summary.present_days || summary.attendance_days || 0}</strong><span>Hari</span></article>
+      <article class="tso-kpi project-kpi-summary-card"><span>Off / Libur</span><strong>${summary.off_days || 0}</strong><span>Hari</span></article>
+      <article class="tso-kpi project-kpi-summary-card"><span>Cuti / Izin</span><strong>${summary.leave_days || 0}</strong><span>Hari</span></article>
+      <article class="tso-kpi project-kpi-summary-card"><span>Alpa</span><strong style="color:var(--danger, #ef4444);">${summary.absent_days || 0}</strong><span>Hari</span></article>
+      <article class="tso-kpi project-kpi-summary-card"><span>Total Jam</span><strong>${netHours} jam</strong><span>${netMins} menit</span></article>
+      <article class="tso-kpi project-kpi-summary-card"><span>Terlambat</span><strong>${summary.late_minutes || 0} mnt</strong><span>Total telat</span></article>
+      <article class="tso-kpi project-kpi-summary-card"><span>Versi</span><strong>v${item.timesheet_version || 1}</strong><span>Canonical</span></article>
+    `;
+
+    const blockerWrap = singleModal.querySelector('[data-tso-single-blockers]');
+    if (blockers.length) {
+      blockerWrap.style.display = 'block';
+      blockerWrap.innerHTML = `<div class="tso-note is-error"><strong>Kendala Timesheet:</strong> ${blockers.map(b => esc(b.message || b.code || b)).join(' · ')}</div>`;
+    } else {
+      blockerWrap.style.display = 'none';
+      blockerWrap.innerHTML = '';
+    }
+
+    const entriesBody = singleModal.querySelector('[data-tso-single-entries]');
+    entriesBody.innerHTML = entries.length ? entries.map(entry => `
+      <tr>
+        <td><strong>${esc(entry.work_date)}</strong></td>
+        <td>${statusBadge(entry.attendance_status)}</td>
+        <td>${esc(entry.actual_checkin || '-')} — ${esc(entry.actual_checkout || '-')}</td>
+        <td>${esc(entry.net_work_minutes || 0)} menit</td>
+      </tr>
+    `).join('') : '<tr><td colspan="4" class="muted">Tidak ada rincian entri harian.</td></tr>';
+
+    const submitBtn = singleModal.querySelector('[data-tso-single-submit]');
+    if (submitBtn) {
+      if (item.status === 'draft' || item.status === 'rejected') {
+        submitBtn.hidden = false;
+        submitBtn.disabled = Boolean(blockers.length);
+        submitBtn.querySelector('span').textContent = 'Submit Timesheet';
+      } else {
+        submitBtn.hidden = true;
+      }
+    }
+
+    singleModal.showModal();
+  }
+
+  singleModal?.querySelector('[data-tso-single-submit]')?.addEventListener('click', async () => {
+    if (!activeModalTimesheet || !activeModalTimesheet.id) return;
+    try {
+      await api(`/api/timesheets/${activeModalTimesheet.id}/submit`, {
+        method: 'POST',
+        body: JSON.stringify({ note: 'Submit draft timesheet' }),
+      });
+      singleModal.close();
+      setStatus(`Timesheet #${activeModalTimesheet.id} berhasil disubmit.`, true);
+      await loadTimesheets();
+    } catch (err) {
+      setStatus(`Gagal submit timesheet: ${err.message}`, false);
+    }
+  });
+
+  let activeCohortData = null;
+  function openCohortModalWithData(cohortData) {
+    if (!cohortModal) return;
+    activeCohortData = cohortData;
+    cohortModal.querySelector('[data-tso-cohort-meta]').textContent = `Project: ${esc(cohortData.site_name || '#'+cohortData.site_id)} · Periode: ${cohortData.period_start} s/d ${cohortData.period_end} (${cohortData.cutoff_scheme === 'MID_MONTH' ? 'Skema 16-15' : 'Skema 1-31'})`;
+    cohortModal.querySelector('[data-tso-cohort-kpi="total"]').textContent = cohortData.total_employees;
+    cohortModal.querySelector('[data-tso-cohort-kpi="ready"]').textContent = cohortData.ready_count;
+    cohortModal.querySelector('[data-tso-cohort-kpi="blocker"]').textContent = cohortData.blocker_count;
+    cohortModal.querySelector('[data-tso-cohort-kpi="hours"]').textContent = `${cohortData.total_net_work_hours} jam`;
+
+    const cohortBody = cohortModal.querySelector('[data-tso-cohort-body]');
+    const results = cohortData.results || [];
+    cohortBody.innerHTML = results.length ? results.map((row, idx) => `
+      <tr>
+        <td style="text-align:center; font-weight:700;">${idx + 1}</td>
+        <td><strong>${esc(row.employee_name)}</strong><br><span class="muted">${esc(row.employee_nik || '-')}</span></td>
+        <td style="text-align:center;">${row.scheduled_work_days}</td>
+        <td style="text-align:center; font-weight:700; color:var(--success, #10b981);">${row.present_days}</td>
+        <td style="text-align:center;">${row.off_days}</td>
+        <td style="text-align:center;">${row.leave_days}</td>
+        <td style="text-align:center; color:${row.absent_days > 0 ? 'var(--danger, #ef4444)' : 'inherit'};">${row.absent_days}</td>
+        <td style="text-align:right; font-weight:700;">${row.net_work_hours} jam</td>
+        <td style="text-align:center;">
+          ${row.ready ? statusBadge(row.status) : `<span class="tso-status is-rejected" title="${esc(row.blockers.map(b=>b.message||b.code||b).join('; '))}">Blocker (${row.blocker_count})</span>`}
+        </td>
+      </tr>
+    `).join('') : '<tr><td colspan="9" class="muted" style="text-align:center; padding:20px;">Tidak ada pegawai pada project ini.</td></tr>';
+
+    const submitAllBtn = cohortModal.querySelector('[data-tso-cohort-submit-all]');
+    const readyToSubmit = results.filter(r => r.ready && r.timesheet_id && (r.status === 'draft' || r.status === 'rejected'));
+    if (submitAllBtn) {
+      submitAllBtn.disabled = readyToSubmit.length === 0;
+      cohortModal.querySelector('[data-tso-cohort-submit-text]').textContent = `Submit Semua Timesheet (${readyToSubmit.length})`;
+    }
+    cohortModal.querySelector('[data-tso-cohort-footer-info]').textContent = readyToSubmit.length
+      ? `${readyToSubmit.length} timesheet draft siap disubmit ke antrean approval.`
+      : `Semua timesheet (${cohortData.ready_count} siap) sudah submitted atau memiliki blocker.`;
+
+    cohortModal.showModal();
+  }
+
+  cohortModal?.querySelector('[data-tso-cohort-submit-all]')?.addEventListener('click', async () => {
+    if (!activeCohortData) return;
+    const readyRows = (activeCohortData.results || []).filter(r => r.ready && r.timesheet_id && (r.status === 'draft' || r.status === 'rejected'));
+    const ids = readyRows.map(r => r.timesheet_id);
+    if (!ids.length) {
+      setStatus('Tidak ada timesheet draft yang perlu disubmit.', false);
+      return;
+    }
+    try {
+      const res = await api('/api/timesheets/bulk-transition', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'SUBMIT', timesheet_ids: ids, note: 'Submit massal cohort timesheet' }),
+      });
+      cohortModal.close();
+      setStatus(`${res.succeeded_count} timesheet berhasil disubmit.`, true);
+      await loadTimesheets();
+    } catch (err) {
+      setStatus(`Gagal submit massal: ${err.message}`, false);
+    }
+  });
+
   function overtimeActions(item) {
     const allowed = item.allowed_actions || {};
     if (item.status === 'draft' || item.status === 'rejected') return allowed.submit === false ? '<span class="muted">Menunggu owner request.</span>' : `<button class="btn primary" data-ot-action="submit" data-id="${item.id}" type="button">Submit</button>`;
@@ -364,18 +763,23 @@
       <details><summary>Jejak audit (${history.length})</summary><div class="tso-entry-list">${history.length ? history.map((entry) => `<div class="tso-entry"><strong>${esc(entry.action)}</strong><small>${esc(entry.created_at || '')}</small><small>${esc(entry.actor_email || 'system')}</small><small>${esc(entry.from_status || '-')} → ${esc(entry.to_status || '-')}</small></div>`).join('') : '<div class="muted">Belum ada histori.</div>'}</div></details>
     </div>`;
   }
-  async function loadDetail(id) {
+  async function loadDetail(id, openModal = false) {
     selectedId = Number(id);
     if (root.dataset.projectApiPrefix && Number.isInteger(selectedId) && selectedId > 0) {
       const url = new URL(location.href);
       url.searchParams.set('timesheet_id', selectedId);
       history.replaceState(null, '', url);
     }
-    detail.hidden = false;
-    detail.closest('.tso-layout')?.classList.add('has-detail');
-    detail.innerHTML = '<div class="tso-detail-empty">Memuat detail...</div>';
+    if (detail) {
+      detail.hidden = false;
+      detail.closest('.tso-layout')?.classList.add('has-detail');
+      detail.innerHTML = '<div class="tso-detail-empty">Memuat detail...</div>';
+    }
     try {
       const item = await api(`/api/timesheets/${id}`);
+      if (openModal && mode === 'timesheet') {
+        openSingleModalWithData(item);
+      }
       const overtime = mode === 'overtime' ? await api(`/api/overtime/requests?timesheet_id=${id}&limit=200`) : [];
       const overtimePeriod = mode === 'overtime' ? await api(`/api/overtime/periods/${id}`) : null;
       const entries = item.entries || [];
@@ -383,10 +787,12 @@
       const overtimePanel = mode === 'overtime' ? `<div class="tso-form"><h3>Overtime request</h3><div data-tso-ot-list>${overtimeRows.length ? overtimeRows.map((ot) => `<article class="tso-entry"><strong>${esc(ot.work_date)} · ${esc(ot.requested_minutes)} menit</strong>${statusBadge(ot.status)}<small>${esc(ot.reason || '-')}</small>${sourcePanel(ot)}<div class="tso-actions">${overtimeActions(ot)}</div></article>`).join('') : '<div class="muted">Belum ada request Overtime.</div>'}</div>
         <form data-tso-ot-form class="tso-form-grid"><input type="hidden" name="timesheet_id" value="${item.id}"><div class="tso-field"><label>Tanggal kerja</label><input class="input" type="date" name="work_date" min="${esc(item.period_start)}" max="${esc(item.period_end)}" required></div><div class="tso-field"><label>Menit diminta</label><input class="input" type="number" name="requested_minutes" min="1" required></div><div class="tso-field" style="grid-column:1/-1"><label>Alasan</label><input class="input" name="reason" required></div><label class="check"><input type="checkbox" name="submit" value="1" checked> Langsung submit</label><div><button class="btn primary" type="submit">Buat Overtime</button></div></form>
         <div class="tso-form"><h3>Status periode Overtime</h3><div data-tso-period-status>${statusBadge(overtimePeriod?.status || 'open')}<small>${overtimePeriod?.locked_at ? `Locked ${esc(overtimePeriod.locked_at)}` : 'Belum dikunci'}</small></div><div class="tso-actions">${overtimePeriod?.status === 'locked' ? `<button class="btn secondary" type="button" data-tso-period-action="reopen" data-id="${item.id}">Reopen periode</button>` : `<button class="btn primary" type="button" data-tso-period-action="lock" data-id="${item.id}">Lock periode Overtime</button>`}</div></div></div>` : '';
-      detail.innerHTML = `<div class="tso-card-head"><div><h3>${esc(item.employee_name || item.employee_email)}</h3><div class="muted">${esc(item.period_start)} — ${esc(item.period_end)}</div></div>${statusBadge(item.status)}</div>
-        <div class="tso-detail-grid"><div><span>Net work</span><strong>${esc(item.summary?.net_work_minutes || 0)} menit</strong></div><div><span>Attendance days</span><strong>${esc(item.summary?.attendance_days || item.summary?.present_days || 0)}</strong></div><div><span>Late</span><strong>${esc(item.summary?.late_minutes || 0)} menit</strong></div><div><span>Version</span><strong>v${esc(item.timesheet_version)}</strong></div></div>
-        <h3>Entry harian</h3><div class="tso-entry-list">${entries.length ? entries.map((entry) => `<article class="tso-entry"><strong>${esc(entry.work_date)}</strong>${statusBadge(entry.attendance_status)}<small>${esc(entry.actual_checkin || '-')} — ${esc(entry.actual_checkout || '-')}</small><small>${esc(entry.net_work_minutes || 0)} menit</small></article>`).join('') : '<div class="muted">Tidak ada entry.</div>'}</div>${overtimePanel}`;
-    } catch (error) { detail.innerHTML=`<div class="tso-detail-empty">${esc(error.message)}</div>`; }
+      if (detail) {
+        detail.innerHTML = `<div class="tso-card-head"><div><h3>${esc(item.employee_name || item.employee_email)}</h3><div class="muted">${esc(item.period_start)} — ${esc(item.period_end)}</div></div>${statusBadge(item.status)}</div>
+          <div class="tso-detail-grid"><div><span>Net work</span><strong>${esc(item.summary?.net_work_minutes || 0)} menit</strong></div><div><span>Attendance days</span><strong>${esc(item.summary?.attendance_days || item.summary?.present_days || 0)}</strong></div><div><span>Late</span><strong>${esc(item.summary?.late_minutes || 0)} menit</strong></div><div><span>Version</span><strong>v${esc(item.timesheet_version)}</strong></div></div>
+          <h3>Entry harian</h3><div class="tso-entry-list">${entries.length ? entries.map((entry) => `<article class="tso-entry"><strong>${esc(entry.work_date)}</strong>${statusBadge(entry.attendance_status)}<small>${esc(entry.actual_checkin || '-')} — ${esc(entry.actual_checkout || '-')}</small><small>${esc(entry.net_work_minutes || 0)} menit</small></article>`).join('') : '<div class="muted">Tidak ada entry.</div>'}</div>${overtimePanel}`;
+      }
+    } catch (error) { if (detail) detail.innerHTML=`<div class="tso-detail-empty">${esc(error.message)}</div>`; }
   }
   function renderCoveragePolicies() {
     const list = root.querySelector('[data-tso-coverage-policy-list]');
@@ -424,7 +830,7 @@
     }
   }
   root.addEventListener('click', async (event) => {
-    const detailButton = event.target.closest('[data-tso-detail-id]'); if(detailButton) return loadDetail(detailButton.dataset.tsoDetailId);
+    const detailButton = event.target.closest('[data-tso-detail-id]'); if(detailButton) return loadDetail(detailButton.dataset.tsoDetailId, true);
     const transition = event.target.closest('[data-tso-transition]');
     if (transition) { const action=transition.dataset.tsoTransition; const note=action==='reject' ? prompt('Alasan reject Timesheet:') : ''; if(action==='reject' && !note) return; try { await api(`/api/timesheets/${transition.dataset.id}/${action}`,{method:'POST',body:JSON.stringify({note})}); await loadTimesheets(); } catch(error){setStatus(error.message,false);} return; }
     const otAction = event.target.closest('[data-ot-action]');
@@ -437,34 +843,168 @@
     if (openRequest) return loadDetail(openRequest.dataset.tsoOpenRequest);
   });
   detail.addEventListener('submit', async (event) => { const form=event.target.closest('[data-tso-ot-form]'); if(!form)return; event.preventDefault(); const data=jsonForm(form); data.requested_minutes=Number(data.requested_minutes); data.timesheet_id=Number(data.timesheet_id); data.submit=data.submit==='1'; try { await api('/api/overtime/requests',{method:'POST',body:JSON.stringify(data)}); setStatus('Overtime request tersimpan.',true); await loadDetail(selectedId); } catch(error){setStatus(error.message,false);} });
+
+  // Bulk Checkbox handlers
+  root.querySelector('[data-tso-select-all]')?.addEventListener('change', (e) => {
+    const checked = e.target.checked;
+    root.querySelectorAll('[data-tso-row-checkbox]').forEach((cb) => { cb.checked = checked; });
+    updateBulkToolbar();
+  });
+
+  root.addEventListener('change', (e) => {
+    if (e.target.matches('[data-tso-row-checkbox]')) {
+      updateBulkToolbar();
+    }
+  });
+
+  root.querySelector('[data-tso-bulk-approve]')?.addEventListener('click', async () => {
+    const checked = Array.from(root.querySelectorAll('[data-tso-row-checkbox]:checked'));
+    if (!checked.length) return;
+    const submittedBoxes = checked.filter(cb => cb.dataset.status === 'submitted');
+    if (!submittedBoxes.length) {
+      setStatus('Pilih timesheet yang berstatus submitted untuk diapprove.', false);
+      return;
+    }
+    const ids = submittedBoxes.map(cb => Number(cb.value));
+    const confirmed = await confirmAction({
+      title: 'Approve Timesheet Terpilih',
+      message: `Yakin ingin menyetujui ${ids.length} timesheet terpilih yang berstatus submitted?`,
+      submit: 'Approve Semua',
+      noteRequired: false,
+    });
+    if (confirmed === null) return;
+    setStatus('Menyetujui timesheet terpilih...');
+    try {
+      const res = await api('/api/timesheets/bulk-transition', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'APPROVE', timesheet_ids: ids, note: 'Bulk approve admin' }),
+      });
+      if (res.failed_count > 0) {
+        setStatus(`${res.succeeded_count} timesheet diapprove, ${res.failed_count} gagal: ${res.failed.map(f => f.reason).join(', ')}`, false);
+      } else {
+        setStatus(`${res.succeeded_count} timesheet berhasil diapprove.`, true);
+      }
+      await loadTimesheets();
+    } catch (err) {
+      setStatus(`Gagal bulk approve: ${err.message}`, false);
+    }
+  });
+
+  root.querySelector('[data-tso-bulk-submit]')?.addEventListener('click', async () => {
+    const checked = Array.from(root.querySelectorAll('[data-tso-row-checkbox]:checked'));
+    if (!checked.length) return;
+    const draftBoxes = checked.filter(cb => cb.dataset.status === 'draft' || cb.dataset.status === 'rejected');
+    if (!draftBoxes.length) {
+      setStatus('Pilih timesheet yang berstatus draft atau rejected untuk disubmit.', false);
+      return;
+    }
+    const ids = draftBoxes.map(cb => Number(cb.value));
+    const confirmed = await confirmAction({
+      title: 'Submit Timesheet Terpilih',
+      message: `Submit ${ids.length} timesheet draft/rejected terpilih ke antrean approval?`,
+      submit: 'Submit Semua',
+      noteRequired: false,
+    });
+    if (confirmed === null) return;
+    setStatus('Menyubmit timesheet terpilih...');
+    try {
+      const res = await api('/api/timesheets/bulk-transition', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'SUBMIT', timesheet_ids: ids, note: 'Bulk submit admin' }),
+      });
+      setStatus(`${res.succeeded_count} timesheet berhasil disubmit.`, true);
+      await loadTimesheets();
+    } catch (err) {
+      setStatus(`Gagal bulk submit: ${err.message}`, false);
+    }
+  });
+
+  root.querySelector('[data-tso-bulk-cancel]')?.addEventListener('click', () => {
+    root.querySelectorAll('[data-tso-row-checkbox]').forEach((cb) => { cb.checked = false; });
+    const selectAllBox = root.querySelector('[data-tso-select-all]');
+    if (selectAllBox) { selectAllBox.checked = false; selectAllBox.indeterminate = false; }
+    updateBulkToolbar();
+  });
+
   const generateForm = root.querySelector('[data-tso-generate-form]');
-  if (generateForm && root.dataset.projectApiPrefix) {
+  if (generateForm && (root.dataset.projectApiPrefix || root.dataset.selectedSiteId)) {
     let employeeLoad = 0;
     const refreshEmployees = async () => {
       const generation = ++employeeLoad;
       const select = generateForm.elements.employee_id;
+      if (!select) return;
       select.disabled = true;
       select.innerHTML = '<option value="">Memuat pegawai Project...</option>';
       try {
-        const params = new URLSearchParams({period_start: generateForm.elements.period_start.value, period_end: generateForm.elements.period_end.value});
+        const pStart = root.querySelector('#tsoPeriodStart')?.value || '';
+        const pEnd = root.querySelector('#tsoPeriodEnd')?.value || '';
+        const params = new URLSearchParams({ period_start: pStart, period_end: pEnd });
+        const siteId = root.dataset.selectedSiteId;
+        if (siteId) params.set('site_id', siteId);
         const employees = await api('/api/work-time/employees?' + params);
         if (generation !== employeeLoad) return;
-        select.innerHTML = '<option value="">Pilih pegawai</option>' + employees.map((employee) => `<option value="${employee.id}">${esc(employee.name || employee.email)}</option>`).join('');
+        select.innerHTML = '<option value="ALL">Semua Pegawai (Project Terpilih)</option><option value="">-- Pilih pegawai individual --</option>' + employees.map((employee) => `<option value="${employee.id}">${esc(employee.name || employee.email)}</option>`).join('');
         select.disabled = false;
       } catch (error) { if (generation === employeeLoad) setStatus(error.message, false); }
     };
-    ['period_start', 'period_end'].forEach((key) => {
-      generateForm.elements[key].value = initialScope.get(key) || '';
-      generateForm.elements[key].addEventListener('change', refreshEmployees);
-    });
   }
-  root.querySelector('[data-tso-generate-form]')?.addEventListener('submit', async (event) => { event.preventDefault(); const data=jsonForm(event.currentTarget); data.employee_id=Number(data.employee_id); try { const item=await api('/api/timesheets/generate',{method:'POST',body:JSON.stringify(data)}); setStatus(item.idempotent ? 'Timesheet periode tersebut sudah tersedia.' : 'Timesheet berhasil dibuat.',true); await loadTimesheets(); if(item.id) await loadDetail(item.id); } catch(error){setStatus(error.message,false);} });
+
+  root.querySelector('[data-tso-generate-form]')?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const data = jsonForm(event.currentTarget);
+    const empVal = data.employee_id;
+    const monthVal = data.month || (root.querySelector('#tsoMonth') ? root.querySelector('#tsoMonth').value : '');
+    const pStart = data.period_start || (root.querySelector('#tsoPeriodStart') ? root.querySelector('#tsoPeriodStart').value : '');
+    const pEnd = data.period_end || (root.querySelector('#tsoPeriodEnd') ? root.querySelector('#tsoPeriodEnd').value : '');
+
+    if (empVal === 'ALL') {
+      const siteId = Number(root.dataset.selectedSiteId || initialScope.get('site_id') || 0);
+      if (!siteId) {
+        setStatus('Pilih Project pada filter lokasi di atas terlebih dahulu untuk generate semua pegawai.', false);
+        return;
+      }
+      setStatus('Mengenerate timesheet semua pegawai project...');
+      try {
+        const cohortData = await api('/api/timesheets/generate-cohort', {
+          method: 'POST',
+          body: JSON.stringify({ site_id: siteId, month: monthVal, period_start: pStart, period_end: pEnd }),
+        });
+        setStatus(`Matriks timesheet selesai diproses (${cohortData.ready_count} siap, ${cohortData.blocker_count} kendala).`, true);
+        openCohortModalWithData(cohortData);
+        await loadTimesheets();
+      } catch (error) {
+        setStatus(error.message, false);
+      }
+    } else {
+      data.employee_id = Number(empVal);
+      setStatus('Mengenerate timesheet pegawai...');
+      try {
+        const item = await api('/api/timesheets/generate', {
+          method: 'POST',
+          body: JSON.stringify(data),
+        });
+        setStatus(item.idempotent ? 'Timesheet periode tersebut sudah tersedia.' : 'Timesheet berhasil dibuat.', true);
+        openSingleModalWithData(item);
+        await loadTimesheets();
+      } catch (error) {
+        setStatus(error.message, false);
+      }
+    }
+  });
+
   root.querySelector('[data-tso-policy-form]')?.addEventListener('submit', async (event) => { event.preventDefault(); const data=jsonForm(event.currentTarget); ['minimum_eligible_minutes','rounding_minutes','maximum_daily_minutes','weekday_multiplier','rest_day_multiplier','holiday_multiplier'].forEach((key)=>data[key]=Number(data[key])); try { await api('/api/overtime/policies',{method:'POST',body:JSON.stringify(data)}); setStatus('Overtime Policy berhasil disimpan.',true); await loadCoverageWorkspace(); } catch(error){setStatus(error.message,false);} });
   root.querySelector('[data-tso-coverage-policy-form]')?.addEventListener('submit', async (event) => { event.preventDefault(); const data=jsonForm(event.currentTarget); const parent=parentPolicies.find((item)=>Number(item.id)===Number(data.overtime_policy_id)); if(!parent){setStatus('Parent Overtime policy wajib dipilih.',false);return;} data.overtime_policy_id=Number(data.overtime_policy_id); data.client_id=parent.client_id || null; data.site_id=parent.site_id || null; data.maximum_work_minutes=Number(data.maximum_work_minutes); data.maximum_consecutive_work_days=Number(data.maximum_consecutive_work_days); if(data.minimum_rest_hours) data.minimum_rest_hours=Number(data.minimum_rest_hours); else delete data.minimum_rest_hours; try { await api('/api/overtime/coverage-policies',{method:'POST',body:JSON.stringify(data)}); setStatus('Policy kompensasi penggantian berhasil disimpan.',true); await loadCoverageWorkspace(); } catch(error){setStatus(error.message,false);} });
   root.querySelectorAll('[data-tso-refresh]').forEach((button) => button.addEventListener('click', loadTimesheets));
   root.querySelector('[data-tso-coverage-refresh]')?.addEventListener('click', loadCoverageWorkspace);
   root.querySelector('[data-tso-status-filter]').addEventListener('change', renderList);
-  const today=new Date(); const defaultEnd=today.toISOString().slice(0,10); const defaultStart=new Date(today.getFullYear(),today.getMonth(),1).toISOString().slice(0,10); const start=initialScope.get('period_start') || defaultStart; const end=initialScope.get('period_end') || defaultEnd; if(root.querySelector('#tsoStart')) root.querySelector('#tsoStart').value=start; if(root.querySelector('#tsoEnd')) root.querySelector('#tsoEnd').value=end; root.querySelectorAll('[name="effective_from"]').forEach((input)=>input.value=start); if(mode==='overtime') root.querySelector('[data-tso-status-filter]').value='approved';
+
+  updatePeriodDisplay();
+  root.querySelector('#tsoMonth')?.addEventListener('change', () => {
+    updatePeriodDisplay();
+    loadTimesheets();
+  });
+
+  const today=new Date(); const defaultEnd=today.toISOString().slice(0,10); const defaultStart=new Date(today.getFullYear(),today.getMonth(),1).toISOString().slice(0,10); const start=initialScope.get('period_start') || defaultStart; const end=initialScope.get('period_end') || defaultEnd; root.querySelectorAll('[name="effective_from"]').forEach((input)=>input.value=start); if(mode==='overtime') root.querySelector('[data-tso-status-filter]').value='approved';
   const initialize = async () => {
     if (root.dataset.projectApiPrefix && initialScope.get('request_id')) {
       try { const item = await api('/api/overtime/requests/' + encodeURIComponent(initialScope.get('request_id'))); selectedId = item.timesheet_id; }

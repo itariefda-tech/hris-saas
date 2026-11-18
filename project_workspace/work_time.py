@@ -99,6 +99,8 @@ def register(app, owner):
     # Explicit aliases preserve canonical HTTP methods, permissions, routing, and writers.
     endpoints = (
         ("timesheet_generate", "/timesheets/generate", ("POST",)),
+        ("timesheet_generate_cohort", "/timesheets/generate-cohort", ("POST",)),
+        ("timesheet_bulk_transition", "/timesheets/bulk-transition", ("POST",)),
         ("timesheet_list", "/timesheets", ("GET",)),
         ("timesheet_detail", "/timesheets/<int:timesheet_id>", ("GET",)),
         ("timesheet_export_csv", "/timesheets/<int:timesheet_id>/export.csv", ("GET",)),

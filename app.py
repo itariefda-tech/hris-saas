@@ -7519,11 +7519,27 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Employee tidak ditemukan."), 404
         if not _approver_can_handle(user, employee.get("email") or ""):
             return _json_forbidden()
+
+        period_start = data.get("period_start")
+        period_end = data.get("period_end")
+        month = str(data.get("month") or "").strip()
+        site_id = (
+            int(project_work_time_adapter.context().site_id)
+            if project_work_time_adapter.context()
+            else int(data.get("site_id") or (employee.get("site_id") or 0))
+        )
+        site = _get_site_by_id(site_id) if site_id else None
+        cutoff_scheme = _normalize_payroll_schedule(_row_get(site, "payroll_cutoff_scheme") if site else None)
+        if month and (not period_start or not period_end):
+            pinfo = _payroll_period_info(month, cutoff_scheme)
+            period_start = pinfo["period_start"]
+            period_end = pinfo["period_end"]
+
         try:
             payload = _canonical_timesheet_generate(
                 employee_id=employee_id,
-                period_start=data.get("period_start"),
-                period_end=data.get("period_end"),
+                period_start=period_start,
+                period_end=period_end,
                 actor=user,
                 **project_work_time_adapter.scope_kwargs(),
             )
@@ -7531,9 +7547,179 @@ def create_app() -> Flask:
             return _json_forbidden()
         except ValueError as exc:
             return jsonify(ok=False, message=str(exc), reason=str(exc)), 409
+        if isinstance(payload, dict):
+            payload["employee_name"] = employee.get("name") or employee.get("email")
+            payload["employee_email"] = employee.get("email")
+            payload["employee_nik"] = employee.get("nik") or "-"
         if payload.get("blocker_count"):
             return jsonify(ok=False, message="Timesheet belum siap dibuat.", data=payload), 409
         return jsonify(ok=True, data=payload), 201 if not payload.get("idempotent") else 200
+
+    @app.route("/api/timesheets/generate-cohort", methods=["POST"])
+    def timesheet_generate_cohort():
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        data = project_work_time_adapter.request_data(sys.modules[__name__])
+        site_id = (
+            int(project_work_time_adapter.context().site_id)
+            if project_work_time_adapter.context()
+            else int(data.get("site_id") or 0)
+        )
+        if not site_id:
+            return jsonify(ok=False, message="Project/Site wajib dipilih untuk generate semua pegawai."), 400
+
+        site = _get_site_by_id(site_id)
+        if not site:
+            return jsonify(ok=False, message="Project/Site tidak ditemukan."), 404
+
+        cutoff_scheme = _normalize_payroll_schedule(_row_get(site, "payroll_cutoff_scheme"))
+        month = str(data.get("month") or "").strip()
+        period_start = data.get("period_start")
+        period_end = data.get("period_end")
+
+        if month and (not period_start or not period_end):
+            pinfo = _payroll_period_info(month, cutoff_scheme)
+            period_start = pinfo["period_start"]
+            period_end = pinfo["period_end"]
+
+        if not period_start or not period_end:
+            return jsonify(ok=False, message="Periode atau bulan tidak valid."), 400
+
+        employees = _list_employees_by_site(site_id)
+        client_scope = _client_admin_client_id(user)
+        if client_scope:
+            employees = [
+                e for e in employees
+                if int(e.get("client_id") or 0) == int(client_scope)
+                or _approver_can_handle(user, e.get("email") or "")
+            ]
+        employees = [e for e in employees if int(e.get("is_active") or 0) == 1]
+        employees.sort(key=lambda x: (x.get("name") or x.get("email") or "").lower())
+
+        results = []
+        for emp in employees:
+            emp_id = int(emp["id"])
+            emp_name = emp.get("name") or emp.get("email") or f"Pegawai #{emp_id}"
+            emp_nik = emp.get("nik") or "-"
+            try:
+                payload = _canonical_timesheet_generate(
+                    employee_id=emp_id,
+                    period_start=period_start,
+                    period_end=period_end,
+                    actor=user,
+                    project_site_id=site_id,
+                )
+                if payload.get("blocker_count"):
+                    results.append({
+                        "employee_id": emp_id,
+                        "employee_name": emp_name,
+                        "employee_nik": emp_nik,
+                        "timesheet_id": None,
+                        "status": "blocked",
+                        "ready": False,
+                        "blocker_count": payload.get("blocker_count"),
+                        "blockers": payload.get("blockers") or [],
+                        "summary": {},
+                    })
+                else:
+                    ts_id = payload.get("id")
+                    summary = payload.get("summary") or {}
+                    status = payload.get("status") or "draft"
+                    results.append({
+                        "employee_id": emp_id,
+                        "employee_name": emp_name,
+                        "employee_nik": emp_nik,
+                        "timesheet_id": ts_id,
+                        "status": status,
+                        "ready": True,
+                        "idempotent": bool(payload.get("idempotent")),
+                        "summary": summary,
+                    })
+            except Exception as exc:
+                results.append({
+                    "employee_id": emp_id,
+                    "employee_name": emp_name,
+                    "employee_nik": emp_nik,
+                    "timesheet_id": None,
+                    "status": "error",
+                    "ready": False,
+                    "message": str(exc),
+                    "summary": {},
+                })
+
+        return jsonify(
+            ok=True,
+            data={
+                "site_id": site_id,
+                "site_name": site.get("name") or f"Site #{site_id}",
+                "period_start": period_start,
+                "period_end": period_end,
+                "cutoff_scheme": cutoff_scheme,
+                "total_employees": len(employees),
+                "generated_count": len([r for r in results if r["ready"]]),
+                "blocked_count": len([r for r in results if not r["ready"]]),
+                "items": results,
+            }
+        ), 200
+
+    @app.route("/api/timesheets/bulk-transition", methods=["POST"])
+    def timesheet_bulk_transition():
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin", "client_supervisor"})
+        if forbidden:
+            return forbidden
+        data = project_work_time_adapter.request_data(sys.modules[__name__])
+        action = str(data.get("action") or "").strip().upper()
+        if action not in {"SUBMIT", "APPROVE", "REJECT"}:
+            return jsonify(ok=False, message="Aksi bulk tidak valid."), 400
+        raw_ids = data.get("timesheet_ids") or []
+        note = data.get("note") or f"Bulk {action.lower()}"
+
+        timesheet_ids = []
+        for val in raw_ids:
+            try:
+                timesheet_ids.append(int(val))
+            except (ValueError, TypeError):
+                pass
+        if not timesheet_ids:
+            return jsonify(ok=False, message="Tidak ada timesheet yang dipilih."), 400
+
+        succeeded = []
+        failed = []
+        for ts_id in timesheet_ids:
+            try:
+                existing = _get_timesheet(ts_id, actor=user)
+                if not existing:
+                    failed.append({"id": ts_id, "reason": "Timesheet tidak ditemukan."})
+                    continue
+                if action in {"APPROVE", "REJECT"} and not _approver_can_handle(user, existing.get("employee_email") or ""):
+                    failed.append({"id": ts_id, "reason": "Bukan wewenang approver."})
+                    continue
+                conn = _db_connect()
+                try:
+                    if action == "APPROVE" and _timesheet_has_active_routing_with_conn(conn, ts_id):
+                        failed.append({"id": ts_id, "reason": "Wajib melalui Approval Routing."})
+                        continue
+                finally:
+                    conn.close()
+                res = _transition_timesheet(ts_id, action=action, actor=user, note=note)
+                succeeded.append({"id": ts_id, "status": res.get("status")})
+            except Exception as exc:
+                failed.append({"id": ts_id, "reason": str(exc)})
+
+        return jsonify(
+            ok=True,
+            data={
+                "action": action,
+                "total": len(timesheet_ids),
+                "succeeded_count": len(succeeded),
+                "succeeded": succeeded,
+                "failed_count": len(failed),
+                "failed": failed,
+            }
+        ), 200
 
     @app.route("/api/work-time/exceptions", methods=["GET"])
     def work_time_exception_list():
@@ -95369,6 +95555,23 @@ def admin_bp() -> Blueprint:
             if allowed_site_ids and selected_site_id not in allowed_site_ids:
                 selected_site_id = None
 
+        payroll_cutoff_scheme = "MONTH_END"
+        selected_site = None
+        if project_context and getattr(project_context, "site", None):
+            selected_site = project_context.site
+        elif selected_site_id:
+            selected_site = _get_site_by_id(selected_site_id)
+        if selected_site:
+            payroll_cutoff_scheme = _normalize_payroll_schedule(
+                _row_get(selected_site, "payroll_cutoff_scheme")
+            )
+        raw_month = request.args.get("month") or request.args.get("period")
+        if raw_month and re.fullmatch(r"\d{4}-\d{2}", raw_month.strip()):
+            current_month = raw_month.strip()
+        else:
+            current_month = _today_key()[:7]
+        period_info = _payroll_period_info(current_month, payroll_cutoff_scheme)
+
         work_time_period = None
         work_time_tab_urls = {}
         if project_context:
@@ -95419,6 +95622,9 @@ def admin_bp() -> Blueprint:
             work_time_clients=work_time_clients,
             work_time_sites=work_time_sites,
             selected_site_id=selected_site_id,
+            payroll_cutoff_scheme=payroll_cutoff_scheme,
+            current_month=current_month,
+            period_info=period_info,
         )
 
     @bp.route("/timesheets", methods=["GET"])

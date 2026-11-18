@@ -38,7 +38,10 @@ def test_admin_timesheet_overtime_ui_is_available_in_hr_management(tmp_path, mon
     assert "Work Time" in timesheet_html
     assert "Work Time" in overtime_html
     assert "data-tso-generate-form" in timesheet_html
-    assert 'grid-template-columns:minmax(220px,1.4fr) repeat(2,minmax(150px,.7fr)) repeat(2,max-content)' in timesheet_html
+    assert 'grid-template-columns:minmax(240px,1.4fr) minmax(200px,1fr) max-content' in timesheet_html
+    assert "data-tso-bulk-toolbar" in timesheet_html
+    assert "data-tso-single-modal" in timesheet_html
+    assert "data-tso-cohort-modal" in timesheet_html
     assert '<button class="btn secondary" type="button" data-tso-refresh>Refresh</button>' in timesheet_html
     assert "Refresh daftar" not in timesheet_html
     assert '<form class="tso-form-grid" data-tso-policy-form>' not in timesheet_html
@@ -144,5 +147,49 @@ def test_admin_timesheet_employee_list_filtered_by_site(tmp_path, monkeypatch):
         html_20 = resp_20.get_data(as_text=True)
         assert 'Pegawai Site Duapuluh' in html_20
         assert 'Pegawai Site Sepuluh' not in html_20
+
+
+def test_timesheet_month_picker_and_bulk_transition(tmp_path, monkeypatch):
+    timesheet, actor = _prepare_ds4(tmp_path, monkeypatch)
+    # Reset status to draft for testing bulk transitions
+    conn = presensi._db_connect()
+    conn.execute("UPDATE timesheets SET status = 'draft', locked_at = NULL WHERE id = ?", (timesheet["id"],))
+    conn.commit()
+    conn.close()
+
+    monkeypatch.setattr(presensi, "_current_user", lambda: actor)
+    monkeypatch.setattr(presensi, "_company_profile_onboarding_gate_denial", lambda *_args, **_kwargs: None)
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        with client.session_transaction() as session:
+            session["user"] = {"id": actor.id, "role": actor.role, "email": actor.email}
+            session["csrf_token"] = "test-csrf"
+
+        headers = {"X-CSRF-Token": "test-csrf"}
+
+        # Bulk transition SUBMIT
+        resp_bulk_submit = client.post(
+            "/api/timesheets/bulk-transition",
+            json={"action": "SUBMIT", "timesheet_ids": [timesheet["id"]]},
+            headers=headers,
+        )
+        assert resp_bulk_submit.status_code == 200
+        data_submit = resp_bulk_submit.get_json()["data"]
+        assert data_submit["succeeded_count"] == 1
+        assert data_submit["succeeded"][0]["status"] == "submitted"
+
+        # Bulk transition APPROVE
+        resp_bulk_approve = client.post(
+            "/api/timesheets/bulk-transition",
+            json={"action": "APPROVE", "timesheet_ids": [timesheet["id"]]},
+            headers=headers,
+        )
+        assert resp_bulk_approve.status_code == 200
+        data_approve = resp_bulk_approve.get_json()["data"]
+        assert data_approve["succeeded_count"] == 1
+        assert data_approve["succeeded"][0]["status"] == "approved"
+
 
 
