@@ -97,12 +97,58 @@
     border-color: color-mix(in srgb, var(--border) 80%, transparent) !important;
   }
   .tso-toolbar { grid-template-columns:minmax(240px,1.4fr) minmax(200px,1fr) max-content; }
-  .project-form-card {
-    padding: 14px 18px !important;
+  .project-form-card.work-rules-project-filter-panel {
+    padding: 0 !important;
+    border-radius: 16px !important;
+    overflow: hidden !important;
+    margin-bottom: 20px !important;
   }
-  .project-form-card .tso-card-head {
-    margin: -14px -18px 12px -18px !important;
-    padding: 10px 18px !important;
+  .project-form-card .exec-card__header {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    padding: 11px 18px !important;
+    margin: 0 !important;
+    border-bottom: 1.5px solid rgba(37, 99, 235, 0.28) !important;
+    background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.25) 100%) !important;
+    border-radius: 16px 16px 0 0 !important;
+    box-sizing: border-box !important;
+  }
+  html[data-theme="light"] .project-form-card .exec-card__header {
+    background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important;
+    border-bottom: 1.5px solid #bfdbfe !important;
+  }
+  .project-form-card .exec-card__title-wrap {
+    display: flex !important;
+    align-items: center !important;
+    gap: 14px !important;
+  }
+  .project-form-card .exec-card__title {
+    margin: 0 !important;
+    font-size: 15px !important;
+    font-weight: 800 !important;
+    letter-spacing: -0.01em !important;
+    color: var(--text) !important;
+  }
+  html[data-theme="light"] .project-form-card .exec-card__title {
+    color: #0f172a !important;
+  }
+  .project-form-card .exec-card__subtitle {
+    margin: 3px 0 0 !important;
+    font-size: 12px !important;
+    line-height: 1.45 !important;
+    color: var(--muted) !important;
+  }
+  html[data-theme="light"] .project-form-card .exec-card__subtitle {
+    color: #64748b !important;
+  }
+  .project-form-card .exec-badge-pill {
+    margin-left: auto !important;
+    flex-shrink: 0 !important;
+  }
+  .project-form-card .exec-card__body {
+    padding: 13px 18px !important;
+    box-sizing: border-box !important;
   }
   .project-form-card .tso-toolbar {
     display: grid !important;
@@ -128,6 +174,14 @@
     margin-left: auto !important;
   }
   @media (max-width: 600px) {
+    .project-form-card .exec-card__header {
+      flex-direction: column !important;
+      align-items: flex-start !important;
+      gap: 10px !important;
+    }
+    .project-form-card .exec-badge-pill {
+      margin-left: 0 !important;
+    }
     .project-form-card .tso-toolbar {
       grid-template-columns: 1fr !important;
     }
@@ -321,41 +375,57 @@
       </section>
       {% else %}
       {% if workspace_mode == "timesheet" %}
-      <section class="tso-card project-form-card">
-        <div class="tso-card-head">
-          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-            <h3 style="margin:0;">Generate Canonical Timesheet</h3>
-            <span class="badge" data-tso-period-label style="display:{% if period_info and period_info.period_start and period_info.period_end %}inline-flex{% else %}none{% endif %}; align-items:center; font-size:11.5px; font-weight:700; padding:2px 10px; border-radius:20px; background:color-mix(in srgb, var(--accent) 12%, var(--panel)); color:var(--accent); border:1px solid color-mix(in srgb, var(--accent) 30%, transparent);">
-              {% if period_info and period_info.period_start and period_info.period_end %}{{ period_info.period_start }} s/d {{ period_info.period_end }} ({{ 'Skema 16-15' if payroll_cutoff_scheme == 'MID_MONTH' else 'Skema 1-31' }}){% endif %}
-            </span>
-            <div class="muted" style="width:100%;">Sumber wajib Attendance Calculation final pada periode yang sama.</div>
+      <section class="card exec-card work-rules-project-filter-panel tso-card project-form-card" aria-label="Generate Canonical Timesheet">
+        <header class="exec-card__header exec-card__header--blue project-scope-header tso-card-head">
+          <div class="exec-card__title-wrap">
+            <div class="exec-card__icon exec-card__icon--blue">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+                <line x1="16" y1="2" x2="16" y2="6"/>
+                <line x1="8" y1="2" x2="8" y2="6"/>
+                <line x1="3" y1="10" x2="21" y2="10"/>
+              </svg>
+            </div>
+            <div>
+              <h3 class="exec-card__title">Generate Canonical Timesheet</h3>
+              <p class="exec-card__subtitle">Sumber wajib Attendance Calculation final pada periode yang sama.</p>
+            </div>
           </div>
+          <div class="exec-badge-pill exec-badge-pill--blue" data-tso-period-label style="display:{% if period_info and period_info.period_start and period_info.period_end %}inline-flex{% else %}none{% endif %}; margin-left:auto;">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"/>
+              <polyline points="12 6 12 12 16 14"/>
+            </svg>
+            <span data-tso-period-label-text>{% if period_info and period_info.period_start and period_info.period_end %}{{ period_info.period_start }} s/d {{ period_info.period_end }} ({{ 'Skema 16-15' if payroll_cutoff_scheme == 'MID_MONTH' else 'Skema 1-31' }}){% endif %}</span>
+          </div>
+        </header>
+        <div class="exec-card__body project-scope-body">
+          <form class="tso-toolbar" data-tso-generate-form>
+            <div class="tso-field">
+              <label for="tsoEmployee" class="sr-only">Pegawai</label>
+              <select class="input" id="tsoEmployee" name="employee_id" required>
+                {% if selected_site_id or project_context %}
+                <option value="ALL">Semua Pegawai (Project Terpilih)</option>
+                {% endif %}
+                <option value="">Pilih pegawai</option>
+                {% for employee in employees %}<option value="{{ employee.id }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.name or employee.email }} — {{ employee.email }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="tso-field">
+              <label for="tsoMonth" class="sr-only">Bulan Periode</label>
+              <input class="input" id="tsoMonth" name="month" type="month" value="{{ current_month }}" required />
+              <input type="hidden" name="period_start" id="tsoPeriodStart" value="{{ period_info.period_start if period_info else '' }}" />
+              <input type="hidden" name="period_end" id="tsoPeriodEnd" value="{{ period_info.period_end if period_info else '' }}" />
+            </div>
+            <div class="tso-actions">
+              <button class="btn secondary" type="button" data-tso-refresh>Refresh</button>
+              <button class="btn primary" type="submit">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                <span>Generate</span>
+              </button>
+            </div>
+          </form>
         </div>
-        <form class="tso-toolbar" data-tso-generate-form>
-          <div class="tso-field">
-            <label for="tsoEmployee" class="sr-only">Pegawai</label>
-            <select class="input" id="tsoEmployee" name="employee_id" required>
-              {% if selected_site_id or project_context %}
-              <option value="ALL">Semua Pegawai (Project Terpilih)</option>
-              {% endif %}
-              <option value="">Pilih pegawai</option>
-              {% for employee in employees %}<option value="{{ employee.id }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.name or employee.email }} — {{ employee.email }}</option>{% endfor %}
-            </select>
-          </div>
-          <div class="tso-field">
-            <label for="tsoMonth" class="sr-only">Bulan Periode</label>
-            <input class="input" id="tsoMonth" name="month" type="month" value="{{ current_month }}" required />
-            <input type="hidden" name="period_start" id="tsoPeriodStart" value="{{ period_info.period_start if period_info else '' }}" />
-            <input type="hidden" name="period_end" id="tsoPeriodEnd" value="{{ period_info.period_end if period_info else '' }}" />
-          </div>
-          <div class="tso-actions">
-            <button class="btn secondary" type="button" data-tso-refresh>Refresh</button>
-            <button class="btn primary" type="submit">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-              <span>Generate</span>
-            </button>
-          </div>
-        </form>
       </section>
 
       <section class="tso-summary" aria-label="Ringkasan Timesheet">
@@ -718,9 +788,11 @@
     root.dataset.periodEnd = bounds.end;
     const label = root.querySelector('[data-tso-period-label]');
     if (label) {
-      label.textContent = bounds.start && bounds.end
+      const textSpan = label.querySelector('[data-tso-period-label-text]') || label;
+      const textVal = bounds.start && bounds.end
         ? `${bounds.start} s/d ${bounds.end} (${scheme === 'MID_MONTH' ? 'Skema 16-15' : 'Skema 1-31'})`
         : '';
+      textSpan.textContent = textVal;
       label.style.display = bounds.start && bounds.end ? 'inline-flex' : 'none';
     }
   }
