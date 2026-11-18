@@ -95357,15 +95357,18 @@ def admin_bp() -> Blueprint:
                 item for item in work_time_sites
                 if int(_row_get(item, "id") or 0) == int(user.site_id)
             ]
-        employees = [] if project_context else (_list_employees(tenant_id=tenant_id) if tenant_id else _list_employees())
-        if client_scope:
-            employees = [
-                employee
-                for employee in employees
-                if int(employee.get("client_id") or 0) == int(client_scope)
-                or _approver_can_handle(user, employee.get("email") or "")
-            ]
-        employees = [employee for employee in employees if int(employee.get("is_active") or 0) == 1]
+        selected_site_id = (
+            int(project_context.site_id)
+            if project_context
+            else request.args.get("site_id", type=int)
+        )
+        if not selected_site_id and user and getattr(user, "site_id", None):
+            selected_site_id = int(user.site_id)
+        if selected_site_id and not project_context:
+            allowed_site_ids = {int(_row_get(s, "id") or 0) for s in work_time_sites if _row_get(s, "id")}
+            if allowed_site_ids and selected_site_id not in allowed_site_ids:
+                selected_site_id = None
+
         work_time_period = None
         work_time_tab_urls = {}
         if project_context:
@@ -95376,6 +95379,32 @@ def admin_bp() -> Blueprint:
             for mode in ("timesheet", "overtime", "exceptions", "reconciliation"):
                 work_time_tab_urls[mode] = url_for("admin.project_work_time", site_id=project_context.site_id,
                                                  workspace_mode=mode, **work_time_period)
+        elif selected_site_id:
+            site_employees = _list_employees_by_site(selected_site_id)
+            if tenant_id:
+                site_employees = [
+                    e for e in site_employees
+                    if not e.get("tenant_id") or int(e.get("tenant_id")) == int(tenant_id)
+                ]
+            if client_scope:
+                site_employees = [
+                    e for e in site_employees
+                    if int(e.get("client_id") or 0) == int(client_scope)
+                    or _approver_can_handle(user, e.get("email") or "")
+                ]
+            employees = [e for e in site_employees if int(e.get("is_active") or 0) == 1]
+            employees.sort(key=lambda x: (x.get("name") or x.get("email") or "").lower())
+        else:
+            employees = _list_employees(tenant_id=tenant_id) if tenant_id else _list_employees()
+            if client_scope:
+                employees = [
+                    employee
+                    for employee in employees
+                    if int(employee.get("client_id") or 0) == int(client_scope)
+                    or _approver_can_handle(user, employee.get("email") or "")
+                ]
+            employees = [employee for employee in employees if int(employee.get("is_active") or 0) == 1]
+            employees.sort(key=lambda x: (x.get("name") or x.get("email") or "").lower())
         return render_template(
             "dashboard/admin_timesheet_overtime.html",
             user=user,
@@ -95389,6 +95418,7 @@ def admin_bp() -> Blueprint:
             workspace_mode=workspace_mode,
             work_time_clients=work_time_clients,
             work_time_sites=work_time_sites,
+            selected_site_id=selected_site_id,
         )
 
     @bp.route("/timesheets", methods=["GET"])

@@ -95,3 +95,54 @@ def test_hr_management_sidebar_children_follow_operational_lifecycle_order():
     )
     assert tabs.count('class="nav-child-link') == len(labels)
 
+
+def test_admin_timesheet_employee_list_filtered_by_site(tmp_path, monkeypatch):
+    _timesheet, actor = _prepare_ds4(tmp_path, monkeypatch)
+    monkeypatch.setattr(presensi, "_current_user", lambda: actor)
+    monkeypatch.setattr(presensi, "_company_profile_onboarding_gate_denial", lambda *_args, **_kwargs: None)
+    
+    conn = presensi._db_connect()
+    try:
+        # Create site 10 and site 20 for actor's tenant
+        conn.execute("INSERT OR IGNORE INTO sites (id, name, tenant_id) VALUES (10, 'Site 10', ?)", (actor.tenant_id,))
+        conn.execute("INSERT OR IGNORE INTO sites (id, name, tenant_id) VALUES (20, 'Site 20', ?)", (actor.tenant_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+    presensi._create_employee(
+        name='Pegawai Site Sepuluh',
+        email='sepuluh@example.com',
+        site_id=10,
+        tenant_id=actor.tenant_id,
+        is_active=1,
+    )
+    presensi._create_employee(
+        name='Pegawai Site Duapuluh',
+        email='duapuluh@example.com',
+        site_id=20,
+        tenant_id=actor.tenant_id,
+        is_active=1,
+    )
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        with client.session_transaction() as session:
+            session["user"] = {"id": 0, "role": actor.role, "email": actor.email}
+        # Filter by site 10
+        resp_10 = client.get("/dashboard/admin/timesheets?site_id=10")
+        assert resp_10.status_code == 200
+        html_10 = resp_10.get_data(as_text=True)
+        assert 'Pegawai Site Sepuluh' in html_10
+        assert 'Pegawai Site Duapuluh' not in html_10
+
+        # Filter by site 20
+        resp_20 = client.get("/dashboard/admin/timesheets?site_id=20")
+        assert resp_20.status_code == 200
+        html_20 = resp_20.get_data(as_text=True)
+        assert 'Pegawai Site Duapuluh' in html_20
+        assert 'Pegawai Site Sepuluh' not in html_20
+
+
