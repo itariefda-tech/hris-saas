@@ -241,5 +241,36 @@ def test_overtime_period_bulk_transition(tmp_path, monkeypatch):
         assert data_reopen["succeeded"][0]["status"] == "open"
 
 
+def test_timesheet_generate_cohort_endpoint(tmp_path, monkeypatch):
+    timesheet, actor = _prepare_ds4(tmp_path, monkeypatch)
+    monkeypatch.setattr(presensi, "_current_user", lambda: actor)
+    monkeypatch.setattr(presensi, "_company_profile_onboarding_gate_denial", lambda *_args, **_kwargs: None)
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        with client.session_transaction() as session:
+            session["user"] = {"id": actor.id, "role": actor.role, "email": actor.email}
+            session["csrf_token"] = "test-csrf"
+
+        headers = {"X-CSRF-Token": "test-csrf"}
+
+        resp = client.post(
+            "/api/timesheets/generate-cohort",
+            json={
+                "site_id": timesheet["site_id"],
+                "period_start": timesheet["period_start"],
+                "period_end": timesheet["period_end"],
+            },
+            headers=headers,
+        )
+        assert resp.status_code == 200
+        data = resp.get_json()["data"]
+        assert data["site_id"] == timesheet["site_id"]
+        assert "site_name" in data
+        assert isinstance(data["results"], list)
+
+
+
 
 

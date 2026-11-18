@@ -7599,10 +7599,11 @@ def create_app() -> Flask:
         employees.sort(key=lambda x: (x.get("name") or x.get("email") or "").lower())
 
         results = []
+        total_net_work_minutes = 0
         for emp in employees:
-            emp_id = int(emp["id"])
-            emp_name = emp.get("name") or emp.get("email") or f"Pegawai #{emp_id}"
-            emp_nik = emp.get("nik") or "-"
+            emp_id = int(_row_get(emp, "id") or 0)
+            emp_name = _row_get(emp, "name") or _row_get(emp, "email") or f"Pegawai #{emp_id}"
+            emp_nik = _row_get(emp, "nik") or "-"
             try:
                 payload = _canonical_timesheet_generate(
                     employee_id=emp_id,
@@ -7619,14 +7620,23 @@ def create_app() -> Flask:
                         "timesheet_id": None,
                         "status": "blocked",
                         "ready": False,
-                        "blocker_count": payload.get("blocker_count"),
+                        "blocker_count": payload.get("blocker_count") or len(payload.get("blockers") or []),
                         "blockers": payload.get("blockers") or [],
+                        "scheduled_work_days": 0,
+                        "present_days": 0,
+                        "off_days": 0,
+                        "leave_days": 0,
+                        "absent_days": 0,
+                        "net_work_hours": 0,
                         "summary": {},
                     })
                 else:
                     ts_id = payload.get("id")
                     summary = payload.get("summary") or {}
                     status = payload.get("status") or "draft"
+                    net_mins = int(summary.get("net_work_minutes") or 0)
+                    total_net_work_minutes += net_mins
+                    net_hours = round(net_mins / 60, 1)
                     results.append({
                         "employee_id": emp_id,
                         "employee_name": emp_name,
@@ -7635,9 +7645,53 @@ def create_app() -> Flask:
                         "status": status,
                         "ready": True,
                         "idempotent": bool(payload.get("idempotent")),
+                        "scheduled_work_days": int(summary.get("scheduled_work_days") or 0),
+                        "present_days": int(summary.get("present_days") or summary.get("attendance_days") or 0),
+                        "off_days": int(summary.get("off_days") or 0),
+                        "leave_days": int(summary.get("leave_days") or 0),
+                        "absent_days": int(summary.get("absent_days") or 0),
+                        "net_work_hours": net_hours,
+                        "blocker_count": 0,
+                        "blockers": [],
                         "summary": summary,
                     })
             except Exception as exc:
+                err_str = str(exc)
+                if err_str in ("timesheet_submitted_immutable", "timesheet_approved_immutable"):
+                    try:
+                        matching = _list_timesheets(
+                            user,
+                            employee_id=emp_id,
+                            period_start=period_start,
+                            period_end=period_end,
+                            limit=1,
+                        )
+                        if matching:
+                            existing_ts = matching[0]
+                            existing_summary = existing_ts.get("summary") or {}
+                            existing_net_mins = int(existing_summary.get("net_work_minutes") or 0)
+                            total_net_work_minutes += existing_net_mins
+                            results.append({
+                                "employee_id": emp_id,
+                                "employee_name": emp_name,
+                                "employee_nik": emp_nik,
+                                "timesheet_id": existing_ts.get("id"),
+                                "status": existing_ts.get("status") or "approved",
+                                "ready": True,
+                                "idempotent": True,
+                                "scheduled_work_days": int(existing_summary.get("scheduled_work_days") or 0),
+                                "present_days": int(existing_summary.get("present_days") or existing_summary.get("attendance_days") or 0),
+                                "off_days": int(existing_summary.get("off_days") or 0),
+                                "leave_days": int(existing_summary.get("leave_days") or 0),
+                                "absent_days": int(existing_summary.get("absent_days") or 0),
+                                "net_work_hours": round(existing_net_mins / 60, 1),
+                                "blocker_count": 0,
+                                "blockers": [],
+                                "summary": existing_summary,
+                            })
+                            continue
+                    except Exception:
+                        pass
                 results.append({
                     "employee_id": emp_id,
                     "employee_name": emp_name,
@@ -7645,21 +7699,38 @@ def create_app() -> Flask:
                     "timesheet_id": None,
                     "status": "error",
                     "ready": False,
-                    "message": str(exc),
+                    "blocker_count": 1,
+                    "blockers": [{"code": "error", "message": err_str}],
+                    "message": err_str,
+                    "scheduled_work_days": 0,
+                    "present_days": 0,
+                    "off_days": 0,
+                    "leave_days": 0,
+                    "absent_days": 0,
+                    "net_work_hours": 0,
                     "summary": {},
                 })
+
+        ready_count = len([r for r in results if r["ready"]])
+        blocker_count = len([r for r in results if not r["ready"]])
+        total_hours = round(total_net_work_minutes / 60, 1)
+        site_name = _row_get(site, "name") or f"Site #{site_id}"
 
         return jsonify(
             ok=True,
             data={
                 "site_id": site_id,
-                "site_name": site.get("name") or f"Site #{site_id}",
+                "site_name": site_name,
                 "period_start": period_start,
                 "period_end": period_end,
                 "cutoff_scheme": cutoff_scheme,
                 "total_employees": len(employees),
-                "generated_count": len([r for r in results if r["ready"]]),
-                "blocked_count": len([r for r in results if not r["ready"]]),
+                "ready_count": ready_count,
+                "blocker_count": blocker_count,
+                "generated_count": ready_count,
+                "blocked_count": blocker_count,
+                "total_net_work_hours": total_hours,
+                "results": results,
                 "items": results,
             }
         ), 200

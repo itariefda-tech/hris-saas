@@ -705,26 +705,26 @@
   function openCohortModalWithData(cohortData) {
     if (!cohortModal) return;
     activeCohortData = cohortData;
+    const results = cohortData.results || cohortData.items || [];
     cohortModal.querySelector('[data-tso-cohort-meta]').textContent = `Project: ${esc(cohortData.site_name || '#'+cohortData.site_id)} · Periode: ${cohortData.period_start} s/d ${cohortData.period_end} (${cohortData.cutoff_scheme === 'MID_MONTH' ? 'Skema 16-15' : 'Skema 1-31'})`;
-    cohortModal.querySelector('[data-tso-cohort-kpi="total"]').textContent = cohortData.total_employees;
-    cohortModal.querySelector('[data-tso-cohort-kpi="ready"]').textContent = cohortData.ready_count;
-    cohortModal.querySelector('[data-tso-cohort-kpi="blocker"]').textContent = cohortData.blocker_count;
-    cohortModal.querySelector('[data-tso-cohort-kpi="hours"]').textContent = `${cohortData.total_net_work_hours} jam`;
+    cohortModal.querySelector('[data-tso-cohort-kpi="total"]').textContent = cohortData.total_employees || results.length || 0;
+    cohortModal.querySelector('[data-tso-cohort-kpi="ready"]').textContent = cohortData.ready_count ?? cohortData.generated_count ?? 0;
+    cohortModal.querySelector('[data-tso-cohort-kpi="blocker"]').textContent = cohortData.blocker_count ?? cohortData.blocked_count ?? 0;
+    cohortModal.querySelector('[data-tso-cohort-kpi="hours"]').textContent = `${cohortData.total_net_work_hours ?? 0} jam`;
 
     const cohortBody = cohortModal.querySelector('[data-tso-cohort-body]');
-    const results = cohortData.results || [];
     cohortBody.innerHTML = results.length ? results.map((row, idx) => `
       <tr>
         <td style="text-align:center; font-weight:700;">${idx + 1}</td>
         <td><strong>${esc(row.employee_name)}</strong><br><span class="muted">${esc(row.employee_nik || '-')}</span></td>
-        <td style="text-align:center;">${row.scheduled_work_days}</td>
-        <td style="text-align:center; font-weight:700; color:var(--success, #10b981);">${row.present_days}</td>
-        <td style="text-align:center;">${row.off_days}</td>
-        <td style="text-align:center;">${row.leave_days}</td>
-        <td style="text-align:center; color:${row.absent_days > 0 ? 'var(--danger, #ef4444)' : 'inherit'};">${row.absent_days}</td>
-        <td style="text-align:right; font-weight:700;">${row.net_work_hours} jam</td>
+        <td style="text-align:center;">${row.scheduled_work_days ?? row.summary?.scheduled_work_days ?? 0}</td>
+        <td style="text-align:center; font-weight:700; color:var(--success, #10b981);">${row.present_days ?? row.summary?.present_days ?? row.summary?.attendance_days ?? 0}</td>
+        <td style="text-align:center;">${row.off_days ?? row.summary?.off_days ?? 0}</td>
+        <td style="text-align:center;">${row.leave_days ?? row.summary?.leave_days ?? 0}</td>
+        <td style="text-align:center; color:${(row.absent_days ?? row.summary?.absent_days ?? 0) > 0 ? 'var(--danger, #ef4444)' : 'inherit'};">${row.absent_days ?? row.summary?.absent_days ?? 0}</td>
+        <td style="text-align:right; font-weight:700;">${row.net_work_hours ?? Math.round((Number(row.summary?.net_work_minutes || 0) / 60) * 10) / 10} jam</td>
         <td style="text-align:center;">
-          ${row.ready ? statusBadge(row.status) : `<span class="tso-status is-rejected" title="${esc(row.blockers.map(b=>b.message||b.code||b).join('; '))}">Blocker (${row.blocker_count})</span>`}
+          ${row.ready ? statusBadge(row.status) : `<span class="tso-status is-rejected" title="${esc((row.blockers || []).map(b=>b.message||b.code||b).join('; '))}">Blocker (${row.blocker_count || 1})</span>`}
         </td>
       </tr>
     `).join('') : '<tr><td colspan="9" class="muted" style="text-align:center; padding:20px;">Tidak ada pegawai pada project ini.</td></tr>';
