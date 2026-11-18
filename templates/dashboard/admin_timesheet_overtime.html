@@ -229,10 +229,27 @@
     width: 100% !important;
     table-layout: fixed !important;
   }
-  .project-table-card .tso-table th,
+  .project-table-card .tso-table th {
+    font-size: 12px !important;
+  }
   .project-table-card .tso-table td {
+    font-size: 14px !important;
     overflow: hidden !important;
     text-overflow: ellipsis !important;
+  }
+  .project-table-card .tso-table td .tso-actions .btn {
+    font-size: 12px !important;
+    height: 32px !important;
+    min-height: 32px !important;
+    padding: 0 10px !important;
+  }
+  .project-table-card .tso-table td .tso-actions .btn.btn-icon {
+    width: 32px !important;
+    min-width: 32px !important;
+    padding: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
   }
   @media (max-width: 900px) {
     .project-table-card .tso-card-head {
@@ -570,18 +587,18 @@
             <table class="tso-table">
               <colgroup>
                 <col class="col-check" style="width:44px;" />
-                <col class="col-emp" style="width:28%;" />
+                <col class="col-emp" style="width:30%;" />
                 <col class="col-period" style="width:20%;" />
-                <col class="col-version" style="width:10%;" />
-                <col class="col-status" style="width:18%;" />
-                <col class="col-action" style="width:20%;" />
+                <col class="col-version" style="width:18%;" />
+                <col class="col-status" style="width:14%;" />
+                <col class="col-action" style="width:18%;" />
               </colgroup>
               <thead>
                 <tr>
                   <th style="width:44px; text-align:center;"><input type="checkbox" data-tso-select-all title="Pilih semua" style="width:16px; height:16px; margin:0; accent-color:var(--accent); cursor:pointer;" /></th>
                   <th>Pegawai</th>
                   <th>Periode</th>
-                  <th style="text-align:center;">Versi</th>
+                  <th style="text-align:center;">Versi &amp; Jabatan</th>
                   <th style="text-align:center;">Status</th>
                   <th style="text-align:right;">Aksi</th>
                 </tr>
@@ -951,18 +968,26 @@
     }
   }
 
+  const formatNip = (nip) => {
+    if (!nip || nip === '-') return '-';
+    const s = String(nip).trim();
+    return s.toUpperCase().startsWith('NIP') ? s : `NIP: ${s}`;
+  };
+
   function rowActions(item) {
-    const actions = [`<button class="btn secondary" type="button" data-tso-detail-id="${item.id}">Detail</button>`];
+    const detailBtn = `<button class="btn secondary btn-icon" type="button" data-tso-detail-id="${item.id}" title="Lihat Detail Timesheet" aria-label="Detail"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>`;
+    const rejectBtn = `<button class="btn secondary btn-icon" type="button" data-tso-transition="reject" data-id="${item.id}" title="Tolak / Reject Timesheet" aria-label="Reject" style="color:var(--danger, #ef4444);"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>`;
+    const actions = [detailBtn];
     if (mode === 'overtime') {
-      if (item.status === 'approved' && item.locked_at) actions.push(`<a class="btn secondary" href="${apiUrl(`/api/timesheets/${item.id}/export.csv`)}">CSV</a>`);
+      if (item.status === 'approved' && item.locked_at) actions.push(`<a class="btn secondary" href="${apiUrl(`/api/timesheets/${item.id}/export.csv`)}" title="Export CSV" style="padding:0 8px;">CSV</a>`);
       return actions.join(' ');
     }
     if (item.status === 'draft' || item.status === 'rejected') actions.push(`<button class="btn primary" type="button" data-tso-transition="submit" data-id="${item.id}">Submit</button>`);
     if (item.status === 'submitted') {
       actions.push(`<button class="btn primary" type="button" data-tso-transition="approve" data-id="${item.id}">Approve</button>`);
-      actions.push(`<button class="btn secondary" type="button" data-tso-transition="reject" data-id="${item.id}">Reject</button>`);
+      actions.push(rejectBtn);
     }
-    if (item.status === 'approved' && item.locked_at) actions.push(`<a class="btn secondary" href="${apiUrl(`/api/timesheets/${item.id}/export.csv`)}">CSV</a>`);
+    if (item.status === 'approved' && item.locked_at) actions.push(`<a class="btn secondary" href="${apiUrl(`/api/timesheets/${item.id}/export.csv`)}" title="Export CSV" style="padding:0 8px;">CSV</a>`);
     return actions.join(' ');
   }
 
@@ -976,12 +1001,12 @@
       <td style="text-align:center; vertical-align:middle;">
         <input type="checkbox" data-tso-row-checkbox value="${item.id}" data-status="${esc(item.status)}" data-ot-status="${esc(item.overtime_period_status || 'open')}" style="width:16px; height:16px; margin:0; accent-color:var(--accent); cursor:pointer;" aria-label="Pilih timesheet ${esc(item.employee_name || item.id)}" />
       </td>
-      <td><strong>${esc(item.employee_name || item.employee_email || `Employee #${item.employee_id}`)}</strong><br><span class="muted" style="font-size:12px;">${esc(item.employee_email || '')}</span></td>
+      <td><strong>${esc(item.employee_name || `Employee #${item.employee_id}`)}</strong><br><span class="muted" style="font-size:12px;">${esc(formatNip(item.employee_nip || item.employee_nik || item.nip))}</span></td>
       <td>${esc(item.period_start)}<br><span class="muted" style="font-size:11.5px;">s/d ${esc(item.period_end)}</span></td>
-      <td style="text-align:center; font-weight:700;">v${esc(item.timesheet_version)}</td>
+      <td style="text-align:center;"><strong style="font-weight:750;">v${esc(item.timesheet_version || 1)}</strong><br><span class="muted" style="font-size:11.5px; display:inline-block; max-width:140px; overflow:hidden; text-overflow:ellipsis; vertical-align:bottom;" title="${esc(item.employee_job_title || '-')}">${esc(item.employee_job_title || '-')}</span></td>
       <td style="text-align:center;">
-        ${statusBadge(item.status)}${item.locked_at ? '<br><small class="muted">TS Locked</small>' : ''}
-        ${mode === 'overtime' ? (item.overtime_period_status === 'locked' ? '<br><span class="tso-status is-approved" style="font-size:11px; padding:2px 8px; display:inline-block; margin-top:3px;">OT Locked</span>' : '<br><span class="tso-status is-draft" style="font-size:11px; padding:2px 8px; display:inline-block; margin-top:3px;">OT Open</span>') : ''}
+        <span style="font-weight:600; text-transform:capitalize;">${esc(item.status || 'draft')}</span>${item.locked_at ? '<br><small class="muted" style="font-size:11px;">TS Locked</small>' : ''}
+        ${mode === 'overtime' ? (item.overtime_period_status === 'locked' ? '<br><span class="muted" style="font-size:11.5px; font-weight:600; color:var(--success, #10b981);">OT Locked</span>' : '<br><span class="muted" style="font-size:11.5px; font-weight:600;">OT Open</span>') : ''}
       </td>
       <td style="text-align:right;"><div class="tso-actions" style="justify-content:flex-end; flex-wrap:nowrap;">${rowActions(item)}</div></td>
     </tr>`).join('') : '<tr><td colspan="6" class="muted" style="text-align:center; padding:28px 16px;">Belum ada Timesheet pada scope ini.</td></tr>';
@@ -1021,7 +1046,7 @@
     const entries = item.entries || [];
     const blockers = item.blockers || [];
     singleModal.querySelector('[data-tso-single-title]').textContent = item.employee_name || item.employee_email || `Pegawai #${item.employee_id}`;
-    singleModal.querySelector('[data-tso-single-meta]').textContent = `NIK: ${item.employee_nik || '-'} · Periode: ${item.period_start} s/d ${item.period_end} · v${item.timesheet_version || 1}`;
+    singleModal.querySelector('[data-tso-single-meta]').textContent = `${formatNip(item.employee_nip || item.employee_nik || item.nip)} · Jabatan: ${item.employee_job_title || '-'} · Periode: ${item.period_start} s/d ${item.period_end} · v${item.timesheet_version || 1}`;
     singleModal.querySelector('[data-tso-single-status]').innerHTML = statusBadge(item.status || 'draft');
 
     const kpiWrap = singleModal.querySelector('[data-tso-single-kpis]');

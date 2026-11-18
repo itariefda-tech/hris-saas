@@ -47422,6 +47422,36 @@ def _timesheet_row_payload(conn: sqlite3.Connection, row: sqlite3.Row | dict) ->
     ]
     for history in payload["history"]:
         history.pop("metadata_json", None)
+    emp_id = payload.get("employee_id")
+    if emp_id:
+        try:
+            emp_row = conn.execute(
+                """
+                SELECT e.id, e.name, e.full_name, e.nik, e.employee_number, e.email,
+                       a.job_title as assignment_job_title,
+                       ee.position_name as employment_position_name
+                FROM employees e
+                LEFT JOIN assignments a ON a.employee_id = e.id AND a.status = 'ACTIVE'
+                LEFT JOIN employee_employments ee ON ee.employee_id = e.id
+                WHERE e.id = ?
+                LIMIT 1
+                """,
+                (emp_id,),
+            ).fetchone()
+            if emp_row:
+                job_title = emp_row["assignment_job_title"] or emp_row["employment_position_name"] or "-"
+                if payload.get("assignment_id"):
+                    a_row = conn.execute("SELECT job_title FROM assignments WHERE id = ?", (payload["assignment_id"],)).fetchone()
+                    if a_row and a_row["job_title"]:
+                        job_title = a_row["job_title"]
+                payload["employee_name"] = emp_row["name"] or emp_row["full_name"] or payload.get("employee_email") or f"Pegawai #{emp_id}"
+                payload["employee_nip"] = emp_row["employee_number"] or emp_row["nik"] or "-"
+                payload["employee_job_title"] = job_title
+        except Exception:
+            pass
+    payload.setdefault("employee_name", payload.get("employee_email") or f"Pegawai #{payload.get('employee_id')}")
+    payload.setdefault("employee_nip", "-")
+    payload.setdefault("employee_job_title", "-")
     return payload
 
 
@@ -47604,6 +47634,55 @@ def _list_timesheets(
                         payload.setdefault("overtime_period_locked_at", None)
                         payload.setdefault("overtime_period_reopened_at", None)
                         payload.setdefault("overtime_period_version", 0)
+
+            emp_ids = list({int(p["employee_id"]) for p in payloads if p.get("employee_id")})
+            if emp_ids:
+                try:
+                    emp_placeholders = ",".join("?" for _ in emp_ids)
+                    emp_rows = conn.execute(
+                        f"""
+                        SELECT e.id, e.name, e.full_name, e.nik, e.employee_number, e.email,
+                               a.job_title as assignment_job_title,
+                               ee.position_name as employment_position_name
+                        FROM employees e
+                        LEFT JOIN assignments a ON a.employee_id = e.id AND a.status = 'ACTIVE'
+                        LEFT JOIN employee_employments ee ON ee.employee_id = e.id
+                        WHERE e.id IN ({emp_placeholders})
+                        """,
+                        tuple(emp_ids),
+                    ).fetchall()
+                    emp_meta_map = {}
+                    for er in emp_rows:
+                        eid = er["id"]
+                        if eid not in emp_meta_map:
+                            emp_meta_map[eid] = {
+                                "name": er["name"] or er["full_name"],
+                                "nip": er["employee_number"] or er["nik"] or "-",
+                                "job_title": er["assignment_job_title"] or er["employment_position_name"] or "-",
+                            }
+                    assign_ids = list({int(p["assignment_id"]) for p in payloads if p.get("assignment_id")})
+                    assign_job_map = {}
+                    if assign_ids:
+                        assign_placeholders = ",".join("?" for _ in assign_ids)
+                        a_rows = conn.execute(
+                            f"SELECT id, job_title FROM assignments WHERE id IN ({assign_placeholders})",
+                            tuple(assign_ids),
+                        ).fetchall()
+                        for ar in a_rows:
+                            if ar["job_title"]:
+                                assign_job_map[ar["id"]] = ar["job_title"]
+
+                    for payload in payloads:
+                        meta = emp_meta_map.get(payload.get("employee_id")) or {}
+                        job_title = assign_job_map.get(payload.get("assignment_id")) or meta.get("job_title") or "-"
+                        payload["employee_name"] = meta.get("name") or payload.get("employee_email") or f"Pegawai #{payload.get('employee_id')}"
+                        payload["employee_nip"] = meta.get("nip") or "-"
+                        payload["employee_job_title"] = job_title
+                except Exception:
+                    for payload in payloads:
+                        payload.setdefault("employee_name", payload.get("employee_email") or f"Pegawai #{payload.get('employee_id')}")
+                        payload.setdefault("employee_nip", "-")
+                        payload.setdefault("employee_job_title", "-")
         return payloads
     finally:
         conn.commit()
