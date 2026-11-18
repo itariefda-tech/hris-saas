@@ -92,5 +92,13 @@
   {% if not project_context or project_context.permissions.get('view_payroll') %}
   {{ project_parent_tab(4, 'Rekonsiliasi', (work_time_tab_urls.get('reconciliation') if work_time_tab_urls else url_for('admin.project_work_time', site_id=project_context.site_id, workspace_mode='reconciliation')), wt_mode == 'reconciliation', icon_reconciliation) }}
   {% endif %}
+  <button type="button"
+          class="work-time-kpi-toggle-btn org-kpi-toggle-btn"
+          id="projectWorkTimeKpiToggleBtn"
+          aria-pressed="true"
+          title="Tampilkan / Sembunyikan KPI">
+    <span class="work-time-kpi-toggle-btn__badge org-kpi-toggle-btn__badge">KPI</span>
+    <span class="work-time-kpi-toggle-btn__status org-kpi-toggle-btn__status">ON</span>
+  </button>
 </nav>
 {% endif %}

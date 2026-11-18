@@ -56,6 +56,12 @@ def test_admin_timesheet_overtime_ui_is_available_in_hr_management(tmp_path, mon
     assert "Pilih Timesheet untuk melihat entry dan mengelola Overtime." not in overtime_html
     assert '<aside class="tso-card" data-tso-detail hidden></aside>' in timesheet_html
     assert '<aside class="tso-card" data-tso-detail hidden></aside>' in overtime_html
+    assert "work-time-kpi-toggle-btn" in timesheet_html
+    assert 'id="workTimeKpiToggleBtn"' in timesheet_html
+    assert "hide-work-time-kpis" in timesheet_html
+    assert "data-tso-period-label" in timesheet_html
+    assert '<label for="tsoEmployee" class="sr-only">Pegawai</label>' in timesheet_html
+    assert '<label for="tsoMonth" class="sr-only">Bulan Periode</label>' in timesheet_html
 
 
 def test_admin_timesheet_overtime_tab_and_contract_markers_exist():

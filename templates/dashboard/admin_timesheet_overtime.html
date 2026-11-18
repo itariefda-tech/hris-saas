@@ -9,7 +9,133 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/work_time_workspace.css') }}?v={{ boot_id|default('') }}" />
 <script src="{{ url_for('static', filename='js/global_project_filter.js') }}?v={{ boot_id|default('') }}" defer></script>
 <style>
+  html.hide-work-time-kpis .tso-summary { display: none !important; }
+  .work-time-kpi-toggle-btn {
+    margin-left: auto !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 5px !important;
+    min-height: 28px !important;
+    height: 28px !important;
+    padding: 2px 8px 2px 5px !important;
+    border-radius: 8px !important;
+    border: 1px solid var(--border) !important;
+    background: color-mix(in srgb, var(--panel) 75%, var(--border)) !important;
+    color: var(--text) !important;
+    font-size: 11px !important;
+    font-weight: 750 !important;
+    cursor: pointer !important;
+    transition: background 0.18s ease, border-color 0.18s ease, opacity 0.18s ease, box-shadow 0.18s ease, transform 0.15s ease !important;
+    flex-shrink: 0 !important;
+    user-select: none !important;
+    text-decoration: none !important;
+    box-sizing: border-box !important;
+  }
+  .work-time-kpi-toggle-btn:hover {
+    transform: translateY(-1px) !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05) !important;
+  }
+  .work-time-kpi-toggle-btn .org-kpi-toggle-btn__badge {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    min-width: 20px !important;
+    height: 16px !important;
+    padding: 0 4px !important;
+    border-radius: 5px !important;
+    font-size: 8.5px !important;
+    font-weight: 850 !important;
+    letter-spacing: 0.04em !important;
+    line-height: 1 !important;
+    background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
+    color: #ffffff !important;
+    box-shadow: 0 2px 5px rgba(37, 99, 235, 0.25) !important;
+    transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease !important;
+    box-sizing: border-box !important;
+  }
+  .work-time-kpi-toggle-btn .org-kpi-toggle-btn__status {
+    font-size: 9.5px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.04em !important;
+    line-height: 1 !important;
+    color: #1d4ed8 !important;
+    transition: color 0.18s ease !important;
+  }
+  .work-time-kpi-toggle-btn[data-state="on"],
+  .work-time-kpi-toggle-btn:not([data-state="off"]) {
+    border-color: rgba(37, 99, 235, 0.35) !important;
+    background: rgba(37, 99, 235, 0.08) !important;
+  }
+  html.hide-work-time-kpis .work-time-kpi-toggle-btn,
+  .work-time-kpi-toggle-btn[data-state="off"] {
+    opacity: 0.75 !important;
+    border-color: var(--border) !important;
+    background: color-mix(in srgb, var(--panel) 40%, var(--border)) !important;
+  }
+  html.hide-work-time-kpis .work-time-kpi-toggle-btn .org-kpi-toggle-btn__badge,
+  .work-time-kpi-toggle-btn[data-state="off"] .org-kpi-toggle-btn__badge {
+    background: color-mix(in srgb, var(--panel) 60%, var(--border)) !important;
+    color: var(--muted) !important;
+    box-shadow: none !important;
+  }
+  html.hide-work-time-kpis .work-time-kpi-toggle-btn .org-kpi-toggle-btn__status,
+  .work-time-kpi-toggle-btn[data-state="off"] .org-kpi-toggle-btn__status {
+    color: var(--muted) !important;
+    font-weight: 700 !important;
+  }
+  html[data-theme="dark"] .work-time-kpi-toggle-btn[data-state="on"],
+  html[data-theme="dark"] .work-time-kpi-toggle-btn:not([data-state="off"]) {
+    border-color: rgba(59, 130, 246, 0.4) !important;
+    background: rgba(59, 130, 246, 0.16) !important;
+  }
+  html[data-theme="dark"] .work-time-kpi-toggle-btn[data-state="on"] .org-kpi-toggle-btn__status,
+  html[data-theme="dark"] .work-time-kpi-toggle-btn:not([data-state="off"]) .org-kpi-toggle-btn__status {
+    color: #60a5fa !important;
+  }
+  html[data-theme="dark"] .work-time-kpi-toggle-btn[data-state="off"] {
+    background: color-mix(in srgb, var(--panel) 85%, var(--border)) !important;
+    border-color: color-mix(in srgb, var(--border) 80%, transparent) !important;
+  }
   .tso-toolbar { grid-template-columns:minmax(240px,1.4fr) minmax(200px,1fr) max-content; }
+  .project-form-card {
+    padding: 14px 18px !important;
+  }
+  .project-form-card .tso-card-head {
+    margin: -14px -18px 12px -18px !important;
+    padding: 10px 18px !important;
+  }
+  .project-form-card .tso-toolbar {
+    display: grid !important;
+    grid-template-columns: minmax(240px,1.4fr) minmax(200px,1fr) max-content !important;
+    align-items: center !important;
+    gap: 12px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+  }
+  .project-form-card .tso-field {
+    margin: 0 !important;
+    gap: 0 !important;
+  }
+  .project-form-card .tso-actions {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    margin: 0 !important;
+    justify-content: flex-end !important;
+    margin-left: auto !important;
+  }
+  @media (max-width: 600px) {
+    .project-form-card .tso-toolbar {
+      grid-template-columns: 1fr !important;
+    }
+    .project-form-card .tso-actions {
+      margin-left: 0 !important;
+      justify-content: stretch !important;
+    }
+  }
   .tso-overtime-policy-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
   .tso-overtime-policy-grid .tso-actions { grid-column:1 / -1; justify-content:flex-end; }
   .tso-card-head .tso-actions { flex:0 0 auto; flex-wrap:nowrap; }
@@ -55,6 +181,17 @@
   html[data-theme="light"] .project-work-time .hr-binder-panel { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
   @media (max-width:600px) { .tso-card-head .tso-actions { flex-wrap:wrap; } .tso-toolbar { grid-template-columns:1fr; } }
 </style>
+<script>
+  (function() {
+    try {
+      if (localStorage.getItem('work_time_kpi_state') === 'off') {
+        document.documentElement.classList.add('hide-work-time-kpis');
+      } else {
+        document.documentElement.classList.remove('hide-work-time-kpis');
+      }
+    } catch (e) {}
+  })();
+</script>
 {% endblock %}
 
 {% block body %}
@@ -97,6 +234,27 @@
         {% if not project_context or project_context.permissions.get('view_payroll') %}
         <a class="tab-btn hr-binder-tab {% if workspace_mode == 'reconciliation' %}active{% endif %}" href="{{ work_time_tab_urls.get('reconciliation') if work_time_tab_urls else url_for('admin.work_time_reconciliation', site_id=selected_site_id, period_start=request.args.get('period_start'), period_end=request.args.get('period_end')) }}" {% if workspace_mode == 'reconciliation' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">04</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span class="hr-binder-tab__label">Rekonsiliasi</span></a>
         {% endif %}
+
+        <button type="button"
+                class="work-time-kpi-toggle-btn org-kpi-toggle-btn"
+                id="workTimeKpiToggleBtn"
+                aria-pressed="true"
+                title="Tampilkan / Sembunyikan KPI">
+          <span class="work-time-kpi-toggle-btn__badge org-kpi-toggle-btn__badge">KPI</span>
+          <span class="work-time-kpi-toggle-btn__status org-kpi-toggle-btn__status" id="workTimeKpiToggleStatus">ON</span>
+        </button>
+        <script>
+          (function() {
+            try {
+              if (localStorage.getItem('work_time_kpi_state') === 'off' || document.documentElement.classList.contains('hide-work-time-kpis')) {
+                var b = document.getElementById('workTimeKpiToggleBtn');
+                var s = document.getElementById('workTimeKpiToggleStatus');
+                if (b) { b.setAttribute('data-state', 'off'); b.setAttribute('aria-pressed', 'false'); }
+                if (s) { s.textContent = 'OFF'; }
+              }
+            } catch(e) {}
+          })();
+        </script>
       </nav>
     </div>
     {% endif %}
@@ -165,11 +323,17 @@
       {% if workspace_mode == "timesheet" %}
       <section class="tso-card project-form-card">
         <div class="tso-card-head">
-          <div><h3>Generate Canonical Timesheet</h3><div class="muted">Sumber wajib Attendance Calculation final pada periode yang sama.</div></div>
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <h3 style="margin:0;">Generate Canonical Timesheet</h3>
+            <span class="badge" data-tso-period-label style="display:{% if period_info and period_info.period_start and period_info.period_end %}inline-flex{% else %}none{% endif %}; align-items:center; font-size:11.5px; font-weight:700; padding:2px 10px; border-radius:20px; background:color-mix(in srgb, var(--accent) 12%, var(--panel)); color:var(--accent); border:1px solid color-mix(in srgb, var(--accent) 30%, transparent);">
+              {% if period_info and period_info.period_start and period_info.period_end %}{{ period_info.period_start }} s/d {{ period_info.period_end }} ({{ 'Skema 16-15' if payroll_cutoff_scheme == 'MID_MONTH' else 'Skema 1-31' }}){% endif %}
+            </span>
+            <div class="muted" style="width:100%;">Sumber wajib Attendance Calculation final pada periode yang sama.</div>
+          </div>
         </div>
         <form class="tso-toolbar" data-tso-generate-form>
           <div class="tso-field">
-            <label for="tsoEmployee">Pegawai</label>
+            <label for="tsoEmployee" class="sr-only">Pegawai</label>
             <select class="input" id="tsoEmployee" name="employee_id" required>
               {% if selected_site_id or project_context %}
               <option value="ALL">Semua Pegawai (Project Terpilih)</option>
@@ -179,18 +343,17 @@
             </select>
           </div>
           <div class="tso-field">
-            <label for="tsoMonth">Bulan Periode</label>
+            <label for="tsoMonth" class="sr-only">Bulan Periode</label>
             <input class="input" id="tsoMonth" name="month" type="month" value="{{ current_month }}" required />
             <input type="hidden" name="period_start" id="tsoPeriodStart" value="{{ period_info.period_start if period_info else '' }}" />
             <input type="hidden" name="period_end" id="tsoPeriodEnd" value="{{ period_info.period_end if period_info else '' }}" />
-            <small class="muted" data-tso-period-label style="display:block; margin-top:4px; font-size:11px;"></small>
           </div>
           <div class="tso-actions">
+            <button class="btn secondary" type="button" data-tso-refresh>Refresh</button>
             <button class="btn primary" type="submit">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
               <span>Generate</span>
             </button>
-            <button class="btn secondary" type="button" data-tso-refresh>Refresh</button>
           </div>
         </form>
       </section>
@@ -417,6 +580,51 @@
 
 <script>
 (() => {
+  const STORAGE_KEY = 'work_time_kpi_state';
+  function updateKpiButtons(isOff) {
+    document.querySelectorAll('.work-time-kpi-toggle-btn, #workTimeKpiToggleBtn, #projectWorkTimeKpiToggleBtn').forEach((btn) => {
+      btn.setAttribute('data-state', isOff ? 'off' : 'on');
+      btn.setAttribute('aria-pressed', isOff ? 'false' : 'true');
+      const s = btn.querySelector('.work-time-kpi-toggle-btn__status, .org-kpi-toggle-btn__status');
+      if (s) s.textContent = isOff ? 'OFF' : 'ON';
+    });
+  }
+  function initKpiToggle() {
+    let isOff = false;
+    try { isOff = localStorage.getItem(STORAGE_KEY) === 'off'; } catch (e) {}
+    if (isOff) {
+      document.documentElement.classList.add('hide-work-time-kpis');
+    } else {
+      document.documentElement.classList.remove('hide-work-time-kpis');
+    }
+    updateKpiButtons(isOff);
+    document.querySelectorAll('.work-time-kpi-toggle-btn, #workTimeKpiToggleBtn, #projectWorkTimeKpiToggleBtn').forEach((btn) => {
+      if (!btn.dataset.bound) {
+        btn.dataset.bound = 'true';
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          const currentlyOff = document.documentElement.classList.contains('hide-work-time-kpis');
+          const nextIsOff = !currentlyOff;
+          if (nextIsOff) {
+            document.documentElement.classList.add('hide-work-time-kpis');
+            try { localStorage.setItem(STORAGE_KEY, 'off'); } catch (err) {}
+          } else {
+            document.documentElement.classList.remove('hide-work-time-kpis');
+            try { localStorage.setItem(STORAGE_KEY, 'on'); } catch (err) {}
+          }
+          updateKpiButtons(nextIsOff);
+        });
+      }
+    });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initKpiToggle);
+  } else {
+    initKpiToggle();
+  }
+})();
+
+(() => {
   const root = document.querySelector('[data-tso-root]');
   if (!root || root.dataset.tsoInitialized) return;
   root.dataset.tsoInitialized = '1';
@@ -513,6 +721,7 @@
       label.textContent = bounds.start && bounds.end
         ? `${bounds.start} s/d ${bounds.end} (${scheme === 'MID_MONTH' ? 'Skema 16-15' : 'Skema 1-31'})`
         : '';
+      label.style.display = bounds.start && bounds.end ? 'inline-flex' : 'none';
     }
   }
 
