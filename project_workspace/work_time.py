@@ -118,6 +118,7 @@ def register(app, owner):
         ("overtime_request_transition", "/overtime/requests/<int:request_id>/<action>", ("POST",)),
         ("overtime_period_detail", "/overtime/periods/<int:timesheet_id>", ("GET",)),
         ("overtime_period_transition", "/overtime/periods/<int:timesheet_id>/<action>", ("POST",)),
+        ("overtime_period_bulk_transition", "/overtime/periods/bulk-transition", ("POST",)),
         ("work_time_exception_list", "/work-time/exceptions", ("GET",)),
         ("work_time_reconciliation_list", "/work-time/reconciliation", ("GET",)),
         ("work_time_reconciliation_export", "/work-time/reconciliation/export.csv", ("GET",)),
@@ -141,6 +142,9 @@ def register(app, owner):
             timesheet_id = kwargs.get("timesheet_id") or data.get("timesheet_id") or request.args.get("timesheet_id")
             if timesheet_id:
                 resource(owner, scope, "timesheets", timesheet_id)
+            if isinstance(data.get("timesheet_ids"), list):
+                for tid in data.get("timesheet_ids"):
+                    resource(owner, scope, "timesheets", tid)
             if kwargs.get("request_id"):
                 resource(owner, scope, "overtime_requests", kwargs["request_id"])
             if data.get("evidence_id"):

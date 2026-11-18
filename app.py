@@ -8453,6 +8453,108 @@ def create_app() -> Flask:
             return jsonify(ok=False, message=str(exc), reason=str(exc)), 409
         return jsonify(ok=True, data=payload), 200
 
+    @app.route("/api/overtime/periods/bulk-transition", methods=["POST"])
+    def overtime_period_bulk_transition():
+        user = _current_user()
+        forbidden = _require_api_role(
+            user,
+            ADMIN_ROLES | {"client_admin", "client_supervisor"},
+        )
+        if forbidden:
+            return forbidden
+        data = project_work_time_adapter.request_data(sys.modules[__name__])
+        action = str(data.get("action") or "").strip().upper()
+        if action not in {"LOCK", "REOPEN"}:
+            return jsonify(ok=False, message="Aksi bulk periode Overtime tidak valid."), 400
+        raw_ids = data.get("timesheet_ids") or []
+        reason = str(data.get("reason") or "").strip() or f"Bulk {action.lower()} periode Overtime"
+
+        site_id = (
+            int(project_work_time_adapter.context().site_id)
+            if project_work_time_adapter.context()
+            else int(data.get("site_id") or 0)
+        )
+        period_start = data.get("period_start")
+        period_end = data.get("period_end")
+
+        timesheet_ids = []
+        for val in raw_ids:
+            try:
+                timesheet_ids.append(int(val))
+            except (ValueError, TypeError):
+                pass
+
+        if not timesheet_ids and site_id:
+            matching = _list_timesheets(
+                user,
+                status="approved",
+                period_start=period_start,
+                period_end=period_end,
+                project_site_id=site_id,
+                limit=500,
+            )
+            timesheet_ids = [m["id"] for m in matching]
+
+        if not timesheet_ids:
+            return jsonify(ok=False, message="Tidak ada timesheet yang dipilih."), 400
+
+        succeeded = []
+        failed = []
+        for ts_id in timesheet_ids:
+            try:
+                existing = _get_timesheet(ts_id, actor=user)
+                if not existing:
+                    failed.append({"id": ts_id, "reason": "Timesheet tidak ditemukan."})
+                    continue
+                if not _approver_can_handle(user, existing.get("employee_email") or ""):
+                    failed.append({"id": ts_id, "reason": "Bukan wewenang approver."})
+                    continue
+                if str(existing.get("status") or "").lower() != "approved" or not existing.get("locked_at"):
+                    failed.append({"id": ts_id, "reason": "Timesheet belum disetujui & dikunci."})
+                    continue
+                try:
+                    res = _transition_overtime_period(
+                        ts_id,
+                        action=action,
+                        actor=user,
+                        reason=reason,
+                    )
+                    succeeded.append({
+                        "id": ts_id,
+                        "status": res.get("status"),
+                        "locked_at": res.get("locked_at"),
+                        "reopened_at": res.get("reopened_at"),
+                    })
+                except ValueError as exc:
+                    err_msg = str(exc)
+                    if action == "LOCK" and err_msg == "overtime_period_already_locked":
+                        succeeded.append({"id": ts_id, "status": "locked", "note": "Sudah terkunci sebelumnya."})
+                    elif action == "REOPEN" and err_msg == "overtime_period_not_locked":
+                        succeeded.append({"id": ts_id, "status": "open", "note": "Periode sudah terbuka."})
+                    elif err_msg == "overtime_period_has_unsettled_requests":
+                        failed.append({"id": ts_id, "reason": "Masih ada request lembur yang belum disetujui/ditolak."})
+                    elif err_msg == "approved_timesheet_required":
+                        failed.append({"id": ts_id, "reason": "Timesheet wajib approved dan locked terlebih dahulu."})
+                    else:
+                        failed.append({"id": ts_id, "reason": err_msg})
+            except Exception as exc:
+                failed.append({"id": ts_id, "reason": str(exc)})
+
+        return jsonify(
+            ok=True,
+            data={
+                "action": action,
+                "total": len(timesheet_ids),
+                "succeeded_count": len(succeeded),
+                "succeeded": succeeded,
+                "failed_count": len(failed),
+                "failed": failed,
+            },
+            succeeded_count=len(succeeded),
+            failed_count=len(failed),
+            failed=failed,
+        ), 200
+
     @app.route("/api/canonical-workflows", methods=["POST"])
     def canonical_workflow_run():
         user = _current_user()
@@ -47395,6 +47497,42 @@ def _list_timesheets(
             )
             payload["is_active"] = bool(payload.get("is_active"))
             payloads.append(payload)
+        if payloads:
+            ts_ids = [p["id"] for p in payloads if p.get("id")]
+            if ts_ids:
+                try:
+                    _ensure_overtime_schema(conn)
+                    placeholders = ",".join("?" for _ in ts_ids)
+                    ot_locks = conn.execute(
+                        f"""
+                        SELECT timesheet_id, status, locked_at, reopened_at, lock_version
+                        FROM overtime_period_locks
+                        WHERE timesheet_id IN ({placeholders}) AND is_active = 1
+                        ORDER BY lock_version DESC, id DESC
+                        """,
+                        tuple(ts_ids),
+                    ).fetchall()
+                    lock_map = {}
+                    for ot_row in ot_locks:
+                        tid = ot_row["timesheet_id"]
+                        if tid not in lock_map:
+                            lock_map[tid] = ot_row
+                    for payload in payloads:
+                        lock_info = lock_map.get(payload.get("id"))
+                        payload["overtime_period_status"] = (
+                            str(lock_info["status"]).lower() if lock_info and lock_info["status"] else "open"
+                        )
+                        payload["overtime_period_locked_at"] = lock_info["locked_at"] if lock_info else None
+                        payload["overtime_period_reopened_at"] = lock_info["reopened_at"] if lock_info else None
+                        payload["overtime_period_version"] = (
+                            int(lock_info["lock_version"]) if lock_info and lock_info["lock_version"] else 0
+                        )
+                except Exception:
+                    for payload in payloads:
+                        payload.setdefault("overtime_period_status", "open")
+                        payload.setdefault("overtime_period_locked_at", None)
+                        payload.setdefault("overtime_period_reopened_at", None)
+                        payload.setdefault("overtime_period_version", 0)
         return payloads
     finally:
         conn.commit()

@@ -192,4 +192,54 @@ def test_timesheet_month_picker_and_bulk_transition(tmp_path, monkeypatch):
         assert data_approve["succeeded"][0]["status"] == "approved"
 
 
+def test_overtime_period_bulk_transition(tmp_path, monkeypatch):
+    timesheet, actor = _prepare_ds4(tmp_path, monkeypatch)
+    conn = presensi._db_connect()
+    conn.execute("UPDATE timesheets SET status = 'approved', locked_at = datetime('now') WHERE id = ?", (timesheet["id"],))
+    conn.commit()
+    conn.close()
+
+    monkeypatch.setattr(presensi, "_current_user", lambda: actor)
+    monkeypatch.setattr(presensi, "_company_profile_onboarding_gate_denial", lambda *_args, **_kwargs: None)
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        with client.session_transaction() as session:
+            session["user"] = {"id": actor.id, "role": actor.role, "email": actor.email}
+            session["csrf_token"] = "test-csrf"
+
+        headers = {"X-CSRF-Token": "test-csrf"}
+
+        # Bulk LOCK
+        resp_lock = client.post(
+            "/api/overtime/periods/bulk-transition",
+            json={"action": "LOCK", "timesheet_ids": [timesheet["id"]], "reason": "Bulk lock unit test"},
+            headers=headers,
+        )
+        assert resp_lock.status_code == 200
+        data_lock = resp_lock.get_json()["data"]
+        assert data_lock["succeeded_count"] == 1
+        assert data_lock["succeeded"][0]["status"] == "locked"
+
+        # Verify timesheet list returns overtime_period_status == 'locked'
+        resp_list = client.get("/api/timesheets", headers=headers)
+        assert resp_list.status_code == 200
+        matching = [item for item in resp_list.get_json()["data"] if item["id"] == timesheet["id"]]
+        assert len(matching) == 1
+        assert matching[0]["overtime_period_status"] == "locked"
+
+        # Bulk REOPEN
+        resp_reopen = client.post(
+            "/api/overtime/periods/bulk-transition",
+            json={"action": "REOPEN", "timesheet_ids": [timesheet["id"]], "reason": "Bulk reopen unit test"},
+            headers=headers,
+        )
+        assert resp_reopen.status_code == 200
+        data_reopen = resp_reopen.get_json()["data"]
+        assert data_reopen["succeeded_count"] == 1
+        assert data_reopen["succeeded"][0]["status"] == "open"
+
+
+
 
