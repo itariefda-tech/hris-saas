@@ -62,6 +62,8 @@ def test_admin_timesheet_overtime_ui_is_available_in_hr_management(tmp_path, mon
     assert "data-tso-period-label" in timesheet_html
     assert '<label for="tsoEmployee" class="sr-only">Pegawai</label>' in timesheet_html
     assert '<label for="tsoMonth" class="sr-only">Bulan Periode</label>' in timesheet_html
+    assert "data-tso-table-month-badge" in timesheet_html
+    assert "data-tso-table-project-badge" in timesheet_html
 
 
 def test_admin_timesheet_overtime_tab_and_contract_markers_exist():

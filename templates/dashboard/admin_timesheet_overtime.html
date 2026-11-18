@@ -193,6 +193,57 @@
   .tso-overtime-policy-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
   .tso-overtime-policy-grid .tso-actions { grid-column:1 / -1; justify-content:flex-end; }
   .tso-card-head .tso-actions { flex:0 0 auto; flex-wrap:nowrap; }
+  .project-table-card .tso-card-head {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 14px !important;
+    flex-wrap: nowrap !important;
+  }
+  .project-table-card .tso-card-head .tso-actions {
+    display: flex !important;
+    align-items: center !important;
+    flex-wrap: nowrap !important;
+    gap: 8px !important;
+    flex-shrink: 0 !important;
+    margin-left: auto !important;
+  }
+  .project-table-card .tso-card-head .tso-actions select.input {
+    height: 36px !important;
+    min-height: 36px !important;
+    width: auto !important;
+    min-width: 130px !important;
+    padding: 0 10px !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+  }
+  .project-table-card .tso-card-head .tso-actions .btn {
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 0 14px !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+  }
+  .project-table-card .tso-table {
+    width: 100% !important;
+    table-layout: fixed !important;
+  }
+  .project-table-card .tso-table th,
+  .project-table-card .tso-table td {
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  @media (max-width: 900px) {
+    .project-table-card .tso-card-head {
+      flex-wrap: wrap !important;
+    }
+    .project-table-card .tso-card-head .tso-actions {
+      overflow-x: auto !important;
+      max-width: 100% !important;
+      padding-bottom: 4px !important;
+    }
+  }
   .tso-layout.has-detail { grid-template-columns:minmax(0,1.25fr) minmax(330px,.75fr); }
   .tso-bulk-toolbar {
     display: flex;
@@ -437,18 +488,45 @@
       {% endif %}
       <div class="tso-note" data-tso-page-status role="status" aria-live="polite"></div>
 
+      {% set current_project_name = none %}
+      {% if project_context %}
+        {% set current_project_name = (project_context.site.name if project_context.site else project_context.client_name) or ("Site #" ~ project_context.site_id) %}
+      {% elif selected_site_id %}
+        {% for s in (work_time_sites or []) %}
+          {% if s.id|string == selected_site_id|string %}
+            {% set current_project_name = s.name %}
+          {% endif %}
+        {% endfor %}
+        {% if not current_project_name %}
+          {% set current_project_name = "Site #" ~ selected_site_id %}
+        {% endif %}
+      {% else %}
+        {% set current_project_name = "Semua Project" %}
+      {% endif %}
       <section class="tso-layout">
         <div class="tso-card project-table-card">
           <div class="tso-card-head">
-            <div><h3>{{ "Daftar Timesheet" if workspace_mode == "timesheet" else "Timesheet sumber Overtime" }}</h3><div class="muted">{{ "Submit, approve, reject, export, dan pilih detail." if workspace_mode == "timesheet" else "Pilih Timesheet approved untuk request dan period lock Overtime." }}</div></div>
+            <div style="flex:0 1 auto; min-width:0;">
+              <h3 style="margin:0; font-size:15px; font-weight:800; white-space:nowrap;">{{ "Daftar Timesheet" if workspace_mode == "timesheet" else "Timesheet sumber Overtime" }}</h3>
+              <div class="muted" style="margin-top:2px; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ "Submit, approve, reject, export, dan pilih detail." if workspace_mode == "timesheet" else "Pilih Timesheet approved untuk request dan period lock Overtime." }}</div>
+            </div>
             <div class="tso-actions">
+              <div class="exec-badge-pill exec-badge-pill--blue" data-tso-table-month-badge style="display:inline-flex; align-items:center; gap:5px; padding:4px 10px; font-size:11.5px; font-weight:700; white-space:nowrap; flex-shrink:0;">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                <span data-tso-table-month-text>{{ current_month }}</span>
+              </div>
+              <div class="exec-badge-pill exec-badge-pill--blue" data-tso-table-project-badge style="display:inline-flex; align-items:center; gap:5px; padding:4px 10px; font-size:11.5px; font-weight:700; white-space:nowrap; flex-shrink:0;" title="{{ current_project_name }}">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                <span data-tso-table-project-text style="max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ current_project_name }}</span>
+              </div>
               {% if workspace_mode == "overtime" %}
-              <div style="display:flex; align-items:center; gap:6px;">
+              <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
                 <label for="tsoOtMonth" style="font-size:12px; font-weight:600; color:var(--muted); margin:0;">Bulan:</label>
-                <input class="input" id="tsoOtMonth" type="month" value="{{ current_month }}" style="width:145px; height:34px; padding:2px 8px; font-size:13px;" />
+                <input class="input" id="tsoOtMonth" type="month" value="{{ current_month }}" style="width:145px; height:36px; padding:2px 8px; font-size:13px;" />
               </div>
               {% endif %}
-              <select class="input" data-tso-status-filter aria-label="Filter status"><option value="">Semua status</option><option value="draft">Draft</option><option value="submitted">Submitted</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select><button class="btn secondary" type="button" data-tso-refresh>Refresh</button>
+              <button class="btn secondary" type="button" data-tso-refresh>Refresh</button>
+              <select class="input" data-tso-status-filter aria-label="Filter status"><option value="">Semua status</option><option value="draft">Draft</option><option value="submitted">Submitted</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select>
             </div>
           </div>
           <!-- Bulk Toolbar Timesheet / Overtime -->
@@ -489,7 +567,29 @@
             </form>
             <p class="muted">Hanya data Project ini. Periode Timesheet lintas penempatan dikelola melalui Work Time global.</p>
             {% endif %}
-            <table class="tso-table"><thead><tr><th style="width:40px; text-align:center;"><input type="checkbox" data-tso-select-all title="Pilih semua" style="width:16px; height:16px; margin:0; accent-color:var(--accent); cursor:pointer;" /></th><th>Pegawai</th><th>Periode</th><th>Versi</th><th>Status</th><th>Aksi</th></tr></thead><tbody data-tso-timesheet-body><tr><td colspan="6" class="muted">Memuat Timesheet...</td></tr></tbody></table>
+            <table class="tso-table">
+              <colgroup>
+                <col class="col-check" style="width:44px;" />
+                <col class="col-emp" style="width:28%;" />
+                <col class="col-period" style="width:20%;" />
+                <col class="col-version" style="width:10%;" />
+                <col class="col-status" style="width:18%;" />
+                <col class="col-action" style="width:20%;" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th style="width:44px; text-align:center;"><input type="checkbox" data-tso-select-all title="Pilih semua" style="width:16px; height:16px; margin:0; accent-color:var(--accent); cursor:pointer;" /></th>
+                  <th>Pegawai</th>
+                  <th>Periode</th>
+                  <th style="text-align:center;">Versi</th>
+                  <th style="text-align:center;">Status</th>
+                  <th style="text-align:right;">Aksi</th>
+                </tr>
+              </thead>
+              <tbody data-tso-timesheet-body>
+                <tr><td colspan="6" class="muted" style="text-align:center; padding:28px 16px;">Memuat Timesheet...</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
 
@@ -795,6 +895,10 @@
       textSpan.textContent = textVal;
       label.style.display = bounds.start && bounds.end ? 'inline-flex' : 'none';
     }
+    const tableMonthSpan = root.querySelector('[data-tso-table-month-text]');
+    if (tableMonthSpan && monthVal) {
+      tableMonthSpan.textContent = monthVal;
+    }
   }
 
   function confirmAction({title, message, submit='Konfirmasi', noteRequired=false, noteLabel='Catatan/alasan'}) {
@@ -872,15 +976,15 @@
       <td style="text-align:center; vertical-align:middle;">
         <input type="checkbox" data-tso-row-checkbox value="${item.id}" data-status="${esc(item.status)}" data-ot-status="${esc(item.overtime_period_status || 'open')}" style="width:16px; height:16px; margin:0; accent-color:var(--accent); cursor:pointer;" aria-label="Pilih timesheet ${esc(item.employee_name || item.id)}" />
       </td>
-      <td><strong>${esc(item.employee_name || item.employee_email || `Employee #${item.employee_id}`)}</strong><br><span class="muted">${esc(item.employee_email || '')}</span></td>
-      <td>${esc(item.period_start)}<br>${esc(item.period_end)}</td>
-      <td>v${esc(item.timesheet_version)}</td>
-      <td>
+      <td><strong>${esc(item.employee_name || item.employee_email || `Employee #${item.employee_id}`)}</strong><br><span class="muted" style="font-size:12px;">${esc(item.employee_email || '')}</span></td>
+      <td>${esc(item.period_start)}<br><span class="muted" style="font-size:11.5px;">s/d ${esc(item.period_end)}</span></td>
+      <td style="text-align:center; font-weight:700;">v${esc(item.timesheet_version)}</td>
+      <td style="text-align:center;">
         ${statusBadge(item.status)}${item.locked_at ? '<br><small class="muted">TS Locked</small>' : ''}
         ${mode === 'overtime' ? (item.overtime_period_status === 'locked' ? '<br><span class="tso-status is-approved" style="font-size:11px; padding:2px 8px; display:inline-block; margin-top:3px;">OT Locked</span>' : '<br><span class="tso-status is-draft" style="font-size:11px; padding:2px 8px; display:inline-block; margin-top:3px;">OT Open</span>') : ''}
       </td>
-      <td><div class="tso-actions">${rowActions(item)}</div></td>
-    </tr>`).join('') : '<tr><td colspan="6" class="muted">Belum ada Timesheet pada scope ini.</td></tr>';
+      <td style="text-align:right;"><div class="tso-actions" style="justify-content:flex-end; flex-wrap:nowrap;">${rowActions(item)}</div></td>
+    </tr>`).join('') : '<tr><td colspan="6" class="muted" style="text-align:center; padding:28px 16px;">Belum ada Timesheet pada scope ini.</td></tr>';
   }
 
   async function loadTimesheets() {
