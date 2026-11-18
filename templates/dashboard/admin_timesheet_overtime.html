@@ -237,6 +237,28 @@
     overflow: hidden !important;
     text-overflow: ellipsis !important;
   }
+  .project-table-card .tso-table th:first-child,
+  .project-table-card .tso-table td:first-child,
+  .project-table-card .tso-table th.col-check,
+  .project-table-card .tso-table td.col-check {
+    width: 44px !important;
+    max-width: 44px !important;
+    min-width: 44px !important;
+    padding: 0 !important;
+    text-align: center !important;
+    vertical-align: middle !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    white-space: nowrap !important;
+  }
+  .project-table-card .tso-table th:last-child,
+  .project-table-card .tso-table td:last-child,
+  .project-table-card .tso-table th.col-action,
+  .project-table-card .tso-table td.col-action {
+    overflow: visible !important;
+    text-overflow: clip !important;
+    white-space: nowrap !important;
+  }
   .project-table-card .tso-table td .tso-actions .btn {
     font-size: 12px !important;
     height: 32px !important;
@@ -262,6 +284,8 @@
     }
   }
   .tso-layout.has-detail { grid-template-columns:minmax(0,1.25fr) minmax(330px,.75fr); }
+  [data-workspace-mode="timesheet"] .tso-layout.has-detail { grid-template-columns: 1fr !important; }
+  [data-workspace-mode="timesheet"] [data-tso-detail] { display: none !important; }
   .tso-bulk-toolbar {
     display: flex;
     align-items: center;
@@ -595,12 +619,12 @@
               </colgroup>
               <thead>
                 <tr>
-                  <th style="width:44px; text-align:center;"><input type="checkbox" data-tso-select-all title="Pilih semua" style="width:16px; height:16px; margin:0; accent-color:var(--accent); cursor:pointer;" /></th>
+                  <th class="col-check" style="width:44px; text-align:center; vertical-align:middle; padding:0; overflow:visible; text-overflow:clip;"><input type="checkbox" data-tso-select-all title="Pilih semua" style="width:16px; height:16px; margin:0; accent-color:var(--accent); cursor:pointer; vertical-align:middle;" /></th>
                   <th>Pegawai</th>
                   <th>Periode</th>
                   <th style="text-align:center;">Versi &amp; Jabatan</th>
                   <th style="text-align:center;">Status</th>
-                  <th style="text-align:right;">Aksi</th>
+                  <th class="col-action" style="text-align:right;">Aksi</th>
                 </tr>
               </thead>
               <tbody data-tso-timesheet-body>
@@ -998,9 +1022,7 @@
     if (selectAllBox) { selectAllBox.checked = false; selectAllBox.indeterminate = false; }
     updateBulkToolbar();
     body.innerHTML = rows.length ? rows.map((item) => `<tr>
-      <td style="text-align:center; vertical-align:middle;">
-        <input type="checkbox" data-tso-row-checkbox value="${item.id}" data-status="${esc(item.status)}" data-ot-status="${esc(item.overtime_period_status || 'open')}" style="width:16px; height:16px; margin:0; accent-color:var(--accent); cursor:pointer;" aria-label="Pilih timesheet ${esc(item.employee_name || item.id)}" />
-      </td>
+      <td class="col-check" style="width:44px; text-align:center; vertical-align:middle; padding:0; overflow:visible; text-overflow:clip;"><input type="checkbox" data-tso-row-checkbox value="${item.id}" data-status="${esc(item.status)}" data-ot-status="${esc(item.overtime_period_status || 'open')}" style="width:16px; height:16px; margin:0; accent-color:var(--accent); cursor:pointer; vertical-align:middle;" aria-label="Pilih timesheet ${esc(item.employee_name || item.id)}" /></td>
       <td><strong>${esc(item.employee_name || `Employee #${item.employee_id}`)}</strong><br><span class="muted" style="font-size:12px;">${esc(formatNip(item.employee_nip || item.employee_nik || item.nip))}</span></td>
       <td>${esc(item.period_start)}<br><span class="muted" style="font-size:11.5px;">s/d ${esc(item.period_end)}</span></td>
       <td style="text-align:center;"><strong style="font-weight:750;">v${esc(item.timesheet_version || 1)}</strong><br><span class="muted" style="font-size:11.5px; display:inline-block; max-width:140px; overflow:hidden; text-overflow:ellipsis; vertical-align:bottom;" title="${esc(item.employee_job_title || '-')}">${esc(item.employee_job_title || '-')}</span></td>
@@ -1008,7 +1030,7 @@
         <span style="font-weight:600; text-transform:capitalize;">${esc(item.status || 'draft')}</span>${item.locked_at ? '<br><small class="muted" style="font-size:11px;">TS Locked</small>' : ''}
         ${mode === 'overtime' ? (item.overtime_period_status === 'locked' ? '<br><span class="muted" style="font-size:11.5px; font-weight:600; color:var(--success, #10b981);">OT Locked</span>' : '<br><span class="muted" style="font-size:11.5px; font-weight:600;">OT Open</span>') : ''}
       </td>
-      <td style="text-align:right;"><div class="tso-actions" style="justify-content:flex-end; flex-wrap:nowrap;">${rowActions(item)}</div></td>
+      <td class="col-action" style="text-align:right;"><div class="tso-actions" style="justify-content:flex-end; flex-wrap:nowrap;">${rowActions(item)}</div></td>
     </tr>`).join('') : '<tr><td colspan="6" class="muted" style="text-align:center; padding:28px 16px;">Belum ada Timesheet pada scope ini.</td></tr>';
   }
 
@@ -1031,7 +1053,7 @@
       updateKpis();
       renderList();
       setStatus(`${timesheets.length} Timesheet dimuat.`, true);
-      if (selectedId) await loadDetail(selectedId, false);
+      if (selectedId && mode !== 'timesheet') await loadDetail(selectedId, false);
     } catch (error) {
       setStatus(error.message, false);
       body.innerHTML = '<tr><td colspan="6" class="muted">Gagal memuat Timesheet.</td></tr>';
@@ -1204,6 +1226,21 @@
       url.searchParams.set('timesheet_id', selectedId);
       history.replaceState(null, '', url);
     }
+    if (mode === 'timesheet') {
+      if (detail) {
+        detail.hidden = true;
+        detail.closest('.tso-layout')?.classList.remove('has-detail');
+      }
+      try {
+        const item = await api(`/api/timesheets/${id}`);
+        if (openModal) {
+          openSingleModalWithData(item);
+        }
+      } catch (error) {
+        setStatus(error.message, false);
+      }
+      return;
+    }
     if (detail) {
       detail.hidden = false;
       detail.closest('.tso-layout')?.classList.add('has-detail');
@@ -1211,9 +1248,6 @@
     }
     try {
       const item = await api(`/api/timesheets/${id}`);
-      if (openModal && mode === 'timesheet') {
-        openSingleModalWithData(item);
-      }
       const overtime = mode === 'overtime' ? await api(`/api/overtime/requests?timesheet_id=${id}&limit=200`) : [];
       const overtimePeriod = mode === 'overtime' ? await api(`/api/overtime/periods/${id}`) : null;
       const entries = item.entries || [];
