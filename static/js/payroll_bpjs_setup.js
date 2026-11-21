@@ -134,34 +134,6 @@
     });
   }
 
-  const presetBar = root.querySelector('#pdBpjsPresetBar');
-  const preset2Btn = root.querySelector('#pdBpjsPreset2');
-  const preset3Btn = root.querySelector('#pdBpjsPreset3');
-  const preset4Btn = root.querySelector('#pdBpjsPreset4');
-
-  function applyCoveragePreset(coveredSet) {
-    const toggles = root.querySelectorAll('[data-bpjs-program-toggle]');
-    toggles.forEach(toggle => {
-      const prog = toggle.dataset.bpjsProgramToggle;
-      if (prog === 'HEALTH') return;
-      toggle.checked = coveredSet.has(prog);
-      const row = toggle.closest('tr');
-      const label = row?.querySelector('.bpjs-toggle-label');
-      if (label) {
-        label.textContent = toggle.checked ? 'Dicover (ON)' : 'Tidak dicover (OFF)';
-        label.className = `bpjs-toggle-label ${toggle.checked ? 'bpjs-toggle-label--active' : 'bpjs-toggle-label--inactive'}`;
-      }
-      if (row) {
-        if (toggle.checked) row.classList.remove('bpjs-row--inactive');
-        else row.classList.add('bpjs-row--inactive');
-      }
-    });
-    changed();
-  }
-
-  if (preset2Btn) preset2Btn.addEventListener('click', () => applyCoveragePreset(new Set(['JKK', 'JKM'])));
-  if (preset3Btn) preset3Btn.addEventListener('click', () => applyCoveragePreset(new Set(['JKK', 'JKM', 'JHT'])));
-  if (preset4Btn) preset4Btn.addEventListener('click', () => applyCoveragePreset(new Set(['JKK', 'JKM', 'JHT', 'JP'])));
 
   function conditionalFields() {
     let states;
@@ -213,7 +185,6 @@
       currentTarget = target;
       const isBulk = employeeScope && target.mode === 'bulk';
       root.querySelector('#pdBpjsEmployeeFields').hidden = !employeeScope;
-      if (presetBar) presetBar.hidden = employeeScope;
       const colHeader = root.querySelector('#pdBpjsColHeader');
       if (colHeader) colHeader.textContent = employeeScope ? 'Kepesertaan Employee' : 'Cakupan Project (Toggle)';
       root.querySelector('#pdBpjsScopeHint').textContent = isBulk
