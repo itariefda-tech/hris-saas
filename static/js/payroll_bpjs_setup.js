@@ -187,11 +187,6 @@
       root.querySelector('#pdBpjsEmployeeFields').hidden = !employeeScope;
       const colHeader = root.querySelector('#pdBpjsColHeader');
       if (colHeader) colHeader.textContent = employeeScope ? 'Kepesertaan Employee' : 'Cakupan Project (Toggle)';
-      root.querySelector('#pdBpjsScopeHint').textContent = isBulk
-        ? 'Pengaturan massal untuk beberapa Employee sekaligus. Pengaturan Project menjadi fallback (default otomatis); nilai upah yang dilaporkan akan diterapkan untuk seluruh Employee terpilih.'
-        : (employeeScope
-          ? 'Pengaturan untuk Employee dan periode terpilih. Pengaturan Project menjadi fallback (default otomatis); jika diubah secara personal, input personal menjadi prioritas.'
-          : 'Project menyediakan default wilayah, upah minimum, kelas risiko, dan cakupan program (fallback). Kepesertaan serta upah BPJS ditetapkan pada scope Employee.');
       fields.forEach(el => { el.value = snapshot.policy[el.dataset.bpjsField]; el.disabled = !data.can_save; });
 
       const familyInput = root.querySelector('#pdBpjsFamily');
