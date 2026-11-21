@@ -53,11 +53,11 @@
   }
 
   next.addEventListener("click", () => {
-    if (validateStep(active)) showStep(active + 1);
+    showStep(active + 1);
   });
   previous.addEventListener("click", () => showStep(active - 1));
   tabs.forEach((tab, index) => tab.addEventListener("click", () => {
-    if (index <= active || validateStep(active)) showStep(index);
+    showStep(index);
   }));
 
   form.querySelectorAll('input[type="file"]').forEach((input) => {

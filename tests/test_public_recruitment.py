@@ -334,3 +334,35 @@ def test_acceptance_conflict_rolls_back_and_keeps_application_submitted(recruitm
         assert conn.execute("SELECT COUNT(*) FROM employees").fetchone()[0] == 1
     finally:
         conn.close()
+
+
+def test_public_recruitment_ui_layout_and_navigation_assets(recruitment_app):
+    flask_app, _database, _documents = recruitment_app
+    with flask_app.test_client() as client:
+        response = client.get("/recruitment/apply")
+        css_response = client.get("/static/css/recruitment.css")
+        js_response = client.get("/static/js/recruitment.js")
+
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert '<header class="recruitment-header">' in html
+    assert "recruitment-brand" in html
+    assert "recruitment-hero" in html
+    assert "form-shell" in html
+
+    assert css_response.status_code == 200
+    css = css_response.get_data(as_text=True)
+    assert "justify-content: center" in css
+    assert ".recruitment-header" in css
+    assert ".recruitment-shell" in css
+    assert "min(1560px" in css
+    assert ".recruitment-hero" in css
+    assert "text-align: center" in css
+
+    assert js_response.status_code == 200
+    js = js_response.get_data(as_text=True)
+    assert "showStep(active + 1)" in js
+    assert "showStep(index)" in js
+    assert "validateStep(active)" not in js.split("next.addEventListener")[1].split("submit")[0]
+
+
