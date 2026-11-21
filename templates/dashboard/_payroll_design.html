@@ -112,14 +112,6 @@
 
     <div class="pd-filter-toolbar__meta" style="display:flex;align-items:center;gap:10px;">
 
-      <button type="button" class="btn primary sm" id="btnOpenPayrollReadinessModal" style="display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 14px;border-radius:10px;font-weight:700;">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
-          <polyline points="22 4 12 14.01 9 11.01"/>
-        </svg>
-        <span>Readiness Generate Payroll</span>
-      </button>
-
       <div class="pd-filter-status-card">
 
         <span class="pd-filter-status-dot"></span>
@@ -137,140 +129,6 @@
   <div class="payroll-mandatory-legend" style="margin: 0 0 16px 4px; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px;">
     <span class="required-mark" style="color: #ef4444; font-weight: 800; font-size: 14px;">*</span>
     <span>Menandakan field wajib (mandatory) untuk kesiapan kalkulasi &amp; generate Payroll resmi.</span>
-  </div>
-
-  <!-- MODAL READINESS GENERATE PAYROLL (Executive Modal Standard) -->
-  <div class="modal payroll-readiness-modal" id="payrollReadinessModal" aria-hidden="true" role="dialog" aria-labelledby="payrollReadinessModalTitle">
-    <div class="modal-card modal-large payroll-readiness-modal-card">
-      <!-- Modal Header -->
-      <div class="modal-title exec-card__header exec-card__header--blue payroll-readiness-modal__header" style="display:flex;align-items:center;justify-content:space-between;padding:16px 24px;border-bottom:1px solid var(--border);">
-        <div class="exec-card__title-wrap" style="display:flex;align-items:center;gap:12px;">
-          <div class="exec-card__icon exec-card__icon--blue">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
-              <polyline points="22 4 12 14.01 9 11.01"/>
-            </svg>
-          </div>
-          <div>
-            <h3 id="payrollReadinessModalTitle" class="exec-card__title" style="margin:0;font-size:16px;">Kesiapan Generate Payroll</h3>
-            <p class="exec-card__subtitle" id="payrollReadinessModalSubtitle" style="margin:2px 0 0;font-size:12px;">Evaluasi kesiapan data operasional (Gaji Base, Timesheet locked, Overtime locked, BPJS PPU 2026, PPh21) sebelum pembuatan slip.</p>
-          </div>
-        </div>
-        <div style="display:flex;align-items:center;gap:10px;margin-left:auto;flex-wrap:wrap;">
-          <span class="exec-badge-pill exec-badge-pill--blue" id="pdReadinessOverallBadge">Memeriksa Kesiapan…</span>
-          <button type="button" class="payroll-profile-info-close" id="btnClosePayrollReadinessModal" aria-label="Tutup kesiapan generate">×</button>
-        </div>
-      </div>
-
-      <!-- Modal Body -->
-      <div class="modal-body payroll-readiness-modal__body" style="padding: 20px 24px; overflow-y: auto; max-height: calc(88vh - 140px);">
-        <!-- Direct Result Banner (Langsung Hasil: Sudah Siap Semua / Ada yang Belum Siap / Belum Siap Semua) -->
-        <div id="pdReadinessOverallBanner" class="alert info" style="margin-bottom: 18px; border-radius: 12px; font-size: 13.5px;" role="status" aria-live="polite"></div>
-
-        <!-- KPI Strip 4-Kolom (Tier 1 Gross vs Tier 2 Net Final) -->
-        <div class="project-kpis" style="margin-bottom: 18px;">
-          <div class="project-kpi" style="--kpi-strip: linear-gradient(90deg, #3b82f6, #60a5fa);">
-            <span style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">Total Karyawan</span>
-            <strong id="pdReadinessKpiTotal" style="font-size:24px;font-weight:850;line-height:1.15;color:var(--text);font-variant-numeric:tabular-nums;">—</strong>
-            <span style="font-size:12px;font-weight:600;color:var(--muted);">Penempatan di Project</span>
-          </div>
-          <div class="project-kpi" style="--kpi-strip: linear-gradient(90deg, #3b82f6, #6366f1);">
-            <span style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">Siap Gaji Bruto (Gross)</span>
-            <strong id="pdReadinessKpiGross" style="font-size:24px;font-weight:850;line-height:1.15;color:#3b82f6;font-variant-numeric:tabular-nums;">—</strong>
-            <span style="font-size:12px;font-weight:600;color:var(--muted);">Komponen Scope Project</span>
-          </div>
-          <div class="project-kpi" style="--kpi-strip: linear-gradient(90deg, #10b981, #34d399);">
-            <span style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">Siap Gaji Net (Final)</span>
-            <strong id="pdReadinessKpiReady" style="font-size:24px;font-weight:850;line-height:1.15;color:#10b981;font-variant-numeric:tabular-nums;">—</strong>
-            <span style="font-size:12px;font-weight:600;color:var(--muted);">Timesheet &amp; Lembur Locked</span>
-          </div>
-          <div class="project-kpi" style="--kpi-strip: linear-gradient(90deg, #8b5cf6, #a78bfa);">
-            <span style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">Periode &amp; Cutoff</span>
-            <strong id="pdReadinessKpiPeriod" style="font-size:19px;font-weight:850;line-height:1.15;color:var(--text);">—</strong>
-            <span id="pdReadinessKpiScheme" style="font-size:12px;font-weight:600;color:var(--muted);">Skema: Tengah Bulan</span>
-          </div>
-        </div>
-
-        <!-- Segmented Tab Filters & Search (Capsule Pills Modern) -->
-        <div class="pd-readiness-toolbar">
-          <div class="pd-readiness-toolbar__left">
-            <div class="pd-segmented-control pd-readiness-pills" role="tablist" aria-label="Filter status kesiapan">
-              <button type="button" class="pd-segmented-option pd-readiness-pill pd-readiness-pill--blocked active" data-readiness-filter="blocked" id="btnFilterBlocked">
-                <span class="pd-readiness-pill__dot" style="background:#ef4444;"></span>
-                <span>Belum Siap Net</span>
-                <span class="pd-readiness-pill__count" id="pdReadinessFilterBlockedCount">0</span>
-              </button>
-              <button type="button" class="pd-segmented-option pd-readiness-pill pd-readiness-pill--gross" data-readiness-filter="gross-only" id="btnFilterGrossOnly">
-                <span class="pd-readiness-pill__dot" style="background:#3b82f6;"></span>
-                <span>Siap Gross Saja</span>
-                <span class="pd-readiness-pill__count" id="pdReadinessFilterGrossCount">0</span>
-              </button>
-              <button type="button" class="pd-segmented-option pd-readiness-pill pd-readiness-pill--ready" data-readiness-filter="ready" id="btnFilterReady">
-                <span class="pd-readiness-pill__dot" style="background:#10b981;"></span>
-                <span>Siap Net Final</span>
-                <span class="pd-readiness-pill__count" id="pdReadinessFilterReadyCount">0</span>
-              </button>
-              <button type="button" class="pd-segmented-option pd-readiness-pill pd-readiness-pill--all" data-readiness-filter="all" id="btnFilterAll">
-                <span>Semua</span>
-                <span class="pd-readiness-pill__count" id="pdReadinessFilterAllCount">0</span>
-              </button>
-            </div>
-            <div class="pd-readiness-search-wrap">
-              <svg class="pd-readiness-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <circle cx="11" cy="11" r="8"/>
-                <line x1="21" y1="21" x2="16.65" y2="16.65"/>
-              </svg>
-              <input type="text" id="pdReadinessSearchInput" class="input sm pd-readiness-search-input" placeholder="Cari nama, NIP, atau jabatan…">
-            </div>
-          </div>
-          <div class="pd-readiness-summary-hint" id="pdReadinessSummaryHint">
-            Menampilkan karyawan yang belum siap generate Net final beserta alasan kendalanya.
-          </div>
-        </div>
-
-        <!-- Table Karyawan & Penjelasan Mengapa Belum Bisa Digenerate -->
-        <div class="project-table-wrap" id="pdReadinessTableWrap" tabindex="0" aria-label="Tabel kesiapan generate karyawan" style="border-radius:14px; border:1px solid var(--border);">
-          <table class="pd-readiness-table" style="width:100%; border-collapse:collapse;">
-            <thead>
-              <tr>
-                <th style="width:24%;">Karyawan &amp; Jabatan</th>
-                <th style="width:14%;">Status Net Final</th>
-                <th style="width:18%;">Gaji Bruto (Gross)</th>
-                <th style="width:34%;">Parameter &amp; Kendala Net Final</th>
-                <th style="width:10%; text-align:center;">Aksi</th>
-              </tr>
-            </thead>
-            <tbody id="pdReadinessTableBody">
-              <tr>
-                <td colspan="5" style="text-align:center; padding:24px; color:var(--muted);">
-                  Memuat data kesiapan generate karyawan...
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- Modal Footer (Hanya Cek Ulang Kesiapan & Tutup) -->
-      <div class="modal-footer payroll-readiness-modal__footer">
-        <div style="font-size:12px;color:var(--muted);" id="pdReadinessFooterEvaluatedAt">
-          Evaluasi otomatis berdasarkan data absensi, timesheet, lembur, dan policy resmi.
-        </div>
-        <div style="display:flex;align-items:center;gap:10px;">
-          <button type="button" class="btn secondary sm" id="btnRunGenerateReadiness" style="display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 16px;border-radius:10px;font-weight:600;">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <polyline points="23 4 23 10 17 10"/>
-              <polyline points="1 20 1 14 7 14"/>
-              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
-            </svg>
-            <span>Cek Ulang Kesiapan</span>
-          </button>
-          <button type="button" class="btn secondary sm" id="btnClosePayrollReadinessModalFooter" style="height:36px;padding:0 18px;border-radius:10px;font-weight:600;">
-            Tutup
-          </button>
-        </div>
-      </div>
-    </div>
   </div>
 
   <!-- MODAL PENJELASAN FIELD SETUP POLICY PAYROLL (Executive Modal Standard) -->
@@ -758,6 +616,5 @@
 <script src="{{ url_for('static', filename='js/payroll_project_rates.js', v='20261031-project-position-badge') }}" defer></script>
 
 <script src="{{ url_for('static', filename='js/payroll_employee_earning.js', v='20261102-employee-compensation-v8') }}" defer></script>
-<script src="{{ url_for('static', filename='js/payroll_generate_readiness.js', v='20261110-readiness-tool') }}" defer></script>
 <script src="{{ url_for('static', filename='js/payroll_policy_field_info.js', v='20261121-field-info-v7-nounresolved') }}" defer></script>
 

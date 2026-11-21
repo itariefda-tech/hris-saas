@@ -1,11 +1,11 @@
 /**
- * Payroll Generate Readiness Checker (Executive Modal Standard)
+ * Payroll Generate Readiness Checker (Integrated on Sumber Data Page)
  * Evaluates operational readiness in 2 Tiers:
  * - Tier 1: Scope Project & Jabatan -> Gaji Bruto (Gross Salary) readiness
  * - Tier 2: Upstream Kehadiran & Scope Personal -> Gaji Net Final readiness
  * 
  * Displays direct results: "Sudah Siap Semua", "Gaji Bruto Siap (Menunggu Net)", or "Ada yang Belum Siap".
- * Connects seamlessly with the 3-Step Sequential Workflow Stepper on the page.
+ * Connects seamlessly with Setup Payroll (Tab 01) and Records Existing (Tab 03).
  */
 (() => {
   'use strict';
@@ -14,15 +14,8 @@
   if (window.__payrollReadinessInitialized) return;
   window.__payrollReadinessInitialized = true;
 
-  // Modal Elements
-  const modal = document.getElementById('payrollReadinessModal');
-  const btnOpenModalDesign = document.getElementById('btnOpenPayrollReadinessModal');
-  const btnOpenModalTopNav = document.getElementById('btnTopNavReadiness');
-  const btnCloseModal = document.getElementById('btnClosePayrollReadinessModal');
-  const btnCloseModalFooter = document.getElementById('btnClosePayrollReadinessModalFooter');
-  const modalSubtitle = document.getElementById('payrollReadinessModalSubtitle');
-
-  // Diagnostic Elements inside Modal
+  // Diagnostic Elements on Sumber Data Page
+  const root = document.getElementById('gmiReadiness') || document.body;
   const btnRun = document.getElementById('btnRunGenerateReadiness');
   const overallBadge = document.getElementById('pdReadinessOverallBadge');
   const overallBanner = document.getElementById('pdReadinessOverallBanner');
@@ -45,9 +38,6 @@
   const employeeScopeCallout = document.getElementById('pdEmployeeScopeReadinessCallout');
   const employeeSelect = document.getElementById('pdScopeEmployeeSelect');
   const periodInput = document.getElementById('pdContextPeriod');
-  const root = document.getElementById('gmiDesign') || document.body;
-
-  const btnGuideOpenReadiness = document.getElementById('btnGuideOpenReadinessChecker');
 
   let currentEmployees = [];
   let currentFilter = 'blocked'; // Default to unready net to highlight issues immediately
@@ -57,12 +47,18 @@
 
   function getSiteId() {
     const ws = document.getElementById('payrollWorkspace');
-    const siteSelect = document.getElementById('pdContextSite') || document.querySelector('select[name="site_id"]');
-    return String(root.dataset.siteId || ws?.dataset.siteId || siteSelect?.value || '').trim();
+    const siteSelect = document.getElementById('payrollProjectSelect') || document.getElementById('pdContextSite') || document.querySelector('select[name="site_id"]');
+    return String(ws?.dataset.siteId || siteSelect?.value || '').trim();
   }
 
   function getPeriod() {
-    return String(periodInput?.value || '').trim();
+    const periodVal = String(periodInput?.value || '').trim();
+    if (periodVal) return periodVal;
+    const gmiStart = document.getElementById('gmiPeriodStart')?.value;
+    if (gmiStart && gmiStart.length >= 7) return gmiStart.slice(0, 7);
+    const searchPeriod = new URLSearchParams(location.search).get('period');
+    if (searchPeriod) return searchPeriod;
+    return new Date().toISOString().slice(0, 7);
   }
 
   function getCsrfToken() {
@@ -70,69 +66,6 @@
       || document.querySelector('input[name="csrf_token"]')?.value
       || '';
   }
-
-  btnGuideOpenReadiness?.addEventListener('click', () => {
-    const guideClose = document.getElementById('btnClosePayrollGuide');
-    if (guideClose) guideClose.click();
-    const guideModal = document.getElementById('payrollWorkflowGuideModal');
-    if (guideModal) {
-      guideModal.classList.remove('show');
-      guideModal.setAttribute('aria-hidden', 'true');
-    }
-    openModal();
-  });
-
-  // --- Modal Open & Close Functions ---
-  function openModal() {
-    if (!modal) return;
-    modal.classList.add('show');
-    modal.setAttribute('aria-hidden', 'false');
-    document.body.style.overflow = 'hidden';
-
-    // Auto-trigger readiness check when opening
-    checkReadiness();
-  }
-
-  function closeModal() {
-    if (!modal) return;
-    modal.classList.remove('show');
-    modal.setAttribute('aria-hidden', 'true');
-    document.body.style.overflow = '';
-  }
-
-  // Bind Open Buttons
-  btnOpenModalDesign?.addEventListener('click', (e) => {
-    e.preventDefault();
-    openModal();
-  });
-  btnOpenModalTopNav?.addEventListener('click', (e) => {
-    e.preventDefault();
-    openModal();
-  });
-
-  // Bind Close Buttons
-  btnCloseModal?.addEventListener('click', (e) => {
-    e.preventDefault();
-    closeModal();
-  });
-  btnCloseModalFooter?.addEventListener('click', (e) => {
-    e.preventDefault();
-    closeModal();
-  });
-
-  // Close on Backdrop Click
-  modal?.addEventListener('click', (e) => {
-    if (e.target === modal) {
-      closeModal();
-    }
-  });
-
-  // Close on Escape Key
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && modal?.classList.contains('show')) {
-      closeModal();
-    }
-  });
 
   // --- Diagnostic API Call ---
   async function checkReadiness(targetEmployeeId = null) {
@@ -238,11 +171,6 @@
     const grossBlockedCount = data.gross_blocked_count ?? (total - grossReadyCount);
     const grossOnlyCount = data.gross_only_count ?? currentEmployees.filter(e => e.gross_ready && !e.is_ready).length;
 
-    // Update Modal Subtitle with Site Name and Period
-    if (modalSubtitle) {
-      modalSubtitle.textContent = `Project ${data.site_name || 'Project'} | Periode ${data.period || ''} (${data.period_start || ''} s/d ${data.period_end || ''})`;
-    }
-
     // KPIs
     if (kpiTotal) kpiTotal.textContent = total;
     if (kpiGross) kpiGross.textContent = grossReadyCount;
@@ -281,7 +209,7 @@
             <div style="flex:1;">
               <strong style="font-size:15px;color:#10b981;display:block;margin-bottom:3px;">Kesiapan Lengkap: Seluruh Personil Siap Generate Gaji Net Final!</strong>
               <div style="font-size:13px;line-height:1.45;color:var(--text);">
-                Seluruh <strong>${total} karyawan</strong> pada Project <strong>${escapeHtml(data.site_name)}</strong> periode <strong>${escapeHtml(data.period)}</strong> telah memenuhi prasyarat lengkap (Gaji Pokok/Jabatan lengkap, Timesheet locked, Overtime locked). Slip Gaji Net resmi dapat langsung di-generate.
+                Seluruh <strong>${total} karyawan</strong> pada Project <strong>${escapeHtml(data.site_name)}</strong> periode <strong>${escapeHtml(data.period)}</strong> telah memenuhi prasyarat lengkap (Gaji Pokok/Jabatan lengkap, Timesheet locked, Overtime locked). Slip Gaji Net resmi dapat langsung dihitung di tab Records Existing.
               </div>
             </div>
           </div>
@@ -366,7 +294,7 @@
   }
 
   function updateActiveFilterTab(filterKey) {
-    const filterButtons = modal ? [...modal.querySelectorAll('[data-readiness-filter]')] : [];
+    const filterButtons = [...document.querySelectorAll('[data-readiness-filter]')];
     filterButtons.forEach(btn => {
       if (btn.dataset.readinessFilter === filterKey) {
         btn.classList.add('active');
@@ -382,7 +310,7 @@
    * Column 2: Status Net Final (Badge)
    * Column 3: Gaji Bruto (Gross) & Sumber
    * Column 4: Parameter & Kendala Net Final (Timesheet, Lembur, BPJS, Pajak)
-   * Column 5: Aksi (Generate / Buka Setup)
+   * Column 5: Aksi (Buka Setup / Lihat Setup)
    */
   function renderTable() {
     if (!tableBody) return;
@@ -577,15 +505,14 @@
     tableBody.innerHTML = rows;
   }
 
-  // --- Scope Employee Callout Renderer ---
+  /**
+   * Render Individual Employee Scope Callout on Tab 01 (Setup Payroll)
+   */
   function renderEmployeeScopeCallout(emp) {
-    if (!employeeScopeCallout) return;
-    if (!emp) {
-      employeeScopeCallout.style.display = 'none';
-      return;
-    }
+    if (!employeeScopeCallout || !emp) return;
 
     employeeScopeCallout.style.display = 'block';
+
     if (emp.is_ready) {
       employeeScopeCallout.style.background = 'color-mix(in srgb, #10b981 8%, var(--panel))';
       employeeScopeCallout.style.borderColor = 'rgba(16, 185, 129, 0.4)';
@@ -596,10 +523,10 @@
           </div>
           <div style="flex:1;">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-              <strong style="color:#10b981;font-size:14px;">Karyawan SIAP untuk Generate Payroll (Net Final)</strong>
-              <span class="exec-badge-pill exec-badge-pill--green" style="font-size:11px;">Prasyarat Lengkap</span>
+              <strong style="color:#10b981;font-size:14px;">Siap Generate Gaji Net Final</strong>
+              <span class="exec-badge-pill exec-badge-pill--green" style="font-size:11px;">Kesiapan Operasional Lengkap</span>
             </div>
-            <p style="margin:0;font-size:13px;color:var(--text);line-height:1.4;">${escapeHtml(emp.explanation)}</p>
+            <p style="margin:0 0 4px;font-size:12.5px;color:var(--text);line-height:1.4;">${escapeHtml(emp.explanation || 'Seluruh data operasional, timesheet, lembur, dan policy gaji telah lengkap.')}</p>
           </div>
         </div>
       `;
@@ -657,10 +584,10 @@
       .replace(/'/g, '&#039;');
   }
 
-  // --- Event Listeners inside Modal ---
+  // --- Event Listeners on Page ---
   btnRun?.addEventListener('click', () => checkReadiness());
 
-  const filterButtons = modal ? [...modal.querySelectorAll('[data-readiness-filter]')] : [];
+  const filterButtons = [...document.querySelectorAll('[data-readiness-filter]')];
   filterButtons.forEach(btn => {
     btn.addEventListener('click', () => {
       filterButtons.forEach(b => b.classList.remove('active'));
@@ -686,12 +613,17 @@
     renderTable();
   });
 
-  // Table row click actions: "Buka Setup" -> Close modal and navigate to Scope Employee for this employee
+  // Table row click actions: "Buka Setup" -> Navigate to Tab 01 Setup Payroll (Scope Employee)
   tableBody?.addEventListener('click', e => {
     const selBtn = e.target.closest('[data-readiness-select]');
     if (selBtn) {
       const empId = selBtn.dataset.readinessSelect;
-      closeModal();
+
+      // Switch to Tab 01 "Setup Payroll"
+      const tabDesign = document.getElementById('gmiTabDesign') || document.querySelector('[data-gmi-tab="gmiDesign"]');
+      if (tabDesign) {
+        tabDesign.click();
+      }
 
       // Switch to Scope Employee
       const empScopeRadio = document.querySelector('input[name="pd_setup_scope"][value="employee"]')
@@ -721,17 +653,55 @@
     }
   });
 
-  // Period change: re-evaluate if modal is open or employee scope callout is visible
+  // Period change: re-evaluate
   periodInput?.addEventListener('change', () => {
-    if (modal?.classList.contains('show')) {
-      checkReadiness();
-    } else if (employeeSelect?.value && employeeScopeCallout?.style.display !== 'none') {
-      checkReadiness(employeeSelect.value);
-    }
+    checkReadiness();
   });
+
+  // Project selector change: re-evaluate
+  const projectSelect = document.getElementById('payrollProjectSelect');
+  projectSelect?.addEventListener('change', () => {
+    checkReadiness();
+  });
+
+  // When Tab 02 "Sumber Data" is clicked
+  const tabReadiness = document.getElementById('gmiTabReadiness') || document.querySelector('[data-gmi-tab="gmiReadiness"]');
+  tabReadiness?.addEventListener('click', () => {
+    checkReadiness();
+  });
+
+  // Also listen to any [data-payroll-open-tab="gmiReadiness"]
+  document.querySelectorAll('[data-payroll-open-tab="gmiReadiness"]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      setTimeout(() => {
+        checkReadiness();
+      }, 50);
+    });
+  });
+
+  // Guide step 4 button: Buka Sumber Data & Kesiapan
+  const btnGuideOpenReadiness = document.getElementById('btnGuideOpenReadinessChecker');
+  btnGuideOpenReadiness?.addEventListener('click', () => {
+    const tabReadiness = document.getElementById('gmiTabReadiness') || document.querySelector('[data-gmi-tab="gmiReadiness"]');
+    if (tabReadiness) {
+      tabReadiness.click();
+      tabReadiness.focus();
+    }
+    const guideModal = document.getElementById('payrollWorkflowGuideModal');
+    if (guideModal && guideModal.classList.contains('show')) {
+      guideModal.classList.remove('show');
+      guideModal.setAttribute('aria-hidden', 'true');
+    }
+    setTimeout(() => {
+      checkReadiness();
+    }, 50);
+  });
+
+  // Auto-run on page load
+  setTimeout(() => {
+    checkReadiness();
+  }, 100);
 
   // Expose checkReadiness globally for other workspace components if needed
   window.checkPayrollGenerateReadiness = checkReadiness;
-  window.openPayrollReadinessModal = openModal;
-  window.closePayrollReadinessModal = closeModal;
 })();

@@ -57,10 +57,10 @@ def test_matrix_browser_desktop_mobile_retry_reload(payroll, monkeypatch):
             assert all(row['employee_id']==50500 for row in ot_listing.value.json()['data'])
             assignment_url=page.locator('#gmiDetails a[href*=assignments]').first.get_attribute('href')
             assert source.goto(assignment_url,wait_until='networkidle').status==200
-            assert source.locator('[name=employee_id][type=hidden]').input_value()=='50500'
-            assert source.locator('[name=period_start]').input_value()=='2026-07-18'
+            assert source.locator('[name=employee_id][type=hidden]').first.input_value()=='50500'
+            assert source.locator('[name=period_start]').first.input_value()=='2026-07-18'
             source.reload(wait_until='networkidle')
-            assert source.locator('[name=employee_id][type=hidden]').input_value()=='50500'
+            assert source.locator('[name=employee_id][type=hidden]').first.input_value()=='50500'
             source.close()
             page.locator('#gmiTabRecords').click()
             assert page.locator('#gmiRecords').is_visible() and not page.locator('#gmiReadiness').is_visible()

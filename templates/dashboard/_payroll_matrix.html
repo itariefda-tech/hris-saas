@@ -1,95 +1,215 @@
 <section class="gmi-panel exec-card" id="gmiReadiness" aria-labelledby="gmiTitle" {% if payroll_active_tab != 'gmiReadiness' %}hidden{% endif %}>
-  <header class="gmi-panel-header exec-card__header exec-card__header--amber">
-    <div class="exec-card__title-wrap">
-      <div class="exec-card__icon exec-card__icon--amber">
+  <!-- Executive Header -->
+  <header class="gmi-panel-header exec-card__header exec-card__header--blue" style="display:flex;align-items:center;justify-content:space-between;padding:18px 24px;border-bottom:1.5px solid rgba(37, 99, 235, 0.22);background:linear-gradient(135deg, rgba(37, 99, 235, 0.15) 0%, rgba(99, 102, 241, 0.18) 100%);">
+    <div class="exec-card__title-wrap" style="display:flex;align-items:center;gap:12px;">
+      <div class="exec-card__icon exec-card__icon--blue" style="width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg, #2563eb, #1d4ed8);color:#fff;box-shadow:0 4px 14px rgba(37,99,235,0.3);">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
-          <rect x="8" y="2" width="8" height="4" rx="1" ry="1"/>
-          <path d="m9 14 2 2 4-4"/>
+          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+          <polyline points="22 4 12 14.01 9 11.01"/>
         </svg>
       </div>
       <div>
-        <h3 id="gmiTitle" class="exec-card__title">Payroll Readiness Matrix</h3>
-        <p class="exec-card__subtitle">Audit kelengkapan upstream data: Roster, Attendance, Timesheet terkunci, Overtime approved, BPJS, Pajak &amp; Rekening Bank</p>
+        <h3 id="gmiTitle" class="exec-card__title" style="margin:0;font-size:16px;">Sumber Data &amp; Kesiapan Generate Payroll</h3>
+        <p class="exec-card__subtitle" style="margin:2px 0 0;font-size:12px;">Audit upstream presensi (Timesheet locked, Overtime locked) dan evaluasi kesiapan komponen gaji sebelum pembuatan slip.</p>
       </div>
     </div>
-    <span class="exec-badge-pill exec-badge-pill--amber">Upstream Audit</span>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <span class="exec-badge-pill exec-badge-pill--blue" id="pdReadinessOverallBadge">Memeriksa Kesiapan…</span>
+      <span class="exec-badge-pill exec-badge-pill--amber">Upstream Audit</span>
+    </div>
   </header>
 
-  <div class="exec-card__body">
-    <form id="gmiFilter" class="gmi-filter matrix-filter-form">
-      <input type="hidden" name="site_id" value="{{ payroll_selected_project.id if payroll_selected_project else '' }}">
-      <div class="matrix-filter-grid">
-        <div class="form-row">
-          <label class="label" for="gmiPeriodStart">Mulai Periode</label>
-          <input class="input" id="gmiPeriodStart" name="period_start" type="date" required>
-        </div>
-        <div class="form-row">
-          <label class="label" for="gmiPeriodEnd">Akhir Periode</label>
-          <input class="input" id="gmiPeriodEnd" name="period_end" type="date" required>
-        </div>
-        <div class="form-row">
-          <label class="label" for="gmiRunType">Jenis Run Payroll</label>
-          <select class="input" id="gmiRunType" name="run_type">
-            <option>REGULAR</option>
-            <option>THR</option>
-            <option>BONUS</option>
-            <option>OFF_CYCLE</option>
-            <option>FINAL_PAY</option>
-            <option>ADJUSTMENT</option>
-            <option>CORRECTION</option>
-          </select>
-        </div>
-        <div class="form-row">
-          <label class="label" for="gmiSearch">Pencarian Employee</label>
-          <input class="input" id="gmiSearch" name="search" maxlength="100" placeholder="Nama atau ID...">
-        </div>
-        <div class="form-row">
-          <label class="label" for="gmiPositionId">Jabatan / Position</label>
-          <select class="input" id="gmiPositionId" name="position_id">
-            <option value="">Semua Position</option>
-            {% for position in payroll_matrix_positions %}
-            <option value="{{ position.id }}">{{ position.name }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="form-row matrix-filter-action">
-          <button class="btn primary" type="submit" style="width:100%;justify-content:center;">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:6px;">
-              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-            </svg>
-            <span>Periksa Sumber</span>
-          </button>
-        </div>
+  <div class="exec-card__body" style="padding:22px 24px;">
+    <!-- Direct Result Banner (Sudah Siap Semua / Ada yang Belum Siap / Belum Siap Semua) -->
+    <div id="pdReadinessOverallBanner" class="alert info" style="margin-bottom:20px;border-radius:14px;font-size:13.5px;" role="status" aria-live="polite"></div>
+
+    <!-- KPI Strip 4-Kolom (Total Karyawan, Siap Gross, Siap Net Final, Periode & Cutoff) -->
+    <div class="project-kpis" style="margin-bottom:22px;">
+      <div class="project-kpi" style="--kpi-strip: linear-gradient(90deg, #3b82f6, #60a5fa);">
+        <span>Total Karyawan</span>
+        <strong id="pdReadinessKpiTotal">—</strong>
+        <span>Penempatan di Project</span>
       </div>
-    </form>
-    <div class="gmi-filter matrix-op-bar">
-      <div class="matrix-op-bar__left">
-        <div class="form-row">
-          <label class="label" for="gmiStatus">Status Kesiapan</label>
-          <select class="input" id="gmiStatus">
-            <option value="">Semua Status</option>
-            <option>READY</option>
-            <option>WARNING</option>
-            <option>BLOCKED</option>
-          </select>
-        </div>
-        <div class="form-row">
-          <label class="label" for="gmiView">Detail Tampilan</label>
-          <select class="input" id="gmiView">
-            <option value="simple">Simple</option>
-            <option value="detailed">Detailed</option>
-          </select>
-        </div>
+      <div class="project-kpi" style="--kpi-strip: linear-gradient(90deg, #3b82f6, #6366f1);">
+        <span>Siap Gaji Bruto (Gross)</span>
+        <strong id="pdReadinessKpiGross" style="color:#3b82f6;">—</strong>
+        <span>Komponen Scope Project</span>
       </div>
-      <div class="matrix-op-bar__right">
-        <button class="btn secondary" type="button" id="gmiRetry">Muat ulang</button>
-        <button class="btn secondary" type="button" id="gmiNext" disabled>Halaman berikutnya</button>
+      <div class="project-kpi" style="--kpi-strip: linear-gradient(90deg, #10b981, #34d399);">
+        <span>Siap Gaji Net (Final)</span>
+        <strong id="pdReadinessKpiReady" style="color:#10b981;">—</strong>
+        <span>Timesheet &amp; Lembur Locked</span>
+      </div>
+      <div class="project-kpi" style="--kpi-strip: linear-gradient(90deg, #8b5cf6, #a78bfa);">
+        <span>Periode &amp; Cutoff</span>
+        <strong id="pdReadinessKpiPeriod">—</strong>
+        <span id="pdReadinessKpiScheme">Skema: Tengah Bulan</span>
       </div>
     </div>
-    <p id="gmiMessage" role="status" aria-live="polite">Pilih periode, lalu periksa sumber.</p>
-    <div class="gmi-table" tabindex="0" aria-label="Readiness Employee"><table><thead><tr><th>Employee</th><th>Salary</th><th>Assignment</th><th>Attendance</th><th>OT</th><th>BPJS</th><th>Tax</th><th>Bank</th><th>Payroll</th><th>Detail</th></tr></thead><tbody id="gmiRows"></tbody></table></div>
-    <div id="gmiDetails" aria-live="polite"></div>
+
+    <!-- Segmented Tab Filters, Search & Action Bar -->
+    <div class="pd-readiness-toolbar">
+      <div class="pd-readiness-toolbar__left">
+        <div class="pd-segmented-control pd-readiness-pills" role="tablist" aria-label="Filter status kesiapan">
+          <button type="button" class="pd-segmented-option pd-readiness-pill pd-readiness-pill--blocked active" data-readiness-filter="blocked" id="btnFilterBlocked">
+            <span class="pd-readiness-pill__dot" style="background:#ef4444;"></span>
+            <span>Belum Siap Net</span>
+            <span class="pd-readiness-pill__count" id="pdReadinessFilterBlockedCount">0</span>
+          </button>
+          <button type="button" class="pd-segmented-option pd-readiness-pill pd-readiness-pill--gross" data-readiness-filter="gross-only" id="btnFilterGrossOnly">
+            <span class="pd-readiness-pill__dot" style="background:#3b82f6;"></span>
+            <span>Siap Gross Saja</span>
+            <span class="pd-readiness-pill__count" id="pdReadinessFilterGrossCount">0</span>
+          </button>
+          <button type="button" class="pd-segmented-option pd-readiness-pill pd-readiness-pill--ready" data-readiness-filter="ready" id="btnFilterReady">
+            <span class="pd-readiness-pill__dot" style="background:#10b981;"></span>
+            <span>Siap Net Final</span>
+            <span class="pd-readiness-pill__count" id="pdReadinessFilterReadyCount">0</span>
+          </button>
+          <button type="button" class="pd-segmented-option pd-readiness-pill pd-readiness-pill--all" data-readiness-filter="all" id="btnFilterAll">
+            <span>Semua</span>
+            <span class="pd-readiness-pill__count" id="pdReadinessFilterAllCount">0</span>
+          </button>
+        </div>
+        <div class="pd-readiness-search-wrap">
+          <svg class="pd-readiness-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input type="text" id="pdReadinessSearchInput" class="input sm pd-readiness-search-input" placeholder="Cari nama, NIP, atau jabatan…">
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <button type="button" class="btn secondary sm" id="btnRunGenerateReadiness" style="display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 16px;border-radius:10px;font-weight:600;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <polyline points="23 4 23 10 17 10"/>
+            <polyline points="1 20 1 14 7 14"/>
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+          </svg>
+          <span>Cek Ulang Kesiapan</span>
+        </button>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+      <div class="pd-readiness-summary-hint" id="pdReadinessSummaryHint">
+        Menampilkan karyawan yang belum siap generate Net final beserta alasan kendalanya.
+      </div>
+      <div style="font-size:11.5px;color:var(--muted);" id="pdReadinessFooterEvaluatedAt">
+        Evaluasi otomatis berdasarkan data absensi, timesheet, lembur, dan policy resmi.
+      </div>
+    </div>
+
+    <!-- Table Karyawan & Penjelasan Kesiapan Generate (Merged from Modal) -->
+    <div class="project-table-wrap" id="pdReadinessTableWrap" tabindex="0" aria-label="Tabel kesiapan generate karyawan" style="border-radius:14px; border:1px solid var(--border); margin-bottom: 28px;">
+      <table class="pd-readiness-table" style="width:100%; border-collapse:collapse;">
+        <thead>
+          <tr>
+            <th style="width:24%;">Karyawan &amp; Jabatan</th>
+            <th style="width:14%;">Status Net Final</th>
+            <th style="width:18%;">Gaji Bruto (Gross)</th>
+            <th style="width:34%;">Parameter &amp; Kendala Net Final</th>
+            <th style="width:10%; text-align:center;">Aksi</th>
+          </tr>
+        </thead>
+        <tbody id="pdReadinessTableBody">
+          <tr>
+            <td colspan="5" style="text-align:center; padding:28px; color:var(--muted);">
+              Memuat data kesiapan generate karyawan...
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Detail Audit Upstream Presensi & Snapshot Matrix (Technical Trace & Verification) -->
+    <div class="gmi-upstream-audit-section" style="border-top:1.5px solid var(--border); padding-top:24px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+        <div>
+          <h4 style="margin:0;font-size:14.5px;font-weight:750;display:flex;align-items:center;gap:8px;">
+            <span>Audit Upstream Presensi &amp; Snapshot Matrix (8 Parameter)</span>
+            <span class="exec-badge-pill exec-badge-pill--purple" style="font-size:10.5px;">Trace Teknis</span>
+          </h4>
+          <p style="margin:3px 0 0;font-size:12px;color:var(--muted);">Pemeriksaan rinci data per tanggal cutoff: Compensation, Assignment, Attendance, OT, BPJS, Pajak, Bank, dan Snapshot tersimpan.</p>
+        </div>
+      </div>
+
+      <form id="gmiFilter" class="gmi-filter matrix-filter-form">
+        <input type="hidden" name="site_id" value="{{ payroll_selected_project.id if payroll_selected_project else '' }}">
+        <div class="matrix-filter-grid">
+          <div class="form-row">
+            <label class="label" for="gmiPeriodStart">Mulai Periode</label>
+            <input class="input" id="gmiPeriodStart" name="period_start" type="date" required>
+          </div>
+          <div class="form-row">
+            <label class="label" for="gmiPeriodEnd">Akhir Periode</label>
+            <input class="input" id="gmiPeriodEnd" name="period_end" type="date" required>
+          </div>
+          <div class="form-row">
+            <label class="label" for="gmiRunType">Jenis Run Payroll</label>
+            <select class="input" id="gmiRunType" name="run_type">
+              <option>REGULAR</option>
+              <option>THR</option>
+              <option>BONUS</option>
+              <option>OFF_CYCLE</option>
+              <option>FINAL_PAY</option>
+              <option>ADJUSTMENT</option>
+              <option>CORRECTION</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label class="label" for="gmiSearch">Pencarian Employee</label>
+            <input class="input" id="gmiSearch" name="search" maxlength="100" placeholder="Nama atau ID...">
+          </div>
+          <div class="form-row">
+            <label class="label" for="gmiPositionId">Jabatan / Position</label>
+            <select class="input" id="gmiPositionId" name="position_id">
+              <option value="">Semua Position</option>
+              {% for position in payroll_matrix_positions %}
+              <option value="{{ position.id }}">{{ position.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-row matrix-filter-action">
+            <button class="btn primary" type="submit" style="width:100%;justify-content:center;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:6px;">
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              <span>Periksa Sumber</span>
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <div class="gmi-filter matrix-op-bar" style="margin-top:12px;">
+        <div class="matrix-op-bar__left">
+          <div class="form-row">
+            <label class="label" for="gmiStatus">Status Kesiapan</label>
+            <select class="input" id="gmiStatus">
+              <option value="">Semua Status</option>
+              <option>READY</option>
+              <option>WARNING</option>
+              <option>BLOCKED</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label class="label" for="gmiView">Detail Tampilan</label>
+            <select class="input" id="gmiView">
+              <option value="simple">Simple</option>
+              <option value="detailed">Detailed</option>
+            </select>
+          </div>
+        </div>
+        <div class="matrix-op-bar__right">
+          <button class="btn secondary" type="button" id="gmiRetry">Muat ulang</button>
+          <button class="btn secondary" type="button" id="gmiNext" disabled>Halaman berikutnya</button>
+        </div>
+      </div>
+
+      <p id="gmiMessage" role="status" aria-live="polite" style="margin:12px 0;font-size:12.5px;color:var(--muted);">Pilih periode, lalu periksa sumber.</p>
+      <div class="gmi-table" tabindex="0" aria-label="Readiness Employee"><table><thead><tr><th>Employee</th><th>Salary</th><th>Assignment</th><th>Attendance</th><th>OT</th><th>BPJS</th><th>Tax</th><th>Bank</th><th>Payroll</th><th>Detail</th></tr></thead><tbody id="gmiRows"></tbody></table></div>
+      <div id="gmiDetails" aria-live="polite"></div>
+    </div>
   </div>
 </section>
 <script src="{{ url_for('static', filename='js/payroll_matrix.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_generate_readiness.js', v='20261122-readiness-page') }}" defer></script>
