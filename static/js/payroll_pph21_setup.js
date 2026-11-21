@@ -151,11 +151,6 @@
       projectName=(data.project && data.project.name) ? data.project.name.trim().toUpperCase() : '';
       if(!view) { root.hidden=true;return; } root.hidden=false;
       root.querySelector('#pdPph21Employee').hidden=!employee;
-      root.querySelector('#pdPph21ScopeHint').textContent=isBulk
-        ? 'Setup pajak massal untuk seluruh Employee yang dipilih pada masa ini. Status PTKP dipertahankan otomatis sesuai profil/histori masing-masing Employee.'
-        : (employee
-          ? 'Setup pajak untuk Employee dan masa terpilih. Hasil bulanan/tahunan tersedia pada rincian Generate; saldo kumulatif harus ditelaah satu pemberi kerja lintas Project.'
-          : 'Project menyediakan default pemberi kerja dan metode. Klasifikasi, PTKP, penghasilan dan saldo pajak diisi khusus pada scope Employee.');
       fields.forEach(el=>{el.value=view.policy[el.dataset.pphField];el.disabled=!canSave;});
 
       // Set up employer dropdown toggle and default value
