@@ -42,7 +42,7 @@ def test_payroll_design_has_info_modal_structure():
     assert 'id="btnClosePdFieldInfoModal"' in template
     assert 'id="btnClosePdFieldInfoModalFooter"' in template
     assert 'payroll_policy_field_info.js' in template
-    assert "20261121-field-info-v5-scopeconfig" in template
+    assert "20261121-field-info-v6-tightspacing" in template
 
 
 def test_payroll_design_has_info_button_on_scope_employee():

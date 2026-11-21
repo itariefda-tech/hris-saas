@@ -7735,6 +7735,7 @@ html[data-theme="light"] .pd-field-info-modal-card {
   align-items: center !important;
   justify-content: space-between !important;
   padding: 16px 24px !important;
+  margin: 0 !important;
   border-bottom: 1.5px solid rgba(37, 99, 235, 0.28) !important;
   background: linear-gradient(135deg, rgba(37, 99, 235, 0.16) 0%, rgba(99, 102, 241, 0.22) 100%) !important;
   gap: 16px !important;
@@ -7747,13 +7748,19 @@ html[data-theme="light"] .pd-field-info-modal__header {
 }
 
 .pd-field-info-modal__body {
-  padding: 24px !important;
+  padding: 16px 22px 22px !important;
   overflow-y: auto !important;
   flex: 1 1 auto !important;
   box-sizing: border-box !important;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 16px !important;
+}
+
+.pd-field-info-modal__body > .alert:first-child,
+.pd-field-info-modal__body > .pd-field-info-summary {
+  margin: 0 !important;
+  border-radius: 12px !important;
 }
 
 .pd-field-info-modal__footer {

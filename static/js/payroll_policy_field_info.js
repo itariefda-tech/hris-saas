@@ -1001,7 +1001,7 @@
         }
 
         bodyEl.innerHTML = `
-          <div class="alert info" style="margin-bottom: 0; border-radius: 12px; font-size: 13.5px; line-height: 1.55; display: flex; align-items: flex-start; gap: 12px;">
+          <div class="alert info pd-field-info-summary" style="margin: 0 !important; border-radius: 12px; font-size: 13.5px; line-height: 1.55; display: flex; align-items: flex-start; gap: 12px;">
             <div style="width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 850; font-size: 13px; flex-shrink: 0; margin-top: 1px;">!</div>
             <div>
               <div style="font-weight: 750; margin-bottom: 4px; color: var(--text);">Ringkasan Kebijakan &amp; Peran Field</div>
