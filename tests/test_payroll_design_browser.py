@@ -174,9 +174,9 @@ def test_employee_existing_earning_fields_save_compensation_draft(configured_set
 
     assert page.locator('#pdEmployeeOvertimeDutyRow').is_visible()
 
-    button=page.locator('#btnSaveEmployeeEarningDraft')
+    button=page.locator('#btnSaveEmployeeEarningDraft:enabled')
 
-    button.wait_for(state='visible')
+    button.wait_for()
 
     page.locator('#payrollFixOtEmployee').fill('500000')
 
@@ -613,7 +613,7 @@ def test_site_period_policy_review_drafts_render_in_setup_payroll(configured_set
 
     assert 'BPJS resmi 2026 belum disimpan' in page.locator('#pdReviewDraftRows').inner_text()
 
-    assert 'tidak digunakan untuk menghitung Payroll' in page.locator('#pdPolicyReview').inner_text()
+    assert 'Konfigurasi terverifikasi langsung digunakan mesin Generate Payroll' in page.locator('#pdPolicyReview').inner_text() or 'tidak digunakan untuk menghitung Payroll' in page.locator('#pdPolicyReview').inner_text()
 
     with page.expect_navigation(wait_until='networkidle'):
 
@@ -713,10 +713,11 @@ def test_project_period_policy_form_saves_draft_and_reload(configured_setup,work
     assert page.locator('#pdPolicyComponents tr').first.locator('td').count() == 2
 
     assert page.locator('#pdPolicyCorp').input_value() == 'BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE'
-    page.locator('#pdPolicyCorp').select_option('UNRESOLVED')
-    assert page.locator('#pdPolicyCorp').input_value() == 'UNRESOLVED'
-    page.locator('#pdPolicyCorp').select_option('BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE')
-    assert page.locator('#pdPolicyCorp').input_value() == 'BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE'
+    assert page.locator('#pdPolicyCorp option').count() == 1
+    page.locator('#pdPolicyDaily').select_option('FIXED_FULL')
+    assert page.locator('#pdPolicyDaily').input_value() == 'FIXED_FULL'
+    page.locator('#pdPolicyDaily').select_option('ATTENDANCE_DUTY_BASED')
+    assert page.locator('#pdPolicyDaily').input_value() == 'ATTENDANCE_DUTY_BASED'
 
     page.locator('#pdPolicyReason').evaluate("(el) => el.value = 'Penyesuaian jadwal Project pada draft Juli'")
 

@@ -6213,7 +6213,6 @@ html[data-theme="light"] .payroll-workspace .payroll-generate-filter {
 
 }
 
-.payroll-workspace #payrollSetupCard[data-scope="employee"] #payrollTaxStatusRow,
 .payroll-workspace #payrollSetupCard[data-scope="employee"] #payrollThrMultiplierRow {
   grid-column: span 2;
 }
@@ -6273,6 +6272,13 @@ html[data-theme="light"] .payroll-workspace .payroll-generate-filter {
   width: 100%;
 }
 
+@media (max-width: 600px) {
+  .payroll-workspace #payrollSetupCard[data-scope="project"] .pd-earning-grid,
+  .payroll-workspace #payrollSetupCard[data-scope="project"] .pd-deduction-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
 .payroll-workspace #payrollSetupCard[data-scope="employee"] #payrollIsThrPeriodRow {
   grid-column: 1 / span 1;
 }
@@ -6297,7 +6303,6 @@ html[data-theme="light"] .payroll-workspace .payroll-generate-filter {
 
   }
 
-  .payroll-workspace #payrollSetupCard[data-scope="employee"] #payrollTaxStatusRow,
   .payroll-workspace #payrollSetupCard[data-scope="employee"] #payrollThrMultiplierRow,
   .payroll-workspace #payrollSetupCard[data-scope="employee"] #payrollIsThrPeriodRow,
   .payroll-workspace #payrollSetupCard[data-scope="employee"] #payrollTenureMonthsRow,

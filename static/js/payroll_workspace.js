@@ -581,7 +581,7 @@
 
 
     document.getElementById('payrollOvertimeRate').value = Number(profile.overtime_rate || 0) || '';
-    if (document.getElementById('payrollOvertimeDutyRateEmployee') && profile.overtime_duty_rate !== undefined) document.getElementById('payrollOvertimeDutyRateEmployee').value = Number(profile.overtime_duty_rate || 0) || '';
+    if (document.getElementById('payrollOvertimeDutyRateEmployee') && profile.overtime_duty_rate) document.getElementById('payrollOvertimeDutyRateEmployee').value = Number(profile.overtime_duty_rate);
     const ptkpBadge = document.getElementById('pdEmployeePtkpBadge');
     if (ptkpBadge) {
       let ptkp = profile.tax_status || '';

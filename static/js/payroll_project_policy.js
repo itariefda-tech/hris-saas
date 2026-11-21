@@ -81,7 +81,7 @@
 
     corp: 'BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE',
 
-    daily: 'UNRESOLVED',
+    daily: 'ATTENDANCE_DUTY_BASED',
 
     'external-ot': 'SEPARATE_EARNING',
 
@@ -100,105 +100,6 @@
   };
 
   const policyStatusNames = {corp: 'corp_rate_status', daily: 'daily_status', 'external-ot': 'external_overtime_status'};
-
-
-
-  function setPolicyCustomOpen(key, open) {
-
-    const row = root.querySelector(`[data-policy-note-status="${key}"]`);
-
-    const toggle = row?.querySelector('[data-policy-custom-toggle]');
-
-    const editor = row?.querySelector('[data-policy-custom-editor]');
-
-    if (!toggle || !editor) return;
-
-    const note = row.querySelector('p');
-
-    toggle.dataset.state = open ? 'on' : 'off';
-
-    toggle.setAttribute('aria-pressed', String(open));
-
-    const strongEl = row.querySelector('strong');
-    toggle.setAttribute('aria-label', `${open ? 'Tutup' : 'Buka'} penyesuaian khusus ${strongEl ? strongEl.textContent : ''}`);
-    const statusEl = toggle.querySelector('.pd-policy-note-state__status');
-    if (statusEl) statusEl.textContent = open ? 'ON' : 'OFF';
-
-    editor.hidden = !open;
-
-    if (note) note.hidden = open;
-
-
-
-  }
-
-
-
-  function renderPolicyNoteStates() {
-
-    Object.entries(policyFieldNames).forEach(([key, field]) => {
-
-      const value = String(form.elements[field].value || '').trim();
-
-      const hasOverride = value !== '' && value !== 'UNRESOLVED' && value !== policyFallbacks[key];
-
-      setPolicyCustomOpen(key, hasOverride);
-
-    });
-
-  }
-
-
-
-  root.querySelectorAll('[data-policy-custom-toggle]').forEach(toggle => {
-
-    toggle.addEventListener('click', () => {
-
-      const key = toggle.dataset.policyCustomToggle;
-
-      const open = toggle.dataset.state !== 'on';
-
-      if (!open) {
-
-        const field = form.elements[policyFieldNames[key]];
-
-        const statusField = policyStatusNames[key];
-
-        const changed = field.value !== policyFallbacks[key] || (statusField && form.elements[statusField].value !== 'UNRESOLVED');
-
-        field.value = policyFallbacks[key];
-
-        if (statusField) form.elements[statusField].value = 'UNRESOLVED';
-
-        if (changed) isDirty = true;
-
-      }
-
-      setPolicyCustomOpen(key, open);
-
-    });
-
-  });
-
-  root.querySelectorAll('[data-policy-custom-editor] select').forEach(select => {
-
-    select.addEventListener('change', () => {
-
-      const key = select.closest('[data-policy-note-status]').dataset.policyNoteStatus;
-
-      const statusField = policyStatusNames[key];
-
-      if (statusField) form.elements[statusField].value = 'UNRESOLVED';
-
-      const value = String(select.value || '').trim();
-
-      setPolicyCustomOpen(key, value !== '' && value !== 'UNRESOLVED' && value !== policyFallbacks[key]);
-
-    });
-
-  });
-
-
 
   const url = (target = scopeTarget, period = form.elements.period.value) => {
 
@@ -324,10 +225,8 @@
 
     const projectDaily = data.project_policy?.daily_treatment;
     if (form.elements['daily_treatment']) {
-      if (projectDaily && projectDaily !== '') {
-        form.elements['daily_treatment'].value = (projectDaily === 'UNRESOLVED' && !data.saved)
-          ? 'ATTENDANCE_DUTY_BASED'
-          : projectDaily;
+      if (projectDaily && projectDaily !== '' && projectDaily !== 'UNRESOLVED') {
+        form.elements['daily_treatment'].value = projectDaily;
       } else {
         form.elements['daily_treatment'].value = 'ATTENDANCE_DUTY_BASED';
       }
@@ -351,8 +250,6 @@
     if (!form.elements.tax_method.value) form.elements.tax_method.value = 'UNRESOLVED';
 
     if (form.elements.reason) form.elements.reason.value = (form.elements.reason.type === 'hidden') ? (form.elements.reason.value || 'Pembaruan policy payroll') : '';
-
-    renderPolicyNoteStates();
 
     window.PayrollBpjsSetup.render(data, scopeTarget);
     window.PayrollPph21Setup.render(data, scopeTarget);
@@ -753,8 +650,6 @@
       isDirty = false;
 
       if (form.elements.reason) form.elements.reason.value = (form.elements.reason.type === 'hidden') ? (form.elements.reason.value || 'Pembaruan policy payroll') : '';
-
-      renderPolicyNoteStates();
 
       setVersionBadge(versionLabel(current.saved, target.scope, target));
 

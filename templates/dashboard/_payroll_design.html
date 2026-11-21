@@ -336,11 +336,6 @@
 
         <!-- 1. DEDICATED PANEL KONTEN: SCOPE BULK EMPLOYEE -->
         <div class="pd-bulk-employee-wrap" id="pdBulkEmployeeScopeCard" style="margin-bottom:16px;" hidden>
-          <!-- Hidden compatibility elements for older script references -->
-          <div style="display:none;" aria-hidden="true">
-            <span id="pdEmployeeModeStatusBadge">0 Employee Dipilih</span>
-          </div>
-
           <!-- Konten Checklist Karyawan Bulk (Panel Khusus) -->
           <div class="pd-employee-bulk-container" id="pdEmployeeBulkContainer">
             <div class="pd-employee-bulk-head" style="padding:10px 16px;border-radius:12px 12px 0 0;background:color-mix(in srgb, var(--panel) 75%, var(--border));border:1px solid var(--border);border-bottom:0;display:flex;align-items:center;justify-content:space-between;gap:12px;">
@@ -361,18 +356,12 @@
 
           <div style="margin-top:12px;padding:10px 14px;border-radius:10px;background:color-mix(in srgb, var(--accent) 8%, var(--panel));border:1px solid color-mix(in srgb, var(--accent) 25%, var(--border));font-size:12px;color:var(--text);display:flex;align-items:center;gap:8px;">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--accent);flex-shrink:0;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-            <span><strong>Panduan Bulk:</strong> Form di bawah berfungsi sebagai template massal. Setelah data diisi, klik <strong>"Simpan ke X Karyawan Terpilih"</strong> untuk menanamkan konfigurasi ke seluruh karyawan yang dicentang.</span>
+            <span><strong>Panduan Bulk:</strong> Form di bawah berfungsi sebagai template massal. Setelah data diisi, klik <strong>"Simpan Setup Massal"</strong> untuk menanamkan konfigurasi ke seluruh karyawan yang dicentang.</span>
           </div>
         </div>
 
         <!-- 2. DEDICATED PANEL KONTEN: SCOPE PERSONAL EMPLOYEE -->
         <div class="pd-personal-employee-wrap" id="pdPersonalEmployeeScopeCard" style="margin-bottom:16px;">
-          <!-- Hidden compatibility elements for older script references -->
-          <div style="display:none;" aria-hidden="true">
-            <input type="checkbox" id="pdEmployeeModeToggle">
-            <span id="pdEmployeeModeToggleLabel"></span>
-          </div>
-
           <div class="pd-employee-scope-controls" id="pdEmployeeSingleContainer">
             <div class="form-row pd-employee-select-row">
               <div class="pd-form-label-row">
@@ -527,7 +516,6 @@
             <select class="input" id="pdPolicyDaily" name="daily_treatment" title="Treatment tunjangan jabatan harian terhadap kehadiran">
               <option value="ATTENDANCE_DUTY_BASED" selected>Prorata Hari Masuk (Duty-based)</option>
               <option value="FIXED_FULL">Didapat Penuh (Tanpa Hitung Absen)</option>
-              <option value="UNRESOLVED">Belum ditetapkan</option>
             </select>
           </div>
 
@@ -548,7 +536,6 @@
             </div>
             <select class="input" id="pdPolicyCorp" name="corp_rate_formula">
               <option value="BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE" selected>(Gaji + FIX OT) ÷ Hari Terjadwal</option>
-              <option value="UNRESOLVED">Belum ditetapkan</option>
             </select>
           </div>
 
@@ -559,7 +546,6 @@
             </div>
             <select class="input" id="pdPolicyExternalOt" name="external_overtime_treatment">
               <option value="SEPARATE_EARNING" selected>Komponen Earning Terpisah</option>
-              <option value="UNRESOLVED">Belum ditetapkan</option>
             </select>
           </div>
 
@@ -581,7 +567,6 @@
             </div>
             <select class="input" id="pdPolicyAbsence" name="absence_method">
               <option value="BASE_FIX_OT_DIVISOR" selected>Hari Absen × Corp Rate</option>
-              <option value="UNRESOLVED">Belum ditetapkan</option>
             </select>
           </div>
 
@@ -592,7 +577,6 @@
         </div>
 
         {% include 'dashboard/_payroll_bpjs_setup.html' %}
-        <link rel="stylesheet" href="{{ url_for('static', filename='css/payroll_pph21_setup.css', v='20261104-v2-grid4-regions') }}">
         {% include 'dashboard/_payroll_pph21_setup.html' %}
 
         <input id="pdPolicyReason" name="reason" type="hidden" value="Pembaruan policy payroll">
@@ -758,5 +742,5 @@
 
 <script src="{{ url_for('static', filename='js/payroll_employee_earning.js', v='20261102-employee-compensation-v8') }}" defer></script>
 <script src="{{ url_for('static', filename='js/payroll_generate_readiness.js', v='20261110-readiness-tool') }}" defer></script>
-<script src="{{ url_for('static', filename='js/payroll_policy_field_info.js', v='20261121-field-info-v6-tightspacing') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_policy_field_info.js', v='20261121-field-info-v7-nounresolved') }}" defer></script>
 

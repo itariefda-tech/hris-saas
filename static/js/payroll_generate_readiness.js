@@ -49,13 +49,6 @@
   const periodInput = document.getElementById('pdContextPeriod');
   const root = document.getElementById('gmiDesign') || document.body;
 
-  // Workflow Stepper Elements
-  const stepperCard = document.getElementById('pdWorkflowStepperCard');
-  const stepCard1 = document.getElementById('pdStepCard1');
-  const stepCard2 = document.getElementById('pdStepCard2');
-  const stepCard3 = document.getElementById('pdStepCard3');
-  const stepperActiveBadge = document.getElementById('pdStepperActiveScopeBadge');
-  const btnStepperOpenGuide = document.getElementById('btnStepperOpenGuide');
   const btnGuideOpenReadiness = document.getElementById('btnGuideOpenReadinessChecker');
 
   let currentEmployees = [];
@@ -80,103 +73,6 @@
       || '';
   }
 
-  // --- Workflow Stepper Synchronization ---
-  function updateStepperActiveState(scope) {
-    if (!stepCard1 || !stepCard2) return;
-    if (scope === 'project') {
-      stepCard1.classList.add('is-active');
-      stepCard1.style.border = '1.5px solid var(--accent)';
-      stepCard2.classList.remove('is-active');
-      stepCard2.style.border = '1px solid var(--border)';
-      stepCard3?.classList.remove('is-active');
-      if (stepCard3) stepCard3.style.border = '1px solid var(--border)';
-      if (stepperActiveBadge) {
-        stepperActiveBadge.textContent = 'Langkah Aktif: 1. Scope Project (Dasar Gross)';
-        stepperActiveBadge.className = 'exec-badge-pill exec-badge-pill--blue';
-      }
-    } else if (scope === 'bulk') {
-      stepCard1.classList.remove('is-active');
-      stepCard1.style.border = '1px solid var(--border)';
-      stepCard2.classList.add('is-active');
-      stepCard2.style.border = '1.5px solid var(--accent)';
-      stepCard3?.classList.remove('is-active');
-      if (stepCard3) stepCard3.style.border = '1px solid var(--border)';
-      if (stepperActiveBadge) {
-        stepperActiveBadge.textContent = 'Langkah Aktif: 2. Scope Bulk Employee (Akselerasi Input)';
-        stepperActiveBadge.className = 'exec-badge-pill exec-badge-pill--purple';
-      }
-    } else if (scope === 'employee' || scope === 'personal') {
-      stepCard1.classList.remove('is-active');
-      stepCard1.style.border = '1px solid var(--border)';
-      stepCard2.classList.remove('is-active');
-      stepCard2.style.border = '1px solid var(--border)';
-      stepCard3?.classList.add('is-active');
-      if (stepCard3) stepCard3.style.border = '1.5px solid #10b981';
-      if (stepperActiveBadge) {
-        stepperActiveBadge.textContent = 'Langkah Aktif: 3. Scope Personal (Validasi Gaji Net)';
-        stepperActiveBadge.className = 'exec-badge-pill exec-badge-pill--green';
-      }
-    }
-  }
-  window.updateStepperActiveState = updateStepperActiveState;
-
-  // Bind Stepper Cards
-  stepCard1?.addEventListener('click', () => {
-    const projRadio = document.querySelector('input[name="pd_setup_scope"][value="project"]')
-      || document.querySelector('[data-pd-setup-scope="project"]');
-    if (projRadio) {
-      projRadio.checked = true;
-      projRadio.dispatchEvent(new Event('change', { bubbles: true }));
-      projRadio.click();
-    }
-    updateStepperActiveState('project');
-  });
-
-  stepCard2?.addEventListener('click', () => {
-    const siteId = getSiteId();
-    if (!siteId) {
-      alert('Silakan pilih Project terlebih dahulu pada filter lokasi di atas.');
-      return;
-    }
-    const bulkRadio = document.querySelector('input[name="pd_setup_scope"][value="bulk"]')
-      || document.querySelector('[data-pd-setup-scope="bulk"]');
-    if (bulkRadio && !bulkRadio.disabled) {
-      bulkRadio.checked = true;
-      bulkRadio.dispatchEvent(new Event('change', { bubbles: true }));
-      bulkRadio.click();
-    }
-    updateStepperActiveState('bulk');
-  });
-
-  stepCard3?.addEventListener('click', () => {
-    const siteId = getSiteId();
-    if (!siteId) {
-      alert('Silakan pilih Project terlebih dahulu pada filter lokasi di atas.');
-      return;
-    }
-    const empRadio = document.querySelector('input[name="pd_setup_scope"][value="employee"]')
-      || document.querySelector('[data-pd-setup-scope="employee"]');
-    if (empRadio && !empRadio.disabled) {
-      empRadio.checked = true;
-      empRadio.dispatchEvent(new Event('change', { bubbles: true }));
-      empRadio.click();
-    }
-    updateStepperActiveState('personal');
-  });
-
-  btnStepperOpenGuide?.addEventListener('click', () => {
-    const guideBtn = document.getElementById('btnOpenPayrollGuide');
-    if (guideBtn) {
-      guideBtn.click();
-    } else {
-      const guideModal = document.getElementById('payrollWorkflowGuideModal');
-      if (guideModal) {
-        guideModal.classList.add('show');
-        guideModal.setAttribute('aria-hidden', 'false');
-      }
-    }
-  });
-
   btnGuideOpenReadiness?.addEventListener('click', () => {
     const guideClose = document.getElementById('btnClosePayrollGuide');
     if (guideClose) guideClose.click();
@@ -186,26 +82,6 @@
       guideModal.setAttribute('aria-hidden', 'true');
     }
     openModal();
-  });
-
-  // Keep stepper in sync with radio button clicks on page
-  document.querySelectorAll('[data-pd-setup-scope]').forEach(input => {
-    input.addEventListener('change', () => {
-      if (input.checked) {
-        updateStepperActiveState(input.value);
-      }
-    });
-  });
-
-  window.addEventListener('payroll-policy-scope-change', (e) => {
-    const detail = e.detail || {};
-    if (detail.scope === 'project') {
-      updateStepperActiveState('project');
-    } else if (detail.mode === 'bulk') {
-      updateStepperActiveState('bulk');
-    } else {
-      updateStepperActiveState('personal');
-    }
   });
 
   // --- Modal Open & Close Functions ---
@@ -873,7 +749,6 @@
         empScopeRadio.dispatchEvent(new Event('change', { bubbles: true }));
         empScopeRadio.click();
       }
-      updateStepperActiveState('employee');
       setTimeout(() => {
         if (employeeSelect) {
           employeeSelect.value = empId;

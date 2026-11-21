@@ -90,9 +90,6 @@
   const employeeBulkCount = root.querySelector('#pdEmployeeBulkCount');
   const employeeBulkSearch = root.querySelector('#pdEmployeeBulkSearch');
   const employeeBulkEmpty = root.querySelector('#pdEmployeeBulkEmpty');
-  const employeeModeToggle = root.querySelector('#pdEmployeeModeToggle');
-  const employeeModeToggleLabel = root.querySelector('#pdEmployeeModeToggleLabel');
-  const employeeModeStatusBadge = root.querySelector('#pdEmployeeModeStatusBadge');
   const employeeScopeSubtitle = root.querySelector('#pdEmployeeScopeSubtitle');
 
   const attendancePanel = root.querySelector('#pdScopeAttendancePanel');
@@ -330,14 +327,6 @@
       // In bulk mode, generate button must be hidden! Only Save is allowed.
       generateBtn.hidden = (activeScope === 'project' || isBulk);
     }
-
-    const taxStatus = profileCard.querySelector('#payrollTaxStatus');
-
-    const taxStatusHint = profileCard.querySelector('#payrollTaxStatusHint');
-
-    if (taxStatus) taxStatus.disabled = activeScope === 'project';
-
-    if (taxStatusHint) taxStatusHint.hidden = activeScope !== 'project';
 
 
 
@@ -717,10 +706,6 @@
       } else {
         toolbarScope.textContent = 'Personal Employee Level';
       }
-    }
-
-    if (typeof window.updateStepperActiveState === 'function') {
-      window.updateStepperActiveState(activeScope === 'project' ? 'project' : (employeeMode === 'bulk' ? 'bulk' : 'personal'));
     }
 
     if (activeScope === 'employee') {
@@ -1920,59 +1905,6 @@
       renderBulkEmployeeList(employeeBulkSearch.value);
     });
   }
-
-  function setEmployeeMode(mode) {
-    employeeMode = mode === 'bulk' ? 'bulk' : 'single';
-    if (employeeModeToggle && employeeModeToggle.checked !== (employeeMode === 'bulk')) {
-      employeeModeToggle.checked = employeeMode === 'bulk';
-    }
-    if (employeeModeToggleLabel) {
-      employeeModeToggleLabel.textContent = employeeMode === 'bulk'
-        ? 'Mode Bulk: Aktif'
-        : 'Mode Bulk: Nonaktif (1 Employee)';
-    }
-    syncScopeInputs();
-    if (bulkEmployeeCard) bulkEmployeeCard.hidden = employeeMode !== 'bulk';
-    if (personalEmployeeCard) personalEmployeeCard.hidden = employeeMode === 'bulk';
-    if (employeeSingleContainer) employeeSingleContainer.hidden = employeeMode === 'bulk';
-    if (employeeBulkContainer) employeeBulkContainer.hidden = employeeMode !== 'bulk';
-    if (employeeModeStatusBadge) {
-      employeeModeStatusBadge.textContent = employeeMode === 'bulk'
-        ? `${selectedEmployeeIds.length} Employee Dipilih`
-        : (selectedEmployeeId ? '1 Employee Terpilih' : '1 Employee Aktif');
-      employeeModeStatusBadge.className = 'exec-badge-pill ' + (employeeMode === 'bulk' ? 'exec-badge-pill--purple' : 'exec-badge-pill--blue');
-    }
-    if (employeeScopeSubtitle) {
-      employeeScopeSubtitle.textContent = employeeMode === 'bulk'
-        ? 'Pilih beberapa Employee sekaligus untuk mengonfigurasi policy dan tarif standar secara massal.'
-        : 'Pilih Employee untuk melihat rekap Attendance & mengonfigurasi policy individual.';
-    }
-    if (employeeMode === 'bulk') {
-      if (attendancePanel) attendancePanel.hidden = true;
-      renderBulkEmployeeList(employeeBulkSearch?.value || '');
-    } else {
-      if (selectedEmployeeId) {
-        loadAttendance(selectedEmployeeId);
-      }
-    }
-    notifyProfileSelection();
-    updatePanels();
-    if (activeScope === 'employee') {
-      if (employeeMode === 'bulk') {
-        requestPolicyScope('employee', '', 'bulk', selectedEmployeeIds);
-      } else {
-        requestPolicyScope('employee', selectedEmployeeId, 'single');
-      }
-    }
-  }
-
-  if (employeeModeToggle) {
-    employeeModeToggle.addEventListener('change', () => {
-      setEmployeeMode(employeeModeToggle.checked ? 'bulk' : 'single');
-    });
-  }
-
-
 
   employeeRetry.addEventListener('click', () => loadEmployees(selectedEmployeeId));
 

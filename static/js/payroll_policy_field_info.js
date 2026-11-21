@@ -66,28 +66,21 @@
       title: 'Treatment Daily (Perlakuan Tunjangan Harian)',
       subtitle: 'Kebijakan perhitungan tunjangan harian (makan/transport/kehadiran) terhadap presensi riil.',
       overview: 'Treatment Daily mengatur bagaimana tunjangan yang melekat pada kehadiran fisik harian (seperti uang makan harian, transport harian, atau insentif kehadiran) diperlakukan terhadap kehadiran aktual karyawan dalam periode berjalan.',
-      optionsTitle: 'Perbandingan Opsi & Perhitungan Output',
+      optionsTitle: 'Pilihan Opsi & Perhitungan Output',
       options: [
         {
           name: 'Prorata Hari Masuk / Duty-based (ATTENDANCE_DUTY_BASED)',
           formula: 'Total Tunjangan Harian = Hari Hadir Aktual × Besaran Tunjangan Harian',
-          output: 'Jika opsi ini dipilih, maka outputnya akan membayarkan tunjangan harian hanya untuk hari-hari saat karyawan benar-benar melakukan check-in dan bertugas di lokasi. Hari off, cuti, sakit, izin, atau absen tidak mendapatkan uang tunjangan harian ini.',
+          output: 'Tunjangan harian dibayarkan hanya untuk hari-hari saat karyawan benar-benar melakukan check-in dan bertugas di lokasi. Hari off, cuti, sakit, izin, atau absen tidak mendapatkan uang tunjangan harian ini.',
           example: 'Tunjangan makan harian Rp 25.000/hari. Jika karyawan hadir 19 hari dari 21 hari kerja, maka output tunjangan makan yang diterima = 19 × Rp 25.000 = Rp 475.000.',
           recommendation: 'Sangat cocok untuk uang transport dan uang makan operasional di mana biaya hanya timbul jika personil hadir di lapangan.'
         },
         {
           name: 'Didapat Penuh / Tanpa Hitung Absen (FIXED_FULL)',
           formula: 'Total Tunjangan Harian = Nominal Flat 1 Bulan Penuh',
-          output: 'Jika opsi ini dipilih, maka outputnya akan membayarkan tunjangan harian secara utuh dan flat satu bulan penuh, tanpa dikurangi atau dipengaruhi oleh jumlah hari ketidakhadiran karyawan.',
+          output: 'Tunjangan harian dibayarkan secara utuh dan flat satu bulan penuh, tanpa dikurangi atau dipengaruhi oleh jumlah hari ketidakhadiran karyawan.',
           example: 'Tunjangan harian Rp 25.000/hari dengan estimasi 21 hari (Rp 525.000). Meskipun karyawan hanya masuk 15 hari, output tunjangan yang diterima tetap utuh Rp 525.000.',
           recommendation: 'Cocok untuk tunjangan posisi/jabatan atau tunjangan paket tetap yang telah disepakati dibayar penuh setiap bulan.'
-        },
-        {
-          name: 'Belum ditetapkan (UNRESOLVED)',
-          formula: 'Status Open / Pending Review',
-          output: 'Jika opsi ini dipilih, maka outputnya sistem menandai bahwa kebijakan tunjangan harian belum final. Evaluasi kesiapan (Readiness) akan meminta operator menetapkan opsi definitif sebelum proses batch generate dapat dijalankan.',
-          example: 'Draf slip gaji akan memunculkan tanda review pada komponen tunjangan harian.',
-          recommendation: 'Segera tentukan antara Prorata Hari Masuk atau Didapat Penuh sebelum tanggal cutoff payroll.'
         }
       ],
       downstream: [
@@ -127,21 +120,14 @@
       title: 'Formula Corp Rate (Corporate Daily Rate Formula)',
       subtitle: 'Rumus baku perhitungan upah harian standar perusahaan untuk kompensasi dan penalti presensi.',
       overview: 'Formula Corp Rate menetapkan rumus matematika yang digunakan untuk membentuk nilai upah harian standar korporat (Corporate Daily Rate) yang disepakati untuk penempatan Project ini.',
-      optionsTitle: 'Perbandingan Opsi & Perhitungan Output',
+      optionsTitle: 'Formula Baku & Perhitungan Output',
       options: [
         {
           name: '(Gaji + FIX OT) ÷ Hari Terjadwal (BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE)',
           formula: 'Corp Rate = (Gaji Pokok + Fixed Overtime) ÷ Hari Terjadwal',
-          output: 'Jika opsi ini dipilih, maka outputnya akan menghitung upah harian dengan menggabungkan Gaji Pokok bersama tunjangan lembur tetap (Fixed OT), kemudian dibagi Hari Terjadwal Project. Nilai Corp Rate ini menjadi patokan resmi dalam menghitung potongan denda ketidakhadiran (alpa) dan kompensasi harian resmi.',
+          output: 'Formula resmi Corp Rate menghitung upah harian standar dengan menggabungkan Gaji Pokok bersama tunjangan lembur tetap (Fixed OT), kemudian dibagi Hari Terjadwal Project. Nilai Corp Rate ini menjadi patokan baku dan pasti dalam menghitung potongan denda ketidakhadiran (alpa) dan kompensasi harian resmi tanpa ambiguitas.',
           example: 'Gaji Pokok Rp 4.000.000, Fix OT Rp 200.000, Hari Terjadwal 21 hari. Maka Corp Rate = (4.000.000 + 200.000) ÷ 21 = Rp 200.000/hari. Nilai Rp 200.000 inilah yang menjadi dasar pengali penalti 1 hari absen.',
-          recommendation: 'Sangat disarankan untuk seluruh operasional outsourcing di mana kesepakatan komersial dengan klien memasukkan Fixed OT ke dalam baseline billing harian.'
-        },
-        {
-          name: 'Belum ditetapkan (UNRESOLVED)',
-          formula: 'Status Open / Pending Review',
-          output: 'Jika opsi ini dipilih, maka outputnya formula Corp Rate belum disahkan. Sistem akan meminta konfirmasi konfigurasi agar perhitungan potongan denda absen tidak tertunda saat generate slip.',
-          example: 'Evaluasi kesiapan generate akan menampilkan status peringatan kuning pada verifikasi policy.',
-          recommendation: 'Pilih formula (Gaji + FIX OT) ÷ Hari Terjadwal untuk mengaktifkan perhitungan otomatis.'
+          recommendation: 'Formula baku kanonikal untuk operasional outsourcing di mana kesepakatan komersial dengan klien memasukkan Fixed OT ke dalam baseline billing harian.'
         }
       ],
       downstream: [
@@ -154,21 +140,14 @@
       title: 'Lembur Eksternal (External Overtime Treatment)',
       subtitle: 'Penyajian dan perlakuan komponen lembur tugas luar atau jam lembur operasional disetujui.',
       overview: 'Lembur Eksternal mengatur bagaimana hak atas upah kerja lembur operasional yang telah diverifikasi dan dikunci (Approved Overtime locked dari modul Timesheet) dibukukan pada struktur slip gaji.',
-      optionsTitle: 'Perbandingan Opsi & Perhitungan Output',
+      optionsTitle: 'Perlakuan Baku & Perhitungan Output',
       options: [
         {
           name: 'Komponen Earning Terpisah (SEPARATE_EARNING)',
           formula: 'Pendapatan Lembur = Jam Lembur Disetujui × Tarif Upah Lembur Per Jam',
-          output: 'Jika opsi ini dipilih, maka outputnya nilai uang lembur yang berasal dari jam kerja lembur disetujui akan disajikan sebagai baris pendapatan mandiri (earning) berlabel "Lembur Disetujui" pada slip gaji. Komponen ini terpisah tegas dari Gaji Pokok maupun Fixed OT.',
-          example: 'Karyawan memiliki lembur yang disetujui 12 jam dengan nilai total Rp 350.000. Pada slip gaji, nilai Rp 350.000 akan tercantum di baris khusus "Lembur Disetujui", terpisah dari Gaji Pokok.',
-          recommendation: 'Standar wajib untuk transparansi audit ketenagakerjaan, slip gaji informatif bagi personil, dan rekonsiliasi penagihan invoice ke klien pihak ketiga.'
-        },
-        {
-          name: 'Belum ditetapkan (UNRESOLVED)',
-          formula: 'Status Open / Pending Review',
-          output: 'Jika opsi ini dipilih, maka outputnya perlakuan lembur belum final; evaluator kesiapan payroll akan menandai perlunya konfirmasi sebelum slip gaji resmi diterbitkan.',
-          example: 'Komponen lembur pada rincian payroll akan menunggu mapping kategori earning.',
-          recommendation: 'Pilih Komponen Earning Terpisah agar lembur otomatis terpetakan rapi.'
+          output: 'Nilai uang lembur yang berasal dari jam kerja lembur disetujui disajikan sebagai baris pendapatan mandiri (earning) berlabel "Lembur Disetujui" pada slip gaji. Komponen ini terpisah tegas dari Gaji Pokok maupun Fixed OT untuk transparansi audit.',
+          example: 'Karyawan memiliki lembur yang disetujui 12 jam dengan nilai total Rp 350.000. Pada slip gaji, nilai Rp 350.000 tercantum di baris khusus "Lembur Disetujui", terpisah dari Gaji Pokok.',
+          recommendation: 'Standar wajib kanonikal untuk transparansi audit ketenagakerjaan, kepastian informasi slip gaji bagi personil, dan rekonsiliasi penagihan invoice ke klien pihak ketiga tanpa ambiguitas.'
         }
       ],
       downstream: [
@@ -208,21 +187,14 @@
       title: 'Perlakuan Absen (Absence Penalty Method)',
       subtitle: 'Metode dan formula pemotongan gaji akibat ketidakhadiran tanpa izin sah (alpa/mangkir).',
       overview: 'Perlakuan Absen menentukan dasar pengali pemotongan upah ketika karyawan tercatat alpa (mangkir tanpa keterangan) pada skema gaji bulanan penuh (FULL_MONTHLY_DEDUCTION).',
-      optionsTitle: 'Perbandingan Opsi & Perhitungan Output',
+      optionsTitle: 'Metode Baku & Perhitungan Output',
       options: [
         {
           name: 'Hari Absen × Corp Rate (BASE_FIX_OT_DIVISOR)',
           formula: 'Total Potongan Absen = Jumlah Hari Mangkir × Nilai Corp Rate\ndi mana: Corp Rate = (Gaji Pokok + Fix OT) ÷ Hari Terjadwal',
-          output: 'Jika opsi ini dipilih, maka outputnya setiap 1 hari alpa akan langsung mengurangi penghasilan karyawan sebesar 1 hari nilai Corp Rate resmi. Potongan ini dicatat secara transparan pada slip gaji di kolom "Potongan Absen".',
+          output: 'Setiap 1 hari alpa langsung mengurangi penghasilan karyawan sebesar 1 hari nilai Corp Rate resmi. Potongan ini dicatat secara transparan pada slip gaji di kolom "Potongan Absen" pada skema gaji bulanan penuh tanpa ketidakpastian.',
           example: 'Karyawan mangkir 2 hari kerja. Corp Rate penempatan adalah Rp 200.000/hari. Maka output pada slip gaji: muncul komponen Potongan Absen sebesar Rp 400.000 (2 × Rp 200.000).',
-          recommendation: 'Standar resmi dan proporsional untuk penempatan outsourcing maupun staf kantor guna menegakkan disiplin kerja.'
-        },
-        {
-          name: 'Belum ditetapkan (UNRESOLVED)',
-          formula: 'Status Open / Pending Review',
-          output: 'Jika opsi ini dipilih, maka outputnya nilai denda potongan absen belum ditentukan. Apabila ada data alpa pada presensi, sistem akan meminta penyesuaian manual oleh operator sebelum slip disahkan.',
-          example: 'Draf slip gaji akan memunculkan tanda review pada komponen potongan absensi.',
-          recommendation: 'Pilih Hari Absen × Corp Rate agar potongan presensi otomatis terhitung akurat dan konsisten.'
+          recommendation: 'Standar resmi kanonikal dan proporsional untuk penempatan outsourcing maupun staf kantor guna menegakkan disiplin kerja tanpa keraguan bagi operator payroll.'
         }
       ],
       downstream: [

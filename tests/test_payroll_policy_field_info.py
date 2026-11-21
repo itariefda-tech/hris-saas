@@ -42,7 +42,7 @@ def test_payroll_design_has_info_modal_structure():
     assert 'id="btnClosePdFieldInfoModal"' in template
     assert 'id="btnClosePdFieldInfoModalFooter"' in template
     assert 'payroll_policy_field_info.js' in template
-    assert "20261121-field-info-v6-tightspacing" in template
+    assert "20261121-field-info-v7-nounresolved" in template
 
 
 def test_payroll_design_has_info_button_on_scope_employee():
@@ -184,3 +184,39 @@ def test_payroll_workspace_css_has_field_info_styles():
     assert ".pd-field-info-btn" in css_content
     assert ".pd-field-info-modal" in css_content
     assert ".pd-field-info-modal.show" in css_content
+
+
+def test_eight_policy_fields_no_unresolved_options_and_modal_aligned():
+    root = Path(__file__).resolve().parents[1]
+    template = (root / "templates/dashboard/_payroll_design.html").read_text(encoding="utf-8")
+    js_content = (root / "static/js/payroll_policy_field_info.js").read_text(encoding="utf-8")
+
+    # In HTML template, the 4 selects must not have UNRESOLVED / 'Belum ditetapkan' option
+    for select_id in ("pdPolicyDaily", "pdPolicyCorp", "pdPolicyExternalOt", "pdPolicyAbsence"):
+        match = re.search(rf'<select[^>]*id="{select_id}"[^>]*>(.*?)</select>', template, re.DOTALL)
+        assert match, f"Select #{select_id} not found"
+        options_html = match.group(1)
+        assert 'value="UNRESOLVED"' not in options_html, f"UNRESOLVED option still found in #{select_id}"
+        assert 'Belum ditetapkan' not in options_html, f"'Belum ditetapkan' still found in #{select_id}"
+
+    # Verify single-option fields and two-option fields
+    corp_options = re.findall(r'<option[^>]*value="([^"]+)"', re.search(r'<select[^>]*id="pdPolicyCorp"[^>]*>(.*?)</select>', template, re.DOTALL).group(1))
+    assert corp_options == ['BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE']
+
+    ext_ot_options = re.findall(r'<option[^>]*value="([^"]+)"', re.search(r'<select[^>]*id="pdPolicyExternalOt"[^>]*>(.*?)</select>', template, re.DOTALL).group(1))
+    assert ext_ot_options == ['SEPARATE_EARNING']
+
+    absence_options = re.findall(r'<option[^>]*value="([^"]+)"', re.search(r'<select[^>]*id="pdPolicyAbsence"[^>]*>(.*?)</select>', template, re.DOTALL).group(1))
+    assert absence_options == ['BASE_FIX_OT_DIVISOR']
+
+    daily_options = re.findall(r'<option[^>]*value="([^"]+)"', re.search(r'<select[^>]*id="pdPolicyDaily"[^>]*>(.*?)</select>', template, re.DOTALL).group(1))
+    assert daily_options == ['ATTENDANCE_DUTY_BASED', 'FIXED_FULL']
+
+    # In JS field info dictionary, daily_treatment, corp_rate, external_overtime, absence_method must NOT have UNRESOLVED
+    for section_key in ("daily_treatment", "corp_rate", "external_overtime", "absence_method"):
+        sec_match = re.search(rf'{section_key}:\s*\{{(.*?)\n\s*\}},', js_content, re.DOTALL)
+        assert sec_match, f"Section {section_key} not found in JS"
+        sec_text = sec_match.group(1)
+        assert 'UNRESOLVED' not in sec_text, f"UNRESOLVED found in JS section {section_key}"
+        assert 'Belum ditetapkan' not in sec_text, f"'Belum ditetapkan' found in JS section {section_key}"
+
