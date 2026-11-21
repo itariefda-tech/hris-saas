@@ -231,6 +231,41 @@
       ]
     },
 
+    scope_config: {
+      title: 'Scope Konfigurasi Payroll (Hierarki & Fallback Policy)',
+      subtitle: 'Tingkatan cakupan penetapan kebijakan upah, prioritas kalkulasi, dan urutan resolusi fallback.',
+      overview: 'Scope Konfigurasi menentukan jangkauan penetapan kebijakan (policy) penggajian. Sistem HRIS menerapkan prinsip <strong>hierarki resolusi bertingkat (Cascading Fallback)</strong>: aturan individual yang paling spesifik (Personal) selalu memenangkan prioritas atas aturan kelompok (Bulk Employee) dan aturan dasar penempatan (Project).',
+      optionsTitle: 'Urutan Hierarki & Resolusi Fallback Scope',
+      options: [
+        {
+          name: '1. Personal (Prioritas Tertinggi · Override)',
+          formula: 'Resolusi: Override Individual Karyawan Terpilih\nJika belum ada override → Otomatis Fallback ke Bulk / Project',
+          output: 'Konfigurasi yang diset pada scope Personal disimpan khusus untuk 1 orang karyawan (misal: status PTKP awal tahun perorangan, upah BPJS individual, atau status pajak khusus). Engine payroll selalu memprioritaskan nilai Personal ini terlebih dahulu saat menghitung slip gaji.',
+          example: 'Karyawan A memiliki PTKP K/2 dan upah BPJS perorangan Rp 6.000.000. Meskipun default project adalah TK/0 dan Rp 5.000.000, kalkulasi slip gaji Karyawan A tetap menggunakan nilai Personal.',
+          recommendation: 'Gunakan hanya untuk personil dengan kesepakatan kontrak khusus, penugasan tertentu, atau penyesuaian porsi BPJS perorangan.'
+        },
+        {
+          name: '2. Bulk Employee (Penetapan Kelompok)',
+          formula: 'Resolusi: Penyesuaian Massal Multi-Employee\nMenimpa baseline Project untuk karyawan yang dipilih',
+          output: 'Memungkinkan Anda memilih sejumlah karyawan dalam satu penempatan project untuk menerapkan kebijakan, program BPJS, atau pengaturan pajak yang seragam secara serentak tanpa perlu mengedit profil satu per satu.',
+          example: 'Memilih 20 personil security di Project Bitung untuk mengaktifkan kepesertaan 4 Program BPJS secara serentak.',
+          recommendation: 'Sangat efisien untuk onboarding batch karyawan baru atau pembaruan paket kepesertaan per divisi kerja.'
+        },
+        {
+          name: '3. Project (Baseline Default Fallback)',
+          formula: 'Resolusi: Fondasi Dasar Seluruh Personil di Project\nSemua karyawan otomatis mewarisi jika tidak ada override',
+          output: 'Menjadi patokan kebijakan baku (skema perhitungan, hari terjadwal, formula Corp Rate, lembur eksternal, dan UMP/UMK) untuk seluruh personil penempatan. Karyawan yang tidak memiliki override personal otomatis menggunakan (fallback) ke konfigurasi Project ini.',
+          example: 'Skema perhitungan diset PRORATED_ATTENDANCE dengan 21 Hari Terjadwal. Seluruh karyawan di Project Bitung otomatis dihitung dengan skema ini tanpa perlu setting perorangan.',
+          recommendation: 'Selalu lengkapi dan sahkan konfigurasi Scope Project terlebih dahulu sebagai acuan baku operasional.'
+        }
+      ],
+      downstream: [
+        '<strong>Urutan Resolusi Kalkulasi:</strong> Saat Generate Slip dijalankan, engine mencari: <em>Personal Override &rarr; Bulk Update &rarr; Project Default Baseline</em>.',
+        '<strong>Integritas Database (ADR-004 &amp; ADR-005):</strong> Setup tersimpan canonical pada tabel <code>sites</code> (Project) dan <code>payroll_employee_policy</code> (Personal/Bulk).',
+        '<strong>Readiness Validation:</strong> Kesiapan generate memeriksa apakah seluruh personil telah ter-cover oleh setidaknya konfigurasi Scope Project yang sah.'
+      ]
+    },
+
     scope_employee: {
       title: 'Scope Pemilihan Employee (Personal Policy Override)',
       subtitle: 'Penetapan kebijakan individual karyawan di luar default policy project.',
@@ -921,7 +956,7 @@
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
                 <span>${data.optionsTitle || 'Pilihan Opsi & Dampak Perhitungan'}</span>
               </h4>
-              <div class="pd-field-info-options-grid ${data.options.length > 1 ? 'pd-field-info-options-grid--2col' : 'pd-field-info-options-grid--1col'}">
+              <div class="pd-field-info-options-grid ${data.options.length >= 3 ? 'pd-field-info-options-grid--3col' : (data.options.length === 2 ? 'pd-field-info-options-grid--2col' : 'pd-field-info-options-grid--1col')}">
                 ${data.options.map(opt => {
                   const formulaText = opt.formula ? formatFormula(opt.formula) : '';
                   return `

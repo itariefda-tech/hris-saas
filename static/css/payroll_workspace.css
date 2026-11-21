@@ -7775,6 +7775,10 @@ html[data-theme="light"] .pd-field-info-modal__footer {
   box-sizing: border-box;
 }
 
+.pd-field-info-options-grid--3col {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .pd-field-info-options-grid--2col {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -7897,9 +7901,16 @@ html[data-theme="light"] .pd-field-info-example strong {
   font-style: italic;
 }
 
+@media (max-width: 900px) {
+  .pd-field-info-options-grid--3col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 680px) {
   .pd-field-info-options-grid,
-  .pd-field-info-options-grid--2col {
+  .pd-field-info-options-grid--2col,
+  .pd-field-info-options-grid--3col {
     grid-template-columns: 1fr !important;
   }
 }

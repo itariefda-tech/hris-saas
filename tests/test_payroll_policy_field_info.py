@@ -49,6 +49,7 @@ def test_payroll_design_has_info_button_on_scope_employee():
     root = Path(__file__).resolve().parents[1]
     template = (root / "templates/dashboard/_payroll_design.html").read_text(encoding="utf-8")
     assert 'data-pd-field-info="scope_employee"' in template
+    assert 'data-pd-field-info="scope_config"' in template
 
 
 def test_pph21_setup_has_info_buttons_and_no_clutter_hints():
@@ -124,6 +125,7 @@ def test_payroll_policy_field_info_js_has_all_detailed_explanations():
         "rounding",
         "absence_method",
         # Scope
+        "scope_config",
         "scope_employee",
         # PPh21
         "tax_employer_source",
