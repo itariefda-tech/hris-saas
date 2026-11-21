@@ -874,6 +874,15 @@
 
   let activeTrigger = null;
 
+  function formatFormula(raw) {
+    if (!raw) return '';
+    return raw
+      .split('\n')
+      .map(line => line.trim())
+      .filter(line => line.length > 0)
+      .join('\n');
+  }
+
   function initFieldInfoModal() {
     const modal = document.getElementById('pdFieldInfoModal');
     if (!modal) return;
@@ -912,32 +921,30 @@
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
                 <span>${data.optionsTitle || 'Pilihan Opsi & Dampak Perhitungan'}</span>
               </h4>
-              <div class="pd-field-info-options-grid" style="display: grid; grid-template-columns: repeat(${data.options.length > 1 ? 2 : 1}, minmax(0, 1fr)); gap: 14px;">
-                ${data.options.map(opt => `
-                  <div class="pd-field-info-option-card" style="border-radius: 14px; border: 1px solid var(--border); background: color-mix(in srgb, var(--panel) 90%, var(--border)); padding: 16px; display: flex; flex-direction: column; gap: 10px;">
-                    <div>
-                      <strong style="font-size: 13.5px; font-weight: 800; color: var(--text); line-height: 1.35; display: block;">${opt.name}</strong>
+              <div class="pd-field-info-options-grid ${data.options.length > 1 ? 'pd-field-info-options-grid--2col' : 'pd-field-info-options-grid--1col'}">
+                ${data.options.map(opt => {
+                  const formulaText = opt.formula ? formatFormula(opt.formula) : '';
+                  return `
+                  <div class="pd-field-info-option-card">
+                    <div class="pd-field-info-option-card__header">
+                      <strong class="pd-field-info-option-card__title">${opt.name}</strong>
                     </div>
-                    ${opt.formula ? `
-                      <div style="border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--border)); padding: 8px 12px; font-family: monospace; font-size: 12px; font-weight: 700; color: var(--accent); white-space: pre-wrap; line-height: 1.4;">
-                        ${opt.formula}
-                      </div>
-                    ` : ''}
-                    <div style="font-size: 12.5px; line-height: 1.5; color: var(--text);">
-                      <strong style="color: var(--accent);">Dampak Output:</strong> ${opt.output}
+                    ${formulaText ? `<div class="pd-field-info-formula">${formulaText}</div>` : ''}
+                    <div class="pd-field-info-output">
+                      <strong>Dampak Output:</strong> ${opt.output}
                     </div>
                     ${opt.example ? `
-                      <div style="font-size: 12px; line-height: 1.45; color: var(--muted); background: color-mix(in srgb, var(--panel) 95%, var(--border)); border-radius: 8px; padding: 8px 10px; border-left: 3px solid var(--accent);">
+                      <div class="pd-field-info-example">
                         <strong>Contoh Kalkulasi:</strong> ${opt.example}
                       </div>
                     ` : ''}
                     ${opt.recommendation ? `
-                      <div style="font-size: 11.5px; line-height: 1.4; color: var(--muted);">
+                      <div class="pd-field-info-recommendation">
                         <em>Rekomendasi:</em> ${opt.recommendation}
                       </div>
                     ` : ''}
                   </div>
-                `).join('')}
+                `;}).join('')}
               </div>
             </div>
           `;
