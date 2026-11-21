@@ -39,8 +39,6 @@
   const summaryHint = document.getElementById('pdReadinessSummaryHint');
   const searchInput = document.getElementById('pdReadinessSearchInput');
   const tableBody = document.getElementById('pdReadinessTableBody');
-  const btnBatch = document.getElementById('btnBatchGenerateFromReadiness');
-  const btnBatchLabel = document.getElementById('btnBatchGenerateLabel');
   const footerEvaluatedAt = document.getElementById('pdReadinessFooterEvaluatedAt');
 
   // Employee Scope Callout & Page Controls
@@ -357,18 +355,6 @@
     // Set Active Segmented Tab Button
     updateActiveFilterTab(currentFilter);
 
-    // Batch Generate CTA
-    if (btnBatch) {
-      if (readyCount > 0) {
-        btnBatch.style.display = 'inline-flex';
-        if (btnBatchLabel) {
-          btnBatchLabel.textContent = `Generate ${readyCount} Karyawan (Net Final)`;
-        }
-      } else {
-        btnBatch.style.display = 'none';
-      }
-    }
-
     // Footer timestamp
     if (footerEvaluatedAt && data.evaluated_at) {
       const dt = new Date(data.evaluated_at);
@@ -545,13 +531,13 @@
       let actionHtml = '';
       if (isNetReady) {
         actionHtml = `
-          <button type="button" class="btn primary sm" data-readiness-generate="${escapeHtml(emp.employee_email)}" style="width:100%; height:32px; font-size:12px; padding:0 8px; font-weight:700;">
-            Generate Net
+          <button type="button" class="btn secondary sm" data-readiness-select="${emp.employee_id}" title="Lihat setup profil karyawan ini" style="width:100%; height:34px; font-size:12px; padding:0 10px; border-radius:8px; font-weight:600;">
+            Lihat Setup
           </button>
         `;
       } else {
         actionHtml = `
-          <button type="button" class="btn secondary sm" data-readiness-select="${emp.employee_id}" title="Buka form setup employee ini" style="width:100%; height:32px; font-size:12px; padding:0 8px;">
+          <button type="button" class="btn secondary sm" data-readiness-select="${emp.employee_id}" title="Buka form setup employee ini" style="width:100%; height:34px; font-size:12px; padding:0 10px; border-radius:8px; font-weight:600;">
             Buka Setup
           </button>
         `;
@@ -700,42 +686,8 @@
     renderTable();
   });
 
-  // Table row click actions
-  tableBody?.addEventListener('click', async e => {
-    // Single generate
-    const genBtn = e.target.closest('[data-readiness-generate]');
-    if (genBtn) {
-      const email = genBtn.dataset.readinessGenerate;
-      if (email && window.confirm(`Generate payroll untuk ${email} periode ${getPeriod()}?`)) {
-        genBtn.disabled = true;
-        genBtn.textContent = 'Generating…';
-        try {
-          const res = await fetch('/api/payroll/generate', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-CSRF-Token': getCsrfToken()
-            },
-            body: JSON.stringify({
-              employee_email: email,
-              period: getPeriod(),
-              site_id: getSiteId()
-            })
-          });
-          const body = await res.json().catch(() => ({}));
-          if (!res.ok || !body.ok) throw new Error(body.message || 'Generate gagal.');
-          alert(`Payroll untuk ${email} berhasil di-generate!`);
-          checkReadiness();
-        } catch (err) {
-          alert(`Gagal: ${err.message}`);
-          genBtn.disabled = false;
-          genBtn.textContent = 'Generate Net';
-        }
-      }
-      return;
-    }
-
-    // "Buka Setup" -> Close modal and navigate to Scope Employee for this employee
+  // Table row click actions: "Buka Setup" -> Close modal and navigate to Scope Employee for this employee
+  tableBody?.addEventListener('click', e => {
     const selBtn = e.target.closest('[data-readiness-select]');
     if (selBtn) {
       const empId = selBtn.dataset.readinessSelect;
@@ -756,46 +708,6 @@
           employeeSelect.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
       }, 150);
-    }
-  });
-
-  // Batch generate from modal
-  btnBatch?.addEventListener('click', async () => {
-    const siteId = getSiteId();
-    const period = getPeriod();
-    if (!siteId || !period) return;
-
-    if (!window.confirm(`Generate Payroll secara batch untuk seluruh karyawan yang siap di Project ini pada periode ${period}?`)) {
-      return;
-    }
-
-    btnBatch.disabled = true;
-    const oldText = btnBatch.innerHTML;
-    btnBatch.innerHTML = `<span class="spinner" style="width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;animation:spin 0.75s linear infinite;margin-right:6px;"></span> Memproses Batch Generate…`;
-
-    try {
-      const res = await fetch('/api/payroll/generate-batch', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-Token': getCsrfToken()
-        },
-        body: JSON.stringify({
-          site_id: siteId,
-          period: period
-        })
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok || !body.ok) {
-        throw new Error(body.message || 'Batch generate gagal.');
-      }
-      alert(`Batch Payroll Selesai!\nTotal diproses: ${body.total || 0}\nBerhasil: ${body.succeeded || 0}\nGagal/Dilewati: ${body.failed || 0}`);
-      checkReadiness();
-    } catch (err) {
-      alert(`Gagal batch generate: ${err.message}`);
-    } finally {
-      btnBatch.disabled = false;
-      btnBatch.innerHTML = oldText;
     }
   });
 

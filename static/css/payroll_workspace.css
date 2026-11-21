@@ -1831,33 +1831,7 @@ html[data-theme="light"] .payroll-workspace .pd-sub-card__body {
   box-shadow: 0 4px 16px rgba(0,0,0,0.04);
 }
 
-.pd-readiness-table th {
-  font-size: 11px;
-  font-weight: 750;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--muted);
-  background: color-mix(in srgb, var(--panel) 75%, var(--border));
-  padding: 11px 14px;
-  border-bottom: 1.5px solid var(--border);
-}
 
-.pd-readiness-table td {
-  font-size: 13px;
-  border-bottom: 1px solid var(--border);
-  transition: background 0.15s ease;
-}
-
-.pd-readiness-table tr:hover td {
-  background: color-mix(in srgb, var(--panel) 90%, var(--accent) 5%);
-}
-
-.pd-readiness-toolbar {
-  padding: 12px 16px;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--panel) 80%, var(--border));
-}
 
 .payroll-workspace .form-row .field-hint {
 
@@ -7473,7 +7447,8 @@ html[data-theme="light"] .payroll-workspace .pd-filter-status-card {
 }
 
 /* ==========================================================================
-   Payroll Generate Readiness Modal (Executive Standard)
+   Payroll Generate Readiness Modal (Executive Modern Standard)
+   Spacious, airy layout, capsule pill filters, diagnostic-only
    ========================================================================== */
 .payroll-readiness-modal {
   position: fixed;
@@ -7483,14 +7458,14 @@ html[data-theme="light"] .payroll-workspace .pd-filter-status-card {
   align-items: center;
   justify-content: center;
   background: rgba(15, 23, 42, 0.65);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  padding: 16px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  padding: 24px 16px;
   box-sizing: border-box;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .payroll-readiness-modal.show,
@@ -7502,19 +7477,19 @@ html[data-theme="light"] .payroll-workspace .pd-filter-status-card {
 
 .payroll-readiness-modal .modal-card,
 .payroll-readiness-modal-card {
-  width: min(1120px, calc(100vw - 32px)) !important;
-  max-width: min(1120px, calc(100vw - 32px)) !important;
+  width: min(1200px, calc(100vw - 40px)) !important;
+  max-width: min(1200px, calc(100vw - 40px)) !important;
   max-height: min(92vh, 920px) !important;
   display: flex !important;
   flex-direction: column !important;
   padding: 0 !important;
-  border-radius: 20px !important;
+  border-radius: 22px !important;
   overflow: hidden !important;
   border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
   background: var(--panel) !important;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3) !important;
-  transform: translateY(12px) scale(0.98);
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 24px 64px -12px rgba(0, 0, 0, 0.4), 0 8px 24px -4px rgba(0, 0, 0, 0.18) !important;
+  transform: translateY(16px) scale(0.985);
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .payroll-readiness-modal.show .modal-card,
@@ -7530,27 +7505,27 @@ html[data-theme="light"] .payroll-readiness-modal .modal-card,
 html[data-theme="light"] .payroll-readiness-modal-card {
   background: #ffffff !important;
   border-color: rgba(226, 232, 240, 0.95) !important;
-  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.2) !important;
+  box-shadow: 0 24px 64px -12px rgba(15, 23, 42, 0.18), 0 8px 24px -4px rgba(15, 23, 42, 0.08) !important;
 }
 
 .payroll-readiness-modal__header {
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  padding: 16px 24px !important;
-  border-bottom: 1.5px solid rgba(37, 99, 235, 0.28) !important;
-  background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.25) 100%) !important;
+  padding: 20px 28px !important;
+  border-bottom: 1.5px solid rgba(37, 99, 235, 0.22) !important;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.15) 0%, rgba(99, 102, 241, 0.18) 100%) !important;
   gap: 16px !important;
   box-sizing: border-box !important;
 }
 
 html[data-theme="light"] .payroll-readiness-modal__header {
-  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important;
-  border-bottom-color: #bfdbfe !important;
+  background: linear-gradient(135deg, #eff6ff 0%, #f0f4ff 100%) !important;
+  border-bottom-color: #dbeafe !important;
 }
 
 .payroll-readiness-modal__body {
-  padding: 20px 24px !important;
+  padding: 24px 28px !important;
   overflow-y: auto !important;
   flex: 1 1 auto !important;
   box-sizing: border-box !important;
@@ -7560,15 +7535,264 @@ html[data-theme="light"] .payroll-readiness-modal__header {
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  padding: 14px 24px !important;
+  padding: 16px 28px !important;
   border-top: 1px solid var(--border) !important;
   background: color-mix(in srgb, var(--panel) 95%, var(--border)) !important;
-  border-radius: 0 0 20px 20px !important;
+  border-radius: 0 0 22px 22px !important;
 }
 
 html[data-theme="light"] .payroll-readiness-modal__footer {
   background: #f8fafc !important;
   border-top-color: #e2e8f0 !important;
+}
+
+/* --- Filter Toolbar & Capsule Pills --- */
+.pd-readiness-toolbar {
+  padding: 16px 20px !important;
+  border-radius: 18px !important;
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
+  background: color-mix(in srgb, var(--panel) 94%, var(--accent) 3%) !important;
+  margin-bottom: 20px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: wrap !important;
+  gap: 16px !important;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.03) !important;
+}
+
+html[data-theme="light"] .pd-readiness-toolbar {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 3px 12px rgba(148, 163, 184, 0.1) !important;
+}
+
+.pd-readiness-toolbar__left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  flex: 1 1 auto;
+}
+
+/* Capsule segmented control container */
+.pd-readiness-pills {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  padding: 4px !important;
+  border-radius: 9999px !important;
+  background: color-mix(in srgb, var(--panel) 60%, var(--border)) !important;
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent) !important;
+}
+
+html[data-theme="light"] .pd-readiness-pills {
+  background: #e2e8f0 !important;
+  border-color: #cbd5e1 !important;
+}
+
+/* Individual capsule pill button */
+.pd-readiness-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 7px 16px !important;
+  border-radius: 9999px !important;
+  border: 1.5px solid transparent !important;
+  background: transparent !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  color: var(--muted) !important;
+  cursor: pointer !important;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  white-space: nowrap !important;
+  line-height: 1.2 !important;
+  outline: none !important;
+}
+
+.pd-readiness-pill:hover:not(.active) {
+  color: var(--text) !important;
+  background: color-mix(in srgb, var(--panel) 85%, var(--border)) !important;
+}
+
+html[data-theme="light"] .pd-readiness-pill:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.6) !important;
+  color: #0f172a !important;
+}
+
+.pd-readiness-pill__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.pd-readiness-pill__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  background: rgba(0, 0, 0, 0.08);
+  line-height: 1;
+}
+
+/* Active states for pills */
+.pd-readiness-pill--blocked.active {
+  background: rgba(239, 68, 68, 0.15) !important;
+  color: #ef4444 !important;
+  border-color: rgba(239, 68, 68, 0.4) !important;
+  box-shadow: 0 2px 10px rgba(239, 68, 68, 0.2) !important;
+}
+
+html[data-theme="light"] .pd-readiness-pill--blocked.active {
+  background: #ffffff !important;
+  color: #dc2626 !important;
+  border-color: #fca5a5 !important;
+  box-shadow: 0 2px 8px rgba(220, 38, 38, 0.15) !important;
+}
+
+.pd-readiness-pill--gross.active {
+  background: rgba(59, 130, 246, 0.15) !important;
+  color: #3b82f6 !important;
+  border-color: rgba(59, 130, 246, 0.4) !important;
+  box-shadow: 0 2px 10px rgba(59, 130, 246, 0.2) !important;
+}
+
+html[data-theme="light"] .pd-readiness-pill--gross.active {
+  background: #ffffff !important;
+  color: #2563eb !important;
+  border-color: #93c5fd !important;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.15) !important;
+}
+
+.pd-readiness-pill--ready.active {
+  background: rgba(16, 185, 129, 0.15) !important;
+  color: #10b981 !important;
+  border-color: rgba(16, 185, 129, 0.4) !important;
+  box-shadow: 0 2px 10px rgba(16, 185, 129, 0.2) !important;
+}
+
+html[data-theme="light"] .pd-readiness-pill--ready.active {
+  background: #ffffff !important;
+  color: #059669 !important;
+  border-color: #86efac !important;
+  box-shadow: 0 2px 8px rgba(5, 150, 105, 0.15) !important;
+}
+
+.pd-readiness-pill--all.active {
+  background: var(--panel) !important;
+  color: var(--text) !important;
+  border-color: var(--accent) !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1) !important;
+}
+
+html[data-theme="light"] .pd-readiness-pill--all.active {
+  background: #ffffff !important;
+  color: #1e293b !important;
+  border-color: #2563eb !important;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.15) !important;
+}
+
+/* Search input container */
+.pd-readiness-search-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.pd-readiness-search-icon {
+  position: absolute;
+  left: 14px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.pd-readiness-search-input {
+  width: 260px !important;
+  height: 38px !important;
+  padding: 0 16px 0 38px !important;
+  border-radius: 9999px !important;
+  border: 1.5px solid var(--border) !important;
+  background: var(--panel) !important;
+  font-size: 13px !important;
+  color: var(--text) !important;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+.pd-readiness-search-input:focus {
+  width: 290px !important;
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent) !important;
+  outline: none !important;
+}
+
+.pd-readiness-summary-hint {
+  font-size: 12.5px;
+  color: var(--muted);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+/* --- Table Styling --- */
+.pd-readiness-table th {
+  font-size: 11px !important;
+  font-weight: 750 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.06em !important;
+  color: var(--muted) !important;
+  background: color-mix(in srgb, var(--panel) 80%, var(--border)) !important;
+  padding: 13px 18px !important;
+  border-bottom: 1.5px solid var(--border) !important;
+}
+
+html[data-theme="light"] .pd-readiness-table th {
+  background: #f1f5f9 !important;
+  color: #475569 !important;
+}
+
+.pd-readiness-table td {
+  font-size: 13px !important;
+  padding: 14px 18px !important;
+  border-bottom: 1px solid var(--border) !important;
+  transition: background 0.15s ease !important;
+}
+
+.pd-readiness-table tr:hover td {
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%) !important;
+}
+
+html[data-theme="light"] .pd-readiness-table tr:hover td {
+  background: #f8fafc !important;
+}
+
+@media (max-width: 900px) {
+  .pd-readiness-toolbar {
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+  .pd-readiness-toolbar__left {
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+  .pd-readiness-pills {
+    width: 100% !important;
+    overflow-x: auto !important;
+    padding: 6px !important;
+  }
+  .pd-readiness-search-wrap,
+  .pd-readiness-search-input {
+    width: 100% !important;
+  }
+  .pd-readiness-search-input:focus {
+    width: 100% !important;
+  }
 }
 
 /* ==========================================================================
