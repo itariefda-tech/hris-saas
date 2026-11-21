@@ -44,7 +44,7 @@
 
   const siteId = String(root.dataset.siteId || document.getElementById('payrollWorkspace')?.dataset.siteId || '').trim();
 
-  if (!siteId) { status.textContent = 'Pilih satu Project pada filter di atas.'; return; }
+  if (!siteId) { if (status) status.textContent = 'Pilih satu Project pada filter di atas.'; return; }
 
   const calculationScheme = root.querySelector('#payrollProjectCalculationScheme');
   if (calculationScheme && ['PRORATED_ATTENDANCE','FULL_MONTHLY_DEDUCTION'].includes(root.dataset.payrollCalculationScheme)) {
@@ -119,9 +119,10 @@
 
     toggle.setAttribute('aria-pressed', String(open));
 
-    toggle.setAttribute('aria-label', `${open ? 'Tutup' : 'Buka'} penyesuaian khusus ${row.querySelector('strong').textContent}`);
-
-    toggle.querySelector('.pd-policy-note-state__status').textContent = open ? 'ON' : 'OFF';
+    const strongEl = row.querySelector('strong');
+    toggle.setAttribute('aria-label', `${open ? 'Tutup' : 'Buka'} penyesuaian khusus ${strongEl ? strongEl.textContent : ''}`);
+    const statusEl = toggle.querySelector('.pd-policy-note-state__status');
+    if (statusEl) statusEl.textContent = open ? 'ON' : 'OFF';
 
     editor.hidden = !open;
 
@@ -231,7 +232,13 @@
 
   };
 
-  const show = (message, error = false) => { status.hidden = false; status.textContent = message; status.setAttribute('role', error ? 'alert' : 'status'); };
+  const show = (message, error = false) => {
+    if (status) {
+      status.hidden = false;
+      status.textContent = message;
+      status.setAttribute('role', error ? 'alert' : 'status');
+    }
+  };
 
   const versionLabel = (saved, scope, target = scopeTarget) => {
 

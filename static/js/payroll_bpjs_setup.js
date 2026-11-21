@@ -280,13 +280,15 @@
       const membershipEl = root.querySelector('#pdBpjsMembership');
       const link = root.querySelector('#pdBpjsFinanceLink');
       if (isBulk) {
-        membershipEl.textContent = 'Mode Bulk: Upah dan kepesertaan yang diatur di bawah ini akan diterapkan sekaligus ke semua Employee yang dipilih.';
-        link.hidden = true;
+        if (membershipEl) membershipEl.textContent = 'Mode Bulk: Upah dan kepesertaan yang diatur di bawah ini akan diterapkan sekaligus ke semua Employee yang dipilih.';
+        if (link) link.hidden = true;
       } else {
-        membershipEl.textContent = `Kesehatan: ${membership.bpjs_health_number || 'nomor belum tersedia'} · ${membership.bpjs_health_status || 'status belum tersedia'} | Ketenagakerjaan: ${membership.bpjs_employment_number || 'nomor belum tersedia'} · ${membership.bpjs_employment_status || 'status belum tersedia'}`;
-        link.hidden = false;
-        if (data.employee_finance_url) link.href = data.employee_finance_url;
-        else link.removeAttribute('href');
+        if (membershipEl) membershipEl.textContent = `Kesehatan: ${membership.bpjs_health_number || 'nomor belum tersedia'} · ${membership.bpjs_health_status || 'status belum tersedia'} | Ketenagakerjaan: ${membership.bpjs_employment_number || 'nomor belum tersedia'} · ${membership.bpjs_employment_status || 'status belum tersedia'}`;
+        if (link) {
+          link.hidden = false;
+          if (data.employee_finance_url) link.href = data.employee_finance_url;
+          else link.removeAttribute('href');
+        }
       }
       const body = root.querySelector('#pdBpjsRules'); body.replaceChildren();
       snapshot.programs.forEach(rule => {
@@ -362,8 +364,9 @@
         row.append(cell);
         body.append(row);
       });
-      const result = root.querySelector('#pdBpjsResult'); result.replaceChildren();
-      root.querySelector('#pdBpjsState').textContent = snapshot.ready ? (employeeScope ? 'Siap dihitung' : 'Default Project tersimpan') : 'Perlu dilengkapi';
+      const result = root.querySelector('#pdBpjsResult'); if (result) result.replaceChildren();
+      const bpjsState = root.querySelector('#pdBpjsState');
+      if (bpjsState) bpjsState.textContent = snapshot.ready ? (employeeScope ? 'Siap dihitung' : 'Default Project tersimpan') : 'Perlu dilengkapi';
       if (snapshot.pending.length) {
         const list = node('ul'); snapshot.pending.forEach(text => list.append(node('li', text))); result.append(list);
       }

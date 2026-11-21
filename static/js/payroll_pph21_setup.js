@@ -194,12 +194,14 @@
       const personalMsg = 'Nilai ditampilkan atau diinput pilih Employee personal';
 
       if (isBulk) {
-        taxFinanceEl.textContent = 'Mode Bulk: Status PTKP masing-masing Employee dipertahankan otomatis sesuai data profil/histori master data.';
-        link.hidden = true;
-        copyFinanceBtn.hidden = true;
-        ptkpInput.value = 'Sesuai PTKP masing-masing Employee (Otomatis)';
-        ptkpInput.readOnly = true;
-        taxCategory.textContent = 'TER mengikuti PTKP masing-masing Employee';
+        if (taxFinanceEl) taxFinanceEl.textContent = 'Mode Bulk: Status PTKP masing-masing Employee dipertahankan otomatis sesuai data profil/histori master data.';
+        if (link) link.hidden = true;
+        if (copyFinanceBtn) copyFinanceBtn.hidden = true;
+        if (ptkpInput) {
+          ptkpInput.value = 'Sesuai PTKP masing-masing Employee (Otomatis)';
+          ptkpInput.readOnly = true;
+        }
+        if (taxCategory) taxCategory.textContent = 'TER mengikuti PTKP masing-masing Employee';
         if (dailyInput) {
           dailyInput.disabled = true;
           dailyInput.value = '';
@@ -213,10 +215,11 @@
           dailyHint.classList.add('pd-personal-hint-active');
         }
       } else {
-        taxFinanceEl.textContent = `Identitas pajak: ${f.tax_number||'belum tersedia'} · PTKP Finance: ${f.ptkp_status||'belum tersedia'}`;
-        link.hidden = false;
-        copyFinanceBtn.hidden = false;
-        if(data.employee_finance_url)link.href=data.employee_finance_url;else link.removeAttribute('href');
+        if (taxFinanceEl) taxFinanceEl.textContent = `Identitas pajak: ${f.tax_number||'belum tersedia'} · PTKP Finance: ${f.ptkp_status||'belum tersedia'}`;
+        if (link) link.hidden = false;
+        if (copyFinanceBtn) copyFinanceBtn.hidden = false;
+        if (data.employee_finance_url && link) link.href=data.employee_finance_url;
+        else if (link) link.removeAttribute('href');
         if (dailyInput) {
           dailyInput.classList.remove('pd-input-personal-disabled');
           if (dailyInput.dataset.originalPlaceholder !== undefined) {
@@ -229,9 +232,10 @@
         }
       }
 
-      const pending=root.querySelector('#pdPph21Pending');pending.replaceChildren();
-      if(view.pending.length){const list=node('ul');view.pending.forEach(message=>list.append(node('li',message)));pending.append(list);}
-      root.querySelector('#pdPph21State').textContent=view.ready?(employee?'Setup lengkap':'Default Project tersimpan'):'Perlu dilengkapi';
+      const pending=root.querySelector('#pdPph21Pending');if(pending)pending.replaceChildren();
+      if(view.pending.length && pending){const list=node('ul');view.pending.forEach(message=>list.append(node('li',message)));pending.append(list);}
+      const pphState = root.querySelector('#pdPph21State');
+      if (pphState) pphState.textContent=view.ready?(employee?'Setup lengkap':'Default Project tersimpan'):'Perlu dilengkapi';
       const refs=root.querySelector('#pdTaxReferences');refs.replaceChildren();view.references.forEach(ref=>{const li=node('li'),a=node('a',ref.title);a.href=ref.url;a.target='_blank';a.rel='noopener';li.append(a);refs.append(li);});
       const rules=root.querySelector('#pdTaxRules');rules.replaceChildren();
       rules.append(node('p','TER A: TK/0, TK/1, K/0. TER B: TK/2, TK/3, K/1, K/2. TER C: K/3. Batas atas termasuk dalam lapisan tarif.'));
