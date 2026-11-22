@@ -132,6 +132,10 @@
         cutoffBadge.textContent = 'Cutoff: ' + dates.badgeText;
         cutoffBadge.title = `Skema Cutoff: ${dates.schemeLabel}`;
       }
+      const cutoffText = document.getElementById('gmiCutoffText');
+      if (cutoffText) {
+        cutoffText.textContent = `${dates.start} s.d. ${dates.end}`;
+      }
     }
   }
 
@@ -357,7 +361,14 @@
   }
 
   async function load(cursor = 0) {
-    if (!form.reportValidity()) return;
+    if (periodMonthInput && !periodMonthInput.value && !periodStartInput?.value) {
+      if (message) message.textContent = 'Pilih periode (bulan/tahun) terlebih dahulu.';
+      return;
+    }
+    if (!periodStartInput?.value || !periodEndInput?.value) {
+      syncCutoffFromMonth();
+    }
+
     controller?.abort();
     controller = new AbortController();
     const id = ++requestId;
@@ -408,27 +419,48 @@
     }
   }
 
+  let searchTimer;
+  function debounceLoad(ms = 350) {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => load(0), ms);
+  }
+
+  // Auto-trigger load when filters change
+  periodMonthInput?.addEventListener('change', () => {
+    syncCutoffFromMonth();
+    load(0);
+  });
+  periodStartInput?.addEventListener('change', () => {
+    if (periodStartInput.value && periodMonthInput && !periodMonthInput.value) {
+      periodMonthInput.value = periodStartInput.value.slice(0, 7);
+    }
+    const cutoffText = document.getElementById('gmiCutoffText');
+    if (cutoffText && periodStartInput.value && periodEndInput?.value) {
+      cutoffText.textContent = `${periodStartInput.value} s.d. ${periodEndInput.value}`;
+    }
+    load(0);
+  });
+  periodEndInput?.addEventListener('change', () => load(0));
+
+  const searchInput = document.getElementById('gmiSearch');
+  searchInput?.addEventListener('input', () => debounceLoad(350));
+
+  const positionSelect = document.getElementById('gmiPositionId');
+  positionSelect?.addEventListener('change', () => load(0));
+
+  const runTypeSelect = document.getElementById('gmiRunType');
+  runTypeSelect?.addEventListener('change', () => load(0));
+
+  status?.addEventListener('change', render);
+  view?.addEventListener('change', render);
+
   form.addEventListener('submit', event => {
     event.preventDefault();
     load(0);
   });
 
-  form.addEventListener('input', e => {
-    // Avoid aborting when changing inputs that don't invalidate fetch
-    if (e.target === status || e.target === view) return;
-    controller?.abort();
-    ++requestId;
-    items = [];
-    render();
-    if (next) next.disabled = true;
-    root.removeAttribute('aria-busy');
-    if (message) message.textContent = 'Filter berubah. Klik "Analisa Data" untuk memperbarui data.';
-  });
-
   document.getElementById('gmiRetry')?.addEventListener('click', () => load(0));
   next?.addEventListener('click', () => load(nextAfter));
-  status?.addEventListener('change', render);
-  view?.addEventListener('change', render);
 
   // Restore saved query params if any
   const saved = new URLSearchParams(location.search);
@@ -456,13 +488,17 @@
     const scheme = getCutoffScheme();
     const dates = calculateCutoffDates(periodMonthInput.value, scheme);
     if (dates && cutoffBadge) {
-      cutoffBadge.textContent = dates.badgeText;
+      cutoffBadge.textContent = 'Cutoff: ' + dates.badgeText;
       cutoffBadge.title = `Skema Cutoff: ${dates.schemeLabel}`;
+    }
+    const cutoffText = document.getElementById('gmiCutoffText');
+    if (cutoffText && periodStartInput.value && periodEndInput.value) {
+      cutoffText.textContent = `${periodStartInput.value} s.d. ${periodEndInput.value}`;
     }
   }
 
-  // Auto-load if period_start and period_end are present and form is valid
-  if (form.elements.period_start?.value && form.elements.period_end?.value && form.checkValidity()) {
+  // Auto-load if period is present
+  if ((form.elements.period_start?.value && form.elements.period_end?.value) || periodMonthInput?.value) {
     load(0);
   }
 })();

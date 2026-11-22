@@ -11595,9 +11595,28 @@ def create_app() -> Flask:
                 _payroll_selected_project(user, request.args.get("site_id"))
                 if site_scope and selected_site and site_scope != selected_site:
                     return _json_forbidden()
+
+                p_start = (request.args.get("period_start") or "").strip()
+                p_end = (request.args.get("period_end") or "").strip()
+                p_month = (request.args.get("period_month") or "").strip()
+                if (not p_start or not p_end) and p_month:
+                    if re.match(r"^\d{4}-\d{2}$", p_month):
+                        year, month = map(int, p_month.split("-"))
+                        proj = _payroll_selected_project(user, selected_site or site_scope)
+                        scheme = (proj.get("payroll_cutoff_scheme") if proj else None) or "MID_MONTH"
+                        if scheme == "MID_MONTH":
+                            prev_month = 12 if month == 1 else month - 1
+                            prev_year = year - 1 if month == 1 else year
+                            p_start = f"{prev_year:04d}-{prev_month:02d}-16"
+                            p_end = f"{year:04d}-{month:02d}-15"
+                        else:
+                            last_day = calendar.monthrange(year, month)[1]
+                            p_start = f"{year:04d}-{month:02d}-01"
+                            p_end = f"{year:04d}-{month:02d}-{last_day:02d}"
+
                 result = readiness_matrix(conn, tenant_id=tenant_id,
-                    period_start=request.args.get("period_start", ""),
-                    period_end=request.args.get("period_end", ""),
+                    period_start=p_start,
+                    period_end=p_end,
                     run_type=request.args.get("run_type", ""),
                     client_id=client_scope, site_id=site_scope or selected_site,
                     position_id=selected_position,
