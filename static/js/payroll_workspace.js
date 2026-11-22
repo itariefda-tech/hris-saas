@@ -317,13 +317,10 @@
     const btnGenerate = document.getElementById('btnGeneratePayroll');
 
     if (btnGenerate) {
-      btnGenerate.hidden = isProjectScope || isBulkScope;
-      btnGenerate.disabled = isProjectScope || isBulkScope || !payrollCanManage || profileBusy || !profileReady || !savedProfileSignature ||
-        currentProfileSignature() !== savedProfileSignature;
-
-      if (isProjectScope) btnGenerate.title = 'Generate dilakukan pada Scope Employee';
-      else if (isBulkScope) btnGenerate.title = 'Mode Bulk hanya untuk menyimpan setup massal. Generate slip dilakukan di Scope Personal atau Readiness Checker.';
-      else btnGenerate.removeAttribute('title');
+      btnGenerate.hidden = true;
+      btnGenerate.style.display = 'none';
+      btnGenerate.disabled = true;
+      btnGenerate.title = 'Generate dilakukan terpusat 1 pintu di Tab 02 Analisa Data (Readiness Checker)';
     }
 
     const btnSaveText = document.getElementById('btnSavePayrollProfileText');
@@ -3010,13 +3007,8 @@
 
 
     window.addEventListener('payroll-policy-scope-change', event => {
-
-
-
-      if (profileBusy) { event.preventDefault(); event.stopImmediatePropagation(); }
-
-
-
+      if (profileBusy) { event.preventDefault(); event.stopImmediatePropagation(); return; }
+      syncProfileControls();
     });
 
     window.addEventListener('payroll-compensation-state-change', syncProfileControls);
@@ -3918,6 +3910,8 @@
 
 
   window.showPayrollDetail = showPayrollDetail;
+  window.loadPayrollData = loadPayrollData;
+  window.showAlert = showAlert;
 
 
 

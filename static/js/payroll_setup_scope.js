@@ -324,8 +324,10 @@
     if (projectBanner) projectBanner.hidden = activeScope !== 'project';
 
     if (generateBtn) {
-      // In bulk mode, generate button must be hidden! Only Save is allowed.
-      generateBtn.hidden = (activeScope === 'project' || isBulk);
+      // Generate button is permanently removed from Personal/Employee scope per 1-pintu rule on Analisa Data
+      generateBtn.hidden = true;
+      generateBtn.style.display = 'none';
+      generateBtn.disabled = true;
     }
 
 
@@ -1849,6 +1851,9 @@
         employeeBulkEmpty.textContent = 'Tidak ada Employee dengan Assignment yang mencakup periode efektif ini.';
       }
     }
+    if (employeeBulkCount) {
+      employeeBulkCount.textContent = `${selectedEmployeeIds.length} dipilih`;
+    }
     updateBulkSelectAllState();
   }
 
@@ -1857,12 +1862,10 @@
     if (employeeBulkCount) {
       employeeBulkCount.textContent = `${count} dipilih`;
     }
-    if (employeeModeStatusBadge) {
-      employeeModeStatusBadge.textContent = `${count} Employee Dipilih`;
-    }
     updateBulkSelectAllState();
     updatePanels();
     if (activeScope === 'employee' && employeeMode === 'bulk') {
+      notifyProfileSelection();
       requestPolicyScope('employee', '', 'bulk', selectedEmployeeIds);
     }
   }

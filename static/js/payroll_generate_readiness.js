@@ -17,6 +17,7 @@
   // Diagnostic Elements on Analisa Data Page
   const root = document.getElementById('gmiReadiness') || document.body;
   const btnRun = document.getElementById('btnRunGenerateReadiness');
+  const btnExecuteBatchGenerate = document.getElementById('btnExecuteBatchGenerate');
   const overallBadge = document.getElementById('pdReadinessOverallBadge');
   const overallBanner = document.getElementById('pdReadinessOverallBanner');
   const kpiTotal = document.getElementById('pdReadinessKpiTotal');
@@ -86,6 +87,10 @@
     const period = getPeriod();
 
     if (!siteId) {
+      if (btnExecuteBatchGenerate) {
+        btnExecuteBatchGenerate.disabled = true;
+        btnExecuteBatchGenerate.title = 'Pilih Project terlebih dahulu';
+      }
       if (overallBanner) overallBanner.style.display = 'none';
       if (overallBadge) {
         overallBadge.textContent = 'Pilih Project';
@@ -106,6 +111,10 @@
     }
 
     if (!period) {
+      if (btnExecuteBatchGenerate) {
+        btnExecuteBatchGenerate.disabled = true;
+        btnExecuteBatchGenerate.title = 'Tentukan Periode Payroll aktif terlebih dahulu';
+      }
       if (overallBanner) overallBanner.style.display = 'none';
       if (overallBadge) {
         overallBadge.textContent = 'Pilih Periode';
@@ -120,6 +129,7 @@
     }
 
     isLoading = true;
+    if (btnExecuteBatchGenerate) btnExecuteBatchGenerate.disabled = true;
     if (btnRun) {
       btnRun.disabled = true;
       btnRun.innerHTML = `<span class="spinner" style="width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;animation:spin 0.75s linear infinite;margin-right:6px;"></span> Memeriksa…`;
@@ -155,6 +165,10 @@
         renderDirectProjectReadiness(data);
       }
     } catch (err) {
+      if (btnExecuteBatchGenerate) {
+        btnExecuteBatchGenerate.disabled = true;
+        btnExecuteBatchGenerate.title = 'Pemeriksaan kesiapan gagal';
+      }
       if (overallBanner) overallBanner.style.display = 'none';
       if (tableBody && !targetEmployeeId) {
         tableBody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:24px; color:#ef4444;"><strong style="display:block;margin-bottom:6px;">Gagal memuat kesiapan generate:</strong> ${escapeHtml(err.message)}</td></tr>`;
@@ -325,6 +339,24 @@
       } else {
         overallBadge.textContent = `BELUM SIAP SEMUA (${blockedCount}/${total})`;
         overallBadge.className = 'exec-badge-pill exec-badge-pill--red';
+      }
+    }
+
+    // ── Update Tombol Generate Payroll (1-Pintu Eksekusi) ──
+    if (btnExecuteBatchGenerate) {
+      if (total === 0) {
+        btnExecuteBatchGenerate.disabled = true;
+        btnExecuteBatchGenerate.title = 'Tidak ada personil aktif di project ini';
+      } else if (readyCount === 0) {
+        btnExecuteBatchGenerate.disabled = true;
+        btnExecuteBatchGenerate.title = 'Belum ada karyawan yang siap Net Final. Selesaikan kendala absensi/lembur/rate terlebih dahulu.';
+      } else {
+        btnExecuteBatchGenerate.disabled = false;
+        if (blockedCount > 0) {
+          btnExecuteBatchGenerate.title = `${readyCount} karyawan siap digenerate (${blockedCount} belum siap akan dilewati).`;
+        } else {
+          btnExecuteBatchGenerate.title = `Seluruh ${total} karyawan siap digenerate Net final.`;
+        }
       }
     }
 
@@ -770,6 +802,95 @@
     setTimeout(() => {
       checkReadiness();
     }, 50);
+  });
+
+  // ── 1-Pintu Eksekusi Batch Generate Payroll ──
+  btnExecuteBatchGenerate?.addEventListener('click', async () => {
+    const siteId = getSiteId();
+    const period = getPeriod();
+    if (!siteId || !period) {
+      alert('Silakan tentukan Project dan Periode Payroll aktif terlebih dahulu.');
+      return;
+    }
+
+    const readyCount = lastEvaluatedData?.ready_count ?? 0;
+    const total = lastEvaluatedData?.total_employees ?? 0;
+    const blockedCount = lastEvaluatedData?.blocked_count ?? 0;
+
+    if (readyCount === 0) {
+      alert('Tidak dapat mengeksekusi Generate Payroll: Belum ada karyawan yang siap Net Final pada periode ini.');
+      return;
+    }
+
+    let confirmMsg = `Jalankan Generate Payroll untuk periode ${period}?`;
+    if (blockedCount > 0) {
+      confirmMsg += `\n\nSebanyak ${readyCount} personil yang siap akan diproses. ${blockedCount} personil yang belum siap akan dilewati.`;
+    } else {
+      confirmMsg += `\n\nSeluruh ${total} personil siap diproses.`;
+    }
+
+    if (!window.confirm(confirmMsg)) return;
+
+    btnExecuteBatchGenerate.disabled = true;
+    const originalHtml = btnExecuteBatchGenerate.innerHTML;
+    btnExecuteBatchGenerate.innerHTML = `<span class="spinner" style="width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;animation:spin 0.75s linear infinite;margin-right:6px;"></span> Memproses…`;
+
+    try {
+      const response = await fetch('/api/payroll/generate-batch', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('idemp-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9)),
+          ...(getCsrfToken() ? {'X-CSRF-Token': getCsrfToken()} : {})
+        },
+        body: JSON.stringify({
+          period: period,
+          site_id: siteId,
+          workforce_scope: 'all'
+        })
+      });
+
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || !body.ok) {
+        throw new Error(body.message || 'Generate batch payroll gagal.');
+      }
+
+      const msg = body.message || `Batch payroll selesai diproses (${body.succeeded || 0} slip dibuat).`;
+      if (typeof window.showAlert === 'function') {
+        window.showAlert(msg, 'success');
+      } else {
+        alert(msg);
+      }
+
+      // Sync period filter in Records Existing
+      const periodSelect = document.getElementById('periodSelect');
+      if (periodSelect) {
+        if (![...periodSelect.options].some(o => o.value === period)) {
+          periodSelect.add(new Option(period, period));
+        }
+        periodSelect.value = period;
+      }
+
+      // Switch to Tab 03 (Records Existing)
+      const tabRecords = document.getElementById('gmiTabRecords') || document.querySelector('[data-gmi-tab="gmiRecords"]');
+      if (tabRecords) {
+        tabRecords.click();
+      }
+
+      // Trigger loadPayrollData if available
+      if (typeof window.loadPayrollData === 'function') {
+        window.loadPayrollData();
+      }
+    } catch (err) {
+      if (typeof window.showAlert === 'function') {
+        window.showAlert(`Gagal Generate: ${err.message}`, 'error');
+      } else {
+        alert(`Gagal Generate: ${err.message}`);
+      }
+    } finally {
+      btnExecuteBatchGenerate.disabled = false;
+      btnExecuteBatchGenerate.innerHTML = originalHtml;
+    }
   });
 
   // Auto-run on page load

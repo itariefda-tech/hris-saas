@@ -121,6 +121,7 @@ def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace
     page.locator('[data-payroll-open-tab="gmiReadiness"]').click()
     assert page.locator("#gmiReadiness").is_visible()
     page.locator("#payrollWorkflowGuideModal").wait_for(state="hidden")
+    page.locator("#gmiTabDesign").click()
     page.locator("#btnOpenPayrollGuide").click()
     page.locator("#payrollWorkflowGuideModal").wait_for(state="visible")
     page.locator('[data-payroll-open-tab="gmiDesign"]').last.click()
@@ -155,7 +156,7 @@ def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace
     assert page.locator('#btnTogglePayrollSetup, #btnCancelGenerate, #btnRetryPayrollProfile').count() == 0
     assert page.locator('#btnSavePayrollProfile').inner_text() in ('Saved Profile', 'Simpan Profil Employee')
     assert page.locator('#btnLoadSavedPayrollProfile').inner_text() == 'Load Saved'
-    assert page.locator('#btnGeneratePayroll').inner_text() == 'Generate'
+    assert page.locator('#btnGeneratePayroll').is_hidden()
     assert page.locator('#payrollTaxStatus').count() == 0
     assert page.locator('#payrollIsThrPeriod').locator('xpath=ancestor::*[contains(@class,"payroll-generate-only-section")]').count() == 1
     assert 'Log Saved' in page.locator('#payrollProfileSaveStatus').inner_text()
@@ -169,7 +170,7 @@ def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace
     page.locator("#potonganAbsen").fill("0")
     page.locator('[data-payroll-deduction="loan"]').fill("350000")
     page.locator("#payrollOvertimeRate").fill("90000")
-    assert page.locator('#btnGeneratePayroll').is_disabled()
+    assert page.locator('#btnGeneratePayroll').is_hidden()
     assert 'belum disimpan' in page.locator('#payrollProfileSaveStatus').inner_text()
     posted = []
     page.on("request", lambda request: posted.append(request) if request.method == "POST" and "/api/payroll/" in request.url else None)
@@ -177,30 +178,29 @@ def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace
         page.locator('#btnSavePayrollProfile').click()
     assert saved.value.status == 200, saved.value.text()
     assert 'Log Saved' in page.locator('#payrollProfileSaveStatus').inner_text()
-    assert page.locator('#btnGeneratePayroll').is_enabled()
+    assert page.locator('#btnGeneratePayroll').is_hidden()
     page.locator('#salaryBase').fill('6100000')
-    assert page.locator('#btnGeneratePayroll').is_disabled()
+    assert page.locator('#btnGeneratePayroll').is_hidden()
     with page.expect_response(lambda response: "/api/payroll/profile?" in response.url and response.request.method == 'GET') as reloaded:
         page.locator('#btnLoadSavedPayrollProfile').click()
     assert reloaded.value.status == 200
     assert page.locator('#salaryBase').input_value() == '6000000'
-    assert page.locator('#btnGeneratePayroll').is_enabled()
+    assert page.locator('#btnGeneratePayroll').is_hidden()
     page.locator('#payrollIsThrPeriod').check()
     page.locator('#payrollTenureMonths').fill('6')
     page.locator('#payrollThrAmount').fill('1000')
     if page.locator('#payrollMonthlyTaxOverride').count() > 0:
         page.locator('#payrollMonthlyTaxOverride').fill('2000')
-    with page.expect_response(lambda response: "/api/payroll/generate?" in response.url) as generated:
-        page.locator('#btnGeneratePayroll').click()
+    page.locator('#gmiTabReadiness').click()
+    page.locator('#btnExecuteBatchGenerate').wait_for(state='visible')
+    page.on('dialog', lambda d: d.accept())
+    with page.expect_response(lambda response: "/api/payroll/generate-batch" in response.url) as generated:
+        page.locator('#btnExecuteBatchGenerate').click()
     assert generated.value.status == 200, generated.value.text()
-    assert [urlsplit(request.url).path for request in posted] == ["/api/payroll/profile", "/api/payroll/generate"]
-    assert not {"overtime_hours", "overtime_amount", "overtime_multiplier", "workforce_scope"} & posted[-1].post_data_json.keys()
-    assert posted[-1].post_data_json["is_thr_period"] is True
-    assert posted[-1].post_data_json["tenure_months"] == 6
-    assert posted[-1].post_data_json["thr_amount"] == 1000
-    if "monthly_tax_override" in posted[-1].post_data_json:
-        assert posted[-1].post_data_json["monthly_tax_override"] == 2000
-    record = generated.value.json()["data"]
+    assert [urlsplit(request.url).path for request in posted if urlsplit(request.url).path == "/api/payroll/generate-batch"] == ["/api/payroll/generate-batch"]
+    rec_resp = generated.value.json()
+    assert rec_resp['ok'] is True
+    record = rec_resp["records"][0] if rec_resp.get("records") else None
     assert record["id"] == pid
     assert record["official_calculation_source"] == "approved_timesheet_and_overtime"
     assert record["breakdown"]["overtime"]["amount"] == pytest.approx(225000)
@@ -334,6 +334,7 @@ def test_export_filter_history_readonly_escaped_text_and_mobile(workspace_browse
     page.locator("#periodSelect").select_option("")
     page.locator("#gmiTabSetup").click()
     assert page.locator("#payrollSetupCard").is_hidden()
+    page.locator("#gmiTabDesign").click()
     page.locator("#btnOpenPayrollGuide").click()
     page.locator("#payrollWorkflowGuideModal").wait_for(state="visible")
     page.locator('[data-payroll-open-tab="gmiDesign"]').first.click()
@@ -349,6 +350,7 @@ def test_export_filter_history_readonly_escaped_text_and_mobile(workspace_browse
         page.locator("#gmiTabSetup").click()
         assert page.locator("#generateForm").is_hidden()
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        page.locator("#gmiTabDesign").click()
         page.locator("#btnOpenPayrollGuide").click()
         page.locator("#payrollWorkflowGuideModal").wait_for(state="visible")
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")

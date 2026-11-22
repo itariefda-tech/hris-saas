@@ -18,6 +18,18 @@
         panel.hidden = !selected;
       }
     }
+    const kpiBtn = document.getElementById('payrollKpiToggleBtn') || document.querySelector('[data-payroll-kpi-toggle]');
+    if (kpiBtn) {
+      if (id === 'gmiReadiness') {
+        kpiBtn.removeAttribute('hidden');
+        kpiBtn.classList.remove('is-hidden');
+        kpiBtn.style.removeProperty('display');
+      } else {
+        kpiBtn.setAttribute('hidden', '');
+        kpiBtn.classList.add('is-hidden');
+        kpiBtn.style.setProperty('display', 'none', 'important');
+      }
+    }
     const url = new URL(location.href);
     url.searchParams.set('payroll_tab', id);
     history.replaceState(null, '', url);
@@ -69,6 +81,8 @@
   const details = document.getElementById('gmiDetails');
   const message = document.getElementById('gmiMessage');
   const next = document.getElementById('gmiNext');
+  const prev = document.getElementById('gmiPrev');
+  const pageIndicator = document.getElementById('gmiPageIndicator');
   const view = document.getElementById('gmiView');
   const status = document.getElementById('gmiStatus');
   const periodMonthInput = document.getElementById('gmiPeriodMonth');
@@ -78,6 +92,8 @@
   const tableCounter = document.getElementById('gmiTableCounter');
 
   let items = [], nextAfter = null, requestId = 0, controller;
+  let cursorHistory = [0];
+  let currentPage = 1;
 
   // ── Cutoff Calculation Logic (Pick Month -> Start & End Dates) ──
   function getCutoffScheme() {
@@ -258,7 +274,7 @@
     for (const check of item.readiness.checks) {
       const box = node('div', '', 'gmi-check');
       box.append(node('strong', `${check.status} · ${check.message}`));
-      if (view?.value === 'detailed') {
+      if (!view || view?.value === 'detailed') {
         box.append(node('p', `Penanggung jawab: ${check.owner} · Tahap: ${check.stages.join(', ')}`));
         const trace = node('details', '');
         trace.append(node('summary', 'Technical trace'), node('p', `Reason: ${check.reason_code}; policy: ${check.policy_ids.join(', ') || '—'}; source revision: ${item.readiness.source_revision}`));
@@ -354,13 +370,17 @@
     }
 
     if (tableCounter) {
-      tableCounter.textContent = `Menampilkan ${visible.length} personil pada audit matrix.`;
+      tableCounter.textContent = `Menampilkan ${visible.length} personil pada audit matrix (Halaman ${currentPage}).`;
     }
 
     applyColumnVisibility();
   }
 
-  async function load(cursor = 0) {
+  async function load(cursor = 0, isNav = false) {
+    if (!isNav) {
+      cursorHistory = [cursor];
+      currentPage = 1;
+    }
     if (periodMonthInput && !periodMonthInput.value && !periodStartInput?.value) {
       if (message) message.textContent = 'Pilih periode (bulan/tahun) terlebih dahulu.';
       return;
@@ -375,6 +395,7 @@
     items = [];
     render();
     if (next) next.disabled = true;
+    if (prev) prev.disabled = true;
     if (message) message.textContent = 'Memeriksa data presensi & komponen…';
     root.setAttribute('aria-busy', 'true');
 
@@ -385,7 +406,14 @@
     }
 
     const query = new URLSearchParams(new FormData(form));
+    query.set('limit', '10');
     query.set('after', String(cursor));
+    const searchVal = document.getElementById('gmiSearch')?.value?.trim();
+    if (searchVal) {
+      query.set('search', searchVal);
+    } else {
+      query.delete('search');
+    }
 
     const current = new URL(location.href);
     for (const [key, value] of query) {
@@ -406,8 +434,10 @@
       items = body.data.items || [];
       nextAfter = body.data.next_after;
       if (next) next.disabled = nextAfter === null;
+      if (prev) prev.disabled = currentPage <= 1;
+      if (pageIndicator) pageIndicator.textContent = `Halaman ${currentPage}`;
       if (message) {
-        message.textContent = `${items.length} Personil diperiksa. Hasil audit upstream siap ditinjau.`;
+        message.textContent = `${items.length} Personil diperiksa pada halaman ${currentPage}. Hasil audit upstream siap ditinjau.`;
       }
       render();
     } catch (error) {
@@ -444,6 +474,12 @@
 
   const searchInput = document.getElementById('gmiSearch');
   searchInput?.addEventListener('input', () => debounceLoad(350));
+  searchInput?.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      load(0);
+    }
+  });
 
   const positionSelect = document.getElementById('gmiPositionId');
   positionSelect?.addEventListener('change', () => load(0));
@@ -460,7 +496,22 @@
   });
 
   document.getElementById('gmiRetry')?.addEventListener('click', () => load(0));
-  next?.addEventListener('click', () => load(nextAfter));
+  next?.addEventListener('click', () => {
+    if (nextAfter !== null) {
+      cursorHistory.push(nextAfter);
+      currentPage += 1;
+      load(nextAfter, true);
+    }
+  });
+
+  prev?.addEventListener('click', () => {
+    if (currentPage > 1) {
+      cursorHistory.pop();
+      currentPage -= 1;
+      const prevCursor = cursorHistory[cursorHistory.length - 1] || 0;
+      load(prevCursor, true);
+    }
+  });
 
   // Restore saved query params if any
   const saved = new URLSearchParams(location.search);
@@ -468,6 +519,9 @@
     if (field.name && field.name !== 'site_id' && saved.has(`gmi_${field.name}`)) {
       field.value = saved.get(`gmi_${field.name}`);
     }
+  }
+  if (searchInput && saved.has('gmi_search')) {
+    searchInput.value = saved.get('gmi_search');
   }
 
   // Initialize Month Picker and Cutoff Dates

@@ -60,17 +60,14 @@
   </nav>
   <div class="payroll-top-nav-actions" style="display:flex;align-items:center;gap:8px;">
     <button type="button"
-            class="payroll-kpi-toggle-btn org-kpi-toggle-btn"
+            class="payroll-kpi-toggle-btn org-kpi-toggle-btn{% if payroll_active_tab != 'gmiReadiness' %} is-hidden{% endif %}"
             id="payrollKpiToggleBtn"
             data-payroll-kpi-toggle
             aria-pressed="true"
-            title="Tampilkan / Sembunyikan KPI">
+            title="Tampilkan / Sembunyikan KPI"
+            {% if payroll_active_tab != 'gmiReadiness' %}style="display:none !important;" hidden{% endif %}>
       <span class="org-kpi-toggle-btn__badge">KPI</span>
       <span class="org-kpi-toggle-btn__status" id="payrollKpiToggleStatus">ON</span>
-    </button>
-    <button type="button" class="btn secondary payroll-guide-modal-btn" id="btnOpenPayrollGuide" title="Panduan Alur Kerja Payroll" aria-label="Buka Panduan Alur Kerja Payroll">
-      <span class="payroll-guide-modal-btn__icon" aria-hidden="true">!</span>
-      <span class="payroll-guide-modal-btn__label">Panduan</span>
     </button>
   </div>
 </div>
@@ -86,6 +83,26 @@
         if (s) { s.textContent = isOff ? 'OFF' : 'ON'; }
       });
     }
+    function syncKpiButtonVisibility() {
+      var urlParams = new URLSearchParams(window.location.search);
+      var activeTab = urlParams.get('payroll_tab');
+      if (!activeTab) {
+        var activeTabEl = document.querySelector('.tabs.hr-binder-tabs .tab-btn.active');
+        activeTab = activeTabEl ? activeTabEl.getAttribute('data-gmi-tab') : 'gmiDesign';
+      }
+      var btn = document.getElementById('payrollKpiToggleBtn');
+      if (btn) {
+        if (activeTab === 'gmiReadiness') {
+          btn.removeAttribute('hidden');
+          btn.classList.remove('is-hidden');
+          btn.style.removeProperty('display');
+        } else {
+          btn.setAttribute('hidden', '');
+          btn.classList.add('is-hidden');
+          btn.style.setProperty('display', 'none', 'important');
+        }
+      }
+    }
     try {
       var isOff = localStorage.getItem(STORAGE_KEY) === 'off';
       if (isOff) {
@@ -96,6 +113,7 @@
       try {
         var offNow = document.documentElement.classList.contains('hide-payroll-kpis');
         updatePayrollKpiButtons(offNow);
+        syncKpiButtonVisibility();
         var buttons = document.querySelectorAll('[data-payroll-kpi-toggle], .payroll-kpi-toggle-btn');
         buttons.forEach(function(btn) {
           btn.addEventListener('click', function(e) {

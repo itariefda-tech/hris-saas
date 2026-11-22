@@ -1044,3 +1044,77 @@ def test_employee_attendance_api_counts_reload_failure_retry_and_no_excel_fallba
         if screenshots:page.screenshot(path=str(Path(screenshots)/f'attendance-source-{width}.png'),full_page=True)
 
 
+def test_bulk_scope_employee_checklist_and_kpi_toggle_visibility(configured_setup, workspace_browser):
+    fixture, source, conn, pid, pid2, other = configured_setup
+    conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300 AND tenant_id=50100")
+    conn.commit()
+
+    page, _, _, _ = workspace_browser
+    page_errors = []
+    page.on('pageerror', lambda error: page_errors.append(str(error)))
+
+    # 1. Load Setup Payroll (gmiDesign)
+    page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period=2026-07', wait_until='networkidle')
+
+    # KPI button must NOT be visible on Setup Payroll
+    assert not page.locator('#payrollKpiToggleBtn').is_visible()
+
+    # 2. Switch to Analisa Data tab (gmiReadiness)
+    page.locator('#gmiTabReadiness').click()
+    page.wait_for_selector('#payrollKpiToggleBtn', state='visible')
+    assert page.locator('#payrollKpiToggleBtn').is_visible()
+
+    # 3. Switch back to Setup Payroll (gmiDesign)
+    page.locator('#gmiTabDesign').click()
+    page.wait_for_selector('#payrollKpiToggleBtn', state='hidden')
+    assert not page.locator('#payrollKpiToggleBtn').is_visible()
+
+    # 4. Switch to Bulk Scope
+    with page.expect_response(lambda r: '/api/payroll/project-employees?' in r.url):
+        page.locator('[data-pd-setup-scope="bulk"]').check()
+
+    page.locator('#pdBulkEmployeeScopeCard').wait_for(state='visible')
+    assert page.locator('#pdBulkEmployeeScopeCard').is_visible()
+
+    # Initially 0 employees selected: policy form and profile card must be hidden
+    assert '0 dipilih' in page.locator('#pdEmployeeBulkCount').inner_text().lower()
+    assert '0 dipilih' in page.locator('#pdPolicyScopeBadge').inner_text().lower()
+    assert page.locator('#pdProjectPolicyForm').is_hidden()
+    assert page.locator('#payrollSetupCard').is_hidden()
+
+    # 5. Check first employee in bulk list
+    first_cb = page.locator('.pd-employee-bulk-checkbox').first
+    first_cb.check()
+
+    # Ensure no JS runtime errors occurred (e.g. ReferenceError)
+    assert not page_errors, f"Unexpected page errors: {page_errors}"
+
+    # Verify badge and count updated to 1
+    assert '1 dipilih' in page.locator('#pdEmployeeBulkCount').inner_text().lower()
+    assert '1 dipilih' in page.locator('#pdPolicyScopeBadge').inner_text().lower()
+
+    # Verify policy form and profile card become visible
+    page.locator('#pdProjectPolicyForm').wait_for(state='visible')
+    assert page.locator('#pdProjectPolicyForm').is_visible()
+    assert page.locator('#payrollSetupCard').is_visible()
+    assert '1 dipilih' in page.locator('#payrollSetupBadge').inner_text().lower()
+
+    # 6. Uncheck employee: should hide policy and profile card again
+    first_cb.uncheck()
+    assert '0 dipilih' in page.locator('#pdEmployeeBulkCount').inner_text().lower()
+    assert '0 dipilih' in page.locator('#pdPolicyScopeBadge').inner_text().lower()
+    assert page.locator('#pdProjectPolicyForm').is_hidden()
+    assert page.locator('#payrollSetupCard').is_hidden()
+
+    # 7. Check Select All
+    page.locator('#pdEmployeeBulkSelectAll').check()
+    assert not page_errors, f"Unexpected page errors: {page_errors}"
+    assert '2 dipilih' in page.locator('#pdEmployeeBulkCount').inner_text().lower()
+    assert '2 dipilih' in page.locator('#pdPolicyScopeBadge').inner_text().lower()
+    page.locator('#pdProjectPolicyForm').wait_for(state='visible')
+    assert page.locator('#pdProjectPolicyForm').is_visible()
+    assert page.locator('#payrollSetupCard').is_visible()
+    assert '2 dipilih' in page.locator('#payrollSetupBadge').inner_text().lower()
+
+
+

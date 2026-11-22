@@ -51,7 +51,7 @@
 
 
 
-        <h3 class="exec-card__title" id="payrollSetupTitle" style="margin:0;">Profil &amp; Generate Payroll Existing</h3>
+        <h3 class="exec-card__title" id="payrollSetupTitle" style="margin:0;">Profil &amp; Konfigurasi Kompensasi Existing</h3>
 
 
 
@@ -506,7 +506,8 @@
 
 
 
-          <button type="submit" class="btn primary" id="btnGeneratePayroll">Generate</button>
+          <!-- Button Generate pada personal dihilangkan per arsitektur 1-pintu pada Analisa Data (Readiness Checker) -->
+          <button type="button" class="btn primary" id="btnGeneratePayroll" hidden style="display:none !important;" disabled aria-hidden="true">Generate</button>
 
 
 
@@ -562,7 +563,7 @@
 
 
 
-      <p id="payrollProfileInfoText">Periode mengikuti Policy Payroll. Pada Scope Project, panel ini mengatur standar gaji pokok per Jabatan dan komponen tunjangan/potongan tetap; konfigurasi BPJS dan PPh 21 diatur pada panel resmi masing-masing di atas. Pada Scope Employee, profil disimpan khusus untuk karyawan yang dipilih. Generate membuat draft slip gaji dari Timesheet approved/locked dan Overtime approved pada periode terkunci; review dan lakukan final Approve di Records Existing.</p>
+      <p id="payrollProfileInfoText">Periode mengikuti Policy Payroll. Pada Scope Project, panel ini mengatur standar gaji pokok per Jabatan dan komponen tunjangan/potongan tetap; konfigurasi BPJS dan PPh 21 diatur pada panel resmi masing-masing di atas. Pada Scope Employee, profil disimpan khusus untuk karyawan yang dipilih. Eksekusi Generate Payroll dipusatkan 1 pintu di tab 02 Analisa Data (Readiness Checker) setelah seluruh prasyarat kesiapan terpenuhi; hasil slip gaji di-review dan di-approve di Records Existing.</p>
 
 
 

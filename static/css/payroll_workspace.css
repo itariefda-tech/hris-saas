@@ -755,45 +755,29 @@ html[data-theme="light"] nav.gmi-filter#gmiTabs {
 }
 
 #gmiTabs .tab-btn.hr-binder-tab,
-
 #gmiTabs button.btn[data-gmi-tab] {
-
   display: inline-flex !important;
-
   align-items: center !important;
-
   gap: 9px !important;
-
   min-height: 42px !important;
-
   padding: 8px 18px !important;
-
   border-radius: 12px !important;
-
   border: 1px solid transparent !important;
-
   background: transparent !important;
-
   color: var(--muted) !important;
-
   font-size: 13.5px !important;
-
   font-weight: 750 !important;
-
   letter-spacing: 0.01em !important;
-
   cursor: pointer !important;
-
   text-decoration: none !important;
-
   transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1) !important;
-
   white-space: nowrap !important;
-
   transform: none !important;
-
   box-shadow: none !important;
+}
 
+#gmiTabs .tab-btn.hr-binder-tab * {
+  pointer-events: none;
 }
 
 #gmiTabs .tab-btn.hr-binder-tab svg,
@@ -6641,6 +6625,20 @@ html[data-theme="light"] .payroll-guide-modal-btn {
 
 }
 
+.pd-filter-toolbar__meta .payroll-guide-modal-btn {
+  height: 38px !important;
+  min-height: 38px !important;
+  border-radius: 9999px !important;
+  padding: 0 16px 0 8px !important;
+  font-size: 12px !important;
+}
+
+.pd-filter-toolbar__meta .payroll-guide-modal-btn .payroll-guide-modal-btn__icon {
+  width: 22px !important;
+  height: 22px !important;
+  font-size: 11px !important;
+}
+
 @media (max-width: 640px) {
 
   .payroll-top-nav-actions {
@@ -8336,13 +8334,13 @@ html[data-theme="light"] .gmi-unified-filter-card {
   gap: 12px 14px;
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 768px) {
   .gmi-unified-filter-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 680px) {
+@media (max-width: 480px) {
   .gmi-unified-filter-grid {
     grid-template-columns: 1fr;
   }
@@ -8386,11 +8384,59 @@ html[data-theme="light"] .gmi-unified-filter-card {
   border: 1px solid var(--border);
 }
 
-.gmi-col-manage-btn {
+.gmi-search-wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.gmi-search-icon {
+  position: absolute;
+  left: 12px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.gmi-search-input {
+  height: 36px !important;
+  width: 240px !important;
+  padding: 0 14px 0 34px !important;
+  border-radius: 10px !important;
+  font-size: 13px !important;
+  border: 1.5px solid var(--border) !important;
+  background: var(--panel) !important;
+  color: var(--text) !important;
+  box-sizing: border-box !important;
+  transition: all 0.18s ease !important;
+}
+
+.gmi-search-input:focus {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent) !important;
+  outline: none !important;
+}
+
+@media (max-width: 680px) {
+  .gmi-table-toolbar {
+    flex-direction: column;
+    align-items: stretch !important;
+  }
+  .gmi-search-wrapper {
+    flex: 1;
+    width: 100%;
+  }
+  .gmi-search-input {
+    width: 100% !important;
+  }
+}
+
+.gmi-col-manage-btn,
+.gmi-page-btn {
   transition: all 0.18s ease;
 }
 
-.gmi-col-manage-btn:hover {
+.gmi-col-manage-btn:hover,
+.gmi-page-btn:not(:disabled):hover {
   background: color-mix(in srgb, var(--accent) 15%, var(--panel));
   border-color: var(--accent);
   transform: translateY(-1px);
@@ -8441,8 +8487,13 @@ html.hide-payroll-kpis .payroll-kpis {
   margin-bottom: 4px;
 }
 
+.payroll-kpi-toggle-btn.is-hidden,
+.payroll-kpi-toggle-btn[hidden] {
+  display: none !important;
+}
+
 .payroll-kpi-toggle-btn.org-kpi-toggle-btn {
-  display: inline-flex !important;
+  display: inline-flex;
   align-items: center !important;
   gap: 5px !important;
   min-height: 28px !important;

@@ -11614,6 +11614,15 @@ def create_app() -> Flask:
                             p_start = f"{year:04d}-{month:02d}-01"
                             p_end = f"{year:04d}-{month:02d}-{last_day:02d}"
 
+                limit = 10
+                if "limit" in request.args:
+                    try:
+                        limit = int(request.args.get("limit", "10"))
+                        if not 0 < limit <= 1000:
+                            raise ValueError()
+                    except ValueError:
+                        return jsonify(ok=False, reason="invalid_limit"), 400
+
                 result = readiness_matrix(conn, tenant_id=tenant_id,
                     period_start=p_start,
                     period_end=p_end,
@@ -11621,7 +11630,8 @@ def create_app() -> Flask:
                     client_id=client_scope, site_id=site_scope or selected_site,
                     position_id=selected_position,
                     search=request.args.get("search", "").strip(),
-                    after=int(request.args.get("after", "0")), owner_links=links)
+                    after=int(request.args.get("after", "0")), owner_links=links,
+                    limit=limit)
             else:
                 selected_project = _payroll_selected_project(user, request.args.get("site_id"))
                 result = PayrollReadinessService(conn).evaluate(
