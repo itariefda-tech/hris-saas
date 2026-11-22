@@ -20,11 +20,24 @@
   const overallBadge = document.getElementById('pdReadinessOverallBadge');
   const overallBanner = document.getElementById('pdReadinessOverallBanner');
   const kpiTotal = document.getElementById('pdReadinessKpiTotal');
+  const kpiTotalBadge = document.getElementById('pdReadinessKpiTotalBadge');
+  const kpiTotalSub = document.getElementById('pdReadinessKpiTotalSub');
   const kpiGross = document.getElementById('pdReadinessKpiGross');
+  const kpiGrossBadge = document.getElementById('pdReadinessKpiGrossBadge');
+  const kpiGrossDesc = document.getElementById('pdReadinessKpiGrossDesc');
   const kpiReady = document.getElementById('pdReadinessKpiReady');
+  const kpiReadyBadge = document.getElementById('pdReadinessKpiReadyBadge');
+  const kpiReadyDesc = document.getElementById('pdReadinessKpiReadyDesc');
   const kpiBlocked = document.getElementById('pdReadinessKpiBlocked');
   const kpiPeriod = document.getElementById('pdReadinessKpiPeriod');
+  const kpiPeriodBadge = document.getElementById('pdReadinessKpiPeriodBadge');
   const kpiScheme = document.getElementById('pdReadinessKpiScheme');
+
+  const cardTotal = document.getElementById('kpiCardTotal');
+  const cardGross = document.getElementById('kpiCardGross');
+  const cardReady = document.getElementById('kpiCardReady');
+  const cardPeriod = document.getElementById('kpiCardPeriod');
+
   const filterAllCount = document.getElementById('pdReadinessFilterAllCount');
   const filterBlockedCount = document.getElementById('pdReadinessFilterBlockedCount');
   const filterGrossCount = document.getElementById('pdReadinessFilterGrossCount');
@@ -73,27 +86,33 @@
     const period = getPeriod();
 
     if (!siteId) {
-      if (overallBanner && !targetEmployeeId) {
-        overallBanner.style.display = 'block';
-        overallBanner.className = 'alert warning';
-        overallBanner.innerHTML = '<strong>Pilih Project Terlebih Dahulu:</strong> Tentukan Project pada selector filter di atas untuk mengevaluasi kesiapan operasional seluruh personil.';
-      }
-      if (tableBody && !targetEmployeeId) {
-        tableBody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:28px; color:var(--muted);">Silakan pilih Project terlebih dahulu pada filter lokasi di atas.</td></tr>`;
-      }
+      if (overallBanner) overallBanner.style.display = 'none';
       if (overallBadge) {
         overallBadge.textContent = 'Pilih Project';
         overallBadge.className = 'exec-badge-pill exec-badge-pill--blue';
+      }
+      if (kpiTotal) kpiTotal.textContent = '—';
+      if (kpiTotalSub) kpiTotalSub.textContent = 'Tentukan Project di selector filter di atas';
+      if (kpiGross) kpiGross.textContent = '—';
+      if (kpiGrossDesc) kpiGrossDesc.textContent = 'Pilih Project terlebih dahulu';
+      if (kpiReady) kpiReady.textContent = '—';
+      if (kpiReadyDesc) kpiReadyDesc.textContent = 'Pilih Project terlebih dahulu';
+      if (kpiPeriod) kpiPeriod.textContent = '—';
+      if (kpiScheme) kpiScheme.textContent = 'Pilih Project terlebih dahulu';
+      if (tableBody && !targetEmployeeId) {
+        tableBody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:28px; color:var(--muted);">Silakan pilih Project terlebih dahulu pada filter lokasi di atas.</td></tr>`;
       }
       return;
     }
 
     if (!period) {
-      if (overallBanner && !targetEmployeeId) {
-        overallBanner.style.display = 'block';
-        overallBanner.className = 'alert warning';
-        overallBanner.innerHTML = '<strong>Tentukan Periode:</strong> Silakan tentukan periode payroll (misal: 2026-05) terlebih dahulu.';
+      if (overallBanner) overallBanner.style.display = 'none';
+      if (overallBadge) {
+        overallBadge.textContent = 'Pilih Periode';
+        overallBadge.className = 'exec-badge-pill exec-badge-pill--blue';
       }
+      if (kpiPeriod) kpiPeriod.textContent = '—';
+      if (kpiScheme) kpiScheme.textContent = 'Tentukan Periode Payroll aktif';
       if (tableBody && !targetEmployeeId) {
         tableBody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:28px; color:var(--muted);">Tentukan Periode Payroll aktif terlebih dahulu.</td></tr>`;
       }
@@ -136,17 +155,13 @@
         renderDirectProjectReadiness(data);
       }
     } catch (err) {
+      if (overallBanner) overallBanner.style.display = 'none';
       if (tableBody && !targetEmployeeId) {
         tableBody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:24px; color:#ef4444;"><strong style="display:block;margin-bottom:6px;">Gagal memuat kesiapan generate:</strong> ${escapeHtml(err.message)}</td></tr>`;
       }
       if (overallBadge && !targetEmployeeId) {
         overallBadge.textContent = 'Gagal Diperiksa';
         overallBadge.className = 'exec-badge-pill exec-badge-pill--red';
-      }
-      if (overallBanner && !targetEmployeeId) {
-        overallBanner.style.display = 'block';
-        overallBanner.className = 'alert danger';
-        overallBanner.innerHTML = `<strong>Error:</strong> ${escapeHtml(err.message)}`;
       }
     } finally {
       isLoading = false;
@@ -158,9 +173,12 @@
   }
 
   /**
-   * DIRECT RESULT RENDERING (2-Tier Readiness Model)
-   * Tier 1: Scope Project & Jabatan -> Gaji Bruto (Gross) Ready
-   * Tier 2: Upstream Kehadiran & Scope Personal -> Gaji Net Final Ready
+   * DIRECT RESULT RENDERING (Blended 4-KPI Cards Mode)
+   * Menggabungkan informasi banner dan ringkasan status langsung ke dalam Mode KPI Cards:
+   * - Card 1: Total Karyawan & Penempatan Project
+   * - Card 2: Gaji Bruto (Gross) - Tier 1 Scope Project & Rate
+   * - Card 3: Gaji Net (Final) - Tier 2 Upstream Presensi & Overtime Locked
+   * - Card 4: Periode Payroll & Skema Cutoff
    */
   function renderDirectProjectReadiness(data) {
     currentEmployees = data.employees || [];
@@ -171,112 +189,142 @@
     const grossBlockedCount = data.gross_blocked_count ?? (total - grossReadyCount);
     const grossOnlyCount = data.gross_only_count ?? currentEmployees.filter(e => e.gross_ready && !e.is_ready).length;
 
-    // KPIs
+    // ── 1. KPI TOTAL KARYAWAN ──
     if (kpiTotal) kpiTotal.textContent = total;
-    if (kpiGross) kpiGross.textContent = grossReadyCount;
-    if (kpiReady) kpiReady.textContent = readyCount;
-    if (kpiBlocked) kpiBlocked.textContent = blockedCount;
-    if (kpiPeriod) kpiPeriod.textContent = data.period || '—';
-    if (kpiScheme) {
-      kpiScheme.textContent = `Skema: ${data.cutoff_scheme === 'MID_MONTH' ? 'Tengah Bulan (16–15)' : 'Akhir Bulan'}`;
+    if (kpiTotalSub) {
+      kpiTotalSub.textContent = total > 0 ? `${total} personil aktif di penempatan project` : 'Tidak ada personil aktif';
+    }
+    if (kpiTotalBadge) {
+      kpiTotalBadge.textContent = `${total} Personil`;
+      kpiTotalBadge.className = 'pd-kpi-pill pd-kpi-pill--blue';
     }
 
-    // Filter Tab Counts
+    // ── 2. KPI GAJI BRUTO (GROSS) — TIER 1 ──
+    if (kpiGross) {
+      kpiGross.textContent = total > 0 ? `${grossReadyCount} / ${total}` : '0';
+    }
+    if (total === 0) {
+      if (kpiGrossDesc) kpiGrossDesc.textContent = 'Tidak ada personil di project ini';
+      if (kpiGrossBadge) {
+        kpiGrossBadge.textContent = 'Kosong';
+        kpiGrossBadge.className = 'pd-kpi-pill pd-kpi-pill--blue';
+      }
+      if (cardGross) cardGross.className = 'project-kpi pd-readiness-kpi kpi-strip--blue';
+      if (kpiGross) kpiGross.style.color = 'var(--text)';
+    } else if (grossReadyCount === total) {
+      if (kpiGrossDesc) kpiGrossDesc.textContent = `Lengkap untuk seluruh ${total} karyawan (Scope Project siap)`;
+      if (kpiGrossBadge) {
+        kpiGrossBadge.textContent = '100% Siap';
+        kpiGrossBadge.className = 'pd-kpi-pill pd-kpi-pill--green';
+      }
+      if (cardGross) cardGross.className = 'project-kpi pd-readiness-kpi kpi-strip--green';
+      if (kpiGross) kpiGross.style.color = '#10b981';
+    } else if (grossReadyCount > 0) {
+      if (kpiGrossDesc) kpiGrossDesc.textContent = `${grossReadyCount} siap • ${grossBlockedCount} belum memiliki rate gaji`;
+      if (kpiGrossBadge) {
+        kpiGrossBadge.textContent = `${grossBlockedCount} Belum Rate`;
+        kpiGrossBadge.className = 'pd-kpi-pill pd-kpi-pill--amber';
+      }
+      if (cardGross) cardGross.className = 'project-kpi pd-readiness-kpi kpi-strip--amber';
+      if (kpiGross) kpiGross.style.color = '#d97706';
+    } else {
+      if (kpiGrossDesc) kpiGrossDesc.textContent = `Belum ada komponen gaji Scope Project (${total} belum siap)`;
+      if (kpiGrossBadge) {
+        kpiGrossBadge.textContent = 'Belum Ada';
+        kpiGrossBadge.className = 'pd-kpi-pill pd-kpi-pill--red';
+      }
+      if (cardGross) cardGross.className = 'project-kpi pd-readiness-kpi kpi-strip--red';
+      if (kpiGross) kpiGross.style.color = '#ef4444';
+    }
+
+    // ── 3. KPI GAJI NET (FINAL) — TIER 2 ──
+    if (kpiReady) {
+      kpiReady.textContent = total > 0 ? `${readyCount} / ${total}` : '0';
+    }
+    if (kpiBlocked) kpiBlocked.textContent = blockedCount;
+
+    if (total === 0) {
+      if (kpiReadyDesc) kpiReadyDesc.textContent = 'Tidak ada personil aktif di project';
+      if (kpiReadyBadge) {
+        kpiReadyBadge.textContent = 'Kosong';
+        kpiReadyBadge.className = 'pd-kpi-pill pd-kpi-pill--blue';
+      }
+      if (cardReady) cardReady.className = 'project-kpi pd-readiness-kpi kpi-strip--blue';
+      if (kpiReady) kpiReady.style.color = 'var(--text)';
+      currentFilter = 'all';
+      if (summaryHint) summaryHint.textContent = 'Tidak ada personil aktif di Project ini pada periode terpilih.';
+    } else if (readyCount === total) {
+      if (kpiReadyDesc) kpiReadyDesc.textContent = `Seluruh personil siap generate slip (Timesheet & OT locked)`;
+      if (kpiReadyBadge) {
+        kpiReadyBadge.textContent = 'Siap Net';
+        kpiReadyBadge.className = 'pd-kpi-pill pd-kpi-pill--green';
+      }
+      if (cardReady) cardReady.className = 'project-kpi pd-readiness-kpi kpi-strip--green';
+      if (kpiReady) kpiReady.style.color = '#10b981';
+      currentFilter = 'ready';
+      if (summaryHint) summaryHint.textContent = `Semua ${readyCount} karyawan telah siap digenerate Net final.`;
+    } else if (readyCount > 0) {
+      if (kpiReadyDesc) kpiReadyDesc.textContent = `${readyCount} siap • ${blockedCount} terkendala Timesheet / Lembur`;
+      if (kpiReadyBadge) {
+        kpiReadyBadge.textContent = `${blockedCount} Terkendala`;
+        kpiReadyBadge.className = 'pd-kpi-pill pd-kpi-pill--amber';
+      }
+      if (cardReady) cardReady.className = 'project-kpi pd-readiness-kpi kpi-strip--amber';
+      if (kpiReady) kpiReady.style.color = '#d97706';
+      currentFilter = 'blocked';
+      if (summaryHint) summaryHint.textContent = `Menampilkan ${blockedCount} karyawan yang belum siap generate Net final.`;
+    } else {
+      if (kpiReadyDesc) kpiReadyDesc.textContent = `${blockedCount} personil terkendala kelengkapan / lock presensi`;
+      if (kpiReadyBadge) {
+        kpiReadyBadge.textContent = 'Belum Siap';
+        kpiReadyBadge.className = 'pd-kpi-pill pd-kpi-pill--red';
+      }
+      if (cardReady) cardReady.className = 'project-kpi pd-readiness-kpi kpi-strip--red';
+      if (kpiReady) kpiReady.style.color = '#ef4444';
+      currentFilter = 'blocked';
+      if (summaryHint) summaryHint.textContent = `Menampilkan ${blockedCount} karyawan yang belum siap generate.`;
+    }
+
+    // ── 4. KPI PERIODE & CUTOFF ──
+    if (kpiPeriod) kpiPeriod.textContent = data.period || '—';
+    const schemeLabel = data.cutoff_scheme === 'MID_MONTH' ? 'Tengah Bulan (16–15)' : 'Akhir Bulan';
+    if (kpiScheme) {
+      kpiScheme.textContent = `Skema ${schemeLabel} • Upstream siap`;
+    }
+    if (kpiPeriodBadge) {
+      kpiPeriodBadge.textContent = data.cutoff_scheme === 'MID_MONTH' ? '16–15' : '01–31';
+      kpiPeriodBadge.className = 'pd-kpi-pill pd-kpi-pill--purple';
+    }
+    if (cardPeriod) cardPeriod.className = 'project-kpi pd-readiness-kpi kpi-strip--purple';
+
+    // ── Filter Tab Counts ──
     if (filterAllCount) filterAllCount.textContent = total;
     if (filterBlockedCount) filterBlockedCount.textContent = blockedCount;
     if (filterGrossCount) filterGrossCount.textContent = grossOnlyCount;
     if (filterReadyCount) filterReadyCount.textContent = readyCount;
 
-    // DIRECT RESULT BANNER & OVERALL BADGE
-    if (overallBanner && overallBadge) {
-      overallBanner.style.display = 'block';
+    // ── Sembunyikan banner alert agar informasi tidak double ──
+    if (overallBanner) {
+      overallBanner.style.display = 'none';
+    }
 
+    // ── Overall Badge di Header Panel ──
+    if (overallBadge) {
       if (total === 0) {
         overallBadge.textContent = 'TIDAK ADA KARYAWAN';
         overallBadge.className = 'exec-badge-pill exec-badge-pill--blue';
-        overallBanner.className = 'alert info';
-        overallBanner.innerHTML = `<strong>Tidak Ada Karyawan:</strong> ${escapeHtml(data.overall_message || 'Tidak ada personil aktif tercatat di penempatan ini.')}`;
-        currentFilter = 'all';
-        if (summaryHint) summaryHint.textContent = 'Tidak ada personil aktif di Project ini pada periode terpilih.';
       } else if (readyCount === total) {
-        // SUDAH SIAP SEMUA (Net Final)
         overallBadge.textContent = `SUDAH SIAP SEMUA (Net: ${readyCount}/${total})`;
         overallBadge.className = 'exec-badge-pill exec-badge-pill--green';
-        overallBanner.className = 'alert success';
-        overallBanner.innerHTML = `
-          <div style="display:flex;align-items:flex-start;gap:12px;">
-            <span style="font-size:22px;line-height:1;">✅</span>
-            <div style="flex:1;">
-              <strong style="font-size:15px;color:#10b981;display:block;margin-bottom:3px;">Kesiapan Lengkap: Seluruh Personil Siap Generate Gaji Net Final!</strong>
-              <div style="font-size:13px;line-height:1.45;color:var(--text);">
-                Seluruh <strong>${total} karyawan</strong> pada Project <strong>${escapeHtml(data.site_name)}</strong> periode <strong>${escapeHtml(data.period)}</strong> telah memenuhi prasyarat lengkap (Gaji Pokok/Jabatan lengkap, Timesheet locked, Overtime locked). Slip Gaji Net resmi dapat langsung dihitung di tab Records Existing.
-              </div>
-            </div>
-          </div>
-        `;
-        currentFilter = 'ready';
-        if (summaryHint) summaryHint.textContent = `Semua ${readyCount} karyawan telah siap digenerate Net final.`;
       } else if (grossReadyCount === total) {
-        // GAJI BRUTO SIAP SEMUA, NET MENUNGGU PRESENSI/LEMBUR
         overallBadge.textContent = `GAJI BRUTO SIAP (${grossReadyCount}/${total}) • NET MENUNGGU (${blockedCount})`;
         overallBadge.className = 'exec-badge-pill exec-badge-pill--blue';
-        overallBanner.className = 'alert info';
-        overallBanner.innerHTML = `
-          <div style="display:flex;align-items:flex-start;gap:12px;">
-            <span style="font-size:22px;line-height:1;">💡</span>
-            <div style="flex:1;">
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-                <strong style="font-size:15px;color:#2563eb;">Tier 1 Lengkap: Gaji Bruto (Gross) Siap Dihitung</strong>
-                <span class="exec-badge-pill exec-badge-pill--blue" style="font-size:11px;">Scope Project Terpenuhi</span>
-              </div>
-              <div style="font-size:13px;line-height:1.45;color:var(--text);margin-bottom:8px;">
-                Form Policy dan Komponen Gaji Jabatan pada <strong>Scope Project</strong> telah lengkap untuk seluruh <strong>${total} karyawan</strong>. <em>Estimasi Gaji Bruto (Gross) global sudah dapat dikalkulasi dari master data tanpa menunggu absensi riil.</em>
-              </div>
-              <div style="padding:10px 12px;background:color-mix(in srgb, var(--panel) 85%, var(--border));border-radius:10px;font-size:12.5px;color:var(--text);line-height:1.4;">
-                <strong style="color:#d97706;">Status Tier 2 (Gaji Net Final):</strong> Masih ada <strong>${blockedCount} karyawan</strong> yang belum bisa di-generate slip Net resminya karena data operasional Kehadiran (Timesheet &amp; Overtime) periode ${escapeHtml(data.period)} belum berstatus <strong>APPROVED &amp; LOCKED</strong> di modul Kehadiran.
-              </div>
-            </div>
-          </div>
-        `;
-        currentFilter = 'blocked';
-        if (summaryHint) summaryHint.textContent = `Menampilkan ${blockedCount} karyawan yang menunggu penguncian Timesheet/Lembur untuk Net final.`;
       } else if (grossReadyCount > 0) {
-        // PARTIAL GROSS & NET
         overallBadge.textContent = `ADA YANG BELUM SIAP (Gross: ${grossReadyCount}, Net: ${readyCount})`;
         overallBadge.className = 'exec-badge-pill exec-badge-pill--amber';
-        overallBanner.className = 'alert warning';
-        overallBanner.innerHTML = `
-          <div style="display:flex;align-items:flex-start;gap:12px;">
-            <span style="font-size:22px;line-height:1;">⚠️</span>
-            <div style="flex:1;">
-              <strong style="font-size:15px;color:#d97706;display:block;margin-bottom:3px;">Ada yang Belum Siap (Sebagian Data Lengkap)</strong>
-              <div style="font-size:13px;line-height:1.45;color:var(--text);margin-bottom:6px;">
-                <strong>Gaji Bruto (Gross):</strong> Siap untuk <strong>${grossReadyCount} dari ${total} karyawan</strong> (${grossBlockedCount} belum memiliki rate gaji).<br>
-                <strong>Gaji Net Final:</strong> ${readyCount} karyawan siap, <strong>${blockedCount} karyawan masih terkendala</strong> penguncian Timesheet/Lembur atau kelengkapan data.
-              </div>
-            </div>
-          </div>
-        `;
-        currentFilter = 'blocked';
-        if (summaryHint) summaryHint.textContent = `Menampilkan ${blockedCount} karyawan yang belum siap generate Net final.`;
       } else {
-        // BELUM SIAP SEMUA
         overallBadge.textContent = `BELUM SIAP SEMUA (${blockedCount}/${total})`;
         overallBadge.className = 'exec-badge-pill exec-badge-pill--red';
-        overallBanner.className = 'alert danger';
-        overallBanner.innerHTML = `
-          <div style="display:flex;align-items:flex-start;gap:12px;">
-            <span style="font-size:22px;line-height:1;">🚫</span>
-            <div style="flex:1;">
-              <strong style="font-size:15px;color:#ef4444;display:block;margin-bottom:3px;">Belum Siap Semua!</strong>
-              <div style="font-size:13px;line-height:1.45;color:var(--text);">
-                Seluruh <strong>${total} karyawan</strong> pada Project <strong>${escapeHtml(data.site_name)}</strong> belum dapat di-generate. Komponen gaji Scope Project belum diatur dan data kehadiran belum dikunci.
-              </div>
-            </div>
-          </div>
-        `;
-        currentFilter = 'blocked';
-        if (summaryHint) summaryHint.textContent = `Menampilkan ${blockedCount} karyawan yang belum siap generate.`;
       }
     }
 
@@ -587,24 +635,51 @@
   // --- Event Listeners on Page ---
   btnRun?.addEventListener('click', () => checkReadiness());
 
+  function setReadinessFilter(filterKey) {
+    currentFilter = filterKey;
+    updateActiveFilterTab(filterKey);
+    if (summaryHint) {
+      if (currentFilter === 'blocked') {
+        summaryHint.textContent = 'Menampilkan karyawan yang belum siap generate Net final beserta rincian kendalanya.';
+      } else if (currentFilter === 'gross-only') {
+        summaryHint.textContent = 'Menampilkan karyawan yang Gaji Bruto sudah siap namun masih menunggu penguncian kehadiran untuk Net final.';
+      } else if (currentFilter === 'ready') {
+        summaryHint.textContent = 'Menampilkan karyawan yang sudah siap generate Net final (Timesheet & Lembur locked).';
+      } else {
+        summaryHint.textContent = 'Menampilkan seluruh karyawan dalam cohort penempatan.';
+      }
+    }
+    renderTable();
+  }
+
   const filterButtons = [...document.querySelectorAll('[data-readiness-filter]')];
   filterButtons.forEach(btn => {
     btn.addEventListener('click', () => {
-      filterButtons.forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      currentFilter = btn.dataset.readinessFilter || 'all';
-      if (summaryHint) {
-        if (currentFilter === 'blocked') {
-          summaryHint.textContent = 'Menampilkan karyawan yang belum siap generate Net final beserta rincian kendalanya.';
-        } else if (currentFilter === 'gross-only') {
-          summaryHint.textContent = 'Menampilkan karyawan yang Gaji Bruto sudah siap namun masih menunggu penguncian kehadiran untuk Net final.';
-        } else if (currentFilter === 'ready') {
-          summaryHint.textContent = 'Menampilkan karyawan yang sudah siap generate Net final (Timesheet & Lembur locked).';
-        } else {
-          summaryHint.textContent = 'Menampilkan seluruh karyawan dalam cohort penempatan.';
-        }
+      setReadinessFilter(btn.dataset.readinessFilter || 'all');
+    });
+  });
+
+  // KPI Card clicks (Interactive Mode)
+  cardTotal?.addEventListener('click', () => setReadinessFilter('all'));
+  cardGross?.addEventListener('click', () => setReadinessFilter('gross-only'));
+  cardReady?.addEventListener('click', () => {
+    if (lastEvaluatedData && lastEvaluatedData.blocked_count > 0) {
+      setReadinessFilter('blocked');
+    } else {
+      setReadinessFilter('ready');
+    }
+  });
+  cardPeriod?.addEventListener('click', () => {
+    const f = document.getElementById('gmiFilter');
+    if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  [cardTotal, cardGross, cardReady, cardPeriod].forEach(card => {
+    card?.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        card.click();
       }
-      renderTable();
     });
   });
 

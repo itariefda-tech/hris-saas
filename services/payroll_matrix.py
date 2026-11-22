@@ -63,7 +63,18 @@ def readiness_matrix(conn, *, tenant_id, period_start, period_end, run_type,
                     WHERE p.employee_id=? AND e.tenant_id=?
                     AND p.period_start=? AND p.period_end=?""" + snapshot_scope +
                 ' ORDER BY p.id DESC LIMIT 10', snapshot_params)]
-        items.append({'employee_id': row['id'], 'name': row['name'],
-                      'readiness': result, 'snapshots': snapshots})
+        pos_row = conn.execute(
+            """SELECT p.name, e.nik FROM assignments a
+               JOIN positions p ON p.id=a.position_id
+               JOIN employees e ON e.id=a.employee_id
+               WHERE a.employee_id=? AND a.tenant_id=?
+               AND upper(COALESCE(a.status, 'ACTIVE')) IN ('ACTIVE','ENDED')
+               ORDER BY a.start_date DESC LIMIT 1""",
+            (row['id'], tenant_id)
+        ).fetchone()
+        pos_name = pos_row[0] if (pos_row and pos_row[0]) else '—'
+        emp_nik = pos_row[1] if (pos_row and pos_row[1]) else ''
+        items.append({'employee_id': row['id'], 'name': row['name'], 'nik': emp_nik,
+                      'position_name': pos_name, 'readiness': result, 'snapshots': snapshots})
     return {'items': items, 'next_after': candidates[24]['id'] if len(candidates)>25 else None,
             'enforcement': 'DIAGNOSTIC_ONLY', 'can_calculate_real_gmi': False}

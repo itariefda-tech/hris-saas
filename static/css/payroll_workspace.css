@@ -8153,3 +8153,289 @@ html[data-theme="light"] .pd-field-info-example strong {
     grid-template-columns: 1fr !important;
   }
 }
+
+/* ========================================================================= */
+/* HRIS SAAS — EXECUTIVE 4-COLUMN KPI GRID & CARDS (PAYROLL READINESS MODE)  */
+/* ========================================================================= */
+.payroll-workspace .project-kpis,
+.payroll-workspace .pd-readiness-kpis {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 16px !important;
+  margin-bottom: 22px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+@media (max-width: 1080px) {
+  .payroll-workspace .project-kpis,
+  .payroll-workspace .pd-readiness-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 600px) {
+  .payroll-workspace .project-kpis,
+  .payroll-workspace .pd-readiness-kpis {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.payroll-workspace .project-kpi,
+.payroll-workspace .pd-readiness-kpi {
+  position: relative;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between;
+  padding: 18px 20px !important;
+  min-height: 118px;
+  border-radius: 16px !important;
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%) !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.payroll-workspace .project-kpi:hover,
+.payroll-workspace .pd-readiness-kpi:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border)) !important;
+}
+
+html[data-theme="light"] .payroll-workspace .project-kpi,
+html[data-theme="light"] .payroll-workspace .pd-readiness-kpi {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 3px 12px rgba(148, 163, 184, 0.1), 0 1px 2px rgba(148, 163, 184, 0.05);
+}
+
+html[data-theme="light"] .payroll-workspace .project-kpi:hover,
+html[data-theme="light"] .payroll-workspace .pd-readiness-kpi:hover {
+  border-color: rgba(37, 99, 235, 0.35) !important;
+  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.12);
+}
+
+.payroll-workspace .project-kpi::before,
+.payroll-workspace .pd-readiness-kpi::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3.5px;
+  background: var(--kpi-strip, linear-gradient(90deg, #3b82f6, #60a5fa));
+  opacity: 0.95;
+}
+
+.payroll-workspace .project-kpi:nth-child(1)::before { background: linear-gradient(90deg, #3b82f6, #60a5fa); }
+.payroll-workspace .project-kpi:nth-child(2)::before { background: linear-gradient(90deg, #3b82f6, #6366f1); }
+.payroll-workspace .project-kpi:nth-child(3)::before { background: linear-gradient(90deg, #10b981, #34d399); }
+.payroll-workspace .project-kpi:nth-child(4)::before { background: linear-gradient(90deg, #8b5cf6, #a78bfa); }
+
+/* Dynamic Strip Variants based on readiness condition */
+.payroll-workspace .project-kpi.kpi-strip--blue::before,
+.payroll-workspace .pd-readiness-kpi.kpi-strip--blue::before { background: linear-gradient(90deg, #3b82f6, #60a5fa) !important; }
+.payroll-workspace .project-kpi.kpi-strip--green::before,
+.payroll-workspace .pd-readiness-kpi.kpi-strip--green::before { background: linear-gradient(90deg, #10b981, #34d399) !important; }
+.payroll-workspace .project-kpi.kpi-strip--amber::before,
+.payroll-workspace .pd-readiness-kpi.kpi-strip--amber::before { background: linear-gradient(90deg, #f59e0b, #fbbf24) !important; }
+.payroll-workspace .project-kpi.kpi-strip--red::before,
+.payroll-workspace .pd-readiness-kpi.kpi-strip--red::before { background: linear-gradient(90deg, #ef4444, #f87171) !important; }
+.payroll-workspace .project-kpi.kpi-strip--purple::before,
+.payroll-workspace .pd-readiness-kpi.kpi-strip--purple::before { background: linear-gradient(90deg, #8b5cf6, #a78bfa) !important; }
+
+.payroll-workspace .pd-kpi-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.payroll-workspace .project-kpi > span:first-child,
+.payroll-workspace .pd-kpi-top > span:first-child {
+  font-size: 11px !important;
+  font-weight: 750 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted) !important;
+  line-height: 1.3;
+}
+
+.payroll-workspace .pd-kpi-pill {
+  font-size: 10px;
+  font-weight: 750;
+  padding: 2.5px 8px;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+}
+
+.payroll-workspace .pd-kpi-pill--blue { background: rgba(37, 99, 235, 0.12); color: #2563eb; }
+.payroll-workspace .pd-kpi-pill--green { background: rgba(16, 185, 129, 0.14); color: #059669; }
+.payroll-workspace .pd-kpi-pill--amber { background: rgba(245, 158, 11, 0.14); color: #d97706; }
+.payroll-workspace .pd-kpi-pill--red { background: rgba(239, 68, 68, 0.14); color: #dc2626; }
+.payroll-workspace .pd-kpi-pill--purple { background: rgba(139, 92, 246, 0.14); color: #7c3aed; }
+
+html[data-theme="dark"] .payroll-workspace .pd-kpi-pill--blue { background: rgba(59, 130, 246, 0.2); color: #60a5fa; }
+html[data-theme="dark"] .payroll-workspace .pd-kpi-pill--green { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+html[data-theme="dark"] .payroll-workspace .pd-kpi-pill--amber { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+html[data-theme="dark"] .payroll-workspace .pd-kpi-pill--red { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+html[data-theme="dark"] .payroll-workspace .pd-kpi-pill--purple { background: rgba(139, 92, 246, 0.2); color: #c084fc; }
+
+.payroll-workspace .project-kpi > strong {
+  font-size: 26px !important;
+  font-weight: 850 !important;
+  line-height: 1.15 !important;
+  color: var(--text) !important;
+  margin-bottom: 6px;
+  display: block !important;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+.payroll-workspace .project-kpi > span:last-child:not(:first-child),
+.payroll-workspace .project-kpi > small {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: color-mix(in srgb, var(--text) 72%, var(--muted)) !important;
+  display: block !important;
+  line-height: 1.35;
+}
+
+/* ========================================================================= */
+/* UNIFIED AUDIT MATRIX FILTER TOOLBAR (SINGLE CONSOLIDATED EXECUTIVE CARD)  */
+/* ========================================================================= */
+.gmi-unified-filter-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--border));
+  background: color-mix(in srgb, var(--panel) 94%, var(--accent) 3%);
+  box-shadow: 0 3px 14px rgba(0, 0, 0, 0.04);
+  box-sizing: border-box;
+  margin-bottom: 16px;
+}
+
+html[data-theme="light"] .gmi-unified-filter-card {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+  border-color: rgba(226, 232, 240, 0.95);
+  box-shadow: 0 2px 10px rgba(148, 163, 184, 0.08);
+}
+
+.gmi-unified-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 14px;
+}
+
+@media (max-width: 1180px) {
+  .gmi-unified-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .gmi-unified-filter-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.gmi-unified-filter-grid .form-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.gmi-unified-filter-grid .label {
+  font-size: 11px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.gmi-unified-filter-grid .input {
+  height: 38px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  font-size: 13px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.gmi-unified-action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+}
+
+.gmi-unified-action-bar__left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gmi-unified-action-bar__right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.gmi-col-manage-btn {
+  transition: all 0.18s ease;
+}
+
+.gmi-col-manage-btn:hover {
+  background: color-mix(in srgb, var(--accent) 15%, var(--panel));
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.gmi-col-checklist label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+  font-weight: 500;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.gmi-col-checklist input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
+.gmi-cutoff-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: rgba(37, 99, 235, 0.1);
+  color: #2563eb;
+}
+
+html[data-theme="dark"] .gmi-cutoff-badge {
+  background: rgba(59, 130, 246, 0.2);
+  color: #60a5fa;
+}

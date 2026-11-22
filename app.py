@@ -38365,6 +38365,35 @@ def _assignment_structure_positions(user: User | None, *, tenant_id: int | None)
         conn.close()
 
 
+def _payroll_matrix_positions(user: User | None, *, tenant_id: int | None, site_id: int | None = None) -> list[dict]:
+    """Read positions relevant to the chosen operational site/project for payroll matrix filter."""
+    if tenant_id is None:
+        return []
+    conn = _db_connect()
+    try:
+        if site_id:
+            rows = conn.execute(
+                """
+                SELECT DISTINCT p.id, p.position_code, p.name, p.organization_unit_id
+                FROM positions p
+                JOIN assignments a ON a.position_id = p.id
+                WHERE a.tenant_id = ?
+                  AND a.site_id = ?
+                  AND upper(COALESCE(a.status, 'ACTIVE')) IN ('ACTIVE', 'ENDED')
+                  AND p.deleted_at IS NULL
+                  AND upper(COALESCE(p.status, 'ACTIVE')) = 'ACTIVE'
+                  AND COALESCE(p.is_active, 1) = 1
+                ORDER BY p.sort_order ASC, p.name ASC, p.id ASC
+                """,
+                (int(tenant_id), int(site_id)),
+            ).fetchall()
+            if rows:
+                return [dict(row) for row in rows]
+        return _assignment_structure_positions(user, tenant_id=tenant_id)
+    finally:
+        conn.close()
+
+
 def _resolve_assignment_structure_position(
     user: User | None,
     position_id: int,
@@ -103716,7 +103745,7 @@ def admin_bp() -> Blueprint:
             payroll_active_tab=active_tab,
             payroll_gmi_component_groups=gmi_component_display_groups(),
             payroll_gmi_component_reference_only=gmi_component_reference_only(),
-            payroll_matrix_positions=_assignment_structure_positions(user, tenant_id=tenant_id),
+            payroll_matrix_positions=_payroll_matrix_positions(user, tenant_id=tenant_id, site_id=selected_project["id"] if selected_project else None),
             payroll_enabled=_payroll_enabled(user),
             workflow_readiness=_admin_workflow_page_readiness(user),
             payroll_cycle_cutoff=_payroll_cycle_cutoff_config(tenant_id),

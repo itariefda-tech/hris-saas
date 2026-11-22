@@ -20,28 +20,47 @@
   </header>
 
   <div class="exec-card__body" style="padding:22px 24px;">
-    <!-- Direct Result Banner (Sudah Siap Semua / Ada yang Belum Siap / Belum Siap Semua) -->
-    <div id="pdReadinessOverallBanner" class="alert info" style="margin-bottom:20px;border-radius:14px;font-size:13.5px;" role="status" aria-live="polite"></div>
+    <!-- Direct Result Banner (Hidden - Blended into KPI Cards Mode below) -->
+    <div id="pdReadinessOverallBanner" style="display:none !important;" role="status" aria-live="polite"></div>
 
-    <!-- KPI Strip 4-Kolom (Total Karyawan, Siap Gross, Siap Net Final, Periode & Cutoff) -->
-    <div class="project-kpis" style="margin-bottom:22px;">
-      <div class="project-kpi" style="--kpi-strip: linear-gradient(90deg, #3b82f6, #60a5fa);">
-        <span>Total Karyawan</span>
+    <!-- Blended KPI Cards Mode: Ringkasan & Kesiapan Lengkap (Total, Gross, Net, Periode) -->
+    <div class="project-kpis pd-readiness-kpis" id="pdReadinessKpis" style="margin-bottom:22px;">
+      <!-- Card 1: Total Karyawan -->
+      <div class="project-kpi pd-readiness-kpi" id="kpiCardTotal" role="button" tabindex="0" title="Klik untuk menampilkan seluruh personil aktif" style="cursor:pointer;">
+        <div class="pd-kpi-top">
+          <span>Total Karyawan</span>
+          <span class="pd-kpi-pill pd-kpi-pill--blue" id="pdReadinessKpiTotalBadge">Penempatan</span>
+        </div>
         <strong id="pdReadinessKpiTotal">—</strong>
-        <span>Penempatan di Project</span>
+        <span id="pdReadinessKpiTotalSub">Personil aktif di project</span>
       </div>
-      <div class="project-kpi" style="--kpi-strip: linear-gradient(90deg, #3b82f6, #6366f1);">
-        <span>Siap Gaji Bruto (Gross)</span>
-        <strong id="pdReadinessKpiGross" style="color:#3b82f6;">—</strong>
-        <span>Komponen Scope Project</span>
+
+      <!-- Card 2: Gaji Bruto (Gross) -->
+      <div class="project-kpi pd-readiness-kpi" id="kpiCardGross" role="button" tabindex="0" title="Klik untuk memfilter personil siap Gross" style="cursor:pointer;">
+        <div class="pd-kpi-top">
+          <span>Gaji Bruto (Gross)</span>
+          <span class="pd-kpi-pill pd-kpi-pill--blue" id="pdReadinessKpiGrossBadge">Tier 1</span>
+        </div>
+        <strong id="pdReadinessKpiGross">—</strong>
+        <span id="pdReadinessKpiGrossDesc">Komponen Scope Project</span>
       </div>
-      <div class="project-kpi" style="--kpi-strip: linear-gradient(90deg, #10b981, #34d399);">
-        <span>Siap Gaji Net (Final)</span>
-        <strong id="pdReadinessKpiReady" style="color:#10b981;">—</strong>
-        <span>Timesheet &amp; Lembur Locked</span>
+
+      <!-- Card 3: Gaji Net (Final) -->
+      <div class="project-kpi pd-readiness-kpi" id="kpiCardReady" role="button" tabindex="0" title="Klik untuk memfilter kesiapan Net Final" style="cursor:pointer;">
+        <div class="pd-kpi-top">
+          <span>Gaji Net (Final)</span>
+          <span class="pd-kpi-pill pd-kpi-pill--green" id="pdReadinessKpiReadyBadge">Tier 2</span>
+        </div>
+        <strong id="pdReadinessKpiReady">—</strong>
+        <span id="pdReadinessKpiReadyDesc">Timesheet &amp; Lembur Locked</span>
       </div>
-      <div class="project-kpi" style="--kpi-strip: linear-gradient(90deg, #8b5cf6, #a78bfa);">
-        <span>Periode &amp; Cutoff</span>
+
+      <!-- Card 4: Periode & Cutoff -->
+      <div class="project-kpi pd-readiness-kpi" id="kpiCardPeriod" role="button" tabindex="0" title="Pemeriksaan cutoff &amp; audit presensi upstream" style="cursor:pointer;">
+        <div class="pd-kpi-top">
+          <span>Periode &amp; Cutoff</span>
+          <span class="pd-kpi-pill pd-kpi-pill--purple" id="pdReadinessKpiPeriodBadge">Active</span>
+        </div>
         <strong id="pdReadinessKpiPeriod">—</strong>
         <span id="pdReadinessKpiScheme">Skema: Tengah Bulan</span>
       </div>
@@ -133,33 +152,39 @@
         </div>
       </div>
 
-      <form id="gmiFilter" class="gmi-filter matrix-filter-form">
+      <!-- ── Unified Audit Matrix Filter Toolbar (Single Consolidated Card) ── -->
+      <form id="gmiFilter" class="gmi-unified-filter-card" data-cutoff-scheme="{{ payroll_selected_project.payroll_cutoff_scheme if payroll_selected_project else 'MID_MONTH' }}" data-site-id="{{ payroll_selected_project.id if payroll_selected_project else '' }}">
         <input type="hidden" name="site_id" value="{{ payroll_selected_project.id if payroll_selected_project else '' }}">
-        <div class="matrix-filter-grid">
+        
+        <div class="gmi-unified-filter-grid">
+          <!-- 1. Periode Payroll (Month Picker) -->
           <div class="form-row">
-            <label class="label" for="gmiPeriodStart">Mulai Periode</label>
-            <input class="input" id="gmiPeriodStart" name="period_start" type="date" required>
+            <label class="label" for="gmiPeriodMonth">Periode (Bulan/Tahun)</label>
+            <input class="input" id="gmiPeriodMonth" type="month" name="period_month" required>
+            <div id="gmiCutoffHint" style="font-size:11px;color:var(--muted);margin-top:3px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span>Cutoff:</span>
+              <span class="gmi-cutoff-badge" id="gmiCutoffBadge">{{ 'Skema: 16–15' if payroll_selected_project and payroll_selected_project.payroll_cutoff_scheme == 'MID_MONTH' else 'Skema: 1–31' }}</span>
+            </div>
           </div>
-          <div class="form-row">
-            <label class="label" for="gmiPeriodEnd">Akhir Periode</label>
-            <input class="input" id="gmiPeriodEnd" name="period_end" type="date" required>
+
+          <!-- Rentang Tanggal Cutoff (Tersinkronisasi otomatis dari skema project, fillable) -->
+          <div class="form-row" id="gmiCutoffDateRow">
+            <label class="label">Rentang Cutoff Terhitung</label>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <input class="input" id="gmiPeriodStart" name="period_start" type="date" required style="font-size:12px;padding:0 8px;" title="Mulai Periode Cutoff">
+              <span style="color:var(--muted);font-weight:700;">–</span>
+              <input class="input" id="gmiPeriodEnd" name="period_end" type="date" required style="font-size:12px;padding:0 8px;" title="Akhir Periode Cutoff">
+            </div>
+            <div style="font-size:10.5px;color:var(--muted);margin-top:2px;">Otomatis sinkron dengan skema cutoff project.</div>
           </div>
-          <div class="form-row">
-            <label class="label" for="gmiRunType">Jenis Run Payroll</label>
-            <select class="input" id="gmiRunType" name="run_type">
-              <option>REGULAR</option>
-              <option>THR</option>
-              <option>BONUS</option>
-              <option>OFF_CYCLE</option>
-              <option>FINAL_PAY</option>
-              <option>ADJUSTMENT</option>
-              <option>CORRECTION</option>
-            </select>
-          </div>
+
+          <!-- 2. Pencarian Employee (Terkunci ke Project Terpilih) -->
           <div class="form-row">
             <label class="label" for="gmiSearch">Pencarian Employee</label>
-            <input class="input" id="gmiSearch" name="search" maxlength="100" placeholder="Nama atau ID...">
+            <input class="input" id="gmiSearch" name="search" maxlength="100" placeholder="Nama, NIK, atau ID...">
           </div>
+
+          <!-- 3. Jabatan / Position (Terkunci ke Project Terpilih) -->
           <div class="form-row">
             <label class="label" for="gmiPositionId">Jabatan / Position</label>
             <select class="input" id="gmiPositionId" name="position_id">
@@ -169,8 +194,55 @@
               {% endfor %}
             </select>
           </div>
-          <div class="form-row matrix-filter-action">
-            <button class="btn primary" type="submit" style="width:100%;justify-content:center;">
+
+          <!-- 4. Jenis Run Payroll (Hanya yang ada / didukung kanonikal) -->
+          <div class="form-row">
+            <label class="label" for="gmiRunType">Jenis Run Payroll</label>
+            <select class="input" id="gmiRunType" name="run_type">
+              <option value="REGULAR">REGULAR</option>
+            </select>
+          </div>
+
+          <!-- 5. Status Kesiapan -->
+          <div class="form-row">
+            <label class="label" for="gmiStatus">Status Kesiapan</label>
+            <select class="input" id="gmiStatus">
+              <option value="">Semua Status</option>
+              <option value="READY">READY</option>
+              <option value="WARNING">WARNING</option>
+              <option value="BLOCKED">BLOCKED</option>
+            </select>
+          </div>
+
+          <!-- 6. Detail Tampilan -->
+          <div class="form-row">
+            <label class="label" for="gmiView">Detail Tampilan</label>
+            <select class="input" id="gmiView">
+              <option value="simple">Simple</option>
+              <option value="detailed">Detailed</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- ── Integrated Action Bar inside Unified Filter Card ── -->
+        <div class="gmi-unified-action-bar">
+          <div class="gmi-unified-action-bar__left">
+            <p id="gmiMessage" role="status" aria-live="polite" style="margin:0;font-size:12.5px;color:var(--muted);font-weight:600;">
+              Pilih periode, lalu periksa sumber.
+            </p>
+          </div>
+          <div class="gmi-unified-action-bar__right">
+            <button class="btn secondary sm" type="button" id="gmiRetry" style="height:38px;padding:0 16px;border-radius:10px;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:5px;">
+                <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/>
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+              </svg>
+              <span>Muat ulang</span>
+            </button>
+            <button class="btn secondary sm" type="button" id="gmiNext" disabled style="height:38px;padding:0 16px;border-radius:10px;">
+              <span>Halaman berikutnya &rarr;</span>
+            </button>
+            <button class="btn primary sm" type="submit" id="btnGmiSubmit" style="height:38px;padding:0 20px;border-radius:10px;font-weight:750;">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:6px;">
                 <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
               </svg>
@@ -180,34 +252,48 @@
         </div>
       </form>
 
-      <div class="gmi-filter matrix-op-bar" style="margin-top:12px;">
-        <div class="matrix-op-bar__left">
-          <div class="form-row">
-            <label class="label" for="gmiStatus">Status Kesiapan</label>
-            <select class="input" id="gmiStatus">
-              <option value="">Semua Status</option>
-              <option>READY</option>
-              <option>WARNING</option>
-              <option>BLOCKED</option>
-            </select>
-          </div>
-          <div class="form-row">
-            <label class="label" for="gmiView">Detail Tampilan</label>
-            <select class="input" id="gmiView">
-              <option value="simple">Simple</option>
-              <option value="detailed">Detailed</option>
-            </select>
-          </div>
+      <!-- ── Table Toolbar with Manage Column Button (Icon-Only, No Label) ── -->
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:18px 0 10px;">
+        <div style="font-size:12.5px;color:var(--muted);" id="gmiTableCounter">
+          Menampilkan baris hasil pemeriksaan upstream audit matrix.
         </div>
-        <div class="matrix-op-bar__right">
-          <button class="btn secondary" type="button" id="gmiRetry">Muat ulang</button>
-          <button class="btn secondary" type="button" id="gmiNext" disabled>Halaman berikutnya</button>
+        <div class="gmi-col-manage-wrapper" style="position:relative;">
+          <button type="button" class="btn secondary sm gmi-col-manage-btn" id="btnManageGmiCols" title="Atur Visibilitas Kolom" aria-label="Atur Kolom" aria-haspopup="true" aria-expanded="false" style="width:36px;height:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7m0-18H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7m0-18v18"/>
+            </svg>
+          </button>
+          <div class="gmi-col-popover" id="gmiColPopover" style="display:none;position:absolute;right:0;top:calc(100% + 6px);background:var(--panel);border:1px solid var(--border);border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,0.14);padding:14px 16px;min-width:220px;z-index:99;">
+            <div style="font-size:11px;font-weight:750;text-transform:uppercase;color:var(--muted);letter-spacing:0.05em;margin-bottom:10px;border-bottom:1px solid var(--border);padding-bottom:6px;">
+              Visibilitas Kolom
+            </div>
+            <div class="gmi-col-checklist" id="gmiColChecklist" style="display:flex;flex-direction:column;gap:8px;font-size:12.5px;"></div>
+          </div>
         </div>
       </div>
 
-      <p id="gmiMessage" role="status" aria-live="polite" style="margin:12px 0;font-size:12.5px;color:var(--muted);">Pilih periode, lalu periksa sumber.</p>
-      <div class="gmi-table" tabindex="0" aria-label="Readiness Employee"><table><thead><tr><th>Employee</th><th>Salary</th><th>Assignment</th><th>Attendance</th><th>OT</th><th>BPJS</th><th>Tax</th><th>Bank</th><th>Payroll</th><th>Detail</th></tr></thead><tbody id="gmiRows"></tbody></table></div>
-      <div id="gmiDetails" aria-live="polite"></div>
+      <!-- ── Table Matrix (with Position column included) ── -->
+      <div class="project-table-wrap gmi-table-wrap" tabindex="0" aria-label="Readiness Employee" style="border-radius:14px;border:1px solid var(--border);overflow-x:auto;">
+        <table class="pd-readiness-table gmi-matrix-table" id="gmiTable" style="width:100%;border-collapse:collapse;">
+          <thead>
+            <tr>
+              <th data-col="employee" style="width:20%;">Employee</th>
+              <th data-col="position" style="width:12%;">Jabatan</th>
+              <th data-col="salary" style="width:8%;">Salary</th>
+              <th data-col="assignment" style="width:9%;">Assignment</th>
+              <th data-col="attendance" style="width:9%;">Attendance</th>
+              <th data-col="overtime" style="width:7%;">OT</th>
+              <th data-col="bpjs" style="width:7%;">BPJS</th>
+              <th data-col="tax" style="width:7%;">Tax</th>
+              <th data-col="bank" style="width:7%;">Bank</th>
+              <th data-col="payroll" style="width:8%;">Payroll</th>
+              <th data-col="detail" style="width:6%;text-align:center;">Detail</th>
+            </tr>
+          </thead>
+          <tbody id="gmiRows"></tbody>
+        </table>
+      </div>
+      <div id="gmiDetails" aria-live="polite" style="margin-top:16px;"></div>
     </div>
   </div>
 </section>
