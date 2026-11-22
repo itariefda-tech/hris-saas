@@ -1,30 +1,7 @@
-<section class="gmi-panel exec-card" id="gmiReadiness" aria-labelledby="gmiTitle" {% if payroll_active_tab != 'gmiReadiness' %}hidden{% endif %}>
-  <!-- Executive Header -->
-  <header class="gmi-panel-header exec-card__header exec-card__header--blue" style="display:flex;align-items:center;justify-content:space-between;padding:18px 24px;border-bottom:1.5px solid rgba(37, 99, 235, 0.22);background:linear-gradient(135deg, rgba(37, 99, 235, 0.15) 0%, rgba(99, 102, 241, 0.18) 100%);">
-    <div class="exec-card__title-wrap" style="display:flex;align-items:center;gap:12px;">
-      <div class="exec-card__icon exec-card__icon--blue" style="width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg, #2563eb, #1d4ed8);color:#fff;box-shadow:0 4px 14px rgba(37,99,235,0.3);">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
-          <polyline points="22 4 12 14.01 9 11.01"/>
-        </svg>
-      </div>
-      <div>
-        <h3 id="gmiTitle" class="exec-card__title" style="margin:0;font-size:16px;">Sumber Data &amp; Kesiapan Generate Payroll</h3>
-        <p class="exec-card__subtitle" style="margin:2px 0 0;font-size:12px;">Audit upstream presensi (Timesheet locked, Overtime locked) dan evaluasi kesiapan komponen gaji sebelum pembuatan slip.</p>
-      </div>
-    </div>
-    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-      <span class="exec-badge-pill exec-badge-pill--blue" id="pdReadinessOverallBadge">Memeriksa Kesiapan…</span>
-      <span class="exec-badge-pill exec-badge-pill--amber">Upstream Audit</span>
-    </div>
-  </header>
-
-  <div class="exec-card__body" style="padding:22px 24px;">
-    <!-- Direct Result Banner (Hidden - Blended into KPI Cards Mode below) -->
-    <div id="pdReadinessOverallBanner" style="display:none !important;" role="status" aria-live="polite"></div>
-
-    <!-- Blended KPI Cards Mode: Ringkasan & Kesiapan Lengkap (Total, Gross, Net, Periode) -->
-    <div class="project-kpis pd-readiness-kpis" id="pdReadinessKpis" style="margin-bottom:22px;">
+<section class="gmi-readiness-section" id="gmiReadiness" aria-labelledby="gmiTitle" {% if payroll_active_tab != 'gmiReadiness' %}hidden{% endif %}>
+  <!-- KPI Cards Wrap (Outside Panel Card, directly below top nav bar) -->
+  <div class="payroll-kpi-wrap" id="payrollKpiWrap">
+    <div class="project-kpis pd-readiness-kpis" id="pdReadinessKpis" style="margin-bottom:20px;">
       <!-- Card 1: Total Karyawan -->
       <div class="project-kpi pd-readiness-kpi" id="kpiCardTotal" role="button" tabindex="0" title="Klik untuk menampilkan seluruh personil aktif" style="cursor:pointer;">
         <div class="pd-kpi-top">
@@ -65,8 +42,34 @@
         <span id="pdReadinessKpiScheme">Skema: Tengah Bulan</span>
       </div>
     </div>
+  </div>
 
-    <!-- Segmented Tab Filters, Search & Action Bar -->
+  <!-- Executive Panel Card -->
+  <div class="gmi-panel exec-card">
+    <header class="gmi-panel-header exec-card__header exec-card__header--blue" style="display:flex;align-items:center;justify-content:space-between;padding:18px 24px;border-bottom:1.5px solid rgba(37, 99, 235, 0.22);background:linear-gradient(135deg, rgba(37, 99, 235, 0.15) 0%, rgba(99, 102, 241, 0.18) 100%);">
+      <div class="exec-card__title-wrap" style="display:flex;align-items:center;gap:12px;">
+        <div class="exec-card__icon exec-card__icon--blue" style="width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg, #2563eb, #1d4ed8);color:#fff;box-shadow:0 4px 14px rgba(37,99,235,0.3);">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+            <polyline points="22 4 12 14.01 9 11.01"/>
+          </svg>
+        </div>
+        <div>
+          <h3 id="gmiTitle" class="exec-card__title" style="margin:0;font-size:16px;">Analisa Data &amp; Kesiapan Generate Payroll</h3>
+          <p class="exec-card__subtitle" style="margin:2px 0 0;font-size:12px;">Audit upstream presensi (Timesheet locked, Overtime locked) dan evaluasi kesiapan komponen gaji sebelum pembuatan slip.</p>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span class="exec-badge-pill exec-badge-pill--blue" id="pdReadinessOverallBadge">Memeriksa Kesiapan…</span>
+        <span class="exec-badge-pill exec-badge-pill--amber">Upstream Audit</span>
+      </div>
+    </header>
+
+    <div class="exec-card__body" style="padding:22px 24px;">
+      <!-- Direct Result Banner (Hidden - Blended into KPI Cards Mode) -->
+      <div id="pdReadinessOverallBanner" style="display:none !important;" role="status" aria-live="polite"></div>
+
+      <!-- Segmented Tab Filters, Search & Action Bar -->
     <div class="pd-readiness-toolbar">
       <div class="pd-readiness-toolbar__left">
         <div class="pd-segmented-control pd-readiness-pills" role="tablist" aria-label="Filter status kesiapan">
@@ -144,9 +147,10 @@
     <div class="gmi-upstream-audit-section" style="border-top:1.5px solid var(--border); padding-top:24px;">
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
         <div>
-          <h4 style="margin:0;font-size:14.5px;font-weight:750;display:flex;align-items:center;gap:8px;">
+          <h4 style="margin:0;font-size:14.5px;font-weight:750;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <span>Audit Upstream Presensi &amp; Snapshot Matrix (8 Parameter)</span>
             <span class="exec-badge-pill exec-badge-pill--purple" style="font-size:10.5px;">Trace Teknis</span>
+            <span class="exec-badge-pill exec-badge-pill--blue gmi-cutoff-badge" id="gmiCutoffBadge" style="font-size:10.5px;">{{ 'Cutoff: 16–15' if payroll_selected_project and payroll_selected_project.payroll_cutoff_scheme == 'MID_MONTH' else 'Cutoff: 1–31' }}</span>
           </h4>
           <p style="margin:3px 0 0;font-size:12px;color:var(--muted);">Pemeriksaan rinci data per tanggal cutoff: Compensation, Assignment, Attendance, OT, BPJS, Pajak, Bank, dan Snapshot tersimpan.</p>
         </div>
@@ -161,14 +165,10 @@
           <div class="form-row">
             <label class="label" for="gmiPeriodMonth">Periode (Bulan/Tahun)</label>
             <input class="input" id="gmiPeriodMonth" type="month" name="period_month" required>
-            <div id="gmiCutoffHint" style="font-size:11px;color:var(--muted);margin-top:3px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <span>Cutoff:</span>
-              <span class="gmi-cutoff-badge" id="gmiCutoffBadge">{{ 'Skema: 16–15' if payroll_selected_project and payroll_selected_project.payroll_cutoff_scheme == 'MID_MONTH' else 'Skema: 1–31' }}</span>
-            </div>
           </div>
 
-          <!-- Rentang Tanggal Cutoff (Tersinkronisasi otomatis dari skema project, fillable) -->
-          <div class="form-row" id="gmiCutoffDateRow">
+          <!-- Rentang Tanggal Cutoff (Disembunyikan karena sudah dipahami, input tetap di DOM untuk sinkronisasi cutoff engine) -->
+          <div class="form-row" id="gmiCutoffDateRow" style="position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0,0,0,0); border:0; opacity:0; pointer-events:none;" aria-hidden="true">
             <label class="label">Rentang Cutoff Terhitung</label>
             <div style="display:flex;align-items:center;gap:6px;">
               <input class="input" id="gmiPeriodStart" name="period_start" type="date" required style="font-size:12px;padding:0 8px;" title="Mulai Periode Cutoff">
@@ -228,7 +228,7 @@
         <div class="gmi-unified-action-bar">
           <div class="gmi-unified-action-bar__left">
             <p id="gmiMessage" role="status" aria-live="polite" style="margin:0;font-size:12.5px;color:var(--muted);font-weight:600;">
-              Pilih periode, lalu periksa sumber.
+              Pilih periode, lalu mulai analisa data.
             </p>
           </div>
           <div class="gmi-unified-action-bar__right">
@@ -246,7 +246,7 @@
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:6px;">
                 <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
               </svg>
-              <span>Periksa Sumber</span>
+              <span>Analisa Data</span>
             </button>
           </div>
         </div>

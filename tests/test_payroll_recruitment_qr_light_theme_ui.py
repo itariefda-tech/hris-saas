@@ -35,9 +35,9 @@ def test_payroll_top_nav_bar_and_panel_separation():
     assert '<span class="hr-binder-tab__index">01</span>' in payroll_html
     assert ('<span class="hr-binder-tab__label">Setup Payroll</span>' in payroll_html or '<span class="hr-binder-tab__label">Mulai di sini</span>' in payroll_html)
     assert '<span class="hr-binder-tab__index">02</span>' in payroll_html
-    assert ('<span class="hr-binder-tab__label">Sumber Data</span>' in payroll_html or '<span class="hr-binder-tab__label">Setup Payroll</span>' in payroll_html)
+    assert ('<span class="hr-binder-tab__label">Analisa Data</span>' in payroll_html or '<span class="hr-binder-tab__label">Sumber Data</span>' in payroll_html or '<span class="hr-binder-tab__label">Setup Payroll</span>' in payroll_html)
     assert '<span class="hr-binder-tab__index">03</span>' in payroll_html
-    assert ('<span class="hr-binder-tab__label">Records Existing</span>' in payroll_html or '<span class="hr-binder-tab__label">Sumber Data</span>' in payroll_html)
+    assert ('<span class="hr-binder-tab__label">Records Existing</span>' in payroll_html or '<span class="hr-binder-tab__label">Analisa Data</span>' in payroll_html or '<span class="hr-binder-tab__label">Sumber Data</span>' in payroll_html)
     assert '<span class="hr-binder-tab__index">04</span>' in payroll_html
     assert ('<span class="hr-binder-tab__label">Pengaturan Existing</span>' in payroll_html or '<span class="hr-binder-tab__label">Records Existing</span>' in payroll_html)
 

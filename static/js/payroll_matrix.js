@@ -129,7 +129,7 @@
       if (periodStartInput) periodStartInput.value = dates.start;
       if (periodEndInput) periodEndInput.value = dates.end;
       if (cutoffBadge) {
-        cutoffBadge.textContent = dates.badgeText;
+        cutoffBadge.textContent = 'Cutoff: ' + dates.badgeText;
         cutoffBadge.title = `Skema Cutoff: ${dates.schemeLabel}`;
       }
     }
@@ -231,7 +231,7 @@
 
   function show(item) {
     if (!details) return;
-    details.replaceChildren(node('h4', `Sumber ${item.name}`));
+    details.replaceChildren(node('h4', `Analisa ${item.name}`));
     details.append(node('p', `Periode ${item.readiness.period_start} – ${item.readiness.period_end}. Diperiksa ${item.readiness.evaluated_at}.`));
 
     const snapshots = node('section', '', 'gmi-check');
@@ -273,7 +273,7 @@
             url.searchParams.set('tab', 'list');
             url.searchParams.set('date_mode', 'range');
           }
-          const a = node('a', 'Buka workspace sumber');
+          const a = node('a', 'Buka workspace referensi');
           a.href = url.href;
           box.append(a);
         }
@@ -364,7 +364,7 @@
     items = [];
     render();
     if (next) next.disabled = true;
-    if (message) message.textContent = 'Memeriksa sumber presensi & komponen…';
+    if (message) message.textContent = 'Memeriksa data presensi & komponen…';
     root.setAttribute('aria-busy', 'true');
 
     // Ensure site_id is present
@@ -389,7 +389,7 @@
       });
       const body = await response.json();
       if (!response.ok || !body.ok) {
-        throw new Error(body.message || body.reason || 'Sumber belum dapat dimuat. Periksa akses dan periode, lalu coba lagi.');
+        throw new Error(body.message || body.reason || 'Data belum dapat dimuat. Periksa akses dan periode, lalu coba lagi.');
       }
       if (id !== requestId) return;
       items = body.data.items || [];
@@ -401,7 +401,7 @@
       render();
     } catch (error) {
       if (id === requestId && error.name !== 'AbortError') {
-        if (message) message.textContent = 'Sumber belum dapat dimuat. Periksa akses dan periode, lalu coba lagi.';
+        if (message) message.textContent = 'Data belum dapat dimuat. Periksa akses dan periode, lalu coba lagi.';
       }
     } finally {
       if (id === requestId) root.removeAttribute('aria-busy');
@@ -422,7 +422,7 @@
     render();
     if (next) next.disabled = true;
     root.removeAttribute('aria-busy');
-    if (message) message.textContent = 'Filter berubah. Klik "Periksa Sumber" untuk memperbarui data.';
+    if (message) message.textContent = 'Filter berubah. Klik "Analisa Data" untuk memperbarui data.';
   });
 
   document.getElementById('gmiRetry')?.addEventListener('click', () => load(0));

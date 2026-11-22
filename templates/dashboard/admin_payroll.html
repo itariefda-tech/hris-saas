@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% set active = "payroll" %}
 {% set heading = "Payroll Management" %}
-{% set subtitle = "Setup Payroll, sumber data, dan Payroll existing" %}
+{% set subtitle = "Setup Payroll, analisa data, dan Payroll existing" %}
 
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/payroll_workspace.css') }}?v={{ boot_id|default('20261024_v8') }}_20261121_v6_tightspacing" />
@@ -17,7 +17,7 @@
     sites=payroll_matrix_sites,
     selected_site=payroll_selected_project,
     title="Lokasi Operasional / Project Scope",
-    subtitle="Pilih Project untuk setup, sumber data, records dan profil Payroll.",
+    subtitle="Pilih Project untuk setup, analisa data, records dan profil Payroll.",
     card_class="exec-card payroll-scope-card",
     card_aria_label="Filter Project Payroll",
     form_action=url_for('admin.payroll'),
@@ -45,7 +45,7 @@
     <button class="tab-btn hr-binder-tab {% if payroll_active_tab == 'gmiReadiness' %}active primary{% endif %}" id="gmiTabReadiness" role="tab" aria-selected="{{ (payroll_active_tab == 'gmiReadiness')|tojson }}" aria-controls="gmiReadiness" data-gmi-tab="gmiReadiness" type="button">
       <span class="hr-binder-tab__index">02</span>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/><path d="m9 14 2 2 4-4"/></svg>
-      <span class="hr-binder-tab__label">Sumber Data</span>
+      <span class="hr-binder-tab__label">Analisa Data</span>
     </button>
     <button class="tab-btn hr-binder-tab {% if payroll_active_tab == 'gmiRecords' %}active primary{% endif %}" id="gmiTabRecords" role="tab" aria-selected="{{ (payroll_active_tab == 'gmiRecords')|tojson }}" aria-controls="gmiRecords" data-gmi-tab="gmiRecords" type="button">
       <span class="hr-binder-tab__index">03</span>
@@ -59,12 +59,56 @@
     </button>
   </nav>
   <div class="payroll-top-nav-actions" style="display:flex;align-items:center;gap:8px;">
+    <button type="button"
+            class="payroll-kpi-toggle-btn org-kpi-toggle-btn"
+            id="payrollKpiToggleBtn"
+            data-payroll-kpi-toggle
+            aria-pressed="true"
+            title="Tampilkan / Sembunyikan KPI">
+      <span class="org-kpi-toggle-btn__badge">KPI</span>
+      <span class="org-kpi-toggle-btn__status" id="payrollKpiToggleStatus">ON</span>
+    </button>
     <button type="button" class="btn secondary payroll-guide-modal-btn" id="btnOpenPayrollGuide" title="Panduan Alur Kerja Payroll" aria-label="Buka Panduan Alur Kerja Payroll">
       <span class="payroll-guide-modal-btn__icon" aria-hidden="true">!</span>
       <span class="payroll-guide-modal-btn__label">Panduan</span>
     </button>
   </div>
 </div>
+<script>
+  (function() {
+    var STORAGE_KEY = 'payroll_kpi_state';
+    function updatePayrollKpiButtons(isOff) {
+      var buttons = document.querySelectorAll('[data-payroll-kpi-toggle], .payroll-kpi-toggle-btn');
+      buttons.forEach(function(btn) {
+        btn.setAttribute('data-state', isOff ? 'off' : 'on');
+        btn.setAttribute('aria-pressed', isOff ? 'false' : 'true');
+        var s = btn.querySelector('.org-kpi-toggle-btn__status');
+        if (s) { s.textContent = isOff ? 'OFF' : 'ON'; }
+      });
+    }
+    try {
+      var isOff = localStorage.getItem(STORAGE_KEY) === 'off';
+      if (isOff) {
+        document.documentElement.classList.add('hide-payroll-kpis');
+      }
+    } catch(e) {}
+    document.addEventListener('DOMContentLoaded', function() {
+      try {
+        var offNow = document.documentElement.classList.contains('hide-payroll-kpis');
+        updatePayrollKpiButtons(offNow);
+        var buttons = document.querySelectorAll('[data-payroll-kpi-toggle], .payroll-kpi-toggle-btn');
+        buttons.forEach(function(btn) {
+          btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            var toggledOff = document.documentElement.classList.toggle('hide-payroll-kpis');
+            localStorage.setItem(STORAGE_KEY, toggledOff ? 'off' : 'on');
+            updatePayrollKpiButtons(toggledOff);
+          });
+        });
+      } catch(e) {}
+    });
+  })();
+</script>
 {% include "dashboard/_payroll_start.html" %}
 {% include "dashboard/_payroll_matrix.html" %}
 {% include "dashboard/_payroll_design.html" %}

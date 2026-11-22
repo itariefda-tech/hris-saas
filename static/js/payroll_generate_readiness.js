@@ -1,5 +1,5 @@
 /**
- * Payroll Generate Readiness Checker (Integrated on Sumber Data Page)
+ * Payroll Generate Readiness Checker (Integrated on Analisa Data Page)
  * Evaluates operational readiness in 2 Tiers:
  * - Tier 1: Scope Project & Jabatan -> Gaji Bruto (Gross Salary) readiness
  * - Tier 2: Upstream Kehadiran & Scope Personal -> Gaji Net Final readiness
@@ -14,7 +14,7 @@
   if (window.__payrollReadinessInitialized) return;
   window.__payrollReadinessInitialized = true;
 
-  // Diagnostic Elements on Sumber Data Page
+  // Diagnostic Elements on Analisa Data Page
   const root = document.getElementById('gmiReadiness') || document.body;
   const btnRun = document.getElementById('btnRunGenerateReadiness');
   const overallBadge = document.getElementById('pdReadinessOverallBadge');
@@ -739,7 +739,7 @@
     checkReadiness();
   });
 
-  // When Tab 02 "Sumber Data" is clicked
+  // When Tab 02 "Analisa Data" is clicked
   const tabReadiness = document.getElementById('gmiTabReadiness') || document.querySelector('[data-gmi-tab="gmiReadiness"]');
   tabReadiness?.addEventListener('click', () => {
     checkReadiness();
@@ -754,7 +754,7 @@
     });
   });
 
-  // Guide step 4 button: Buka Sumber Data & Kesiapan
+  // Guide step 4 button: Buka Analisa Data & Kesiapan
   const btnGuideOpenReadiness = document.getElementById('btnGuideOpenReadinessChecker');
   btnGuideOpenReadiness?.addEventListener('click', () => {
     const tabReadiness = document.getElementById('gmiTabReadiness') || document.querySelector('[data-gmi-tab="gmiReadiness"]');
