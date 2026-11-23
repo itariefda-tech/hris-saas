@@ -3862,26 +3862,30 @@
 
 
     // Modal close
-
-
-
-    document.getElementById('btnCloseDetail').addEventListener('click', () => {
-
-
-
-      document.getElementById('payrollDetailModal').setAttribute('aria-hidden', 'true');
-
-
-
-      document.getElementById('payrollDetailModal').classList.remove('show');
-
-
-
-      currentPayrollId = null;
-
-
-
+    ['btnCloseDetail', 'btnCloseDetailX'].forEach(id => {
+      const btn = document.getElementById(id);
+      if (btn) {
+        btn.addEventListener('click', () => {
+          const modal = document.getElementById('payrollDetailModal');
+          if (modal) {
+            modal.setAttribute('aria-hidden', 'true');
+            modal.classList.remove('show');
+          }
+          currentPayrollId = null;
+        });
+      }
     });
+
+    const payrollModal = document.getElementById('payrollDetailModal');
+    if (payrollModal) {
+      payrollModal.addEventListener('click', (e) => {
+        if (e.target === payrollModal) {
+          payrollModal.setAttribute('aria-hidden', 'true');
+          payrollModal.classList.remove('show');
+          currentPayrollId = null;
+        }
+      });
+    }
 
 
 

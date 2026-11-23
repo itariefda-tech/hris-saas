@@ -430,18 +430,33 @@
   <div class="modal-card modal-large" role="dialog" aria-modal="true" aria-labelledby="payrollDetailTitle">
     <div class="modal-title exec-card__header exec-card__header--blue" id="payrollDetailTitle" style="display:flex;justify-content:space-between;align-items:center;">
       <div class="exec-card__title-wrap">
-        <div class="exec-card__icon exec-card__icon--blue" style="width:34px;height:34px;">
+        <div class="exec-card__icon exec-card__icon--blue" style="width:36px;height:36px;">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 15h0M2 10h20"/></svg>
         </div>
-        <span style="font-size:16px;font-weight:850;color:var(--text);">Payroll Detail &amp; Breakdown</span>
+        <div>
+          <span style="font-size:16px;font-weight:850;color:var(--text);display:block;line-height:1.2;">Payroll Detail &amp; Breakdown</span>
+          <span style="font-size:12px;color:var(--muted);font-weight:600;">Rincian komponen gaji, rekonsiliasi presensi upstream, dan kalkulasi engine</span>
+        </div>
       </div>
-      <span class="exec-badge-pill exec-badge-pill--blue" id="detailStatusBadge">Slip Detail</span>
+      <div class="payroll-detail-header-actions" style="display:flex;align-items:center;gap:12px;">
+        <span class="exec-badge-pill exec-badge-pill--blue" id="detailStatusBadge">Slip Detail</span>
+        <button type="button" class="payroll-profile-info-close" id="btnCloseDetailX" aria-label="Tutup detail payroll" title="Tutup">×</button>
+      </div>
     </div>
     <div id="payrollDetailAlert" class="alert info" role="status" aria-live="polite" style="display:none;" data-floating-feedback></div>
     <div class="modal-body">
       <div class="payroll-detail-grid">
-        <div class="detail-section">
-          <h5>Employee Information</h5>
+        <!-- 1. Employee & Contract Context Card -->
+        <div class="detail-section payroll-detail-panel">
+          <div class="payroll-detail-panel__header">
+            <div class="payroll-detail-panel__title-wrap">
+              <span class="payroll-detail-panel__icon payroll-detail-panel__icon--blue">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              </span>
+              <h5>Informasi Karyawan &amp; Kontrak</h5>
+            </div>
+            <span class="exec-badge-pill exec-badge-pill--blue">Identitas &amp; Jadwal</span>
+          </div>
           <div class="detail-grid">
             <div class="detail-item">
               <label>Name:</label>
@@ -478,69 +493,104 @@
           </div>
         </div>
         
-        <div class="detail-section">
-          <h5>Attendance Summary</h5>
-          <div class="detail-grid">
-            <div class="detail-item">
-              <label>Attendance Days:</label>
-              <span id="detailAttendanceDays">-</span>
+        <!-- 2. Split Row: Attendance Summary & Salary Calculation -->
+        <div class="payroll-detail-split-row">
+          <!-- Column A: Attendance Summary -->
+          <div class="detail-section payroll-detail-panel">
+            <div class="payroll-detail-panel__header">
+              <div class="payroll-detail-panel__title-wrap">
+                <span class="payroll-detail-panel__icon payroll-detail-panel__icon--green">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                </span>
+                <h5>Ringkasan Presensi Upstream</h5>
+              </div>
+              <span class="exec-badge-pill exec-badge-pill--green">Kehadiran</span>
             </div>
-            <div class="detail-item">
-              <label>Late Days:</label>
-              <span id="detailLateDays">-</span>
+            <div class="payroll-detail-kpis">
+              <div class="payroll-detail-kpi payroll-detail-kpi--green">
+                <span class="payroll-detail-kpi__label">Hari Kehadiran</span>
+                <strong class="payroll-detail-kpi__value" id="detailAttendanceDays">-</strong>
+                <span class="payroll-detail-kpi__sub">Presensi Masuk</span>
+              </div>
+              <div class="payroll-detail-kpi payroll-detail-kpi--amber">
+                <span class="payroll-detail-kpi__label">Hari Terlambat</span>
+                <strong class="payroll-detail-kpi__value" id="detailLateDays">-</strong>
+                <span class="payroll-detail-kpi__sub">Datang Terlambat</span>
+              </div>
+              <div class="payroll-detail-kpi payroll-detail-kpi--red">
+                <span class="payroll-detail-kpi__label">Hari Alpa</span>
+                <strong class="payroll-detail-kpi__value" id="detailAbsentDays">-</strong>
+                <span class="payroll-detail-kpi__sub">Tanpa Keterangan</span>
+              </div>
+              <div class="payroll-detail-kpi payroll-detail-kpi--purple">
+                <span class="payroll-detail-kpi__label">Hari Cuti / Izin</span>
+                <strong class="payroll-detail-kpi__value" id="detailLeaveDays">-</strong>
+                <span class="payroll-detail-kpi__sub">Cuti Disetujui</span>
+              </div>
             </div>
-            <div class="detail-item">
-              <label>Absent Days:</label>
-              <span id="detailAbsentDays">-</span>
+          </div>
+
+          <!-- Column B: Salary Calculation -->
+          <div class="detail-section payroll-detail-panel">
+            <div class="payroll-detail-panel__header">
+              <div class="payroll-detail-panel__title-wrap">
+                <span class="payroll-detail-panel__icon payroll-detail-panel__icon--amber">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                </span>
+                <h5>Kalkulasi Gaji &amp; Penyesuaian</h5>
+              </div>
+              <span class="exec-badge-pill exec-badge-pill--amber">Finansial</span>
             </div>
-            <div class="detail-item">
-              <label>Leave Days:</label>
-              <span id="detailLeaveDays">-</span>
+            <div class="salary-calculation">
+              <div class="calc-row">
+                <span>Base Salary:</span>
+                <span id="calcBaseSalary">-</span>
+              </div>
+              <div class="calc-row deduction">
+                <span>Late Deduction:</span>
+                <span id="calcLateDeduction">-</span>
+              </div>
+              <div class="calc-row deduction">
+                <span>Absent Deduction:</span>
+                <span id="calcAbsentDeduction">-</span>
+              </div>
+              <div class="calc-row deduction">
+                <span>Other Deductions:</span>
+                <span id="calcOtherDeductions">-</span>
+              </div>
+              <div class="calc-row">
+                <span>Allowances:</span>
+                <span id="calcAllowances">-</span>
+              </div>
+              <div class="calc-row total">
+                <span><strong>Total Salary:</strong></span>
+                <span id="calcTotalSalary"><strong>-</strong></span>
+              </div>
+            </div>
+            <div class="form-grid" style="margin-top:1.25rem;">
+              <div class="field-group">
+                <label for="editOtherDeductions">Other Deductions (Rp)</label>
+                <input type="number" id="editOtherDeductions" class="input" min="0" value="0">
+              </div>
+              <div class="field-group">
+                <label for="editAllowances">Allowances (Rp)</label>
+                <input type="number" id="editAllowances" class="input" min="0" value="0">
+              </div>
             </div>
           </div>
         </div>
 
-        <div class="detail-section">
-          <h5>Salary Calculation</h5>
-          <div class="salary-calculation">
-            <div class="calc-row">
-              <span>Base Salary:</span>
-              <span id="calcBaseSalary">-</span>
+        <!-- 3. Engine Breakdown Card -->
+        <div class="detail-section payroll-detail-panel payroll-breakdown-section">
+          <div class="payroll-detail-panel__header">
+            <div class="payroll-detail-panel__title-wrap">
+              <span class="payroll-detail-panel__icon payroll-detail-panel__icon--purple">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+              </span>
+              <h5>Rincian Engine Breakdown</h5>
             </div>
-            <div class="calc-row deduction">
-              <span>Late Deduction:</span>
-              <span id="calcLateDeduction">-</span>
-            </div>
-            <div class="calc-row deduction">
-              <span>Absent Deduction:</span>
-              <span id="calcAbsentDeduction">-</span>
-            </div>
-            <div class="calc-row deduction">
-              <span>Other Deductions:</span>
-              <span id="calcOtherDeductions">-</span>
-            </div>
-            <div class="calc-row">
-              <span>Allowances:</span>
-              <span id="calcAllowances">-</span>
-            </div>
-            <div class="calc-row total">
-              <span><strong>Total Salary:</strong></span>
-              <span id="calcTotalSalary"><strong>-</strong></span>
-            </div>
+            <span class="exec-badge-pill exec-badge-pill--purple">Komponen Teknis &amp; PPh21</span>
           </div>
-          <div class="form-grid" style="margin-top:1rem;">
-            <div class="field-group">
-              <label for="editOtherDeductions">Other Deductions</label>
-              <input type="number" id="editOtherDeductions" class="input" min="0" value="0">
-            </div>
-            <div class="field-group">
-              <label for="editAllowances">Allowances</label>
-              <input type="number" id="editAllowances" class="input" min="0" value="0">
-            </div>
-          </div>
-        </div>
-        <div class="detail-section payroll-breakdown-section">
-          <h5>Engine Breakdown</h5>
           <div class="payroll-breakdown-grid" id="payrollEngineBreakdown">
             <div class="muted">Breakdown belum tersedia.</div>
           </div>
@@ -777,12 +827,7 @@ html[data-theme="light"] .payroll-advanced-box {
 }
 
 .modal-large {
-  max-width: 800px;
-}
-
-.payroll-detail-grid {
-  display: grid;
-  gap: 2rem;
+  max-width: 1000px;
 }
 
 .payroll-summary-table td{
@@ -823,83 +868,7 @@ html[data-theme="light"] .payroll-advanced-box {
   line-height:1.35;
 }
 
-.detail-section h5 {
-  color: #333;
-  margin-bottom: 1rem;
-  border-bottom: 2px solid #667eea;
-  padding-bottom: 0.5rem;
-}
-
-.detail-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 1rem;
-}
-
-.detail-item {
-  display: flex;
-  justify-content: space-between;
-  padding: 0.5rem 0;
-}
-
-.detail-item label {
-  font-weight: 500;
-  color: #666;
-}
-
-.salary-calculation {
-  background: #f8f9fa;
-  padding: 1rem;
-  border-radius: 8px;
-}
-
-.payroll-breakdown-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 0.75rem;
-}
-
-.payroll-breakdown-item {
-  display: grid;
-  gap: 0.25rem;
-  padding: 0.85rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: rgba(255,255,255,0.04);
-}
-
-.payroll-breakdown-item span {
-  color: var(--muted);
-  font-size: 0.78rem;
-}
-
-.payroll-breakdown-item strong {
-  font-size: 1rem;
-}
-
-.calc-row {
-  display: flex;
-  justify-content: space-between;
-  padding: 0.5rem 0;
-  border-bottom: 1px solid #e9ecef;
-}
-
-.calc-row:last-child {
-  border-bottom: none;
-}
-
-.calc-row.deduction {
-  color: #dc3545;
-}
-
-.calc-row.total {
-  font-size: 1.2rem;
-  font-weight: bold;
-  color: #28a745;
-  border-top: 2px solid #28a745;
-  padding-top: 1rem;
-  margin-top: 0.5rem;
-}
+/* Payroll detail modal styling is maintained canonically in static/css/payroll_workspace.css */
 
 @media (max-width: 768px) {
   .card-header-actions {
