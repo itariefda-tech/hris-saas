@@ -392,39 +392,31 @@
 
 
 
-    // Preserve an explicit Project Workspace period when supplied.
-
-
-
+    // Determine default active period: URL > localStorage > Workspace reviewPeriod > pdContextPeriod > currentPeriod
+    const ws = document.getElementById('payrollWorkspace');
+    const serverReviewPeriod = ws?.dataset.reviewPeriod || '';
+    const contextPeriod = document.getElementById('pdContextPeriod')?.value || '';
+    const localPeriod = localStorage.getItem('payroll_active_period') || '';
+    const urlPeriod = payrollInitialScope.get('period') || '';
     const currentPeriod = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
-
-
-    const requestedPeriod = /^\d{4}-\d{2}$/.test(payrollInitialScope.get('period') || '')
-
-
-
-      ? payrollInitialScope.get('period') : currentPeriod;
-
-
-
-    if (![...periodSelect.options].some((option) => option.value === requestedPeriod)) {
-
-
-
-      periodSelect.add(new Option(requestedPeriod, requestedPeriod));
-
-
-
+    let requestedPeriod = currentPeriod;
+    if (/^\d{4}-\d{2}$/.test(urlPeriod)) {
+      requestedPeriod = urlPeriod;
+    } else if (/^\d{4}-\d{2}$/.test(localPeriod)) {
+      requestedPeriod = localPeriod;
+    } else if (/^\d{4}-\d{2}$/.test(serverReviewPeriod)) {
+      requestedPeriod = serverReviewPeriod;
+    } else if (/^\d{4}-\d{2}$/.test(contextPeriod)) {
+      requestedPeriod = contextPeriod;
     }
 
-
-
+    if (![...periodSelect.options].some((option) => option.value === requestedPeriod)) {
+      periodSelect.add(new Option(requestedPeriod, requestedPeriod));
+    }
     periodSelect.value = requestedPeriod;
-
-
-
-    periodInput.value = document.getElementById('pdContextPeriod')?.value || requestedPeriod;
+    if (periodInput) periodInput.value = requestedPeriod;
+    localStorage.setItem('payroll_active_period', requestedPeriod);
 
 
 
@@ -1403,17 +1395,38 @@
 
 
         if (response.ok) {
-
-
-
           cachedPayrollRecords = response.data || [];
-
-
-
+          const avail = response.meta?.available_periods || [];
+          const pSelect = document.getElementById('periodSelect');
+          if (pSelect && avail.length > 0) {
+            avail.forEach(p => {
+              if (![...pSelect.options].some(o => o.value === p)) {
+                pSelect.add(new Option(p, p));
+              }
+            });
+          }
+          if (cachedPayrollRecords.length === 0 && avail.length > 0 && !avail.includes(period)) {
+            const latestAvail = avail[0];
+            tbody.innerHTML = `<tr><td colspan="14" class="muted text-center" style="padding:28px 16px;">
+              <div style="display:flex;flex-direction:column;align-items:center;gap:10px;">
+                <span style="font-size:13px;color:var(--text);font-weight:600;">Belum ada data payroll tersimpan untuk periode <strong>${escapePayrollText(period)}</strong>.</span>
+                <span style="font-size:12px;color:var(--muted);">Ditemukan data tersimpan pada periode: <strong>${escapePayrollText(avail.join(', '))}</strong></span>
+                <button class="btn primary sm" type="button" id="btnSwitchLatestPeriod" style="height:34px;padding:0 16px;border-radius:8px;font-size:12.5px;font-weight:700;">
+                  Beralih ke Periode ${escapePayrollText(latestAvail)} &rarr;
+                </button>
+              </div>
+            </td></tr>`;
+            document.getElementById('btnSwitchLatestPeriod')?.addEventListener('click', () => {
+              if (pSelect) {
+                pSelect.value = latestAvail;
+                localStorage.setItem('payroll_active_period', latestAvail);
+                loadPayrollData();
+              }
+            });
+            renderPayrollKpis([]);
+            return;
+          }
           renderPayrollTable(cachedPayrollRecords);
-
-
-
         } else {
 
 
@@ -1864,8 +1877,7 @@
 
     }).join('');
 
-
-
+    window.initMatrixPan?.();
   }
 
 
@@ -2202,20 +2214,20 @@
 
     const otHoursElem = document.getElementById('detailOvertimeHours');
     if (otHoursElem) {
-      otHoursElem.textContent = otHours > 0 ? `${otHours} Jam` : (otRate > 0 ? `Rp ${formatNumber(otRate)}/jam` : '0 Jam');
+      otHoursElem.textContent = `${formatNumber(otHours)} Jam`;
     }
     const otHoursSub = document.getElementById('detailOvertimeHoursSub');
     if (otHoursSub) {
-      otHoursSub.textContent = otRate > 0 ? `Rate: Rp ${formatNumber(otRate)}/jam` : 'Jam Disetujui';
+      otHoursSub.textContent = otRate > 0 ? `Rate: Rp ${formatNumber(otRate)}/jam` : 'Jam Tambahan Bertugas';
     }
 
     const otDutyElem = document.getElementById('detailOvertimeDuty');
     if (otDutyElem) {
-      otDutyElem.textContent = otDutyDays > 0 ? `${otDutyDays} Hari / Tugas` : (otDutyRate > 0 ? `Rp ${formatNumber(otDutyRate)}` : '0 Hari');
+      otDutyElem.textContent = `${otDutyDays} Hari`;
     }
     const otDutySub = document.getElementById('detailOvertimeDutySub');
     if (otDutySub) {
-      otDutySub.textContent = otDutyRate > 0 ? `Rate: Rp ${formatNumber(otDutyRate)}` : 'Dinas / Hari Lembur';
+      otDutySub.textContent = otDutyRate > 0 ? `Rate: Rp ${formatNumber(otDutyRate)}/duty` : 'Tukar Jaga / Tambah 1 Duty';
     }
 
     let parsedDeductions = {};
@@ -3572,23 +3584,58 @@
 
 
 
-    ['periodSelect', 'clientSelect', 'workforceScopeSelect', 'statusSelect', 'scheduleFilterSelect'].forEach(id => {
-
-
-
+    ['clientSelect', 'workforceScopeSelect', 'statusSelect', 'scheduleFilterSelect'].forEach(id => {
       document.getElementById(id)?.addEventListener('change', invalidateRecords);
-
-
-
     });
 
+    document.getElementById('periodSelect')?.addEventListener('change', (e) => {
+      if (e.target.value) {
+        localStorage.setItem('payroll_active_period', e.target.value);
+        const pdContext = document.getElementById('pdContextPeriod');
+        if (pdContext && pdContext.value !== e.target.value) pdContext.value = e.target.value;
+        const gmiPeriod = document.getElementById('gmiPeriodMonth');
+        if (gmiPeriod && gmiPeriod.value !== e.target.value) gmiPeriod.value = e.target.value;
+        loadPayrollData();
+      }
+    });
 
+    document.getElementById('pdContextPeriod')?.addEventListener('change', (e) => {
+      if (e.target.value) {
+        localStorage.setItem('payroll_active_period', e.target.value);
+        const pSel = document.getElementById('periodSelect');
+        if (pSel) {
+          if (![...pSel.options].some(o => o.value === e.target.value)) pSel.add(new Option(e.target.value, e.target.value));
+          pSel.value = e.target.value;
+        }
+      }
+    });
 
-    if (payrollSiteId && document.getElementById('gmiTabRecords').getAttribute('aria-selected') === 'true') loadPayrollData();
+    document.getElementById('gmiPeriodMonth')?.addEventListener('change', (e) => {
+      if (e.target.value) {
+        localStorage.setItem('payroll_active_period', e.target.value);
+        const pSel = document.getElementById('periodSelect');
+        if (pSel) {
+          if (![...pSel.options].some(o => o.value === e.target.value)) pSel.add(new Option(e.target.value, e.target.value));
+          pSel.value = e.target.value;
+        }
+      }
+    });
 
+    if (document.getElementById('gmiTabRecords')?.getAttribute('aria-selected') === 'true') {
+      loadPayrollData();
+    }
 
-
-    document.getElementById('gmiTabRecords').addEventListener('click', () => {if (payrollSiteId) loadPayrollData();});
+    document.getElementById('gmiTabRecords')?.addEventListener('click', () => {
+      const pSel = document.getElementById('periodSelect');
+      const stored = localStorage.getItem('payroll_active_period') || document.getElementById('pdContextPeriod')?.value;
+      if (pSel && stored && pSel.value !== stored) {
+        if (![...pSel.options].some(o => o.value === stored)) {
+          pSel.add(new Option(stored, stored));
+        }
+        pSel.value = stored;
+      }
+      loadPayrollData();
+    });
 
 
 

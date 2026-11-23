@@ -11775,6 +11775,7 @@ def create_app() -> Flask:
                 "work_plan_review": work_plan_review_summary,
                 "payroll_v2_cutover": _shift_workmode_payroll_v2_status(tenant_id),
                 "recent_roster_audit": _recent_roster_audit_logs_for_tenant(tenant_id, limit=8),
+                "available_periods": _available_payroll_periods(tenant_id, site_id=site_id_val),
             },
         ), 200
 
@@ -78184,7 +78185,7 @@ def _list_payroll_by_period(
             clauses.append("p.client_id = ?")
             params.append(client_id)
         if site_id is not None:
-            clauses.append("p.site_id = ?")
+            clauses.append("COALESCE(p.site_id, p.branch_id) = ?")
             params.append(site_id)
         if tenant_id is not None:
             clauses.append("e.tenant_id = ?")
@@ -78214,6 +78215,32 @@ def _list_payroll_by_period(
             row for row in rows
             if row and _record_matches_workforce_scope(row, workforce_scope)
         ]
+    finally:
+        conn.close()
+
+
+def _available_payroll_periods(tenant_id: int | None, site_id: int | None = None) -> list[str]:
+    """Return distinct payroll periods available for tenant and site scope."""
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "payroll"):
+            return []
+        clauses = []
+        params = []
+        if tenant_id is not None:
+            clauses.append("tenant_id = ?")
+            params.append(tenant_id)
+        if site_id is not None:
+            clauses.append("COALESCE(site_id, branch_id) = ?")
+            params.append(site_id)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        cur = conn.execute(
+            f"SELECT DISTINCT period FROM payroll {where} ORDER BY period DESC LIMIT 12",
+            tuple(params),
+        )
+        return [str(row[0]) for row in cur.fetchall() if row and row[0]]
+    except Exception:
+        return []
     finally:
         conn.close()
 
@@ -103776,7 +103803,16 @@ def admin_bp() -> Blueprint:
         if not review_period and tenant_id:
             conn = _db_connect()
             try:
-                if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='payroll_setup_configuration_revisions'").fetchone():
+                if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='payroll'").fetchone():
+                    latest_p = conn.execute(
+                        "SELECT period FROM payroll WHERE tenant_id=?"
+                        + (" AND COALESCE(site_id, branch_id)=?" if selected_project else "")
+                        + " ORDER BY period DESC LIMIT 1",
+                        (tenant_id, selected_project["id"]) if selected_project else (tenant_id,),
+                    ).fetchone()
+                    if latest_p and latest_p[0]:
+                        review_period = latest_p[0]
+                if not review_period and conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='payroll_setup_configuration_revisions'").fetchone():
                     latest = conn.execute(
                         "SELECT period FROM payroll_setup_configuration_revisions WHERE tenant_id=?"
                         + (" AND site_id=?" if selected_project else "")

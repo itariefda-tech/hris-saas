@@ -58,6 +58,8 @@
   let currentSearch = '';
   let isLoading = false;
   let lastEvaluatedData = null;
+  let readinessPage = 1;
+  const readinessPageSize = 10;
 
   function getSiteId() {
     const ws = document.getElementById('payrollWorkspace');
@@ -425,7 +427,17 @@
       );
     }
 
+    const pageMsg = document.getElementById('pdReadinessPageMessage');
+    const btnPrev = document.getElementById('pdReadinessPrev');
+    const btnNext = document.getElementById('pdReadinessNext');
+    const indicator = document.getElementById('pdReadinessPageIndicator');
+
     if (!filtered.length) {
+      if (pageMsg) pageMsg.textContent = 'Tidak ada data karyawan yang cocok dengan filter.';
+      if (btnPrev) btnPrev.disabled = true;
+      if (btnNext) btnNext.disabled = true;
+      if (indicator) indicator.textContent = 'Halaman 1 / 1';
+
       if (currentFilter === 'blocked') {
         tableBody.innerHTML = `
           <tr>
@@ -468,7 +480,23 @@
       return;
     }
 
-    const rows = filtered.map(emp => {
+    // Pagination calculations (10 rows per page)
+    const totalItems = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(totalItems / readinessPageSize));
+    if (readinessPage > totalPages) readinessPage = totalPages;
+    if (readinessPage < 1) readinessPage = 1;
+    const startIndex = (readinessPage - 1) * readinessPageSize;
+    const endIndex = Math.min(startIndex + readinessPageSize, totalItems);
+    const pageItems = filtered.slice(startIndex, endIndex);
+
+    if (pageMsg) {
+      pageMsg.textContent = `Menampilkan ${startIndex + 1}–${endIndex} dari ${totalItems} karyawan (${totalPages} halaman).`;
+    }
+    if (btnPrev) btnPrev.disabled = (readinessPage <= 1);
+    if (btnNext) btnNext.disabled = (readinessPage >= totalPages);
+    if (indicator) indicator.textContent = `Halaman ${readinessPage} / ${totalPages}`;
+
+    const rows = pageItems.map(emp => {
       const isNetReady = emp.is_ready;
       const isGrossReady = emp.gross_ready;
 
@@ -679,6 +707,7 @@
 
   function setReadinessFilter(filterKey) {
     currentFilter = filterKey;
+    readinessPage = 1;
     updateActiveFilterTab(filterKey);
     if (summaryHint) {
       if (currentFilter === 'blocked') {
@@ -727,7 +756,23 @@
 
   searchInput?.addEventListener('input', e => {
     currentSearch = e.target.value.trim();
+    readinessPage = 1;
     renderTable();
+  });
+
+  // Pagination buttons (10 rows per page)
+  document.getElementById('pdReadinessPrev')?.addEventListener('click', () => {
+    if (readinessPage > 1) {
+      readinessPage--;
+      renderTable();
+      document.getElementById('pdReadinessPanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+
+  document.getElementById('pdReadinessNext')?.addEventListener('click', () => {
+    readinessPage++;
+    renderTable();
+    document.getElementById('pdReadinessPanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
   // Table row click actions: "Buka Setup" -> Navigate to Tab 01 Setup Payroll (Scope Employee)

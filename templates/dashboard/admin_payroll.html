@@ -6,10 +6,11 @@
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/payroll_workspace.css') }}?v={{ boot_id|default('20261024_v8') }}_20261121_v6_tightspacing" />
 <link rel="stylesheet" href="{{ url_for('static', filename='css/payroll_pph21_setup.css') }}?v={{ boot_id|default('20261024_v8') }}_20261121_v6_tightspacing" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/project_matrix.css') }}?v={{ boot_id|default('') }}" />
 {% endblock %}
 
 {% block body %}
-<div id="payrollWorkspace" class="payroll-workspace" data-site-id="{{ payroll_selected_project.id if payroll_selected_project else '' }}" data-can-manage="{{ payroll_can_manage|default(false)|tojson }}" data-can-approve="{{ payroll_can_approve|default(false)|tojson }}">
+<div id="payrollWorkspace" class="payroll-workspace" data-site-id="{{ payroll_selected_project.id if payroll_selected_project else '' }}" data-can-manage="{{ payroll_can_manage|default(false)|tojson }}" data-can-approve="{{ payroll_can_approve|default(false)|tojson }}" data-review-period="{{ payroll_review_period }}">
 <div id="payrollAlert" class="alert info" role="status" aria-live="polite" style="display:none;" data-floating-feedback></div>
 {% from "dashboard/components/_project_scope_filter.html" import project_scope_filter %}
 
@@ -392,7 +393,7 @@
         </div>
       </div>
       <!-- Payroll Table in 1-Baris Straight Mode -->
-      <div id="payrollTable" class="table-wrap gmi-table payroll-table-wrap" data-view-mode="straight" tabindex="0" aria-label="Payroll records">
+      <div id="payrollTable" class="table-wrap gmi-table payroll-table-wrap" data-matrix-pan data-view-mode="straight" tabindex="0" aria-label="Payroll records">
         <table class="table payroll-summary-table employee-list-table" data-view-mode="straight" aria-label="Payroll records">
           <thead>
             <tr>
@@ -925,4 +926,5 @@ html[data-theme="light"] .payroll-advanced-box {
 </style>
 
 <script src="{{ url_for('static', filename='js/payroll_workspace.js', v='20261103-official-tax') }}"></script>
+<script src="{{ url_for('static', filename='js/project_matrix_pan.js') }}?v={{ boot_id|default('') }}"></script>
 {% endblock %}
