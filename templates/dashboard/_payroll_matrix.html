@@ -281,6 +281,16 @@
               </div>
             </div>
           </div>
+
+          <!-- 7. Button Modal Penjelasan Status Matrix ("!") -->
+          <div class="form-row form-row--btn" style="display:flex;flex-direction:column;justify-content:flex-end;align-items:center;">
+            <label class="label" style="opacity:0;pointer-events:none;margin-bottom:0;" aria-hidden="true">&nbsp;</label>
+            <div style="position:relative;width:38px;height:38px;">
+              <button type="button" class="btn secondary sm gmi-matrix-info-btn" id="btnGmiMatrixInfo" title="Penjelasan Cara Baca Status (BLOCKED, READY, WARNING)" aria-label="Penjelasan Cara Baca Status Matrix" aria-haspopup="dialog" aria-controls="gmiMatrixInfoModal" style="width:38px;height:38px;min-width:38px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;font-size:16px;font-weight:850;box-sizing:border-box;">
+                !
+              </button>
+            </div>
+          </div>
         </div>
 
         <!-- Action triggers & backward-compatibility elements without blocking filter grid -->
@@ -342,6 +352,177 @@
       <div id="gmiDetails" aria-live="polite" style="margin-top:16px;"></div>
     </div>
   </div>
+
+  <!-- MODAL PENJELASAN STATUS MATRIX (Executive Modal Standard) -->
+  <div class="modal gmi-matrix-info-modal" id="gmiMatrixInfoModal" aria-hidden="true" role="dialog" aria-labelledby="gmiMatrixInfoTitle">
+    <div class="modal-card gmi-matrix-info-modal-card">
+      <!-- Modal Header -->
+      <div class="exec-card__header exec-card__header--purple gmi-matrix-info-modal__header">
+        <div class="exec-card__title-wrap" style="display:flex;align-items:center;gap:12px;">
+          <div class="exec-card__icon exec-card__icon--purple" style="width:38px;height:38px;display:inline-flex;align-items:center;justify-content:center;border-radius:12px;background:linear-gradient(135deg, #8b5cf6, #7c3aed);color:#fff;font-weight:850;font-size:18px;box-shadow:0 4px 14px rgba(139,92,246,0.3);">
+            !
+          </div>
+          <div>
+            <h3 id="gmiMatrixInfoTitle" class="exec-card__title" style="margin:0;font-size:16px;">Panduan Cara Baca Status Matrix (Audit Upstream)</h3>
+            <p class="exec-card__subtitle" id="gmiMatrixInfoSubtitle" style="margin:2px 0 0;font-size:12px;">Pemeriksaan 8 parameter cutoff upstream sebelum proses payroll: memahami arti status BLOCKED, READY, dan WARNING.</p>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;margin-left:auto;">
+          <button type="button" class="payroll-profile-info-close" id="btnCloseGmiMatrixInfo" aria-label="Tutup penjelasan">×</button>
+        </div>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="modal-body gmi-matrix-info-modal__body" id="gmiMatrixInfoBody">
+        <!-- 1. Ringkasan Singkat & Peran Audit Upstream -->
+        <div style="padding:13px 16px;border-radius:12px;background:color-mix(in srgb, var(--accent) 8%, var(--panel));border:1px solid color-mix(in srgb, var(--accent) 25%, var(--border));font-size:12.5px;color:var(--text);line-height:1.5;">
+          <strong>Tentang Audit Matrix Upstream (ADR-005):</strong> Panel ini melakukan verifikasi data otomatis terhadap seluruh karyawan penempatan pada tanggal cutoff terpilih. Evaluasi ini menjamin bahwa seluruh data hulu (Presensi, Lembur, Penempatan, Pajak, dsb.) telah <strong>sah, lengkap, dan terkunci</strong> sebelum draf slip gaji dibuat.
+        </div>
+
+        <!-- 2. Tiga Status Kesiapan (BLOCKED, READY, WARNING) -->
+        <div>
+          <h4 style="margin:0 0 10px;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:var(--muted);">
+            3 Tingkat Status Kesiapan
+          </h4>
+          <div style="display:flex;flex-direction:column;gap:12px;">
+
+            <!-- BLOCKED Card -->
+            <div style="border:1.5px solid rgba(239, 68, 68, 0.4);border-radius:14px;background:color-mix(in srgb, rgba(239, 68, 68, 0.08) 100%, var(--panel));padding:14px 16px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;">
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span class="gmi-badge" data-status="BLOCKED" style="font-size:11.5px;padding:4px 10px;">BLOCKED</span>
+                  <strong style="font-size:13.5px;color:#ef4444;">Terblokir — Terdapat Kendala Mutlak</strong>
+                </div>
+                <span style="font-size:11px;font-weight:750;color:#ef4444;text-transform:uppercase;letter-spacing:0.03em;">Wajib Diselesaikan</span>
+              </div>
+              <p style="margin:0 0 8px;font-size:12.5px;color:var(--text);line-height:1.5;">
+                Data pada parameter ini <strong>belum lengkap, belum disetujui, belum dikunci, atau terdapat konflik data</strong> di modul hulu, sehingga sistem tidak dapat menghitung gaji secara akurat dan aman.
+              </p>
+              <ul style="margin:0;padding-left:18px;font-size:12px;color:var(--muted);line-height:1.55;">
+                <li><strong>Attendance:</strong> Timesheet cutoff belum berstatus <em>Approved</em> &amp; <em>Locked</em> di modul Presensi (ADR-005).</li>
+                <li><strong>Assignment:</strong> Data penempatan tidak ditemukan pada periode cutoff atau ada tumpang tindih (<em>overlap</em>).</li>
+                <li><strong>Compensation:</strong> Komponen gaji pokok belum dikonfigurasi untuk karyawan atau jabatannya.</li>
+                <li><strong>Tax / PPh 21:</strong> Terdapat pertentangan (<em>conflict</em>) PTKP antara Profil Payroll vs data Finance, atau NPWP/NIK tidak terdata.</li>
+                <li><strong>Bank:</strong> Rekening bank utama belum terdaftar atau belum diverifikasi.</li>
+              </ul>
+              <div style="margin-top:10px;padding:8px 12px;border-radius:8px;background:rgba(239, 68, 68, 0.12);font-size:11.5px;color:#ef4444;font-weight:600;">
+                Dampak: Karyawan berstatus BLOCKED tidak dapat diproses untuk Generate Slip Gaji Net Final resmi.
+              </div>
+            </div>
+
+            <!-- READY Card -->
+            <div style="border:1.5px solid rgba(16, 185, 129, 0.4);border-radius:14px;background:color-mix(in srgb, rgba(16, 185, 129, 0.08) 100%, var(--panel));padding:14px 16px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;">
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span class="gmi-badge" data-status="READY" style="font-size:11.5px;padding:4px 10px;">READY</span>
+                  <strong style="font-size:13.5px;color:#10b981;">Siap — Data Lengkap, Sah &amp; Terkunci</strong>
+                </div>
+                <span style="font-size:11px;font-weight:750;color:#10b981;text-transform:uppercase;letter-spacing:0.03em;">Lolos Validasi</span>
+              </div>
+              <p style="margin:0 0 8px;font-size:12.5px;color:var(--text);line-height:1.5;">
+                Seluruh data operasional pada parameter ini telah <strong>lolos validasi 100%, disetujui, dan terkunci resmi</strong> untuk periode cutoff terpilih.
+              </p>
+              <ul style="margin:0;padding-left:18px;font-size:12px;color:var(--muted);line-height:1.55;">
+                <li><strong>Attendance:</strong> Seluruh tanggal cutoff presensi harian final dan Timesheet terkunci (<em>Locked</em>).</li>
+                <li><strong>Overtime:</strong> Jam lembur resmi disetujui (<em>Approved</em>) dan periode lembur terkunci (atau lembur nihil).</li>
+                <li><strong>Assignment:</strong> Penempatan aktif tunggal dan sah di site penempatan.</li>
+                <li><strong>Tax &amp; BPJS:</strong> Setup PPh 21 resmi lengkap dan nomor kepesertaan BPJS valid.</li>
+              </ul>
+              <div style="margin-top:10px;padding:8px 12px;border-radius:8px;background:rgba(16, 185, 129, 0.12);font-size:11.5px;color:#10b981;font-weight:600;">
+                Dampak: Parameter siap digunakan sebagai dasar kalkulasi draf slip gaji resmi tanpa kendala.
+              </div>
+            </div>
+
+            <!-- WARNING Card -->
+            <div style="border:1.5px solid rgba(245, 158, 11, 0.4);border-radius:14px;background:color-mix(in srgb, rgba(245, 158, 11, 0.08) 100%, var(--panel));padding:14px 16px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;">
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span class="gmi-badge" data-status="WARNING" style="font-size:11.5px;padding:4px 10px;">WARNING</span>
+                  <strong style="font-size:13.5px;color:#f59e0b;">Peringatan — Perlu Review Kebijakan</strong>
+                </div>
+                <span style="font-size:11px;font-weight:750;color:#f59e0b;text-transform:uppercase;letter-spacing:0.03em;">Perhatian Khusus</span>
+              </div>
+              <p style="margin:0 0 8px;font-size:12.5px;color:var(--text);line-height:1.5;">
+                Data teknis tersedia dan tidak menghambat kalkulasi awal, namun terdapat <strong>kondisi khusus atau kebijakan pending</strong> yang memerlukan perhatian sebelum pengesahan / pembayaran gaji.
+              </p>
+              <ul style="margin:0;padding-left:18px;font-size:12px;color:var(--muted);line-height:1.55;">
+                <li><strong>Employment:</strong> Karyawan masuk (<em>Joiner</em>) atau keluar (<em>Leaver</em>) di tengah siklus cutoff sehingga memerlukan perhitungan prorata.</li>
+                <li><strong>Overtime:</strong> Masih ada pengajuan lembur yang berstatus draft/pending yang belum difinalisasi supervisor.</li>
+                <li><strong>Compensation:</strong> Nilai gaji pokok terbaca dari profil saat ini, namun versi kebijakan kompensasi bertanggal efektif belum disahkan (<em>policy pending</em>).</li>
+                <li><strong>Bank / BPJS:</strong> Rekening atau kepesertaan terdaftar, namun perlu konfirmasi metode pembayaran sebelum disbursement.</li>
+              </ul>
+              <div style="margin-top:10px;padding:8px 12px;border-radius:8px;background:rgba(245, 158, 11, 0.12);font-size:11.5px;color:#f59e0b;font-weight:600;">
+                Dampak: Draf gaji dapat dihitung secara estimasi, namun operator disarankan memverifikasi angka sebelum approval final.
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- 3. Rincian 8 Kolom Parameter Matrix -->
+        <div>
+          <h4 style="margin:0 0 10px;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:var(--muted);">
+            Daftar 8 Parameter Cutoff yang Di-Audit
+          </h4>
+          <div style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:10px;">
+            <div style="padding:10px 14px;border-radius:10px;border:1px solid var(--border);background:color-mix(in srgb, var(--panel) 70%, var(--border));">
+              <strong style="font-size:12px;color:var(--text);">1. Salary (Kompensasi)</strong>
+              <p style="margin:3px 0 0;font-size:11.5px;color:var(--muted);">Ketersediaan gaji pokok &amp; tunjangan tetap per jabatan / profil.</p>
+            </div>
+            <div style="padding:10px 14px;border-radius:10px;border:1px solid var(--border);background:color-mix(in srgb, var(--panel) 70%, var(--border));">
+              <strong style="font-size:12px;color:var(--text);">2. Assignment (Penempatan)</strong>
+              <p style="margin:3px 0 0;font-size:11.5px;color:var(--muted);">Penugasan aktif di Site tanpa gap atau tumpang tindih tanggal.</p>
+            </div>
+            <div style="padding:10px 14px;border-radius:10px;border:1px solid var(--border);background:color-mix(in srgb, var(--panel) 70%, var(--border));">
+              <strong style="font-size:12px;color:var(--text);">3. Attendance (Presensi)</strong>
+              <p style="margin:3px 0 0;font-size:11.5px;color:var(--muted);">Timesheet presensi harian cutoff berstatus Approved &amp; Locked.</p>
+            </div>
+            <div style="padding:10px 14px;border-radius:10px;border:1px solid var(--border);background:color-mix(in srgb, var(--panel) 70%, var(--border));">
+              <strong style="font-size:12px;color:var(--text);">4. OT (Overtime / Lembur)</strong>
+              <p style="margin:3px 0 0;font-size:11.5px;color:var(--muted);">Rekap lembur jam disetujui &amp; periode lembur terkunci sah.</p>
+            </div>
+            <div style="padding:10px 14px;border-radius:10px;border:1px solid var(--border);background:color-mix(in srgb, var(--panel) 70%, var(--border));">
+              <strong style="font-size:12px;color:var(--text);">5. BPJS (Kesehatan &amp; TK)</strong>
+              <p style="margin:3px 0 0;font-size:11.5px;color:var(--muted);">Kelengkapan nomor kepesertaan atau dasar pengecualian program.</p>
+            </div>
+            <div style="padding:10px 14px;border-radius:10px;border:1px solid var(--border);background:color-mix(in srgb, var(--panel) 70%, var(--border));">
+              <strong style="font-size:12px;color:var(--text);">6. Tax (PPh 21)</strong>
+              <p style="margin:3px 0 0;font-size:11.5px;color:var(--muted);">Kesesuaian PTKP awal tahun, NIK/NPWP, dan setup tarif resmi.</p>
+            </div>
+            <div style="padding:10px 14px;border-radius:10px;border:1px solid var(--border);background:color-mix(in srgb, var(--panel) 70%, var(--border));">
+              <strong style="font-size:12px;color:var(--text);">7. Bank (Rekening)</strong>
+              <p style="margin:3px 0 0;font-size:11.5px;color:var(--muted);">Nomor rekening bank utama terverifikasi untuk pembayaran transfer.</p>
+            </div>
+            <div style="padding:10px 14px;border-radius:10px;border:1px solid var(--border);background:color-mix(in srgb, var(--panel) 70%, var(--border));">
+              <strong style="font-size:12px;color:var(--text);">8. Payroll (Agregasi)</strong>
+              <p style="margin:3px 0 0;font-size:11.5px;color:var(--muted);">Agregasi kesiapan total: READY jika seluruh syarat mutlak terpenuhi.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. Panduan Langkah Penyelesaian Kendala -->
+        <div style="padding:13px 16px;border-radius:12px;background:color-mix(in srgb, var(--panel) 60%, var(--border));border:1px solid var(--border);">
+          <strong style="font-size:12.5px;color:var(--text);display:block;margin-bottom:6px;">Langkah Penyelesaian Kendala (Troubleshooting):</strong>
+          <ol style="margin:0;padding-left:18px;font-size:12px;color:var(--muted);line-height:1.55;">
+            <li>Gunakan filter <strong>Status Kesiapan &rarr; BLOCKED</strong> untuk memusatkan perhatian pada personil yang bermasalah.</li>
+            <li>Klik tombol <strong>"Lihat"</strong> di baris personil untuk melihat detail penyebab (<em>reason code</em>) dan snapshot payroll tersimpan.</li>
+            <li>Klik link <strong>"Buka workspace referensi"</strong> pada Technical Trace untuk langsung menuju ke modul yang bersangkutan (misal: Modul Presensi untuk melakukan lock Timesheet).</li>
+            <li>Setelah kendala di modul hulu diselesaikan dan dikunci, kembali ke panel ini dan klik tombol <strong>Refresh / Cek Ulang</strong>.</li>
+          </ol>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="modal-footer gmi-matrix-info-modal__footer" style="display:flex;align-items:center;justify-content:space-between;padding:14px 24px;border-top:1px solid var(--border);">
+        <div style="font-size:12px;color:var(--muted);">
+          Audit Upstream Presensi &amp; Snapshot Matrix · HRIS SaaS (ADR-005)
+        </div>
+        <button type="button" class="btn secondary sm" id="btnCloseGmiMatrixInfoFooter" style="height:34px;padding:0 16px;border-radius:8px;font-weight:700;">
+          Tutup
+        </button>
+      </div>
+    </div>
+  </div>
 </section>
-<script src="{{ url_for('static', filename='js/payroll_matrix.js', v='20261123-pagination-10') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_matrix.js', v='20261124-info-modal') }}" defer></script>
 <script src="{{ url_for('static', filename='js/payroll_generate_readiness.js', v='20261122-readiness-page') }}" defer></script>

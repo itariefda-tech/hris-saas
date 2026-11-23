@@ -8912,7 +8912,7 @@ html[data-theme="light"] .gmi-unified-filter-card {
 
 .gmi-unified-filter-grid {
   display: grid;
-  grid-template-columns: minmax(130px, 1.15fr) minmax(130px, 1.15fr) minmax(105px, 0.95fr) minmax(105px, 0.95fr) minmax(150px, 1.6fr) 38px;
+  grid-template-columns: minmax(130px, 1.15fr) minmax(130px, 1.15fr) minmax(105px, 0.95fr) minmax(105px, 0.95fr) minmax(150px, 1.6fr) 38px 38px;
   gap: 10px;
   align-items: flex-end;
   width: 100%;
@@ -9015,14 +9015,17 @@ html[data-theme="light"] .gmi-unified-filter-card {
 }
 
 .gmi-col-manage-btn,
+.gmi-matrix-info-btn,
 .gmi-page-btn {
   transition: all 0.18s ease;
 }
 
 .gmi-col-manage-btn:hover,
+.gmi-matrix-info-btn:hover,
 .gmi-page-btn:not(:disabled):hover {
   background: color-mix(in srgb, var(--accent) 15%, var(--panel));
   border-color: var(--accent);
+  color: var(--accent);
   transform: translateY(-1px);
 }
 
@@ -9170,4 +9173,90 @@ html[data-theme="dark"] .payroll-kpi-toggle-btn:not([data-state="off"]) .org-kpi
 html[data-theme="dark"] .payroll-kpi-toggle-btn[data-state="off"] {
   background: color-mix(in srgb, var(--panel) 85%, var(--border)) !important;
   border-color: color-mix(in srgb, var(--border) 80%, transparent) !important;
+}
+
+/* ── Audit Upstream Presensi Matrix Info Modal (Cara Baca Status) ── */
+.gmi-matrix-info-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1060;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  padding: 16px;
+  box-sizing: border-box;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.gmi-matrix-info-modal.show,
+.gmi-matrix-info-modal[aria-hidden="false"] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.gmi-matrix-info-modal .modal-card,
+.gmi-matrix-info-modal-card {
+  width: min(880px, calc(100vw - 32px)) !important;
+  max-width: min(880px, calc(100vw - 32px)) !important;
+  max-height: min(90vh, 880px) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  padding: 0 !important;
+  border-radius: 20px !important;
+  overflow: hidden !important;
+  border: 1px solid color-mix(in srgb, #8b5cf6 30%, var(--border)) !important;
+  background: var(--panel) !important;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35) !important;
+  transform: translateY(12px) scale(0.98);
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.gmi-matrix-info-modal.show .modal-card,
+.gmi-matrix-info-modal[aria-hidden="false"] .modal-card {
+  transform: translateY(0) scale(1);
+}
+
+html[data-theme="light"] .gmi-matrix-info-modal {
+  background: rgba(15, 23, 42, 0.45);
+}
+
+html[data-theme="light"] .gmi-matrix-info-modal .modal-card,
+html[data-theme="light"] .gmi-matrix-info-modal-card {
+  background: #ffffff !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.2) !important;
+}
+
+.gmi-matrix-info-modal__header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 16px 24px !important;
+  margin: 0 !important;
+  border-bottom: 1.5px solid rgba(139, 92, 246, 0.28) !important;
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.16) 0%, rgba(99, 102, 241, 0.22) 100%) !important;
+  gap: 16px !important;
+  box-sizing: border-box !important;
+}
+
+html[data-theme="light"] .gmi-matrix-info-modal__header {
+  background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%) !important;
+  border-bottom-color: #ddd6fe !important;
+}
+
+.gmi-matrix-info-modal__body {
+  padding: 20px 24px !important;
+  overflow-y: auto !important;
+  flex: 1 1 auto !important;
+  box-sizing: border-box !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 18px !important;
 }

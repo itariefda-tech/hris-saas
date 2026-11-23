@@ -241,6 +241,45 @@
 
   initColumnManager();
 
+  // ── Info Modal Handler (Button "!" Penjelasan Status Matrix) ──
+  function initMatrixInfoModal() {
+    const btnInfo = document.getElementById('btnGmiMatrixInfo');
+    const modal = document.getElementById('gmiMatrixInfoModal');
+    const btnClose = document.getElementById('btnCloseGmiMatrixInfo');
+    const btnCloseFooter = document.getElementById('btnCloseGmiMatrixInfoFooter');
+    if (!btnInfo || !modal) return;
+
+    function openModal() {
+      modal.classList.add('show');
+      modal.setAttribute('aria-hidden', 'false');
+      document.body.classList.add('modal-open');
+      if (btnClose) btnClose.focus();
+    }
+
+    function closeModal() {
+      modal.classList.remove('show');
+      modal.setAttribute('aria-hidden', 'true');
+      document.body.classList.remove('modal-open');
+      btnInfo.focus();
+    }
+
+    btnInfo.addEventListener('click', openModal);
+    btnClose?.addEventListener('click', closeModal);
+    btnCloseFooter?.addEventListener('click', closeModal);
+
+    modal.addEventListener('click', e => {
+      if (e.target === modal) closeModal();
+    });
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && modal.classList.contains('show')) {
+        closeModal();
+      }
+    });
+  }
+
+  initMatrixInfoModal();
+
   // ── Node Creation Helper ──
   const node = (tag, text, className) => {
     const el = document.createElement(tag);
