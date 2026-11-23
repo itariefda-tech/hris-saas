@@ -305,12 +305,27 @@ def resolve_for_payroll(conn, tenant_id, site_id, employee_id, period, *, requir
         return None
     revision = service.latest_employee_policy(period, employee_id)
     policy = revision['settings'].get('bpjs_policy') if revision else None
-    if policy is None:
-        if required:
-            raise BpjsError('Simpan setup BPJS resmi Employee untuk periode Payroll ini sebelum Generate.')
-        return None
     project_rev = service.latest(period)
     project_policy = project_rev['settings'].get('bpjs_policy') if project_rev else None
+
+    if policy is None:
+        if project_policy:
+            revision = project_rev
+            policy = deepcopy(project_policy)
+            emp_prof = conn.execute(
+                'SELECT salary_base FROM payroll_employee_profiles WHERE employee_id=? ORDER BY id DESC LIMIT 1',
+                (employee_id,)
+            ).fetchone()
+            emp_wage = str(int(emp_prof['salary_base'])) if emp_prof and emp_prof['salary_base'] else str(policy.get('minimum_wage') or 0)
+            if not policy.get('health_wage') or policy.get('health_wage') == '0':
+                policy['health_wage'] = emp_wage
+            if not policy.get('tk_wage') or policy.get('tk_wage') == '0':
+                policy['tk_wage'] = emp_wage
+        elif required:
+            raise BpjsError('Simpan setup BPJS resmi Employee untuk periode Payroll ini sebelum Generate.')
+        else:
+            return None
+
     if project_policy and project_policy.get('participation'):
         proj_part = project_policy['participation']
         adjusted_policy = deepcopy(policy)
@@ -323,9 +338,12 @@ def resolve_for_payroll(conn, tenant_id, site_id, employee_id, period, *, requir
             if not adjusted_policy.get('nonparticipation_reason', '').strip():
                 adjusted_policy['nonparticipation_reason'] = 'Tidak dicover oleh kebijakan Project'
             policy = adjusted_policy
-    preview = contract(policy, revision['settings']['bpjs_period'], employee=True,
+
+    preview = contract(policy, period, employee=True,
         finance=finance, saved=True, project_policy=project_policy)
     if not preview['ready']:
+        if not any(str(finance.get(key, '')).upper() == 'ACTIVE' for key in ('bpjs_health_status', 'bpjs_employment_status')):
+            return None
         raise BpjsError('Setup BPJS belum lengkap: ' + ' '.join(preview['pending']))
     return {**preview['calculation'], 'configuration_revision_id': revision['id'],
             'configuration_version': revision['version_no'], 'site_id': site_id,

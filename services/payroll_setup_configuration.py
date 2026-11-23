@@ -221,6 +221,10 @@ class SetupConfigurationService:
         row = self.conn.execute('''SELECT * FROM payroll_setup_configuration_revisions
             WHERE tenant_id=? AND site_id=? AND period=? ORDER BY version_no DESC LIMIT 1''',
             (self.tenant_id, self.site_id, period)).fetchone()
+        if not row:
+            row = self.conn.execute('''SELECT * FROM payroll_setup_configuration_revisions
+                WHERE tenant_id=? AND site_id=? AND period<=? ORDER BY period DESC, version_no DESC LIMIT 1''',
+                (self.tenant_id, self.site_id, period)).fetchone()
         return self._read(row) if row else None
 
     def _employee_scope(self, employee_id, period):
@@ -250,6 +254,11 @@ class SetupConfigurationService:
             WHERE tenant_id=? AND site_id=? AND employee_id=? AND period=?
             ORDER BY version_no DESC LIMIT 1''',
             (self.tenant_id, self.site_id, employee_id, period)).fetchone()
+        if not row:
+            row = self.conn.execute('''SELECT * FROM payroll_setup_employee_policy_revisions
+                WHERE tenant_id=? AND site_id=? AND employee_id=? AND period<=?
+                ORDER BY period DESC, version_no DESC LIMIT 1''',
+                (self.tenant_id, self.site_id, employee_id, period)).fetchone()
         return self._read(row) if row else None
 
     def policy_contract(self, period, employee_id=None):

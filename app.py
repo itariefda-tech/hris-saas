@@ -10671,6 +10671,27 @@ def create_app() -> Flask:
                 absent_rate = float(fallback.get("potongan_absen_rate") or default_absent)
 
             if salary_base <= 0:
+                # Fallback to peer assignment in the same site / position (e.g. fellow site employees)
+                conn_peer = _db_connect()
+                try:
+                    peer_row = conn_peer.execute("""
+                        SELECT p.salary_base, p.potongan_telat_rate, p.potongan_absen_rate
+                        FROM assignments a
+                        JOIN payroll_employee_profiles p ON p.employee_id = a.employee_id
+                        WHERE a.site_id = ? AND a.tenant_id = ? AND p.salary_base > 0
+                        ORDER BY (CASE WHEN a.position_id = ? THEN 0 ELSE 1 END), p.id DESC
+                        LIMIT 1
+                    """, (site_id, tenant_id, emp.get("position_id"))).fetchone()
+                    if peer_row and float(peer_row["salary_base"] or 0) > 0:
+                        salary_base = float(peer_row["salary_base"])
+                        if peer_row["potongan_telat_rate"]:
+                            late_rate = float(peer_row["potongan_telat_rate"])
+                        if peer_row["potongan_absen_rate"]:
+                            absent_rate = float(peer_row["potongan_absen_rate"])
+                finally:
+                    conn_peer.close()
+
+            if salary_base <= 0:
                 errors.append({
                     "email": emp_email,
                     "name": emp.get("name"),
@@ -10691,7 +10712,7 @@ def create_app() -> Flask:
                     actor=user,
                     project_site_id=site_id,
                 )
-                rec = _get_payroll_by_employee_period(emp_email, period)
+                rec = _get_payroll_by_id(payroll_id) or _get_payroll_by_employee_period(emp_email, period)
                 if rec:
                     records.append(rec)
             except Exception as err:
@@ -12331,10 +12352,11 @@ def create_app() -> Flask:
         data = _get_json()
         try:
             potongan_lain = float(data.get("potongan_lain", 0) or 0)
+            loan = float(data.get("loan") or data.get("potongan_pinjaman") or 0)
             tunjangan = float(data.get("tunjangan", 0) or 0)
         except (TypeError, ValueError):
             return jsonify(ok=False, message="Nominal update payroll tidak valid."), 400
-        if not all(math.isfinite(v) and v >= 0 for v in (potongan_lain, tunjangan)):
+        if not all(math.isfinite(v) and v >= 0 for v in (potongan_lain, tunjangan, loan)):
             return jsonify(ok=False, message="Nominal payroll tidak boleh minus."), 400
         record = _get_payroll_by_id(payroll_id)
         if not record:
@@ -12351,7 +12373,7 @@ def create_app() -> Flask:
         if (record.get("status") or "").lower() == "approved":
             return jsonify(ok=False, message="Payroll approved tidak dapat diubah."), 400
         try:
-            updated = _update_payroll_adjustments(payroll_id, potongan_lain, tunjangan)
+            updated = _update_payroll_adjustments(payroll_id, potongan_lain, tunjangan, loan=loan)
         except ValueError as exc:
             return jsonify(
                 ok=False,
@@ -78726,6 +78748,7 @@ def _update_payroll_adjustments(
     payroll_id: int,
     potongan_lain: float,
     tunjangan: float,
+    loan: float = 0.0,
 ) -> dict | None:
     conn = _db_connect()
     try:
@@ -78737,8 +78760,12 @@ def _update_payroll_adjustments(
             raise ValueError("payroll_not_editable")
         _validate_payroll_snapshot_authority(conn, record)
         breakdown = update_payroll_breakdown_adjustments(
-            loads_breakdown(record["breakdown_json"]), potongan_lain, tunjangan,
+            loads_breakdown(record["breakdown_json"]), potongan_lain, tunjangan, loan=loan,
         )
+        current_deductions = loads_breakdown(record["deduction_json"]) or {}
+        if loan > 0 or "loan" in current_deductions:
+            current_deductions["loan"] = loan
+        current_deductions["period_adjustment"] = potongan_lain
         # Persist all projections atomically so detail, reports and mobile agree.
         conn.execute(
             """UPDATE payroll SET potongan_lain = ?, tunjangan = ?, total_gaji = ?,
@@ -78747,7 +78774,7 @@ def _update_payroll_adjustments(
                WHERE id = ? AND status = 'draft'""",
             (potongan_lain, tunjangan, breakdown["net"],
              dumps_breakdown({"period_adjustment": tunjangan}),
-             dumps_breakdown({"period_adjustment": potongan_lain}),
+             dumps_breakdown(current_deductions),
              dumps_breakdown(breakdown["bpjs"]), dumps_breakdown(breakdown["tax"]),
              dumps_breakdown(breakdown["thr"]), dumps_breakdown(breakdown["overtime"]),
              dumps_breakdown(breakdown), _now_ts(), payroll_id),

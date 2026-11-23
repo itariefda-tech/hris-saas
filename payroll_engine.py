@@ -69,6 +69,10 @@ def calculate_attendance_deductions(attendance_summary: dict[str, Any], config: 
 
 def calculate_allowances(config: dict[str, Any]) -> dict[str, Any]:
     items = config.get("allowances") if isinstance(config.get("allowances"), dict) else {}
+    items = dict(items)
+    medical_val = _number(config.get("medical") or config.get("tunjangan_kesehatan") or items.get("medical"))
+    if medical_val > 0:
+        items["medical"] = medical_val
     total = sum(_number(value) for value in items.values())
     total += _number(config.get("tunjangan"))
     return {"items": items, "total": total}
@@ -316,18 +320,19 @@ def run_payroll_engine(employee: dict[str, Any], attendance_summary: dict[str, A
     }
 
 
-def update_payroll_breakdown_adjustments(breakdown: dict[str, Any] | None, potongan_lain: float, tunjangan: float) -> dict[str, Any]:
+def update_payroll_breakdown_adjustments(breakdown: dict[str, Any] | None, potongan_lain: float, tunjangan: float, loan: float = 0.0) -> dict[str, Any]:
     """Recalculate all dependent amounts using the original, server-owned inputs."""
-    if any(not math.isfinite(float(v)) or float(v) < 0 for v in (potongan_lain, tunjangan)):
+    if any(not math.isfinite(float(v)) or float(v) < 0 for v in (potongan_lain, tunjangan, loan)):
         raise ValueError("invalid_payroll_adjustment")
     inputs = deepcopy((breakdown or {}).get("calculation_inputs"))
     if not isinstance(inputs, dict) or not all(isinstance(inputs.get(k), dict) for k in ("employee", "attendance_summary", "config")):
         raise ValueError("payroll_input_snapshot_required_regenerate_draft")
     config = inputs["config"]
     # Existing detail fields replace totals, not individual profile components.
-    config.update(allowances={}, deductions={}, tunjangan=float(tunjangan), potongan_lain=float(potongan_lain))
+    deductions = {"loan": float(loan)} if float(loan) > 0 else {}
+    config.update(allowances={}, deductions=deductions, tunjangan=float(tunjangan), potongan_lain=float(potongan_lain))
     updated = run_payroll_engine(inputs["employee"], inputs["attendance_summary"], config)["breakdown"]
-    updated["adjustment"] = {"kind": "period_total_override", "tunjangan": float(tunjangan), "potongan_lain": float(potongan_lain)}
+    updated["adjustment"] = {"kind": "period_total_override", "tunjangan": float(tunjangan), "potongan_lain": float(potongan_lain), "loan": float(loan)}
     return updated
 
 

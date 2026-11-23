@@ -8110,31 +8110,31 @@ html[data-theme="light"] .payroll-readiness-modal__footer {
 
 /* --- Filter Toolbar & Capsule Pills --- */
 .pd-readiness-toolbar {
-  padding: 16px 20px !important;
-  border-radius: 18px !important;
-  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
-  background: color-mix(in srgb, var(--panel) 94%, var(--accent) 3%) !important;
-  margin-bottom: 20px !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  margin-bottom: 16px !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  flex-wrap: wrap !important;
-  gap: 16px !important;
-  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.03) !important;
+  flex-wrap: nowrap !important;
+  gap: 12px !important;
+  box-shadow: none !important;
 }
 
 html[data-theme="light"] .pd-readiness-toolbar {
-  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
-  border-color: rgba(226, 232, 240, 0.95) !important;
-  box-shadow: 0 3px 12px rgba(148, 163, 184, 0.1) !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
 .pd-readiness-toolbar__left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  flex: 1 1 auto;
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  flex-wrap: nowrap !important;
+  flex: 1 1 auto !important;
 }
 
 /* Capsule segmented control container */

@@ -2006,6 +2006,10 @@
 
 
 
+      ['Pinjaman / Koperasi', deductions.loan ?? deductions.custom?.items?.loan ?? record.potongan_pinjaman ?? 0, true],
+
+
+
       ['Allowances', breakdown.allowances?.total ?? record.tunjangan, true],
 
 
@@ -2187,6 +2191,28 @@
 
 
 
+    const bdown = payrollBreakdown(record);
+
+    const bDeductions = bdown.deductions || {};
+
+    let parsedDeductions = {};
+
+    try {
+
+      if (typeof record.deduction_json === 'string') parsedDeductions = JSON.parse(record.deduction_json || '{}');
+
+      else if (typeof record.deduction_json === 'object') parsedDeductions = record.deduction_json || {};
+
+    } catch (_) {}
+
+    const loanVal = Number(record.potongan_pinjaman ?? bDeductions.loan ?? parsedDeductions.loan ?? bDeductions.custom?.items?.loan ?? 0);
+
+    const calcLoanElem = document.getElementById('calcLoanDeduction');
+
+    if (calcLoanElem) calcLoanElem.textContent = `Rp ${formatNumber(loanVal)}`;
+
+
+
     document.getElementById('calcAllowances').textContent = `Rp ${formatNumber(Number(record.tunjangan || 0) + Number(payrollBreakdown(record).tax?.tax_allowance || 0))}`;
 
 
@@ -2200,6 +2226,12 @@
 
 
       document.getElementById('editOtherDeductions').value = Number(record.potongan_lain || 0);
+
+
+
+      const editLoanElem = document.getElementById('editLoanDeduction');
+
+      if (editLoanElem) editLoanElem.value = loanVal;
 
 
 
@@ -2227,7 +2259,7 @@
 
 
 
-    ['btnSavePayroll', 'editOtherDeductions', 'editAllowances'].forEach(id => {
+    ['btnSavePayroll', 'editOtherDeductions', 'editLoanDeduction', 'editAllowances'].forEach(id => {
 
 
 
@@ -2715,6 +2747,14 @@
 
 
         potongan_lain: parseFloat(document.getElementById('editOtherDeductions').value || '0'),
+
+
+
+        loan: parseFloat(document.getElementById('editLoanDeduction')?.value || '0'),
+
+
+
+        potongan_pinjaman: parseFloat(document.getElementById('editLoanDeduction')?.value || '0'),
 
 
 

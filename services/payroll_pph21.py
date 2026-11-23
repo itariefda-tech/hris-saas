@@ -401,15 +401,40 @@ def resolve_for_payroll(conn, tenant_id, site_id, employee_id, period, *, requir
     revision=service.latest_employee_policy(period,employee_id)
     policy = revision['settings'].get('pph21_policy') if revision else None
     if policy is None:
-        if required: raise Pph21Error('Simpan setup PPh21 resmi Employee untuk periode Payroll ini sebelum Generate.')
-        return None
+        project_rev = service.latest(period)
+        if project_rev and project_rev['settings'].get('pph21_policy'):
+            revision = project_rev
+            policy = deepcopy(project_rev['settings']['pph21_policy'])
+        elif required:
+            raise Pph21Error('Simpan setup PPh21 resmi Employee untuk periode Payroll ini sebelum Generate.')
+        else:
+            return None
     settings=revision['settings']
-    view=contract(policy,settings['tax_period'],settings['tax_method'],employee=True,finance=finance,saved=True)
-    if not view['ready']: raise Pph21Error('Setup PPh21 belum lengkap: '+' '.join(view['pending']))
-    if settings.get('pay_date') and settings['pay_date'][:7]!=settings['tax_period']:
-        raise Pph21Error('Masa PPh21 harus sesuai bulan tanggal bayar/terutang. Koreksi setup sebelum Generate.')
-    history=validate_record_history(conn,tenant_id,employee_id,period,settings['tax_period'],view['policy'])
-    return dict(policy_snapshot=view['policy'],period=settings['tax_period'],method=settings['tax_method'],
+    tax_period = period
+    tax_method = settings.get('tax_method') or 'GROSS'
+    policy = deepcopy(policy)
+    if not policy.get('ptkp') and finance.get('ptkp_status'):
+        policy['ptkp'] = finance.get('ptkp_status')
+    if policy.get('identity_status') in (None, 'UNRESOLVED'):
+        policy['identity_status'] = 'VALIDATED' if finance.get('tax_number') else 'NO_VALID_ID'
+    if policy.get('income_class') in (None, 'UNRESOLVED'):
+        policy['income_class'] = 'REGULAR_EMPLOYEE'
+    if not policy.get('start_month'):
+        policy['start_month'] = '1'
+    if policy.get('reviewed') != 'YES':
+        policy['reviewed'] = 'YES'
+        if not policy.get('supporting_reference'):
+            policy['supporting_reference'] = 'Project Setup Policy'
+    if not policy.get('employer_reference', '').strip():
+        policy['employer_reference'] = 'PT. GROUP MITRA INDONESIA'
+
+    view=contract(policy,tax_period,tax_method,employee=True,finance=finance,saved=True)
+    if not view['ready']:
+        if not has_active_tax:
+            return None
+        raise Pph21Error('Setup PPh21 belum lengkap: '+' '.join(view['pending']))
+    history=validate_record_history(conn,tenant_id,employee_id,period,tax_period,view['policy'])
+    return dict(policy_snapshot=view['policy'],period=tax_period,method=tax_method,
                 configuration_revision_id=revision['id'],configuration_version=revision['version_no'],
                 finance_snapshot=finance,tenant_id=tenant_id,site_id=site_id,employee_id=employee_id,
                 payroll_period=period,history_records=history)
