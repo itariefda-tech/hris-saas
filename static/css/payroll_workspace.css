@@ -3139,7 +3139,21 @@ html[data-theme="light"] #payrollDetailModal .modal-title {
 
   display: flex;
 
-  justify-content: flex-end;
+  justify-content: center;
+
+}
+
+#payrollDetailModal .modal-footer .btn-row {
+
+  display: flex;
+
+  justify-content: center;
+
+  align-items: center;
+
+  gap: 12px;
+
+  width: 100%;
 
 }
 
@@ -3454,6 +3468,10 @@ html[data-theme="light"] .payroll-detail-kpi {
 .payroll-detail-kpi--red::before { background: linear-gradient(90deg, #ef4444, #f87171); }
 
 .payroll-detail-kpi--purple::before { background: linear-gradient(90deg, #8b5cf6, #a78bfa); }
+
+.payroll-detail-kpi--blue::before { background: linear-gradient(90deg, #3b82f6, #60a5fa); }
+
+.payroll-detail-kpi--cyan::before { background: linear-gradient(90deg, #06b6d4, #22d3ee); }
 
 .payroll-detail-kpi__label {
 
@@ -8114,7 +8132,7 @@ html[data-theme="light"] .payroll-readiness-modal__footer {
   border-radius: 0 !important;
   border: none !important;
   background: transparent !important;
-  margin-bottom: 16px !important;
+  margin-bottom: 10px !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
@@ -8883,7 +8901,7 @@ html[data-theme="dark"] .payroll-workspace .pd-kpi-pill--purple { background: rg
   background: color-mix(in srgb, var(--panel) 94%, var(--accent) 3%);
   box-shadow: 0 3px 14px rgba(0, 0, 0, 0.04);
   box-sizing: border-box;
-  margin-bottom: 16px;
+  margin-bottom: 10px;
 }
 
 html[data-theme="light"] .gmi-unified-filter-card {
@@ -8894,17 +8912,19 @@ html[data-theme="light"] .gmi-unified-filter-card {
 
 .gmi-unified-filter-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px 14px;
+  grid-template-columns: minmax(130px, 1.15fr) minmax(130px, 1.15fr) minmax(105px, 0.95fr) minmax(105px, 0.95fr) minmax(150px, 1.6fr) 38px;
+  gap: 10px;
+  align-items: flex-end;
+  width: 100%;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1080px) {
   .gmi-unified-filter-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 600px) {
   .gmi-unified-filter-grid {
     grid-template-columns: 1fr;
   }

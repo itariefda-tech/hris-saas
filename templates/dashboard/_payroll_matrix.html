@@ -61,7 +61,7 @@
       </div>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
         <span class="exec-badge-pill exec-badge-pill--blue" id="pdReadinessOverallBadge">Memeriksa Kesiapan…</span>
-        <span class="exec-badge-pill exec-badge-pill--green" style="font-size:11px;">1 Pintu Eksekusi</span>
+        <span class="exec-badge-pill exec-badge-pill--purple" id="pdReadinessHeaderEvaluatedBadge" style="font-size:11px;">Evaluasi: —</span>
       </div>
     </header>
 
@@ -119,13 +119,10 @@
           </button>
         </div>
       </div>
-      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
-        <div class="pd-readiness-summary-hint" id="pdReadinessSummaryHint">
-          Menampilkan karyawan yang belum siap generate Net final beserta alasan kendalanya.
-        </div>
-        <div style="font-size:11.5px;color:var(--muted);" id="pdReadinessFooterEvaluatedAt">
-          Evaluasi otomatis berdasarkan data absensi, timesheet, lembur, dan policy resmi.
-        </div>
+      <!-- Hidden elements for script backward compatibility (Space removed so table rises directly below toolbar) -->
+      <div style="display:none !important;" aria-hidden="true">
+        <span id="pdReadinessSummaryHint"></span>
+        <span id="pdReadinessFooterEvaluatedAt"></span>
       </div>
 
       <!-- Table Karyawan & Penjelasan Kesiapan Generate (Merged from Modal) -->
@@ -186,8 +183,8 @@
     </header>
 
     <div class="exec-card__body" style="padding:22px 24px;">
-      <!-- ── Unified Audit Matrix Filter Toolbar (Single Consolidated Card) ── -->
-      <form id="gmiFilter" class="gmi-unified-filter-card" data-cutoff-scheme="{{ payroll_selected_project.payroll_cutoff_scheme if payroll_selected_project else 'MID_MONTH' }}" data-site-id="{{ payroll_selected_project.id if payroll_selected_project else '' }}">
+      <!-- ── Unified Audit Matrix Filter Toolbar (Single Consolidated 1-Row Card) ── -->
+      <form id="gmiFilter" class="gmi-unified-filter-card" data-cutoff-scheme="{{ payroll_selected_project.payroll_cutoff_scheme if payroll_selected_project else 'MID_MONTH' }}" data-site-id="{{ payroll_selected_project.id if payroll_selected_project else '' }}" style="margin-bottom:12px;">
         <input type="hidden" name="site_id" value="{{ payroll_selected_project.id if payroll_selected_project else '' }}">
         
         <div class="gmi-unified-filter-grid">
@@ -195,8 +192,8 @@
           <div class="form-row">
             <label class="label" for="gmiPeriodMonth">Periode (Bulan/Tahun)</label>
             <input class="input" id="gmiPeriodMonth" type="month" name="period_month" required>
-            <div id="gmiCalculatedCutoffInfo" style="font-size:11px;color:var(--muted);margin-top:3px;display:flex;align-items:center;gap:4px;">
-              <span>Rentang Cutoff:</span>
+            <div id="gmiCalculatedCutoffInfo" style="font-size:10.5px;color:var(--muted);margin-top:2px;display:flex;align-items:center;gap:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+              <span>Cutoff:</span>
               <strong id="gmiCutoffText" style="color:var(--text);font-weight:600;">—</strong>
             </div>
           </div>
@@ -234,6 +231,36 @@
               <option value="BLOCKED">BLOCKED</option>
             </select>
           </div>
+
+          <!-- 5. Pencarian Employee (Disamping Button Column Management) -->
+          <div class="form-row">
+            <label class="label" for="gmiSearch">Pencarian Employee</label>
+            <div class="gmi-search-wrapper" style="position:relative;display:flex;align-items:center;width:100%;">
+              <svg class="gmi-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none;">
+                <circle cx="11" cy="11" r="8"/>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              <input class="input sm gmi-search-input" id="gmiSearch" form="gmiFilter" name="search" maxlength="100" placeholder="Nama, NIK, ID…" style="height:38px;width:100%;padding:0 10px 0 32px;border-radius:10px;font-size:12.5px;border:1.5px solid var(--border);background:var(--panel);color:var(--text);box-sizing:border-box;">
+            </div>
+          </div>
+
+          <!-- 6. Button Column Management (Sejajar dalam 1 row) -->
+          <div class="form-row form-row--btn" style="display:flex;flex-direction:column;justify-content:flex-end;align-items:center;">
+            <label class="label" style="opacity:0;pointer-events:none;margin-bottom:0;" aria-hidden="true">&nbsp;</label>
+            <div class="gmi-col-manage-wrapper" style="position:relative;width:38px;height:38px;">
+              <button type="button" class="btn secondary sm gmi-col-manage-btn" id="btnManageGmiCols" title="Atur Visibilitas Kolom" aria-label="Atur Kolom" aria-haspopup="true" aria-expanded="false" style="width:38px;height:38px;min-width:38px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;box-sizing:border-box;">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7m0-18H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7m0-18v18"/>
+                </svg>
+              </button>
+              <div class="gmi-col-popover" id="gmiColPopover" style="display:none;position:absolute;right:0;top:calc(100% + 6px);background:var(--panel);border:1px solid var(--border);border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,0.14);padding:14px 16px;min-width:220px;z-index:99;">
+                <div style="font-size:11px;font-weight:750;text-transform:uppercase;color:var(--muted);letter-spacing:0.05em;margin-bottom:10px;border-bottom:1px solid var(--border);padding-bottom:6px;">
+                  Visibilitas Kolom
+                </div>
+                <div class="gmi-col-checklist" id="gmiColChecklist" style="display:flex;flex-direction:column;gap:8px;font-size:12.5px;"></div>
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- Action triggers & backward-compatibility elements without blocking filter grid -->
@@ -247,35 +274,8 @@
         </div>
       </form>
 
-      <!-- ── Table Toolbar with Employee Search & Manage Column Button ── -->
-      <div class="gmi-table-toolbar" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:18px 0 10px;">
-        <div style="font-size:12.5px;color:var(--muted);" id="gmiTableCounter">
-          Menampilkan baris hasil pemeriksaan upstream audit matrix.
-        </div>
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-          <!-- Pencarian Employee (Disamping Tombol Manage Column) -->
-          <div class="gmi-search-wrapper" style="position:relative;display:inline-flex;align-items:center;">
-            <svg class="gmi-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="position:absolute;left:12px;color:var(--muted);pointer-events:none;">
-              <circle cx="11" cy="11" r="8"/>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
-            </svg>
-            <input class="input sm gmi-search-input" id="gmiSearch" form="gmiFilter" name="search" maxlength="100" placeholder="Cari nama, NIK, atau ID…" style="height:36px;width:240px;padding:0 12px 0 34px;border-radius:10px;font-size:13px;border:1.5px solid var(--border);background:var(--panel);color:var(--text);">
-          </div>
-          <div class="gmi-col-manage-wrapper" style="position:relative;">
-            <button type="button" class="btn secondary sm gmi-col-manage-btn" id="btnManageGmiCols" title="Atur Visibilitas Kolom" aria-label="Atur Kolom" aria-haspopup="true" aria-expanded="false" style="width:36px;height:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7m0-18H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7m0-18v18"/>
-              </svg>
-            </button>
-          <div class="gmi-col-popover" id="gmiColPopover" style="display:none;position:absolute;right:0;top:calc(100% + 6px);background:var(--panel);border:1px solid var(--border);border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,0.14);padding:14px 16px;min-width:220px;z-index:99;">
-            <div style="font-size:11px;font-weight:750;text-transform:uppercase;color:var(--muted);letter-spacing:0.05em;margin-bottom:10px;border-bottom:1px solid var(--border);padding-bottom:6px;">
-              Visibilitas Kolom
-            </div>
-            <div class="gmi-col-checklist" id="gmiColChecklist" style="display:flex;flex-direction:column;gap:8px;font-size:12.5px;"></div>
-          </div>
-        </div>
-      </div>
-    </div>
+      <!-- Sembunyikan label text info halaman agar tabel langsung naik ke atas tanpa space kosong -->
+      <div style="display:none !important;" id="gmiTableCounter" aria-hidden="true"></div>
 
       <!-- ── Table Matrix (with Position column included) ── -->
       <div class="project-table-wrap gmi-table-wrap" tabindex="0" aria-label="Readiness Employee" style="border-radius:14px;border:1px solid var(--border);overflow-x:auto;">

@@ -2192,8 +2192,31 @@
 
 
     const bdown = payrollBreakdown(record);
-
     const bDeductions = bdown.deductions || {};
+    const bOvertime = bdown.overtime || {};
+
+    const otHours = Number(record.overtime_hours ?? bOvertime.hours ?? 0);
+    const otRate = Number(record.overtime_rate ?? bOvertime.rate ?? 0);
+    const otDutyDays = Number(record.overtime_duty_days ?? record.overtime_duty_count ?? bOvertime.duty_days ?? (record.overtime_days || 0));
+    const otDutyRate = Number(record.overtime_duty_rate ?? bOvertime.duty_rate ?? (otDutyDays > 0 && bOvertime.amount ? Math.round(bOvertime.amount / otDutyDays) : 0));
+
+    const otHoursElem = document.getElementById('detailOvertimeHours');
+    if (otHoursElem) {
+      otHoursElem.textContent = otHours > 0 ? `${otHours} Jam` : (otRate > 0 ? `Rp ${formatNumber(otRate)}/jam` : '0 Jam');
+    }
+    const otHoursSub = document.getElementById('detailOvertimeHoursSub');
+    if (otHoursSub) {
+      otHoursSub.textContent = otRate > 0 ? `Rate: Rp ${formatNumber(otRate)}/jam` : 'Jam Disetujui';
+    }
+
+    const otDutyElem = document.getElementById('detailOvertimeDuty');
+    if (otDutyElem) {
+      otDutyElem.textContent = otDutyDays > 0 ? `${otDutyDays} Hari / Tugas` : (otDutyRate > 0 ? `Rp ${formatNumber(otDutyRate)}` : '0 Hari');
+    }
+    const otDutySub = document.getElementById('detailOvertimeDutySub');
+    if (otDutySub) {
+      otDutySub.textContent = otDutyRate > 0 ? `Rate: Rp ${formatNumber(otDutyRate)}` : 'Dinas / Hari Lembur';
+    }
 
     let parsedDeductions = {};
 

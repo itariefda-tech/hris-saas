@@ -527,6 +527,16 @@
                 <strong class="payroll-detail-kpi__value" id="detailLeaveDays">-</strong>
                 <span class="payroll-detail-kpi__sub">Cuti Disetujui</span>
               </div>
+              <div class="payroll-detail-kpi payroll-detail-kpi--blue">
+                <span class="payroll-detail-kpi__label">Overtime /hour</span>
+                <strong class="payroll-detail-kpi__value" id="detailOvertimeHours">-</strong>
+                <span class="payroll-detail-kpi__sub" id="detailOvertimeHoursSub">Jam Lembur</span>
+              </div>
+              <div class="payroll-detail-kpi payroll-detail-kpi--cyan">
+                <span class="payroll-detail-kpi__label">Overtime /duty</span>
+                <strong class="payroll-detail-kpi__value" id="detailOvertimeDuty">-</strong>
+                <span class="payroll-detail-kpi__sub" id="detailOvertimeDutySub">Tugas / Dinas Lembur</span>
+              </div>
             </div>
           </div>
 
@@ -571,19 +581,19 @@
                 <span id="calcTotalSalary"><strong>-</strong></span>
               </div>
             </div>
-            <div class="form-grid" style="margin-top:1.25rem;">
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 1.15rem;">
               <div class="field-group">
-                <label for="editOtherDeductions">Other Deductions (Rp)</label>
-                <input type="number" id="editOtherDeductions" class="input" min="0" value="0">
+                <label for="editOtherDeductions" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Other Deductions (Rp)</label>
+                <input type="number" id="editOtherDeductions" class="input" min="0" value="0" style="height:38px;border-radius:10px;">
               </div>
               <div class="field-group">
-                <label for="editLoanDeduction">Pinjaman / Koperasi (Rp)</label>
-                <input type="number" id="editLoanDeduction" class="input" min="0" value="0">
+                <label for="editLoanDeduction" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Pinjaman / Koperasi (Rp)</label>
+                <input type="number" id="editLoanDeduction" class="input" min="0" value="0" style="height:38px;border-radius:10px;">
               </div>
-              <div class="field-group">
-                <label for="editAllowances">Allowances (Rp)</label>
-                <input type="number" id="editAllowances" class="input" min="0" value="0">
-              </div>
+            </div>
+            <div class="field-group" style="margin-top: 0.75rem;">
+              <label for="editAllowances" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Allowances (Rp)</label>
+              <input type="number" id="editAllowances" class="input" min="0" value="0" style="height:38px;border-radius:10px;">
             </div>
           </div>
         </div>
@@ -605,11 +615,11 @@
         </div>
       </div>
     </div>
-    <div class="modal-footer">
-      <div class="btn-row">
-        <button class="btn secondary" type="button" id="btnCloseDetail">Close</button>
-        <button class="btn secondary" type="button" id="btnSavePayroll">Save</button>
-        <button class="btn primary" type="button" id="btnApprovePayroll">Approve</button>
+    <div class="modal-footer" style="display:flex;justify-content:center;align-items:center;">
+      <div class="btn-row" style="display:flex;justify-content:center;align-items:center;gap:12px;width:100%;">
+        <button class="btn secondary" type="button" id="btnCloseDetail" style="min-width:100px;">Close</button>
+        <button class="btn secondary" type="button" id="btnSavePayroll" style="min-width:100px;">Save</button>
+        <button class="btn primary" type="button" id="btnApprovePayroll" style="min-width:100px;">Approve</button>
       </div>
     </div>
   </div>

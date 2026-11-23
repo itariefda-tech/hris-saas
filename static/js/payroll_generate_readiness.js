@@ -132,7 +132,7 @@
     if (btnExecuteBatchGenerate) btnExecuteBatchGenerate.disabled = true;
     if (btnRun) {
       btnRun.disabled = true;
-      btnRun.innerHTML = `<span class="spinner" style="width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;animation:spin 0.75s linear infinite;margin-right:6px;"></span> Memeriksa…`;
+      btnRun.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="animation:spin 0.75s linear infinite;"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>`;
     }
     if (overallBadge && !targetEmployeeId) {
       overallBadge.textContent = 'Memeriksa Kesiapan…';
@@ -181,7 +181,7 @@
       isLoading = false;
       if (btnRun) {
         btnRun.disabled = false;
-        btnRun.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:4px;"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg> Cek Ulang Kesiapan`;
+        btnRun.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>`;
       }
     }
   }
@@ -363,7 +363,17 @@
     // Set Active Segmented Tab Button
     updateActiveFilterTab(currentFilter);
 
-    // Footer timestamp
+    // Header badge evaluated date (Format: DD/MM/YYYY)
+    const headerEvaluatedBadge = document.getElementById('pdReadinessHeaderEvaluatedBadge');
+    if (headerEvaluatedBadge) {
+      const dt = data.evaluated_at ? new Date(data.evaluated_at) : new Date();
+      const d = String(dt.getDate()).padStart(2, '0');
+      const m = String(dt.getMonth() + 1).padStart(2, '0');
+      const y = dt.getFullYear();
+      headerEvaluatedBadge.textContent = `Evaluasi: ${d}/${m}/${y}`;
+    }
+
+    // Footer timestamp (compat fallback)
     if (footerEvaluatedAt && data.evaluated_at) {
       const dt = new Date(data.evaluated_at);
       footerEvaluatedAt.textContent = `Terakhir dievaluasi: ${dt.toLocaleDateString('id-ID')} ${dt.toLocaleTimeString('id-ID')}`;
