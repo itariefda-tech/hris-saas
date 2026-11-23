@@ -78228,14 +78228,14 @@ def _available_payroll_periods(tenant_id: int | None, site_id: int | None = None
         clauses = []
         params = []
         if tenant_id is not None:
-            clauses.append("tenant_id = ?")
+            clauses.append("e.tenant_id = ?")
             params.append(tenant_id)
         if site_id is not None:
-            clauses.append("COALESCE(site_id, branch_id) = ?")
+            clauses.append("COALESCE(p.site_id, p.branch_id) = ?")
             params.append(site_id)
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         cur = conn.execute(
-            f"SELECT DISTINCT period FROM payroll {where} ORDER BY period DESC LIMIT 12",
+            f"SELECT DISTINCT p.period FROM payroll p LEFT JOIN employees e ON p.employee_id = e.id {where} ORDER BY p.period DESC LIMIT 12",
             tuple(params),
         )
         return [str(row[0]) for row in cur.fetchall() if row and row[0]]
@@ -103805,9 +103805,9 @@ def admin_bp() -> Blueprint:
             try:
                 if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='payroll'").fetchone():
                     latest_p = conn.execute(
-                        "SELECT period FROM payroll WHERE tenant_id=?"
-                        + (" AND COALESCE(site_id, branch_id)=?" if selected_project else "")
-                        + " ORDER BY period DESC LIMIT 1",
+                        "SELECT p.period FROM payroll p LEFT JOIN employees e ON p.employee_id = e.id WHERE e.tenant_id=?"
+                        + (" AND COALESCE(p.site_id, p.branch_id)=?" if selected_project else "")
+                        + " ORDER BY p.period DESC LIMIT 1",
                         (tenant_id, selected_project["id"]) if selected_project else (tenant_id,),
                     ).fetchone()
                     if latest_p and latest_p[0]:
