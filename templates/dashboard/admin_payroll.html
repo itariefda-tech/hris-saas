@@ -272,101 +272,175 @@
             </div>
             <div class="form-row payroll-filter-field-wrap">
               <label class="label">&nbsp;</label>
-              <div class="employee-filter-shell payroll-filter-shell" id="payrollFilterShell" data-payroll-filter>
-                <button class="btn secondary employee-filter-trigger employee-icon-btn payroll-filter-trigger" id="btnTogglePayrollFilter" type="button" aria-expanded="false" aria-controls="payrollFilterPanel" aria-label="Buka filter" title="Filter Payroll">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
-                  </svg>
-                  <span class="employee-filter-count payroll-filter-count" id="payrollFilterCount" aria-label="filter aktif" hidden>0</span>
-                </button>
-                <div class="employee-filter-panel payroll-filter-panel" id="payrollFilterPanel" role="dialog" aria-label="Filter Payroll Records" hidden>
-                  <div class="employee-filter-panel-header">
-                    <div class="employee-filter-panel-header-main">
-                      <span class="employee-filter-panel-title">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                          <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
-                        </svg>
-                        Filter Records
-                        <span class="employee-filter-panel-badge" id="payrollFilterBadge" hidden>0</span>
-                      </span>
-                      <div class="employee-filter-panel-header-actions">
-                        <button class="employee-filter-panel-reset" id="btnResetPayrollFilter" type="button" aria-label="Reset filter" title="Reset filter">
-                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"></path><polyline points="3 3 3 9 9 9"></polyline></svg>
-                        </button>
-                        <button class="employee-filter-panel-apply" id="btnApplyPayrollFilter" type="button">Apply</button>
+              <div style="display:inline-flex;align-items:center;gap:8px;">
+                <div class="employee-filter-shell payroll-filter-shell" id="payrollFilterShell" data-payroll-filter>
+                  <button class="btn secondary employee-filter-trigger employee-icon-btn payroll-filter-trigger" id="btnTogglePayrollFilter" type="button" aria-expanded="false" aria-controls="payrollFilterPanel" aria-label="Buka filter" title="Filter Payroll">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+                    </svg>
+                    <span class="employee-filter-count payroll-filter-count" id="payrollFilterCount" aria-label="filter aktif" hidden>0</span>
+                  </button>
+                  <div class="employee-filter-panel payroll-filter-panel" id="payrollFilterPanel" role="dialog" aria-label="Filter Payroll Records" hidden>
+                    <div class="employee-filter-panel-header">
+                      <div class="employee-filter-panel-header-main">
+                        <span class="employee-filter-panel-title">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+                          </svg>
+                          Filter Records
+                          <span class="employee-filter-panel-badge" id="payrollFilterBadge" hidden>0</span>
+                        </span>
+                        <div class="employee-filter-panel-header-actions">
+                          <button class="employee-filter-panel-reset" id="btnResetPayrollFilter" type="button" aria-label="Reset filter" title="Reset filter">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"></path><polyline points="3 3 3 9 9 9"></polyline></svg>
+                          </button>
+                          <button class="employee-filter-panel-apply" id="btnApplyPayrollFilter" type="button">Apply</button>
+                        </div>
+                      </div>
+                      <button type="button" class="employee-filter-panel-close" id="btnClosePayrollFilter" aria-label="Tutup filter panel">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                      </button>
+                    </div>
+                    <div class="employee-filter-panel-body">
+                      <div class="employee-filter-field">
+                        <span class="employee-filter-field__label">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                          Status Slip
+                        </span>
+                        <select class="input" id="statusSelect" data-payroll-filter-control>
+                          <option value="">Semua Status</option>
+                          <option value="draft">Draft</option>
+                          <option value="approved">Approved</option>
+                        </select>
+                      </div>
+                      <div class="employee-filter-field">
+                        <span class="employee-filter-field__label">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+                          Kelompok Pegawai
+                        </span>
+                        <select class="input" id="workforceScopeSelect" data-payroll-filter-control>
+                          <option value="all">Semua Pegawai</option>
+                          <option value="customer">Penempatan Client</option>
+                          <option value="internal_ho">Internal Head Office</option>
+                        </select>
+                      </div>
+                      {% if not payroll_selected_project %}
+                      <div class="employee-filter-field">
+                        <span class="employee-filter-field__label">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg>
+                          Client
+                        </span>
+                        <select class="input" id="clientSelect" data-payroll-filter-control>
+                          <option value="">Semua Client</option>
+                        </select>
+                      </div>
+                      {% endif %}
+                      <div class="employee-filter-field">
+                        <span class="employee-filter-field__label">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"></rect><line x1="12" y1="8" x2="12" y2="16"></line><line x1="8" y1="12" x2="16" y2="12"></line></svg>
+                          Skema Gaji
+                        </span>
+                        <select class="input" id="schemeFilterSelect" data-payroll-filter-control>
+                          <option value="">Semua Skema</option>
+                          <option value="PRORATED_ATTENDANCE">Prorated Attendance</option>
+                          <option value="FULL_MONTHLY_DEDUCTION">Full Monthly Deduction</option>
+                        </select>
+                      </div>
+                      <div class="employee-filter-field">
+                        <span class="employee-filter-field__label">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                          Siklus Cutoff
+                        </span>
+                        <select class="input" id="scheduleFilterSelect" data-payroll-filter-control>
+                          <option value="">Semua Siklus</option>
+                          <option value="MONTH_END">Akhir Bulan (1–Akhir)</option>
+                          <option value="MID_MONTH">Tengah Bulan (16–15)</option>
+                        </select>
+                      </div>
+                      <div class="employee-filter-field">
+                        <span class="employee-filter-field__label">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                          Sumber Kalkulasi
+                        </span>
+                        <select class="input" id="sourceFilterSelect" data-payroll-filter-control>
+                          <option value="">Semua Sumber</option>
+                          <option value="approved_timesheet_and_overtime">Canonical Timesheet + Overtime</option>
+                          <option value="work_plan">Work Plan</option>
+                          <option value="legacy">Legacy Baseline</option>
+                        </select>
                       </div>
                     </div>
-                    <button type="button" class="employee-filter-panel-close" id="btnClosePayrollFilter" aria-label="Tutup filter panel">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                    </button>
                   </div>
-                  <div class="employee-filter-panel-body">
-                    <div class="employee-filter-field">
-                      <span class="employee-filter-field__label">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-                        Status Slip
-                      </span>
-                      <select class="input" id="statusSelect" data-payroll-filter-control>
-                        <option value="">Semua Status</option>
-                        <option value="draft">Draft</option>
-                        <option value="approved">Approved</option>
-                      </select>
+                </div>
+
+                <!-- Column Management Shell (Icon Button & Panel) -->
+                <div class="employee-filter-shell payroll-col-manager-shell" id="payrollColManagerShell">
+                  <button class="btn secondary employee-filter-trigger employee-icon-btn payroll-filter-trigger" id="btnToggleColManager" type="button" aria-expanded="false" aria-controls="payrollColManagerPanel" aria-label="Manajemen Kolom" title="Manajemen Kolom">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                      <line x1="9" y1="3" x2="9" y2="21"></line>
+                      <line x1="15" y1="3" x2="15" y2="21"></line>
+                    </svg>
+                  </button>
+                  <div class="employee-filter-panel payroll-col-manager-panel" id="payrollColManagerPanel" role="dialog" aria-label="Manajemen Kolom Payroll" hidden>
+                    <div class="employee-filter-panel-header">
+                      <div class="employee-filter-panel-header-main">
+                        <span class="employee-filter-panel-title">
+                          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                            <line x1="9" y1="3" x2="9" y2="21"></line>
+                            <line x1="15" y1="3" x2="15" y2="21"></line>
+                          </svg>
+                          Tampilan Kolom
+                        </span>
+                      </div>
+                      <button type="button" class="employee-filter-panel-close" id="btnCloseColManager" aria-label="Tutup panel kolom">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                      </button>
                     </div>
-                    <div class="employee-filter-field">
-                      <span class="employee-filter-field__label">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
-                        Kelompok Pegawai
-                      </span>
-                      <select class="input" id="workforceScopeSelect" data-payroll-filter-control>
-                        <option value="all">Semua Pegawai</option>
-                        <option value="customer">Penempatan Client</option>
-                        <option value="internal_ho">Internal Head Office</option>
-                      </select>
-                    </div>
-                    {% if not payroll_selected_project %}
-                    <div class="employee-filter-field">
-                      <span class="employee-filter-field__label">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg>
-                        Client
-                      </span>
-                      <select class="input" id="clientSelect" data-payroll-filter-control>
-                        <option value="">Semua Client</option>
-                      </select>
-                    </div>
-                    {% endif %}
-                    <div class="employee-filter-field">
-                      <span class="employee-filter-field__label">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"></rect><line x1="12" y1="8" x2="12" y2="16"></line><line x1="8" y1="12" x2="16" y2="12"></line></svg>
-                        Skema Gaji
-                      </span>
-                      <select class="input" id="schemeFilterSelect" data-payroll-filter-control>
-                        <option value="">Semua Skema</option>
-                        <option value="PRORATED_ATTENDANCE">Prorated Attendance</option>
-                        <option value="FULL_MONTHLY_DEDUCTION">Full Monthly Deduction</option>
-                      </select>
-                    </div>
-                    <div class="employee-filter-field">
-                      <span class="employee-filter-field__label">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-                        Siklus Cutoff
-                      </span>
-                      <select class="input" id="scheduleFilterSelect" data-payroll-filter-control>
-                        <option value="">Semua Siklus</option>
-                        <option value="MONTH_END">Akhir Bulan (1–Akhir)</option>
-                        <option value="MID_MONTH">Tengah Bulan (16–15)</option>
-                      </select>
-                    </div>
-                    <div class="employee-filter-field">
-                      <span class="employee-filter-field__label">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-                        Sumber Kalkulasi
-                      </span>
-                      <select class="input" id="sourceFilterSelect" data-payroll-filter-control>
-                        <option value="">Semua Sumber</option>
-                        <option value="approved_timesheet_and_overtime">Canonical Timesheet + Overtime</option>
-                        <option value="work_plan">Work Plan</option>
-                        <option value="legacy">Legacy Baseline</option>
-                      </select>
+                    <div class="payroll-col-manager-body" style="padding:14px;max-height:360px;overflow-y:auto;">
+                      <div style="display:flex;gap:8px;margin-bottom:12px;">
+                        <button type="button" class="btn small secondary" id="btnColShowAll" style="flex:1;font-size:11px;padding:4px 8px;">Tampilkan Semua</button>
+                        <button type="button" class="btn small secondary" id="btnColResetDefault" style="flex:1;font-size:11px;padding:4px 8px;">Default</button>
+                      </div>
+                      <div class="col-toggle-group">
+                        <div class="col-toggle-group__title">Pegawai</div>
+                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-nip" checked> NIP</label>
+                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-jabatan" checked> Jabatan</label>
+                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-rekening" checked> No Rekening</label>
+                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-site" checked> Site / Penempatan</label>
+                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-periode" checked> Periode</label>
+                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-skema" checked> Skema &amp; Sumber</label>
+                      </div>
+                      <div class="col-toggle-group">
+                        <div class="col-toggle-group__title">Identitas &amp; Pajak</div>
+                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-npwp" checked> NPWP</label>
+                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-ptkp" checked> Status (PTKP)</label>
+                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-tier-pph" checked> Tier PPh</label>
+                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-ump" checked> UMP / UMK 2026</label>
+                      </div>
+                      <div class="col-toggle-group">
+                        <div class="col-toggle-group__title">Gaji Pokok &amp; Kehadiran</div>
+                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-base-salary" checked> Base Salary</label>
+                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-hk" checked> Jadwal &amp; Kehadiran</label>
+                      </div>
+                      <div class="col-toggle-group">
+                        <div class="col-toggle-group__title">Tunjangan</div>
+                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-tunjangan-detail" checked> Rincian Tunjangan</label>
+                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-total-tunjangan" checked> Total Tunjangan</label>
+                      </div>
+                      <div class="col-toggle-group">
+                        <div class="col-toggle-group__title">Lembur &amp; Gross</div>
+                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-gross" checked> Gross Salary</label>
+                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-overtime" checked> Overtime</label>
+                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-gross-ot" checked> Gross after OT</label>
+                      </div>
+                      <div class="col-toggle-group">
+                        <div class="col-toggle-group__title">Potongan</div>
+                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-potongan-detail" checked> Rincian Potongan</label>
+                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-pph21" checked> PPh 21 &amp; Tax Rate</label>
+                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-total-potongan" checked> Total Potongan</label>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -399,72 +473,75 @@
             <tr>
               <th rowspan="2" class="col-freeze-no">No</th>
               <th rowspan="2" class="col-freeze-name">Employee</th>
-              <th rowspan="2">Site / Penempatan</th>
-              <th rowspan="2">Periode</th>
-              <th rowspan="2">Periode Absensi</th>
-              <th rowspan="2">Skema &amp; Sumber</th>
-              <th colspan="4" class="text-center th-group-tax">Identitas &amp; Pajak (Masterdata F–I)</th>
-              <th colspan="5" class="text-center th-group-base">Gaji Pokok &amp; Kehadiran (Masterdata J–N)</th>
-              <th colspan="13" class="text-center th-group-allowance">Tunjangan / Allowances (Masterdata O–AC)</th>
-              <th rowspan="2" class="text-right th-group-gross">Gross Salary<br><span class="th-formula-badge">11 = 1 + 10 (AD)</span></th>
-              <th colspan="3" class="text-center th-group-overtime">Overtime / Lembur (Masterdata AE–AG)</th>
-              <th rowspan="2" class="text-right th-group-gross-ot">Gross after OT<br><span class="th-formula-badge">15 = 11 + 14 (AH)</span></th>
-              <th colspan="14" class="text-center th-group-deduction">Potongan / DEDUCTION (Masterdata AI–AV)</th>
-              <th rowspan="2" class="text-right th-group-net">Salary Net<br><span class="th-formula-badge">23 = 15 - 22 (AW)</span></th>
-              <th rowspan="2" class="text-center">Status</th>
-              <th rowspan="2" class="col-freeze-action text-right">Aksi</th>
+              <th rowspan="2" class="col-nip">NIP</th>
+              <th rowspan="2" class="col-jabatan">Jabatan</th>
+              <th rowspan="2" class="col-rekening">No Rekening</th>
+              <th rowspan="2" class="col-site">Site / Penempatan</th>
+              <th rowspan="2" class="col-periode">Periode</th>
+              <th rowspan="2" class="col-periode">Periode Absensi</th>
+              <th rowspan="2" class="col-skema">Skema &amp; Sumber</th>
+              <th colspan="4" class="text-center th-group-tax col-grp-tax">Identitas &amp; Pajak</th>
+              <th colspan="5" class="text-center th-group-base col-grp-base">Gaji Pokok &amp; Kehadiran</th>
+              <th colspan="14" class="text-center th-group-allowance col-grp-allowance">Tunjangan / Allowances</th>
+              <th rowspan="2" class="text-right th-group-gross col-gross">Gross Salary</th>
+              <th colspan="3" class="text-center th-group-overtime col-grp-overtime">Overtime / Lembur</th>
+              <th rowspan="2" class="text-right th-group-gross-ot col-gross-ot">Gross after OT</th>
+              <th colspan="14" class="text-center th-group-deduction col-grp-deduction">Potongan / Deduction</th>
+              <th rowspan="2" class="text-right th-group-net col-salary-net">Salary Net</th>
+              <th rowspan="2" class="text-center col-status">Status</th>
+              <th rowspan="2" class="col-freeze-action text-center">Aksi</th>
             </tr>
             <tr>
-              <!-- Identitas & Pajak F-I -->
-              <th>NPWP<br><span class="th-sub-code">F</span></th>
-              <th>Status<br><span class="th-sub-code">G</span></th>
-              <th>Tier PPh<br><span class="th-sub-code">H</span></th>
-              <th class="text-right th-col-ump" title="Nilai patokan hanya untuk dilihat tidak untuk dihitung (pajangan)">UMP / UMK 2026<br><span class="th-sub-code">I (Pajangan)</span></th>
-              <!-- Gaji Pokok & Kehadiran J-N -->
-              <th class="text-right">Base Salary<br><span class="th-formula-badge">1 (J)</span></th>
-              <th class="text-center">Schedule<br><span class="th-formula-badge">2 (K)</span></th>
-              <th class="text-center">Working Day<br><span class="th-formula-badge">3 (L)</span></th>
-              <th class="text-center">Absen<br><span class="th-formula-badge">4 (M)</span></th>
-              <th class="text-center">Project Schedule<br><span class="th-formula-badge">5 (N)</span></th>
-              <!-- Tunjangan O-AC -->
-              <th class="text-right">FIX OT<br><span class="th-formula-badge">6 (O)</span></th>
-              <th class="text-right">Title<br><span class="th-formula-badge">7 (P)</span></th>
-              <th class="text-right">Daily<br><span class="th-formula-badge">8 (Q)</span></th>
-              <th class="text-right">Shift Allowance<br><span class="th-formula-badge">9 (R)</span></th>
-              <th class="text-right">Transport<br><span class="th-formula-badge">10 (S)</span></th>
-              <th class="text-right">Lain-lain<br><span class="th-formula-badge">11 (T)</span></th>
-              <th class="text-right">JKK JKM<br><span class="th-sub-code">U (6.24%)</span></th>
-              <th class="text-right">JHT Prsh<br><span class="th-sub-code">V</span></th>
-              <th class="text-right">JP Prsh<br><span class="th-sub-code">W</span></th>
-              <th class="text-right">BPJS Kes Prsh<br><span class="th-sub-code">X (4%)</span></th>
-              <th class="text-right">Medical Claim<br><span class="th-sub-code">Y (22)</span></th>
-              <th class="text-right">THR<br><span class="th-sub-code">AA (23)</span></th>
-              <th class="text-right">Less Salary<br><span class="th-formula-badge">AB (9)</span></th>
-              <th class="text-right">Total Tunjangan<br><span class="th-formula-badge">AC (10)</span></th>
-              <!-- Overtime AE-AG -->
-              <th class="text-center">Jam/Hari OT<br><span class="th-formula-badge">12 (AE)</span></th>
-              <th class="text-right">Corp Rate<br><span class="th-formula-badge">13 (AF)</span></th>
-              <th class="text-right">Overtime Amount<br><span class="th-formula-badge">14 (AG)</span></th>
-              <!-- Potongan AI-AV -->
-              <th class="text-right">Loan<br><span class="th-formula-badge">16 (AI)</span></th>
-              <th class="text-right">Reg<br><span class="th-formula-badge">17 (AJ)</span></th>
-              <th class="text-right">Wagely<br><span class="th-sub-code">AK</span></th>
-              <th class="text-right">Pot. THR<br><span class="th-sub-code">AL (33)</span></th>
-              <th class="text-right">Deduction<br><span class="th-formula-badge">18 (AM)</span></th>
-              <th class="text-right">Pot Absen<br><span class="th-sub-code">AN (35)</span></th>
-              <th class="text-right">Jamsostek Prsh<br><span class="th-sub-code">AO (4.24%)</span></th>
-              <th class="text-right">Jamsostek Karyawan<br><span class="th-formula-badge">AP (2%)</span></th>
-              <th class="text-right">BPJS Kes Prsh<br><span class="th-sub-code">AQ (4%)</span></th>
-              <th class="text-right">BPJS Kes Karyawan<br><span class="th-sub-code">AR (1%)</span></th>
-              <th class="text-right">Gross Tax<br><span class="th-sub-code">AS</span></th>
-              <th class="text-center">TAX RATE<br><span class="th-sub-code">AT</span></th>
-              <th class="text-right">PPh 21<br><span class="th-formula-badge">21 (AU)</span></th>
-              <th class="text-right">Total Potongan<br><span class="th-formula-badge">22 (AV)</span></th>
+              <!-- Identitas & Pajak -->
+              <th class="col-npwp">NPWP</th>
+              <th class="col-ptkp">Status (PTKP)</th>
+              <th class="col-tier-pph">Tier PPh</th>
+              <th class="text-right th-col-ump col-ump" title="Nilai patokan hanya untuk dilihat tidak untuk dihitung">UMP / UMK 2026</th>
+              <!-- Gaji Pokok & Kehadiran -->
+              <th class="text-right col-base-salary">Base Salary</th>
+              <th class="text-center col-hk">Schedule</th>
+              <th class="text-center col-hk">Working Day</th>
+              <th class="text-center col-hk">Absen</th>
+              <th class="text-center col-hk">Project Schedule</th>
+              <!-- Tunjangan -->
+              <th class="text-right col-tunjangan-detail">FIX OT</th>
+              <th class="text-right col-tunjangan-detail">Jabatan</th>
+              <th class="text-right col-tunjangan-detail">Harian</th>
+              <th class="text-right col-tunjangan-detail">Shift Allowance</th>
+              <th class="text-right col-tunjangan-detail">Transport</th>
+              <th class="text-right col-tunjangan-detail">Lain-lain</th>
+              <th class="text-right col-tunjangan-detail">JKK JKM</th>
+              <th class="text-right col-tunjangan-detail">JHT Prsh</th>
+              <th class="text-right col-tunjangan-detail">JP Prsh</th>
+              <th class="text-right col-tunjangan-detail">BPJS Kes Prsh</th>
+              <th class="text-right col-tunjangan-detail">Medical Claim</th>
+              <th class="text-right col-tunjangan-detail">THR</th>
+              <th class="text-right col-tunjangan-detail">Less Salary</th>
+              <th class="text-right col-total-tunjangan">Total Tunjangan</th>
+              <!-- Overtime -->
+              <th class="text-center col-overtime">Jam/Hari OT</th>
+              <th class="text-right col-overtime">Corp Rate</th>
+              <th class="text-right col-overtime">Overtime Amount</th>
+              <!-- Potongan -->
+              <th class="text-right col-potongan-detail">Loan</th>
+              <th class="text-right col-potongan-detail">Reg</th>
+              <th class="text-right col-potongan-detail">Wagely</th>
+              <th class="text-right col-potongan-detail">Pot. THR</th>
+              <th class="text-right col-potongan-detail">Deduction</th>
+              <th class="text-right col-potongan-detail">Pot Absen</th>
+              <th class="text-right col-potongan-detail">Jamsostek Prsh</th>
+              <th class="text-right col-potongan-detail">Jamsostek Karyawan</th>
+              <th class="text-right col-potongan-detail">BPJS Kes Prsh</th>
+              <th class="text-right col-potongan-detail">BPJS Kes Karyawan</th>
+              <th class="text-right col-potongan-detail">Gross Tax</th>
+              <th class="text-center col-potongan-detail">TAX RATE</th>
+              <th class="text-right col-pph21">PPh 21</th>
+              <th class="text-right col-total-potongan">Total Potongan</th>
             </tr>
           </thead>
           <tbody id="payrollRows">
             <tr>
-              <td colspan="51" class="muted text-center" style="padding:24px 16px;">
+              <td colspan="54" class="muted text-center" style="padding:24px 16px;">
                 <span class="spinner" aria-hidden="true"></span>
                 Select period to load payroll data...
               </td>

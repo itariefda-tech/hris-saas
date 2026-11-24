@@ -1218,7 +1218,7 @@
 
 
 
-    document.getElementById('payrollRows').innerHTML = '<tr><td colspan="51" class="muted text-center" style="padding:24px 16px;">Filter berubah. Tekan Load Payroll untuk memuat hasil.</td></tr>';
+    document.getElementById('payrollRows').innerHTML = '<tr><td colspan="54" class="muted text-center" style="padding:24px 16px;">Filter berubah. Tekan Load Payroll untuk memuat hasil.</td></tr>';
 
 
 
@@ -1362,7 +1362,7 @@
 
 
 
-    tbody.innerHTML = '<tr><td colspan="51" class="muted text-center" style="padding:24px 16px;"><span class="spinner"></span> Loading payroll data...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="54" class="muted text-center" style="padding:24px 16px;"><span class="spinner"></span> Loading payroll data...</td></tr>';
 
 
 
@@ -1407,7 +1407,7 @@
           }
           if (cachedPayrollRecords.length === 0 && avail.length > 0 && !avail.includes(period)) {
             const latestAvail = avail[0];
-            tbody.innerHTML = `<tr><td colspan="51" class="muted text-center" style="padding:28px 16px;">
+            tbody.innerHTML = `<tr><td colspan="54" class="muted text-center" style="padding:28px 16px;">
               <div style="display:flex;flex-direction:column;align-items:center;gap:10px;">
                 <span style="font-size:13px;color:var(--text);font-weight:600;">Belum ada data payroll tersimpan untuk periode <strong>${escapePayrollText(period)}</strong>.</span>
                 <span style="font-size:12px;color:var(--muted);">Ditemukan data tersimpan pada periode: <strong>${escapePayrollText(avail.join(', '))}</strong></span>
@@ -1435,7 +1435,7 @@
 
 
 
-          tbody.innerHTML = '<tr><td colspan="51" class="muted text-center" style="padding:24px 16px;">Failed to load payroll data</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="54" class="muted text-center" style="padding:24px 16px;">Failed to load payroll data</td></tr>';
 
 
 
@@ -1463,7 +1463,7 @@
 
 
 
-        tbody.innerHTML = '<tr><td colspan="51" class="muted text-center" style="padding:24px 16px;">Error loading payroll data</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="54" class="muted text-center" style="padding:24px 16px;">Error loading payroll data</td></tr>';
 
 
 
@@ -1672,7 +1672,7 @@
 
 
     if (!filtered || filtered.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="51" class="muted text-center" style="padding:24px 16px;">No payroll records found for this period</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="54" class="muted text-center" style="padding:24px 16px;">No payroll records found for this period</td></tr>';
       return;
     }
 
@@ -1753,92 +1753,91 @@
       return `
       <tr>
         <td class="col-freeze-no text-center">${index + 1}</td>
-        <td class="col-freeze-name">
-          <div class="payroll-straight-emp" title="${escapePayrollText(record.employee_email || '')}">
-            <strong class="payroll-emp-name">${escapePayrollText(record.employee_name || record.employee_email || '-')}</strong>
-            <span class="payroll-emp-sub">${escapePayrollText(record.employee_number ? ('NIP: ' + record.employee_number) : (record.employee_email || '-'))}${record.employee_job_title && record.employee_job_title !== '-' ? (' · ' + escapePayrollText(record.employee_job_title)) : ''}</span>
-            ${record.employee_bank_account ? `<span class="payroll-emp-bank">${escapePayrollText(record.employee_bank_name || 'Bank')}: ${escapePayrollText(record.employee_bank_account)}</span>` : ''}
-          </div>
+        <td class="col-freeze-name" title="${escapePayrollText(record.employee_name || record.employee_email || '')}">
+          <strong class="payroll-emp-name" style="white-space:nowrap;">${escapePayrollText(record.employee_name || record.employee_email || '-')}</strong>
         </td>
-        <td>
+        <td class="col-nip"><span class="payroll-code-text">${escapePayrollText(record.employee_number || '-')}</span></td>
+        <td class="col-jabatan"><span>${escapePayrollText(record.employee_job_title && record.employee_job_title !== '-' ? record.employee_job_title : '-')}</span></td>
+        <td class="col-rekening"><span>${escapePayrollText(record.employee_bank_account ? ((record.employee_bank_name ? record.employee_bank_name + ' - ' : '') + record.employee_bank_account) : '-')}</span></td>
+        <td class="col-site">
           <span class="payroll-site-tag">${escapePayrollText(record.site_name || '-')}</span>
         </td>
-        <td>${escapePayrollText(record.period || '-')}</td>
-        <td>
+        <td class="col-periode">${escapePayrollText(record.period || '-')}</td>
+        <td class="col-periode">
           <span class="payroll-period-dates">${escapePayrollText(record.period_start || '')} – ${escapePayrollText(record.period_end || '')}</span>
         </td>
-        <td>
+        <td class="col-skema">
           <div class="payroll-scheme-wrap">
             <span class="payroll-scheme-name">${record.payroll_scheme === 'FULL_MONTHLY_DEDUCTION' ? 'Full Monthly' : 'Prorated'}</span>
             <span class="payroll-source-badge" title="Official calculation source">${record.official_calculation_source === 'approved_timesheet_and_overtime' ? 'Canonical Timesheet + Overtime' : record.official_calculation_source === 'work_plan' ? 'Work Plan' : 'Legacy Baseline'}</span>
           </div>
         </td>
 
-        <!-- Identitas & Pajak F-I -->
-        <td><span class="payroll-code-text">${escapePayrollText(npwp)}</span></td>
-        <td class="text-center"><span class="payroll-tax-badge">${escapePayrollText(ptkp)}</span></td>
-        <td class="text-center"><span class="payroll-ter-badge">${escapePayrollText(tierPph)}</span></td>
-        <td class="text-right tabular-nums td-col-ump" title="Nilai patokan hanya untuk dilihat tidak untuk dihitung (pajangan)">${payrollMoney(umpUmk2026)}</td>
+        <!-- Identitas & Pajak -->
+        <td class="col-npwp"><span class="payroll-code-text">${escapePayrollText(npwp)}</span></td>
+        <td class="col-ptkp text-center"><span class="payroll-tax-badge">${escapePayrollText(ptkp)}</span></td>
+        <td class="col-tier-pph text-center"><span class="payroll-ter-badge">${escapePayrollText(tierPph)}</span></td>
+        <td class="col-ump text-right tabular-nums td-col-ump" title="Nilai patokan hanya untuk dilihat tidak untuk dihitung">${payrollMoney(umpUmk2026)}</td>
 
-        <!-- Gaji Pokok & Kehadiran J-N -->
-        <td class="text-right tabular-nums font-semibold">${payrollMoney(baseSalary)}</td>
-        <td class="text-center tabular-nums">${scheduleDays}</td>
-        <td class="text-center tabular-nums">${workingDays}</td>
-        <td class="text-center tabular-nums ${absentDays > 0 ? 'payroll-text-danger' : ''}">${absentDays}</td>
-        <td class="text-center tabular-nums">${projectScheduleDays}</td>
+        <!-- Gaji Pokok & Kehadiran -->
+        <td class="col-base-salary text-right tabular-nums font-semibold">${payrollMoney(baseSalary)}</td>
+        <td class="col-hk text-center tabular-nums">${scheduleDays}</td>
+        <td class="col-hk text-center tabular-nums">${workingDays}</td>
+        <td class="col-hk text-center tabular-nums ${absentDays > 0 ? 'payroll-text-danger' : ''}">${absentDays}</td>
+        <td class="col-hk text-center tabular-nums">${projectScheduleDays}</td>
 
-        <!-- Tunjangan / Allowances O-AC -->
-        <td class="text-right tabular-nums">${payrollMoney(fixOt)}</td>
-        <td class="text-right tabular-nums">${payrollMoney(titleAllowance)}</td>
-        <td class="text-right tabular-nums">${payrollMoney(dailyAllowance)}</td>
-        <td class="text-right tabular-nums">${payrollMoney(shiftAllowance)}</td>
-        <td class="text-right tabular-nums">${payrollMoney(transportAllowance)}</td>
-        <td class="text-right tabular-nums">${payrollMoney(otherAllowance)}</td>
-        <td class="text-right tabular-nums">${payrollMoney(jkkJkm)}</td>
-        <td class="text-right tabular-nums">${payrollMoney(jhtCompany)}</td>
-        <td class="text-right tabular-nums">${payrollMoney(jpCompany)}</td>
-        <td class="text-right tabular-nums">${payrollMoney(bpjsKesCompany)}</td>
-        <td class="text-right tabular-nums">${payrollMoney(medicalClaim)}</td>
-        <td class="text-right tabular-nums">${payrollMoney(thrAmount)}</td>
-        <td class="text-right tabular-nums">${payrollMoney(lessSalary)}</td>
-        <td class="text-right tabular-nums font-semibold" style="color:var(--text);">${payrollMoney(totalAllowances)}</td>
+        <!-- Tunjangan / Allowances -->
+        <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(fixOt)}</td>
+        <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(titleAllowance)}</td>
+        <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(dailyAllowance)}</td>
+        <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(shiftAllowance)}</td>
+        <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(transportAllowance)}</td>
+        <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(otherAllowance)}</td>
+        <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(jkkJkm)}</td>
+        <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(jhtCompany)}</td>
+        <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(jpCompany)}</td>
+        <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(bpjsKesCompany)}</td>
+        <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(medicalClaim)}</td>
+        <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(thrAmount)}</td>
+        <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(lessSalary)}</td>
+        <td class="col-total-tunjangan text-right tabular-nums font-semibold" style="color:var(--text);">${payrollMoney(totalAllowances)}</td>
 
-        <!-- Gross Salary AD -->
-        <td class="text-right tabular-nums font-bold" style="background:color-mix(in srgb, #10b981 8%, transparent);">${payrollMoney(grossSalary)}</td>
+        <!-- Gross Salary -->
+        <td class="col-gross text-right tabular-nums font-bold" style="background:color-mix(in srgb, #10b981 8%, transparent);">${payrollMoney(grossSalary)}</td>
 
-        <!-- Overtime AE-AG -->
-        <td class="text-center tabular-nums">${otHours}</td>
-        <td class="text-right tabular-nums">${payrollMoney(otRate)}</td>
-        <td class="text-right tabular-nums font-semibold">${payrollMoney(otAmount)}</td>
+        <!-- Overtime -->
+        <td class="col-overtime text-center tabular-nums">${otHours}</td>
+        <td class="col-overtime text-right tabular-nums">${payrollMoney(otRate)}</td>
+        <td class="col-overtime text-right tabular-nums font-semibold">${payrollMoney(otAmount)}</td>
 
-        <!-- Gross after OT AH -->
-        <td class="text-right tabular-nums font-bold" style="background:color-mix(in srgb, #f59e0b 8%, transparent);">${payrollMoney(grossAfterOt)}</td>
+        <!-- Gross after OT -->
+        <td class="col-gross-ot text-right tabular-nums font-bold" style="background:color-mix(in srgb, #f59e0b 8%, transparent);">${payrollMoney(grossAfterOt)}</td>
 
-        <!-- DEDUCTION AI-AV -->
-        <td class="text-right tabular-nums">${payrollMoney(loan)}</td>
-        <td class="text-right tabular-nums">${payrollMoney(reg)}</td>
-        <td class="text-right tabular-nums">${payrollMoney(wagely)}</td>
-        <td class="text-right tabular-nums">${payrollMoney(potThr)}</td>
-        <td class="text-right tabular-nums">${payrollMoney(deductionLain)}</td>
-        <td class="text-right tabular-nums ${potAbsen > 0 ? 'payroll-text-danger' : ''}">${payrollMoney(potAbsen)}</td>
-        <td class="text-right tabular-nums">${payrollMoney(jamsostekCompany)}</td>
-        <td class="text-right tabular-nums">${payrollMoney(jamsostekEmployee)}</td>
-        <td class="text-right tabular-nums">${payrollMoney(bpjsKesCompanyDed)}</td>
-        <td class="text-right tabular-nums">${payrollMoney(bpjsKesEmployee)}</td>
-        <td class="text-right tabular-nums">${payrollMoney(grossTax)}</td>
-        <td class="text-center tabular-nums">${taxRate > 0 ? (taxRate + '%') : '0%'}</td>
-        <td class="text-right tabular-nums">${payrollMoney(pph21)}</td>
-        <td class="text-right tabular-nums font-semibold ${totalDeductions > 0 ? 'payroll-text-danger' : ''}">${payrollMoney(totalDeductions)}</td>
+        <!-- Potongan -->
+        <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(loan)}</td>
+        <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(reg)}</td>
+        <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(wagely)}</td>
+        <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(potThr)}</td>
+        <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(deductionLain)}</td>
+        <td class="col-potongan-detail text-right tabular-nums ${potAbsen > 0 ? 'payroll-text-danger' : ''}">${payrollMoney(potAbsen)}</td>
+        <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(jamsostekCompany)}</td>
+        <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(jamsostekEmployee)}</td>
+        <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(bpjsKesCompanyDed)}</td>
+        <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(bpjsKesEmployee)}</td>
+        <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(grossTax)}</td>
+        <td class="col-potongan-detail text-center tabular-nums">${taxRate > 0 ? (taxRate + '%') : '0%'}</td>
+        <td class="col-pph21 text-right tabular-nums">${payrollMoney(pph21)}</td>
+        <td class="col-total-potongan text-right tabular-nums font-semibold ${totalDeductions > 0 ? 'payroll-text-danger' : ''}">${payrollMoney(totalDeductions)}</td>
 
-        <!-- SALARY NET AW -->
-        <td class="text-right tabular-nums payroll-net-cell" style="background:color-mix(in srgb, #8b5cf6 10%, transparent);">
+        <!-- SALARY NET -->
+        <td class="col-salary-net text-right tabular-nums payroll-net-cell" style="background:color-mix(in srgb, #8b5cf6 10%, transparent);">
           <strong>${payrollMoney(salaryNet)}</strong>
         </td>
 
-        <td class="text-center">
+        <td class="col-status text-center">
           <span class="payroll-status-pill ${status}">${escapePayrollText(record.status || '-')}</span>
         </td>
-        <td class="col-freeze-action text-right">
+        <td class="col-freeze-action text-center">
           <button class="btn small secondary payroll-row-action" type="button" onclick="showPayrollDetail(${Number(record.id)})">Detail</button>
         </td>
       </tr>`;
@@ -2485,7 +2484,7 @@
 
 
     const headers = [
-      'Employee', 'Period', 'Attendance Period', 'Pay Date', 'Schedule', 'Scheme', 'Official Source',
+      'Employee', 'NIP', 'Jabatan', 'No Rekening', 'Period', 'Attendance Period', 'Pay Date', 'Schedule', 'Scheme', 'Official Source',
       'NPWP', 'Status PTKP', 'Tier PPh', 'UMP / UMK 2026',
       'Base Salary', 'Scheduled Days', 'Working Days', 'Absent Days', 'Project Schedule Days',
       'Fix OT', 'Title Allowance', 'Daily Allowance', 'Shift Allowance', 'Transport Allowance', 'Lain-lain Allowance',
@@ -2554,6 +2553,9 @@
 
       return [
         record.employee_name || record.employee_email,
+        record.employee_number || '',
+        record.employee_job_title || '',
+        record.employee_bank_account ? ((record.employee_bank_name ? record.employee_bank_name + ' - ' : '') + record.employee_bank_account) : '',
         record.period,
         `${record.period_start || ''} - ${record.period_end || ''}`,
         record.pay_date || '',
@@ -3578,14 +3580,113 @@
 
 
       syncFilterCount();
-
-
-
     }
 
+    // Column manager dropdown and visibility toggle
+    function initPayrollColumnManager() {
+      const colShell = document.getElementById('payrollColManagerShell');
+      const colToggle = document.getElementById('btnToggleColManager');
+      const colPanel = document.getElementById('payrollColManagerPanel');
+      const colClose = document.getElementById('btnCloseColManager');
+      const btnShowAll = document.getElementById('btnColShowAll');
+      const btnResetDefault = document.getElementById('btnColResetDefault');
+      const tableWrap = document.getElementById('payrollTable');
 
+      if (!colShell || !colToggle || !colPanel || !tableWrap) return;
+
+      function openColManager() {
+        colPanel.hidden = false;
+        colToggle.setAttribute('aria-expanded', 'true');
+        colToggle.classList.add('is-active');
+      }
+
+      function closeColManager() {
+        colPanel.hidden = true;
+        colToggle.setAttribute('aria-expanded', 'false');
+        colToggle.classList.remove('is-active');
+      }
+
+      colToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (colPanel.hidden) openColManager();
+        else closeColManager();
+      });
+
+      colClose?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeColManager();
+        colToggle.focus();
+      });
+
+      document.addEventListener('click', (e) => {
+        if (colPanel.hidden) return;
+        if (!colShell.contains(e.target)) {
+          closeColManager();
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !colPanel.hidden) {
+          closeColManager();
+        }
+      });
+
+      const checkboxes = colPanel.querySelectorAll('input[data-col-target]');
+
+      function applyColumnVisibility() {
+        const hiddenCols = [];
+        checkboxes.forEach(cb => {
+          const targetClass = cb.getAttribute('data-col-target');
+          const hideClass = 'hide-' + targetClass;
+          if (!cb.checked) {
+            tableWrap.classList.add(hideClass);
+            hiddenCols.push(targetClass);
+          } else {
+            tableWrap.classList.remove(hideClass);
+          }
+        });
+        try {
+          localStorage.setItem('payroll_hidden_cols', JSON.stringify(hiddenCols));
+        } catch (err) {}
+      }
+
+      // Load saved preferences
+      try {
+        const saved = JSON.parse(localStorage.getItem('payroll_hidden_cols') || '[]');
+        if (Array.isArray(saved) && saved.length > 0) {
+          checkboxes.forEach(cb => {
+            const target = cb.getAttribute('data-col-target');
+            if (saved.includes(target)) {
+              cb.checked = false;
+              tableWrap.classList.add('hide-' + target);
+            } else {
+              cb.checked = true;
+              tableWrap.classList.remove('hide-' + target);
+            }
+          });
+        }
+      } catch (err) {}
+
+      checkboxes.forEach(cb => {
+        cb.addEventListener('change', applyColumnVisibility);
+      });
+
+      btnShowAll?.addEventListener('click', () => {
+        checkboxes.forEach(cb => cb.checked = true);
+        applyColumnVisibility();
+      });
+
+      btnResetDefault?.addEventListener('click', () => {
+        checkboxes.forEach(cb => cb.checked = true);
+        try {
+          localStorage.removeItem('payroll_hidden_cols');
+        } catch (err) {}
+        applyColumnVisibility();
+      });
+    }
 
     initPayrollFilterDropdown();
+    initPayrollColumnManager();
 
 
 
