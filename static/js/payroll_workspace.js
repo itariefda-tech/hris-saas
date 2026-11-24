@@ -1218,7 +1218,7 @@
 
 
 
-    document.getElementById('payrollRows').innerHTML = '<tr><td colspan="14" class="muted text-center" style="padding:24px 16px;">Filter berubah. Tekan Load Payroll untuk memuat hasil.</td></tr>';
+    document.getElementById('payrollRows').innerHTML = '<tr><td colspan="51" class="muted text-center" style="padding:24px 16px;">Filter berubah. Tekan Load Payroll untuk memuat hasil.</td></tr>';
 
 
 
@@ -1362,7 +1362,7 @@
 
 
 
-    tbody.innerHTML = '<tr><td colspan="14" class="muted text-center" style="padding:24px 16px;"><span class="spinner"></span> Loading payroll data...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="51" class="muted text-center" style="padding:24px 16px;"><span class="spinner"></span> Loading payroll data...</td></tr>';
 
 
 
@@ -1407,7 +1407,7 @@
           }
           if (cachedPayrollRecords.length === 0 && avail.length > 0 && !avail.includes(period)) {
             const latestAvail = avail[0];
-            tbody.innerHTML = `<tr><td colspan="14" class="muted text-center" style="padding:28px 16px;">
+            tbody.innerHTML = `<tr><td colspan="51" class="muted text-center" style="padding:28px 16px;">
               <div style="display:flex;flex-direction:column;align-items:center;gap:10px;">
                 <span style="font-size:13px;color:var(--text);font-weight:600;">Belum ada data payroll tersimpan untuk periode <strong>${escapePayrollText(period)}</strong>.</span>
                 <span style="font-size:12px;color:var(--muted);">Ditemukan data tersimpan pada periode: <strong>${escapePayrollText(avail.join(', '))}</strong></span>
@@ -1435,7 +1435,7 @@
 
 
 
-          tbody.innerHTML = '<tr><td colspan="14" class="muted text-center" style="padding:24px 16px;">Failed to load payroll data</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="51" class="muted text-center" style="padding:24px 16px;">Failed to load payroll data</td></tr>';
 
 
 
@@ -1463,7 +1463,7 @@
 
 
 
-        tbody.innerHTML = '<tr><td colspan="14" class="muted text-center" style="padding:24px 16px;">Error loading payroll data</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="51" class="muted text-center" style="padding:24px 16px;">Error loading payroll data</td></tr>';
 
 
 
@@ -1672,206 +1672,176 @@
 
 
     if (!filtered || filtered.length === 0) {
-
-
-
-      tbody.innerHTML = '<tr><td colspan="14" class="muted text-center" style="padding:24px 16px;">No payroll records found for this period</td></tr>';
-
-
-
+      tbody.innerHTML = '<tr><td colspan="51" class="muted text-center" style="padding:24px 16px;">No payroll records found for this period</td></tr>';
       return;
-
-
-
     }
 
-
-
     tbody.innerHTML = filtered.map((record, index) => {
-
-
-
       const breakdown = payrollBreakdown(record);
-
-
-
       const deductions = breakdown.deductions || {};
+      const customDeductions = deductions.custom?.items || deductions.custom || {};
+      const allowances = breakdown.allowances || {};
+      const allowanceItems = allowances.items || record.allowance_json || {};
+      const bpjs = breakdown.bpjs || {};
+      const bpjsCompany = bpjs.items?.company || {};
+      const bpjsEmployee = bpjs.items?.employee || {};
+      const tax = breakdown.tax || {};
+      const overtime = breakdown.overtime || {};
 
+      // Masterdata F-I: Identitas & Pajak
+      const npwp = record.employee_npwp || tax.finance_snapshot?.tax_number || record.npwp || '-';
+      const ptkp = record.employee_ptkp || record.tax_status || tax.status || 'TK0';
+      const tierPph = record.employee_ter_category ? ('TER ' + record.employee_ter_category) : (tax.category ? ('TER ' + tax.category) : 'TER A');
+      // Col I: UMP / UMK 2026 (Benchmark display only, tidak untuk dihitung)
+      const umpUmk2026 = Number(record.ump_umk_2026 || 4800000);
 
+      // Masterdata J-N: Gaji Pokok & Kehadiran
+      const baseSalary = Number(record.salary_base || record.base_salary || record.gaji_pokok || 0);
+      const scheduleDays = Number(record.scheduled_work_days ?? breakdown.calculation_inputs?.attendance_summary?.scheduled_work_days ?? 0);
+      const workingDays = Number(record.working_days ?? record.attendance_days ?? 0);
+      const absentDays = Number(record.absent_days ?? 0);
+      const projectScheduleDays = Number(record.project_schedule_days ?? record.scheduled_work_days ?? 21);
 
-      const attendanceDeduction = Number(deductions.potongan_telat ?? record.potongan_telat ?? 0) + Number(deductions.potongan_absen ?? record.potongan_absen ?? 0);
+      // Masterdata O-AC: Allowances (Tunjangan)
+      const fixOt = Number(allowanceItems.fix_ot || 0);
+      const titleAllowance = Number(allowanceItems.title || allowanceItems.tunjangan_jabatan || 0);
+      const dailyAllowance = Number(allowanceItems.daily || allowanceItems.harian || 0);
+      const shiftAllowance = Number(allowanceItems.shift || allowanceItems.shift_allowance || 0);
+      const transportAllowance = Number(allowanceItems.transport || 0);
+      const otherAllowance = Number(allowanceItems.lain_lain || allowanceItems.other || 0);
+      const jkkJkm = Number(bpjsCompany.jkk || 0) + Number(bpjsCompany.jkm || 0);
+      const jhtCompany = Number(bpjsCompany.jht || 0);
+      const jpCompany = Number(bpjsCompany.jp || 0);
+      const bpjsKesCompany = Number(bpjsCompany.kesehatan || 0);
+      const medicalClaim = Number(allowanceItems.medical_claim || 0);
+      const thrAmount = Number(breakdown.thr?.amount || allowanceItems.thr || 0);
+      const lessSalary = Number(allowanceItems.less_salary || 0);
+      const totalAllowances = Number(record.tunjangan || allowances.total || (fixOt + titleAllowance + dailyAllowance + shiftAllowance + transportAllowance + otherAllowance + jkkJkm + jhtCompany + jpCompany + bpjsKesCompany + medicalClaim + thrAmount + lessSalary));
 
+      // Masterdata AD: Gross Salary (11 = 1 + 10)
+      const grossSalary = Number(breakdown.gross ?? record.gross_salary ?? (baseSalary + totalAllowances));
 
+      // Masterdata AE-AG: Overtime
+      const otHours = Number(overtime.hours || overtime.days || 0);
+      const otRate = Number(overtime.rate || 0);
+      const otAmount = Number(overtime.amount || 0);
 
-      const otherDeduction = Number(record.potongan_lain || 0);
+      // Masterdata AH: Gross after OT (15 = 11 + 14)
+      const grossAfterOt = grossSalary + otAmount;
 
+      // Masterdata AI-AV: DEDUCTION (Potongan)
+      const loan = Number(customDeductions.loan || customDeductions.pinjaman_koperasi || 0);
+      const reg = Number(customDeductions.reg || customDeductions.potongan_reg || 0);
+      const wagely = Number(customDeductions.wagely || customDeductions.kasbon_wagely || 0);
+      const potThr = Number(customDeductions.thr || customDeductions.potongan_thr || 0);
+      const deductionLain = Number(customDeductions.deduction || customDeductions.deduction_lain || record.potongan_lain || 0);
+      const potAbsen = Number(record.potongan_absen || 0) + Number(record.potongan_telat || 0) + Number(deductions.potongan_absen || 0) + Number(deductions.potongan_telat || 0);
+      const jamsostekCompany = Number(bpjs.company_total || (jkkJkm + jhtCompany + jpCompany));
+      const jamsostekEmployee = Number(bpjsEmployee.jht || 0) + Number(bpjsEmployee.jp || 0);
+      const bpjsKesCompanyDed = bpjsKesCompany;
+      const bpjsKesEmployee = Number(bpjsEmployee.kesehatan || 0);
+      const grossTax = Number(tax.gross_monthly_taxable_base || 0);
+      const taxRate = Number(tax.ter_rate_percent || 0);
+      const pph21 = Number(tax.monthly_tax || 0);
+      const totalDeductions = Number(breakdown.total_deductions || (loan + reg + wagely + potThr + deductionLain + potAbsen + jamsostekEmployee + bpjsKesEmployee + pph21));
 
-
-      const totalDeductions = attendanceDeduction + otherDeduction;
-
-
-
-      const statutoryTotal = Number(breakdown.bpjs?.employee_total || 0) + Number(breakdown.tax?.monthly_tax || 0);
-
-
-
-      const allowancesAndOt = Number(record.tunjangan || 0) + Number(breakdown.tax?.tax_allowance || 0) + Number(breakdown.thr?.amount || 0) + Number(breakdown.overtime?.amount || 0);
-
-
+      // Masterdata AW: SALARY NET (23 = 15 - 22)
+      const salaryNet = Number(breakdown.net ?? record.total_gaji ?? (grossAfterOt - totalDeductions));
 
       const status = record.status === 'approved' ? 'approved' : 'draft';
 
-
-
       return `
-
-
-
       <tr>
-
-
-
         <td class="col-freeze-no text-center">${index + 1}</td>
-
-
-
         <td class="col-freeze-name">
-
-
-
           <div class="payroll-straight-emp" title="${escapePayrollText(record.employee_email || '')}">
-
-
-
             <strong class="payroll-emp-name">${escapePayrollText(record.employee_name || record.employee_email || '-')}</strong>
-
-
-
-            <span class="payroll-emp-email">${escapePayrollText(record.employee_email || '-')}</span>
-
-
-
+            <span class="payroll-emp-sub">${escapePayrollText(record.employee_number ? ('NIP: ' + record.employee_number) : (record.employee_email || '-'))}${record.employee_job_title && record.employee_job_title !== '-' ? (' · ' + escapePayrollText(record.employee_job_title)) : ''}</span>
+            ${record.employee_bank_account ? `<span class="payroll-emp-bank">${escapePayrollText(record.employee_bank_name || 'Bank')}: ${escapePayrollText(record.employee_bank_account)}</span>` : ''}
           </div>
-
-
-
         </td>
-
-
-
         <td>
-
-
-
           <span class="payroll-site-tag">${escapePayrollText(record.site_name || '-')}</span>
-
-
-
         </td>
-
-
-
         <td>${escapePayrollText(record.period || '-')}</td>
-
-
-
         <td>
-
-
-
           <span class="payroll-period-dates">${escapePayrollText(record.period_start || '')} – ${escapePayrollText(record.period_end || '')}</span>
-
-
-
         </td>
-
-
-
         <td>
-
-
-
           <div class="payroll-scheme-wrap">
-
-
-
             <span class="payroll-scheme-name">${record.payroll_scheme === 'FULL_MONTHLY_DEDUCTION' ? 'Full Monthly' : 'Prorated'}</span>
-
-
-
             <span class="payroll-source-badge" title="Official calculation source">${record.official_calculation_source === 'approved_timesheet_and_overtime' ? 'Canonical Timesheet + Overtime' : record.official_calculation_source === 'work_plan' ? 'Work Plan' : 'Legacy Baseline'}</span>
-
-
-
           </div>
-
-
-
         </td>
 
+        <!-- Identitas & Pajak F-I -->
+        <td><span class="payroll-code-text">${escapePayrollText(npwp)}</span></td>
+        <td class="text-center"><span class="payroll-tax-badge">${escapePayrollText(ptkp)}</span></td>
+        <td class="text-center"><span class="payroll-ter-badge">${escapePayrollText(tierPph)}</span></td>
+        <td class="text-right tabular-nums td-col-ump" title="Nilai patokan hanya untuk dilihat tidak untuk dihitung (pajangan)">${payrollMoney(umpUmk2026)}</td>
 
+        <!-- Gaji Pokok & Kehadiran J-N -->
+        <td class="text-right tabular-nums font-semibold">${payrollMoney(baseSalary)}</td>
+        <td class="text-center tabular-nums">${scheduleDays}</td>
+        <td class="text-center tabular-nums">${workingDays}</td>
+        <td class="text-center tabular-nums ${absentDays > 0 ? 'payroll-text-danger' : ''}">${absentDays}</td>
+        <td class="text-center tabular-nums">${projectScheduleDays}</td>
 
-        <td class="text-right tabular-nums">${payrollMoney(record.base_salary || record.gaji_pokok || 0)}</td>
+        <!-- Tunjangan / Allowances O-AC -->
+        <td class="text-right tabular-nums">${payrollMoney(fixOt)}</td>
+        <td class="text-right tabular-nums">${payrollMoney(titleAllowance)}</td>
+        <td class="text-right tabular-nums">${payrollMoney(dailyAllowance)}</td>
+        <td class="text-right tabular-nums">${payrollMoney(shiftAllowance)}</td>
+        <td class="text-right tabular-nums">${payrollMoney(transportAllowance)}</td>
+        <td class="text-right tabular-nums">${payrollMoney(otherAllowance)}</td>
+        <td class="text-right tabular-nums">${payrollMoney(jkkJkm)}</td>
+        <td class="text-right tabular-nums">${payrollMoney(jhtCompany)}</td>
+        <td class="text-right tabular-nums">${payrollMoney(jpCompany)}</td>
+        <td class="text-right tabular-nums">${payrollMoney(bpjsKesCompany)}</td>
+        <td class="text-right tabular-nums">${payrollMoney(medicalClaim)}</td>
+        <td class="text-right tabular-nums">${payrollMoney(thrAmount)}</td>
+        <td class="text-right tabular-nums">${payrollMoney(lessSalary)}</td>
+        <td class="text-right tabular-nums font-semibold" style="color:var(--text);">${payrollMoney(totalAllowances)}</td>
 
+        <!-- Gross Salary AD -->
+        <td class="text-right tabular-nums font-bold" style="background:color-mix(in srgb, #10b981 8%, transparent);">${payrollMoney(grossSalary)}</td>
 
+        <!-- Overtime AE-AG -->
+        <td class="text-center tabular-nums">${otHours}</td>
+        <td class="text-right tabular-nums">${payrollMoney(otRate)}</td>
+        <td class="text-right tabular-nums font-semibold">${payrollMoney(otAmount)}</td>
 
-        <td class="text-right tabular-nums">${payrollMoney(breakdown.gross ?? record.gross_salary)}</td>
+        <!-- Gross after OT AH -->
+        <td class="text-right tabular-nums font-bold" style="background:color-mix(in srgb, #f59e0b 8%, transparent);">${payrollMoney(grossAfterOt)}</td>
 
+        <!-- DEDUCTION AI-AV -->
+        <td class="text-right tabular-nums">${payrollMoney(loan)}</td>
+        <td class="text-right tabular-nums">${payrollMoney(reg)}</td>
+        <td class="text-right tabular-nums">${payrollMoney(wagely)}</td>
+        <td class="text-right tabular-nums">${payrollMoney(potThr)}</td>
+        <td class="text-right tabular-nums">${payrollMoney(deductionLain)}</td>
+        <td class="text-right tabular-nums ${potAbsen > 0 ? 'payroll-text-danger' : ''}">${payrollMoney(potAbsen)}</td>
+        <td class="text-right tabular-nums">${payrollMoney(jamsostekCompany)}</td>
+        <td class="text-right tabular-nums">${payrollMoney(jamsostekEmployee)}</td>
+        <td class="text-right tabular-nums">${payrollMoney(bpjsKesCompanyDed)}</td>
+        <td class="text-right tabular-nums">${payrollMoney(bpjsKesEmployee)}</td>
+        <td class="text-right tabular-nums">${payrollMoney(grossTax)}</td>
+        <td class="text-center tabular-nums">${taxRate > 0 ? (taxRate + '%') : '0%'}</td>
+        <td class="text-right tabular-nums">${payrollMoney(pph21)}</td>
+        <td class="text-right tabular-nums font-semibold ${totalDeductions > 0 ? 'payroll-text-danger' : ''}">${payrollMoney(totalDeductions)}</td>
 
-
-        <td class="text-right tabular-nums">${payrollMoney(allowancesAndOt)}</td>
-
-
-
-        <td class="text-right tabular-nums ${totalDeductions > 0 ? 'payroll-text-danger' : ''}">${payrollMoney(totalDeductions)}</td>
-
-
-
-        <td class="text-right tabular-nums">${payrollMoney(statutoryTotal)}</td>
-
-
-
-        <td class="text-right tabular-nums payroll-net-cell">
-
-
-
-          <strong>${payrollMoney(breakdown.net ?? record.total_gaji)}</strong>
-
-
-
+        <!-- SALARY NET AW -->
+        <td class="text-right tabular-nums payroll-net-cell" style="background:color-mix(in srgb, #8b5cf6 10%, transparent);">
+          <strong>${payrollMoney(salaryNet)}</strong>
         </td>
-
-
 
         <td class="text-center">
-
-
-
           <span class="payroll-status-pill ${status}">${escapePayrollText(record.status || '-')}</span>
-
-
-
         </td>
-
-
-
         <td class="col-freeze-action text-right">
-
-
-
           <button class="btn small secondary payroll-row-action" type="button" onclick="showPayrollDetail(${Number(record.id)})">Detail</button>
-
-
-
         </td>
-
-
-
-      </tr>
-
-
-
-      `;
+      </tr>`;
 
 
 
@@ -2514,105 +2484,148 @@
 
 
 
-    const headers = ['Employee', 'Period', 'Attendance Period', 'Pay Date', 'Schedule', 'Scheme', 'Official Source', 'Work Plan Review', 'Work Plan Review Approved', 'Work Plan Review Approved By', 'Cutover Ready', 'Review Reasons', 'Site', 'Workforce Scope', 'Client Scope Type', 'Site Scope Type', 'Base Salary', 'Gross Salary', 'Attendance Days', 'Late Days', 'Absent Days', 'Under Minimum Work Days', 'Leave Days', 'Work Plan Working Days', 'Work Plan Late Days', 'Work Plan Absent Days', 'Work Plan Under Minimum Days', 'Work Plan Off Days', 'Scheduled Work Days', 'Roster Source Days', 'Assignment Fallback Days', 'Mobile Work Days', 'Onsite Work Days', 'Work Plan Diff', 'Critical Diff Keys', 'Late Deduction', 'Absent Deduction', 'Under Minimum Deduction', 'Other Deduction', 'Allowance', 'BPJS Employee', 'BPJS Company', 'PPh21 Estimate', 'THR', 'Overtime', 'Net Salary', 'Status', 'PPh21 Rule Version', 'Tax Period', 'Tax Method', 'TER Category', 'Taxable Gross', 'Tax Allowance', 'Annual Tax', 'Tax Refund'];
-
-
+    const headers = [
+      'Employee', 'Period', 'Attendance Period', 'Pay Date', 'Schedule', 'Scheme', 'Official Source',
+      'NPWP', 'Status PTKP', 'Tier PPh', 'UMP / UMK 2026',
+      'Base Salary', 'Scheduled Days', 'Working Days', 'Absent Days', 'Project Schedule Days',
+      'Fix OT', 'Title Allowance', 'Daily Allowance', 'Shift Allowance', 'Transport Allowance', 'Lain-lain Allowance',
+      'JKK JKM Company', 'JHT Company', 'JP Company', 'BPJS Kesehatan Company', 'Medical Claim', 'THR Allowance', 'Less Salary', 'Total Allowances',
+      'Gross Salary', 'Overtime Hours/Days', 'Corp Rate', 'Overtime Amount', 'Gross After OT',
+      'Loan', 'Kasbon Reguler', 'Kasbon Wagely', 'Potongan THR', 'Deduction Lain', 'Potongan Absen',
+      'Jamsostek Company Total', 'Jamsostek Employee Total', 'BPJS Kesehatan Company Ded', 'BPJS Kesehatan Employee',
+      'Gross Taxable Base', 'TER Tax Rate', 'PPh21 Amount', 'Total Deductions', 'Salary Net',
+      'Status', 'Site', 'Workforce Scope', 'Client Scope Type', 'Site Scope Type'
+    ];
 
     const csvRows = data.map(record => {
+      const breakdown = record.breakdown || {};
+      const deductions = breakdown.deductions || {};
+      const customDeductions = deductions.custom?.items || deductions.custom || {};
+      const allowances = breakdown.allowances || {};
+      const allowanceItems = allowances.items || record.allowance_json || {};
+      const bpjs = breakdown.bpjs || {};
+      const bpjsCompany = bpjs.items?.company || {};
+      const bpjsEmployee = bpjs.items?.employee || {};
+      const tax = breakdown.tax || {};
+      const overtime = breakdown.overtime || {};
 
+      const baseSalary = money(record.salary_base || record.base_salary || record.gaji_pokok);
+      const scheduleDays = Number(record.scheduled_work_days ?? breakdown.calculation_inputs?.attendance_summary?.scheduled_work_days ?? 0);
+      const workingDays = Number(record.working_days ?? record.attendance_days ?? 0);
+      const absentDays = Number(record.absent_days ?? 0);
+      const projectScheduleDays = Number(record.project_schedule_days ?? record.scheduled_work_days ?? 21);
 
+      const fixOt = money(allowanceItems.fix_ot);
+      const titleAllowance = money(allowanceItems.title || allowanceItems.tunjangan_jabatan);
+      const dailyAllowance = money(allowanceItems.daily || allowanceItems.harian);
+      const shiftAllowance = money(allowanceItems.shift || allowanceItems.shift_allowance);
+      const transportAllowance = money(allowanceItems.transport);
+      const otherAllowance = money(allowanceItems.lain_lain || allowanceItems.other);
+      const jkkJkm = money(bpjsCompany.jkk) + money(bpjsCompany.jkm);
+      const jhtCompany = money(bpjsCompany.jht);
+      const jpCompany = money(bpjsCompany.jp);
+      const bpjsKesCompany = money(bpjsCompany.kesehatan);
+      const medicalClaim = money(allowanceItems.medical_claim);
+      const thrAmount = money(breakdown.thr?.amount || allowanceItems.thr);
+      const lessSalary = money(allowanceItems.less_salary);
+      const totalAllowances = money(record.tunjangan || allowances.total || (fixOt + titleAllowance + dailyAllowance + shiftAllowance + transportAllowance + otherAllowance + jkkJkm + jhtCompany + jpCompany + bpjsKesCompany + medicalClaim + thrAmount + lessSalary));
 
-      const breakdown = record.breakdown || {}, dryRun = record.work_plan_dry_run || {};
+      const grossSalary = money(breakdown.gross ?? record.gross_salary ?? (baseSalary + totalAllowances));
+      const otHours = Number(overtime.hours || overtime.days || 0);
+      const otRate = money(overtime.rate);
+      const otAmount = money(overtime.amount);
+      const grossAfterOt = grossSalary + otAmount;
 
-
-
-      const workPlan = dryRun.work_plan || {}, diff = dryRun.diff || {}, review = record.work_plan_review || {};
-
-
+      const loan = money(customDeductions.loan || customDeductions.pinjaman_koperasi);
+      const reg = money(customDeductions.reg || customDeductions.potongan_reg);
+      const wagely = money(customDeductions.wagely || customDeductions.kasbon_wagely);
+      const potThr = money(customDeductions.thr || customDeductions.potongan_thr);
+      const deductionLain = money(customDeductions.deduction || customDeductions.deduction_lain || record.potongan_lain);
+      const potAbsen = money(record.potongan_absen) + money(record.potongan_telat) + money(deductions.potongan_absen) + money(deductions.potongan_telat);
+      const jamsostekCompany = money(bpjs.company_total || (jkkJkm + jhtCompany + jpCompany));
+      const jamsostekEmployee = money(bpjsEmployee.jht) + money(bpjsEmployee.jp);
+      const bpjsKesCompanyDed = bpjsKesCompany;
+      const bpjsKesEmployee = money(bpjsEmployee.kesehatan);
+      const grossTax = money(tax.gross_monthly_taxable_base);
+      const taxRate = Number(tax.ter_rate_percent || 0);
+      const pph21 = money(tax.monthly_tax);
+      const totalDeductions = money(breakdown.total_deductions || (loan + reg + wagely + potThr + deductionLain + potAbsen + jamsostekEmployee + bpjsKesEmployee + pph21));
+      const salaryNet = money(breakdown.net ?? record.total_gaji ?? (grossAfterOt - totalDeductions));
 
       return [
+        record.employee_name || record.employee_email,
+        record.period,
+        `${record.period_start || ''} - ${record.period_end || ''}`,
+        record.pay_date || '',
+        record.payroll_schedule || 'MONTH_END',
+        record.payroll_scheme || 'PRORATED_ATTENDANCE',
+        record.official_calculation_source || 'attendance_summary_by_cycle',
 
+        // Masterdata F-I
+        record.employee_npwp || tax.finance_snapshot?.tax_number || record.npwp || '-',
+        record.employee_ptkp || record.tax_status || tax.status || 'TK0',
+        record.employee_ter_category ? ('TER ' + record.employee_ter_category) : (tax.category ? ('TER ' + tax.category) : 'TER A'),
+        Number(record.ump_umk_2026 || 4800000),
 
+        // Masterdata J-N
+        baseSalary,
+        scheduleDays,
+        workingDays,
+        absentDays,
+        projectScheduleDays,
 
-        record.employee_name || record.employee_email, record.period,
+        // Masterdata O-AC
+        fixOt,
+        titleAllowance,
+        dailyAllowance,
+        shiftAllowance,
+        transportAllowance,
+        otherAllowance,
+        jkkJkm,
+        jhtCompany,
+        jpCompany,
+        bpjsKesCompany,
+        medicalClaim,
+        thrAmount,
+        lessSalary,
+        totalAllowances,
 
+        // Masterdata AD
+        grossSalary,
 
+        // Masterdata AE-AG
+        otHours,
+        otRate,
+        otAmount,
 
-        `${record.period_start || ''} - ${record.period_end || ''}`, record.pay_date || '',
+        // Masterdata AH
+        grossAfterOt,
 
+        // Masterdata AI-AV
+        loan,
+        reg,
+        wagely,
+        potThr,
+        deductionLain,
+        potAbsen,
+        jamsostekCompany,
+        jamsostekEmployee,
+        bpjsKesCompanyDed,
+        bpjsKesEmployee,
+        grossTax,
+        taxRate,
+        pph21,
+        totalDeductions,
 
+        // Masterdata AW
+        salaryNet,
 
-        record.payroll_schedule || 'MONTH_END', record.payroll_scheme || 'PRORATED_ATTENDANCE',
-
-
-
-        record.official_calculation_source || 'attendance_summary_by_cycle', review.label || '',
-
-
-
-        review.review_approved ? 'yes' : 'no', review.review_approved_by || '', review.cutover_ready ? 'yes' : 'no',
-
-
-
-        Array.isArray(review.reasons) ? review.reasons.join(' ') : '', record.site_name || '',
-
-
-
-        record.workforce_scope || 'customer', record.client_scope_type || 'customer', record.site_scope_type || 'customer',
-
-
-
-        record.salary_base, breakdown.gross ?? record.gross_salary, record.attendance_days, record.late_days,
-
-
-
-        record.absent_days, record.under_minimum_work_days || 0, record.leave_days,
-
-
-
-        workPlan.working_days ?? '', workPlan.late_days ?? '', workPlan.absent_days ?? '',
-
-
-
-        workPlan.under_minimum_work_days ?? '', workPlan.off_days ?? '',
-
-
-
-        workPlan.scheduled_work_days ?? record.scheduled_work_days ?? '', workPlan.roster_source_days ?? '',
-
-
-
-        workPlan.assignment_fallback_days ?? '', workPlan.mobile_work_days ?? '', workPlan.onsite_work_days ?? '',
-
-
-
-        Object.keys(diff).join('|'), (review.critical_diff_keys || []).join('|'), record.potongan_telat,
-
-
-
-        record.potongan_absen, record.potongan_under_minimum_work || breakdown.deductions?.potongan_under_minimum_work || 0,
-
-
-
-        record.potongan_lain || 0, record.tunjangan || 0, money(breakdown.bpjs?.employee_total),
-
-
-
-        money(breakdown.bpjs?.company_total), money(breakdown.tax?.monthly_tax), money(breakdown.thr?.amount),
-
-
-
-        money(breakdown.overtime?.amount), record.total_gaji, record.status,
-        breakdown.tax?.rule_version || '', breakdown.tax?.period || '', breakdown.tax?.method || '',
-        breakdown.tax?.category || '', breakdown.tax?.gross_monthly_taxable_base ?? '',
-        breakdown.tax?.tax_allowance_exact ?? '', breakdown.tax?.annual_tax ?? '', breakdown.tax?.refund ?? ''
-
-
-
+        record.status,
+        record.site_name || '',
+        record.workforce_scope || 'customer',
+        record.client_scope_type || 'customer',
+        record.site_scope_type || 'customer'
       ];
-
-
-
     });
 
 

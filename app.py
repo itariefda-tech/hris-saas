@@ -78185,7 +78185,7 @@ def _list_payroll_by_period(
             clauses.append("p.client_id = ?")
             params.append(client_id)
         if site_id is not None:
-            clauses.append("COALESCE(p.site_id, p.branch_id) = ?")
+            clauses.append("p.site_id = ?")
             params.append(site_id)
         if tenant_id is not None:
             clauses.append("e.tenant_id = ?")
@@ -78200,12 +78200,54 @@ def _list_payroll_by_period(
         if payroll_mode:
             clauses.append("lower(COALESCE(p.payroll_mode, 'standard')) = ?")
             params.append(payroll_mode.lower())
+        has_bank = _table_exists(conn, "employee_bank_accounts")
+        has_fin = _table_exists(conn, "employee_payroll_finance_profiles")
+        has_assign = _table_exists(conn, "assignments")
+        has_emp_job = _table_exists(conn, "employee_employments")
+
+        select_cols = [
+            "p.*",
+            "e.name as employee_name",
+            "e.employee_number",
+            "e.nik as employee_nik",
+            "s.name AS site_name",
+            "COALESCE(c.name, s.client_name) AS client_name"
+        ]
+        table_joins = [
+            "LEFT JOIN employees e ON p.employee_id = e.id",
+            "LEFT JOIN sites s ON s.id = COALESCE(p.site_id, p.branch_id)",
+            "LEFT JOIN clients c ON c.id = COALESCE(p.client_id, e.client_id, s.client_id)"
+        ]
+
+        if has_fin:
+            select_cols.append("COALESCE(f.tax_number, e.npwp_number) as employee_npwp")
+            select_cols.append("COALESCE(p.tax_status, f.ptkp_status) as employee_ptkp")
+            table_joins.append("LEFT JOIN (SELECT employee_id, tax_number, ptkp_status FROM employee_payroll_finance_profiles WHERE (deleted_at IS NULL OR deleted_at = '') GROUP BY employee_id) f ON f.employee_id = p.employee_id")
+        else:
+            select_cols.append("e.npwp_number as employee_npwp")
+            select_cols.append("p.tax_status as employee_ptkp")
+
+        if has_bank:
+            select_cols.append("b.account_number as employee_bank_account")
+            select_cols.append("b.bank_name as employee_bank_name")
+            table_joins.append("LEFT JOIN (SELECT employee_id, account_number, bank_name FROM employee_bank_accounts WHERE (deleted_at IS NULL OR deleted_at = '') GROUP BY employee_id) b ON b.employee_id = p.employee_id")
+        else:
+            select_cols.append("NULL as employee_bank_account")
+            select_cols.append("NULL as employee_bank_name")
+
+        assign_clause = "a.job_title" if has_assign else "NULL"
+        emp_job_clause = "ee.position_name" if has_emp_job else "NULL"
+        select_cols.append(f"COALESCE({assign_clause}, {emp_job_clause}, '-') as employee_job_title")
+
+        if has_assign:
+            table_joins.append("LEFT JOIN (SELECT employee_id, job_title FROM assignments WHERE (UPPER(status) = 'ACTIVE' OR status IS NULL) AND archived_at IS NULL GROUP BY employee_id) a ON a.employee_id = p.employee_id")
+        if has_emp_job:
+            table_joins.append("LEFT JOIN (SELECT employee_id, position_name FROM employee_employments WHERE (deleted_at IS NULL OR deleted_at = '') GROUP BY employee_id) ee ON ee.employee_id = p.employee_id")
+
         query = f"""
-            SELECT p.*, e.name as employee_name, s.name AS site_name, COALESCE(c.name, s.client_name) AS client_name
+            SELECT {', '.join(select_cols)}
             FROM payroll p
-            LEFT JOIN employees e ON p.employee_id = e.id
-            LEFT JOIN sites s ON s.id = COALESCE(p.site_id, p.branch_id)
-            LEFT JOIN clients c ON c.id = COALESCE(p.client_id, e.client_id, s.client_id)
+            {' '.join(table_joins)}
             WHERE {' AND '.join(clauses)}
             ORDER BY e.name
         """
@@ -78231,7 +78273,7 @@ def _available_payroll_periods(tenant_id: int | None, site_id: int | None = None
             clauses.append("e.tenant_id = ?")
             params.append(tenant_id)
         if site_id is not None:
-            clauses.append("COALESCE(p.site_id, p.branch_id) = ?")
+            clauses.append("p.site_id = ?")
             params.append(site_id)
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         cur = conn.execute(
@@ -78259,6 +78301,24 @@ def _payroll_record_payload(record: dict | None) -> dict | None:
     breakdown = loads_breakdown(payload.get("breakdown_json"))
     if breakdown:
         payload["breakdown"] = breakdown
+    tax_info = (breakdown.get("tax") if isinstance(breakdown, dict) else {}) or {}
+    tax_snapshot = tax_info.get("finance_snapshot") or {}
+    payload["employee_npwp"] = (
+        payload.get("employee_npwp")
+        or tax_snapshot.get("tax_number")
+        or "-"
+    )
+    payload["employee_ptkp"] = (
+        payload.get("employee_ptkp")
+        or payload.get("tax_status")
+        or tax_info.get("status")
+        or "TK0"
+    )
+    payload["employee_ter_category"] = (
+        tax_info.get("category")
+        or "A"
+    )
+    payload["ump_umk_2026"] = 4800000.0
     work_plan_dry_run = loads_breakdown(payload.get("work_plan_dry_run_json"))
     if work_plan_dry_run:
         diff = work_plan_dry_run.get("diff") if isinstance(work_plan_dry_run, dict) else {}

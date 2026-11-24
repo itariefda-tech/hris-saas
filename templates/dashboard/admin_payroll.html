@@ -397,25 +397,74 @@
         <table class="table payroll-summary-table employee-list-table" data-view-mode="straight" aria-label="Payroll records">
           <thead>
             <tr>
-              <th class="col-freeze-no">No</th>
-              <th class="col-freeze-name">Employee</th>
-              <th>Site / Penempatan</th>
-              <th>Periode</th>
-              <th>Periode Absensi</th>
-              <th>Skema &amp; Sumber</th>
-              <th class="text-right">Gaji Pokok</th>
-              <th class="text-right">Gross (Kotor)</th>
-              <th class="text-right">Tunjangan &amp; Lembur</th>
-              <th class="text-right">Potongan</th>
-              <th class="text-right">BPJS &amp; PPh21</th>
-              <th class="text-right">Net (Gaji Bersih)</th>
-              <th class="text-center">Status</th>
-              <th class="col-freeze-action">Aksi</th>
+              <th rowspan="2" class="col-freeze-no">No</th>
+              <th rowspan="2" class="col-freeze-name">Employee</th>
+              <th rowspan="2">Site / Penempatan</th>
+              <th rowspan="2">Periode</th>
+              <th rowspan="2">Periode Absensi</th>
+              <th rowspan="2">Skema &amp; Sumber</th>
+              <th colspan="4" class="text-center th-group-tax">Identitas &amp; Pajak (Masterdata F–I)</th>
+              <th colspan="5" class="text-center th-group-base">Gaji Pokok &amp; Kehadiran (Masterdata J–N)</th>
+              <th colspan="13" class="text-center th-group-allowance">Tunjangan / Allowances (Masterdata O–AC)</th>
+              <th rowspan="2" class="text-right th-group-gross">Gross Salary<br><span class="th-formula-badge">11 = 1 + 10 (AD)</span></th>
+              <th colspan="3" class="text-center th-group-overtime">Overtime / Lembur (Masterdata AE–AG)</th>
+              <th rowspan="2" class="text-right th-group-gross-ot">Gross after OT<br><span class="th-formula-badge">15 = 11 + 14 (AH)</span></th>
+              <th colspan="14" class="text-center th-group-deduction">Potongan / DEDUCTION (Masterdata AI–AV)</th>
+              <th rowspan="2" class="text-right th-group-net">Salary Net<br><span class="th-formula-badge">23 = 15 - 22 (AW)</span></th>
+              <th rowspan="2" class="text-center">Status</th>
+              <th rowspan="2" class="col-freeze-action text-right">Aksi</th>
+            </tr>
+            <tr>
+              <!-- Identitas & Pajak F-I -->
+              <th>NPWP<br><span class="th-sub-code">F</span></th>
+              <th>Status<br><span class="th-sub-code">G</span></th>
+              <th>Tier PPh<br><span class="th-sub-code">H</span></th>
+              <th class="text-right th-col-ump" title="Nilai patokan hanya untuk dilihat tidak untuk dihitung (pajangan)">UMP / UMK 2026<br><span class="th-sub-code">I (Pajangan)</span></th>
+              <!-- Gaji Pokok & Kehadiran J-N -->
+              <th class="text-right">Base Salary<br><span class="th-formula-badge">1 (J)</span></th>
+              <th class="text-center">Schedule<br><span class="th-formula-badge">2 (K)</span></th>
+              <th class="text-center">Working Day<br><span class="th-formula-badge">3 (L)</span></th>
+              <th class="text-center">Absen<br><span class="th-formula-badge">4 (M)</span></th>
+              <th class="text-center">Project Schedule<br><span class="th-formula-badge">5 (N)</span></th>
+              <!-- Tunjangan O-AC -->
+              <th class="text-right">FIX OT<br><span class="th-formula-badge">6 (O)</span></th>
+              <th class="text-right">Title<br><span class="th-formula-badge">7 (P)</span></th>
+              <th class="text-right">Daily<br><span class="th-formula-badge">8 (Q)</span></th>
+              <th class="text-right">Shift Allowance<br><span class="th-formula-badge">9 (R)</span></th>
+              <th class="text-right">Transport<br><span class="th-formula-badge">10 (S)</span></th>
+              <th class="text-right">Lain-lain<br><span class="th-formula-badge">11 (T)</span></th>
+              <th class="text-right">JKK JKM<br><span class="th-sub-code">U (6.24%)</span></th>
+              <th class="text-right">JHT Prsh<br><span class="th-sub-code">V</span></th>
+              <th class="text-right">JP Prsh<br><span class="th-sub-code">W</span></th>
+              <th class="text-right">BPJS Kes Prsh<br><span class="th-sub-code">X (4%)</span></th>
+              <th class="text-right">Medical Claim<br><span class="th-sub-code">Y (22)</span></th>
+              <th class="text-right">THR<br><span class="th-sub-code">AA (23)</span></th>
+              <th class="text-right">Less Salary<br><span class="th-formula-badge">AB (9)</span></th>
+              <th class="text-right">Total Tunjangan<br><span class="th-formula-badge">AC (10)</span></th>
+              <!-- Overtime AE-AG -->
+              <th class="text-center">Jam/Hari OT<br><span class="th-formula-badge">12 (AE)</span></th>
+              <th class="text-right">Corp Rate<br><span class="th-formula-badge">13 (AF)</span></th>
+              <th class="text-right">Overtime Amount<br><span class="th-formula-badge">14 (AG)</span></th>
+              <!-- Potongan AI-AV -->
+              <th class="text-right">Loan<br><span class="th-formula-badge">16 (AI)</span></th>
+              <th class="text-right">Reg<br><span class="th-formula-badge">17 (AJ)</span></th>
+              <th class="text-right">Wagely<br><span class="th-sub-code">AK</span></th>
+              <th class="text-right">Pot. THR<br><span class="th-sub-code">AL (33)</span></th>
+              <th class="text-right">Deduction<br><span class="th-formula-badge">18 (AM)</span></th>
+              <th class="text-right">Pot Absen<br><span class="th-sub-code">AN (35)</span></th>
+              <th class="text-right">Jamsostek Prsh<br><span class="th-sub-code">AO (4.24%)</span></th>
+              <th class="text-right">Jamsostek Karyawan<br><span class="th-formula-badge">AP (2%)</span></th>
+              <th class="text-right">BPJS Kes Prsh<br><span class="th-sub-code">AQ (4%)</span></th>
+              <th class="text-right">BPJS Kes Karyawan<br><span class="th-sub-code">AR (1%)</span></th>
+              <th class="text-right">Gross Tax<br><span class="th-sub-code">AS</span></th>
+              <th class="text-center">TAX RATE<br><span class="th-sub-code">AT</span></th>
+              <th class="text-right">PPh 21<br><span class="th-formula-badge">21 (AU)</span></th>
+              <th class="text-right">Total Potongan<br><span class="th-formula-badge">22 (AV)</span></th>
             </tr>
           </thead>
           <tbody id="payrollRows">
             <tr>
-              <td colspan="14" class="muted text-center" style="padding:24px 16px;">
+              <td colspan="51" class="muted text-center" style="padding:24px 16px;">
                 <span class="spinner" aria-hidden="true"></span>
                 Select period to load payroll data...
               </td>

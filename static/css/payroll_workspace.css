@@ -6461,32 +6461,247 @@ html[data-theme="light"] .payroll-workspace .payroll-summary-table[data-view-mod
 
 }
 
+/* Multi-level header styling and group colors for Masterdata columns */
+.payroll-workspace .payroll-summary-table[data-view-mode="straight"] thead th {
+  padding: 8px 10px;
+  font-size: 11px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border: 1px solid var(--border);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.payroll-workspace .payroll-summary-table[data-view-mode="straight"] th.th-group-tax {
+  background: color-mix(in srgb, #3b82f6 15%, var(--panel));
+  color: var(--text);
+  border-bottom: 2px solid #3b82f6;
+}
+
+.payroll-workspace .payroll-summary-table[data-view-mode="straight"] th.th-group-base {
+  background: color-mix(in srgb, #0ea5e9 15%, var(--panel));
+  color: var(--text);
+  border-bottom: 2px solid #0ea5e9;
+}
+
+.payroll-workspace .payroll-summary-table[data-view-mode="straight"] th.th-group-allowance {
+  background: color-mix(in srgb, #10b981 15%, var(--panel));
+  color: var(--text);
+  border-bottom: 2px solid #10b981;
+}
+
+.payroll-workspace .payroll-summary-table[data-view-mode="straight"] th.th-group-gross {
+  background: color-mix(in srgb, #10b981 25%, var(--panel));
+  color: var(--text);
+  border-bottom: 2px solid #10b981;
+}
+
+.payroll-workspace .payroll-summary-table[data-view-mode="straight"] th.th-group-overtime {
+  background: color-mix(in srgb, #f59e0b 15%, var(--panel));
+  color: var(--text);
+  border-bottom: 2px solid #f59e0b;
+}
+
+.payroll-workspace .payroll-summary-table[data-view-mode="straight"] th.th-group-gross-ot {
+  background: color-mix(in srgb, #f59e0b 25%, var(--panel));
+  color: var(--text);
+  border-bottom: 2px solid #f59e0b;
+}
+
+.payroll-workspace .payroll-summary-table[data-view-mode="straight"] th.th-group-deduction {
+  background: color-mix(in srgb, #ef4444 15%, var(--panel));
+  color: var(--text);
+  border-bottom: 2px solid #ef4444;
+}
+
+.payroll-workspace .payroll-summary-table[data-view-mode="straight"] th.th-group-net {
+  background: color-mix(in srgb, #8b5cf6 20%, var(--panel));
+  color: var(--text);
+  border-bottom: 2px solid #8b5cf6;
+}
+
+html[data-theme="light"] .payroll-workspace .payroll-summary-table[data-view-mode="straight"] th.th-group-tax {
+  background: #eff6ff;
+  border-bottom: 2px solid #3b82f6;
+  color: #1e3a8a;
+}
+html[data-theme="light"] .payroll-workspace .payroll-summary-table[data-view-mode="straight"] th.th-group-base {
+  background: #f0f9ff;
+  border-bottom: 2px solid #0ea5e9;
+  color: #0369a1;
+}
+html[data-theme="light"] .payroll-workspace .payroll-summary-table[data-view-mode="straight"] th.th-group-allowance {
+  background: #ecfdf5;
+  border-bottom: 2px solid #10b981;
+  color: #065f46;
+}
+html[data-theme="light"] .payroll-workspace .payroll-summary-table[data-view-mode="straight"] th.th-group-gross {
+  background: #d1fae5;
+  border-bottom: 2px solid #10b981;
+  color: #064e3b;
+}
+html[data-theme="light"] .payroll-workspace .payroll-summary-table[data-view-mode="straight"] th.th-group-overtime {
+  background: #fffbeb;
+  border-bottom: 2px solid #f59e0b;
+  color: #92400e;
+}
+html[data-theme="light"] .payroll-workspace .payroll-summary-table[data-view-mode="straight"] th.th-group-gross-ot {
+  background: #fef3c7;
+  border-bottom: 2px solid #f59e0b;
+  color: #78350f;
+}
+html[data-theme="light"] .payroll-workspace .payroll-summary-table[data-view-mode="straight"] th.th-group-deduction {
+  background: #fef2f2;
+  border-bottom: 2px solid #ef4444;
+  color: #991b1b;
+}
+html[data-theme="light"] .payroll-workspace .payroll-summary-table[data-view-mode="straight"] th.th-group-net {
+  background: #f5f3ff;
+  border-bottom: 2px solid #8b5cf6;
+  color: #5b21b6;
+}
+
+.th-formula-badge {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+  margin-top: 2px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.th-sub-code {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 650;
+  color: var(--muted);
+  margin-top: 2px;
+  text-transform: none;
+}
+
+.th-col-ump, .td-col-ump {
+  background: color-mix(in srgb, #3b82f6 8%, transparent);
+  border-left: 1px dashed color-mix(in srgb, #3b82f6 40%, var(--border)) !important;
+  border-right: 1px dashed color-mix(in srgb, #3b82f6 40%, var(--border)) !important;
+}
+
+.payroll-tax-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 750;
+  background: color-mix(in srgb, #3b82f6 15%, transparent);
+  color: #3b82f6;
+}
+
+.payroll-ter-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 750;
+  background: color-mix(in srgb, #8b5cf6 15%, transparent);
+  color: #8b5cf6;
+}
+
+.payroll-code-text {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.payroll-emp-sub {
+  font-size: 11px;
+  color: var(--muted);
+  display: block;
+  white-space: nowrap;
+}
+
+.payroll-emp-bank {
+  font-size: 10.5px;
+  color: color-mix(in srgb, var(--text) 70%, var(--muted));
+  display: block;
+  white-space: nowrap;
+  font-family: ui-monospace, monospace;
+}
+
 /* Freezes and alignments */
-
 .payroll-workspace .payroll-summary-table[data-view-mode="straight"] .col-freeze-no {
-
   width: 44px;
-
   min-width: 44px;
-
   text-align: center;
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  background: var(--panel);
+}
 
+.payroll-workspace .payroll-summary-table[data-view-mode="straight"] thead th.col-freeze-no {
+  z-index: 6;
+  background: var(--panel);
 }
 
 .payroll-workspace .payroll-summary-table[data-view-mode="straight"] .col-freeze-name {
+  min-width: 230px;
+  position: sticky;
+  left: 44px;
+  z-index: 4;
+  background: var(--panel);
+  box-shadow: 3px 0 6px -2px rgba(0, 0, 0, 0.12);
+}
 
-  min-width: 200px;
-
+.payroll-workspace .payroll-summary-table[data-view-mode="straight"] thead th.col-freeze-name {
+  z-index: 6;
+  background: var(--panel);
+  box-shadow: 3px 0 6px -2px rgba(0, 0, 0, 0.12);
 }
 
 .payroll-workspace .payroll-summary-table[data-view-mode="straight"] .col-freeze-action {
-
   width: 76px;
-
   min-width: 76px;
-
   text-align: right;
+  position: sticky;
+  right: 0;
+  z-index: 4;
+  background: var(--panel);
+  box-shadow: -3px 0 6px -2px rgba(0, 0, 0, 0.12);
+}
 
+.payroll-workspace .payroll-summary-table[data-view-mode="straight"] thead th.col-freeze-action {
+  z-index: 6;
+  background: var(--panel);
+  box-shadow: -3px 0 6px -2px rgba(0, 0, 0, 0.12);
+}
+
+html[data-theme="light"] .payroll-workspace .payroll-summary-table[data-view-mode="straight"] thead th.col-freeze-no,
+html[data-theme="light"] .payroll-workspace .payroll-summary-table[data-view-mode="straight"] thead th.col-freeze-name,
+html[data-theme="light"] .payroll-workspace .payroll-summary-table[data-view-mode="straight"] thead th.col-freeze-action {
+  background: #f8fafc;
+}
+
+html[data-theme="light"] .payroll-workspace .payroll-summary-table[data-view-mode="straight"] tbody td.col-freeze-no,
+html[data-theme="light"] .payroll-workspace .payroll-summary-table[data-view-mode="straight"] tbody td.col-freeze-name,
+html[data-theme="light"] .payroll-workspace .payroll-summary-table[data-view-mode="straight"] tbody td.col-freeze-action {
+  background: #ffffff;
+}
+
+.payroll-workspace .payroll-summary-table[data-view-mode="straight"] tbody tr:hover td.col-freeze-no,
+.payroll-workspace .payroll-summary-table[data-view-mode="straight"] tbody tr:hover td.col-freeze-name,
+.payroll-workspace .payroll-summary-table[data-view-mode="straight"] tbody tr:hover td.col-freeze-action {
+  background: color-mix(in srgb, var(--accent, #38bdf8) 12%, var(--panel, #101a30) 88%) !important;
+}
+
+html[data-theme="light"] .payroll-workspace .payroll-summary-table[data-view-mode="straight"] tbody tr:hover td.col-freeze-no,
+html[data-theme="light"] .payroll-workspace .payroll-summary-table[data-view-mode="straight"] tbody tr:hover td.col-freeze-name,
+html[data-theme="light"] .payroll-workspace .payroll-summary-table[data-view-mode="straight"] tbody tr:hover td.col-freeze-action {
+  background: #f1f5f9 !important;
 }
 
 .payroll-workspace .payroll-summary-table[data-view-mode="straight"] .text-right {
