@@ -53,11 +53,21 @@ def test_template_admin_payroll_has_clean_masterdata_headers_and_col_manager():
     assert 'class="col-nip">NIP<' in content
     assert 'class="col-jabatan">Jabatan<' in content
     assert 'class="col-rekening">No Rekening<' in content
+    # Verify separated Overtime columns (Jam vs Duty)
+    assert "Jam Lembur" in content
+    assert "Hari / Duty Lembur" in content
+    assert 'colspan="7"' in content
+    # Verify Wagely marked with red **
+    assert 'Wagely <span style="color:#ef4444;font-weight:bold;">**</span>' in content
+    # Verify BPJS-TK labels (no Jamsostek)
+    assert "BPJS-TK Prsh" in content
+    assert "BPJS-TK Karyawan" in content
+    assert "Jamsostek" not in content
     # Verify Column Manager Button and Panel
     assert 'id="btnToggleColManager"' in content
     assert 'id="payrollColManagerPanel"' in content
-    # Verify total 54 columns colspan
-    assert 'colspan="54"' in content
+    # Verify total 58 columns colspan
+    assert 'colspan="58"' in content
 
 def test_js_payroll_workspace_masterdata_rendering_and_export():
     """Verify static/js/payroll_workspace.js renders all Masterdata columns and handles CSV export."""
@@ -65,14 +75,18 @@ def test_js_payroll_workspace_masterdata_rendering_and_export():
     with open(js_path, "r", encoding="utf-8") as f:
         content = f.read()
 
-    # Colspan 54
-    assert 'colspan="54"' in content
+    # Colspan 58
+    assert 'colspan="58"' in content
     # Check Masterdata variable extractions
     assert "const umpUmk2026 = Number(record.ump_umk_2026 || 4800000);" in content
     assert "const fixOt = Number(allowanceItems.fix_ot || 0);" in content
     assert "const jkkJkm = Number(bpjsCompany.jkk || 0) + Number(bpjsCompany.jkm || 0);" in content
-    assert "const otRate = Number(overtime.rate || 0);" in content
-    assert "const wagely = Number(customDeductions.wagely || customDeductions.kasbon_wagely || 0);" in content
+    assert "const otRate = Number(record.overtime_rate ?? bOvertime.rate ?? 0);" in content
+    assert "const otDutyDays = Number(record.overtime_duty_days ?? record.overtime_duty_count ?? bOvertime.duty_days ?? (record.overtime_days || 0));" in content
+    assert "const wagely = 0;" in content
+    assert 'Komponen belum memiliki form input (orphan/mock)' in content
+    assert "bpjsTkCompany" in content
+    assert "bpjsTkEmployee" in content
     assert "td-col-ump" in content
     # Column manager function
     assert "initPayrollColumnManager" in content
@@ -82,6 +96,12 @@ def test_js_payroll_workspace_masterdata_rendering_and_export():
     assert "'No Rekening'" in content
     assert "'UMP / UMK 2026'" in content
     assert "'Total Allowances'" in content
+    assert "'Jam Lembur'" in content
+    assert "'Hari/Duty Lembur'" in content
+    assert "'Total Lembur'" in content
+    assert "'Kasbon Wagely **'" in content
+    assert "'BPJS-TK Company Total'" in content
+    assert "'BPJS-TK Employee Total'" in content
     assert "'Gross After OT'" in content
     assert "'Total Deductions'" in content
 
@@ -100,4 +120,5 @@ def test_css_payroll_workspace_masterdata_and_col_manager_styles():
     assert "position: sticky" in content
     assert "payroll-col-manager-panel" in content
     assert "hide-col-nip" in content
-    assert "padding: 0 6px !important;" in content
+    assert "width: 78px;" in content
+    assert "payroll-row-action" in content

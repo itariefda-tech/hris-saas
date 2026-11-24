@@ -432,12 +432,12 @@
                       <div class="col-toggle-group">
                         <div class="col-toggle-group__title">Lembur &amp; Gross</div>
                         <label class="col-toggle-item"><input type="checkbox" data-col-target="col-gross" checked> Gross Salary</label>
-                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-overtime" checked> Overtime</label>
+                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-overtime" checked> Overtime (Jam &amp; Duty)</label>
                         <label class="col-toggle-item"><input type="checkbox" data-col-target="col-gross-ot" checked> Gross after OT</label>
                       </div>
                       <div class="col-toggle-group">
                         <div class="col-toggle-group__title">Potongan</div>
-                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-potongan-detail" checked> Rincian Potongan</label>
+                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-potongan-detail" checked> Rincian Potongan (BPJS-TK, Wagely **, dll)</label>
                         <label class="col-toggle-item"><input type="checkbox" data-col-target="col-pph21" checked> PPh 21 &amp; Tax Rate</label>
                         <label class="col-toggle-item"><input type="checkbox" data-col-target="col-total-potongan" checked> Total Potongan</label>
                       </div>
@@ -484,7 +484,7 @@
               <th colspan="5" class="text-center th-group-base col-grp-base">Gaji Pokok &amp; Kehadiran</th>
               <th colspan="14" class="text-center th-group-allowance col-grp-allowance">Tunjangan / Allowances</th>
               <th rowspan="2" class="text-right th-group-gross col-gross">Gross Salary</th>
-              <th colspan="3" class="text-center th-group-overtime col-grp-overtime">Overtime / Lembur</th>
+              <th colspan="7" class="text-center th-group-overtime col-grp-overtime">Overtime / Lembur</th>
               <th rowspan="2" class="text-right th-group-gross-ot col-gross-ot">Gross after OT</th>
               <th colspan="14" class="text-center th-group-deduction col-grp-deduction">Potongan / Deduction</th>
               <th rowspan="2" class="text-right th-group-net col-salary-net">Salary Net</th>
@@ -518,19 +518,23 @@
               <th class="text-right col-tunjangan-detail">THR</th>
               <th class="text-right col-tunjangan-detail">Less Salary</th>
               <th class="text-right col-total-tunjangan">Total Tunjangan</th>
-              <!-- Overtime -->
-              <th class="text-center col-overtime">Jam/Hari OT</th>
-              <th class="text-right col-overtime">Corp Rate</th>
-              <th class="text-right col-overtime">Overtime Amount</th>
+              <!-- Overtime (Jam & Duty Dipisahkan) -->
+              <th class="text-center col-overtime">Jam Lembur</th>
+              <th class="text-right col-overtime">Rate Jam</th>
+              <th class="text-right col-overtime">Total Lembur Jam</th>
+              <th class="text-center col-overtime">Hari / Duty Lembur</th>
+              <th class="text-right col-overtime">Rate Duty</th>
+              <th class="text-right col-overtime">Total Lembur Duty</th>
+              <th class="text-right col-overtime">Total Lembur</th>
               <!-- Potongan -->
               <th class="text-right col-potongan-detail">Loan</th>
               <th class="text-right col-potongan-detail">Reg</th>
-              <th class="text-right col-potongan-detail">Wagely</th>
+              <th class="text-right col-potongan-detail" title="Komponen belum memiliki form input (orphan/mock)">Wagely <span style="color:#ef4444;font-weight:bold;">**</span></th>
               <th class="text-right col-potongan-detail">Pot. THR</th>
               <th class="text-right col-potongan-detail">Deduction</th>
               <th class="text-right col-potongan-detail">Pot Absen</th>
-              <th class="text-right col-potongan-detail">Jamsostek Prsh</th>
-              <th class="text-right col-potongan-detail">Jamsostek Karyawan</th>
+              <th class="text-right col-potongan-detail">BPJS-TK Prsh</th>
+              <th class="text-right col-potongan-detail">BPJS-TK Karyawan</th>
               <th class="text-right col-potongan-detail">BPJS Kes Prsh</th>
               <th class="text-right col-potongan-detail">BPJS Kes Karyawan</th>
               <th class="text-right col-potongan-detail">Gross Tax</th>
@@ -541,7 +545,7 @@
           </thead>
           <tbody id="payrollRows">
             <tr>
-              <td colspan="54" class="muted text-center" style="padding:24px 16px;">
+              <td colspan="58" class="muted text-center" style="padding:24px 16px;">
                 <span class="spinner" aria-hidden="true"></span>
                 Select period to load payroll data...
               </td>

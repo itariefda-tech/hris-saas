@@ -1218,7 +1218,7 @@
 
 
 
-    document.getElementById('payrollRows').innerHTML = '<tr><td colspan="54" class="muted text-center" style="padding:24px 16px;">Filter berubah. Tekan Load Payroll untuk memuat hasil.</td></tr>';
+    document.getElementById('payrollRows').innerHTML = '<tr><td colspan="58" class="muted text-center" style="padding:24px 16px;">Filter berubah. Tekan Load Payroll untuk memuat hasil.</td></tr>';
 
 
 
@@ -1362,7 +1362,7 @@
 
 
 
-    tbody.innerHTML = '<tr><td colspan="54" class="muted text-center" style="padding:24px 16px;"><span class="spinner"></span> Loading payroll data...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="58" class="muted text-center" style="padding:24px 16px;"><span class="spinner"></span> Loading payroll data...</td></tr>';
 
 
 
@@ -1407,7 +1407,7 @@
           }
           if (cachedPayrollRecords.length === 0 && avail.length > 0 && !avail.includes(period)) {
             const latestAvail = avail[0];
-            tbody.innerHTML = `<tr><td colspan="54" class="muted text-center" style="padding:28px 16px;">
+            tbody.innerHTML = `<tr><td colspan="58" class="muted text-center" style="padding:28px 16px;">
               <div style="display:flex;flex-direction:column;align-items:center;gap:10px;">
                 <span style="font-size:13px;color:var(--text);font-weight:600;">Belum ada data payroll tersimpan untuk periode <strong>${escapePayrollText(period)}</strong>.</span>
                 <span style="font-size:12px;color:var(--muted);">Ditemukan data tersimpan pada periode: <strong>${escapePayrollText(avail.join(', '))}</strong></span>
@@ -1435,7 +1435,7 @@
 
 
 
-          tbody.innerHTML = '<tr><td colspan="54" class="muted text-center" style="padding:24px 16px;">Failed to load payroll data</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="58" class="muted text-center" style="padding:24px 16px;">Failed to load payroll data</td></tr>';
 
 
 
@@ -1463,7 +1463,7 @@
 
 
 
-        tbody.innerHTML = '<tr><td colspan="54" class="muted text-center" style="padding:24px 16px;">Error loading payroll data</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="58" class="muted text-center" style="padding:24px 16px;">Error loading payroll data</td></tr>';
 
 
 
@@ -1672,7 +1672,7 @@
 
 
     if (!filtered || filtered.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="54" class="muted text-center" style="padding:24px 16px;">No payroll records found for this period</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="58" class="muted text-center" style="padding:24px 16px;">No payroll records found for this period</td></tr>';
       return;
     }
 
@@ -1721,29 +1721,36 @@
       // Masterdata AD: Gross Salary (11 = 1 + 10)
       const grossSalary = Number(breakdown.gross ?? record.gross_salary ?? (baseSalary + totalAllowances));
 
-      // Masterdata AE-AG: Overtime
-      const otHours = Number(overtime.hours || overtime.days || 0);
-      const otRate = Number(overtime.rate || 0);
-      const otAmount = Number(overtime.amount || 0);
+      // Masterdata AE-AG & Duty: Overtime (Pisahkan Lembur Jam vs Lembur Hari/Duty)
+      const otHours = Number(record.overtime_hours ?? overtime.hours ?? 0);
+      const otRate = Number(record.overtime_rate ?? overtime.rate ?? 0);
+      const otHoursAmount = Number(overtime.hours_amount ?? (otHours * otRate));
 
-      // Masterdata AH: Gross after OT (15 = 11 + 14)
-      const grossAfterOt = grossSalary + otAmount;
+      const otDutyDays = Number(record.overtime_duty_days ?? record.overtime_duty_count ?? overtime.duty_days ?? (record.overtime_days || 0));
+      const otDutyRate = Number(record.overtime_duty_rate ?? overtime.duty_rate ?? (otDutyDays > 0 && overtime.duty_amount ? Math.round(overtime.duty_amount / otDutyDays) : 0));
+      const otDutyAmount = Number(overtime.duty_amount ?? (otDutyDays * otDutyRate));
+
+      const otTotalAmount = Number(overtime.amount ?? record.overtime_pay ?? (otHoursAmount + otDutyAmount));
+
+      // Masterdata AH: Gross after OT
+      const grossAfterOt = grossSalary + otTotalAmount;
 
       // Masterdata AI-AV: DEDUCTION (Potongan)
       const loan = Number(customDeductions.loan || customDeductions.pinjaman_koperasi || 0);
       const reg = Number(customDeductions.reg || customDeductions.potongan_reg || 0);
-      const wagely = Number(customDeductions.wagely || customDeductions.kasbon_wagely || 0);
+      // Wagely: Tidak mengambil nilai xlsx/mock; karena form input belum ada di UI, selalu Rp 0 dan ditandai orphan/mock **
+      const wagely = 0;
       const potThr = Number(customDeductions.thr || customDeductions.potongan_thr || 0);
       const deductionLain = Number(customDeductions.deduction || customDeductions.deduction_lain || record.potongan_lain || 0);
       const potAbsen = Number(record.potongan_absen || 0) + Number(record.potongan_telat || 0) + Number(deductions.potongan_absen || 0) + Number(deductions.potongan_telat || 0);
-      const jamsostekCompany = Number(bpjs.company_total || (jkkJkm + jhtCompany + jpCompany));
-      const jamsostekEmployee = Number(bpjsEmployee.jht || 0) + Number(bpjsEmployee.jp || 0);
+      const bpjsTkCompany = Number(bpjs.company_total || (jkkJkm + jhtCompany + jpCompany));
+      const bpjsTkEmployee = Number(bpjsEmployee.jht || 0) + Number(bpjsEmployee.jp || 0);
       const bpjsKesCompanyDed = bpjsKesCompany;
       const bpjsKesEmployee = Number(bpjsEmployee.kesehatan || 0);
       const grossTax = Number(tax.gross_monthly_taxable_base || 0);
       const taxRate = Number(tax.ter_rate_percent || 0);
       const pph21 = Number(tax.monthly_tax || 0);
-      const totalDeductions = Number(breakdown.total_deductions || (loan + reg + wagely + potThr + deductionLain + potAbsen + jamsostekEmployee + bpjsKesEmployee + pph21));
+      const totalDeductions = Number(breakdown.total_deductions || (loan + reg + wagely + potThr + deductionLain + potAbsen + bpjsTkEmployee + bpjsKesEmployee + pph21));
 
       // Masterdata AW: SALARY NET (23 = 15 - 22)
       const salaryNet = Number(breakdown.net ?? record.total_gaji ?? (grossAfterOt - totalDeductions));
@@ -1805,10 +1812,14 @@
         <!-- Gross Salary -->
         <td class="col-gross text-right tabular-nums font-bold" style="background:color-mix(in srgb, #10b981 8%, transparent);">${payrollMoney(grossSalary)}</td>
 
-        <!-- Overtime -->
+        <!-- Overtime (Jam & Duty Dipisahkan) -->
         <td class="col-overtime text-center tabular-nums">${otHours}</td>
         <td class="col-overtime text-right tabular-nums">${payrollMoney(otRate)}</td>
-        <td class="col-overtime text-right tabular-nums font-semibold">${payrollMoney(otAmount)}</td>
+        <td class="col-overtime text-right tabular-nums">${payrollMoney(otHoursAmount)}</td>
+        <td class="col-overtime text-center tabular-nums">${otDutyDays}</td>
+        <td class="col-overtime text-right tabular-nums">${payrollMoney(otDutyRate)}</td>
+        <td class="col-overtime text-right tabular-nums">${payrollMoney(otDutyAmount)}</td>
+        <td class="col-overtime text-right tabular-nums font-semibold">${payrollMoney(otTotalAmount)}</td>
 
         <!-- Gross after OT -->
         <td class="col-gross-ot text-right tabular-nums font-bold" style="background:color-mix(in srgb, #f59e0b 8%, transparent);">${payrollMoney(grossAfterOt)}</td>
@@ -1816,12 +1827,12 @@
         <!-- Potongan -->
         <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(loan)}</td>
         <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(reg)}</td>
-        <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(wagely)}</td>
+        <td class="col-potongan-detail text-right tabular-nums"><span style="color:var(--muted);">Rp 0</span> <span style="color:#ef4444;font-weight:bold;" title="Komponen belum memiliki form input (orphan/mock)">**</span></td>
         <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(potThr)}</td>
         <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(deductionLain)}</td>
         <td class="col-potongan-detail text-right tabular-nums ${potAbsen > 0 ? 'payroll-text-danger' : ''}">${payrollMoney(potAbsen)}</td>
-        <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(jamsostekCompany)}</td>
-        <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(jamsostekEmployee)}</td>
+        <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(bpjsTkCompany)}</td>
+        <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(bpjsTkEmployee)}</td>
         <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(bpjsKesCompanyDed)}</td>
         <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(bpjsKesEmployee)}</td>
         <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(grossTax)}</td>
@@ -2489,9 +2500,9 @@
       'Base Salary', 'Scheduled Days', 'Working Days', 'Absent Days', 'Project Schedule Days',
       'Fix OT', 'Title Allowance', 'Daily Allowance', 'Shift Allowance', 'Transport Allowance', 'Lain-lain Allowance',
       'JKK JKM Company', 'JHT Company', 'JP Company', 'BPJS Kesehatan Company', 'Medical Claim', 'THR Allowance', 'Less Salary', 'Total Allowances',
-      'Gross Salary', 'Overtime Hours/Days', 'Corp Rate', 'Overtime Amount', 'Gross After OT',
-      'Loan', 'Kasbon Reguler', 'Kasbon Wagely', 'Potongan THR', 'Deduction Lain', 'Potongan Absen',
-      'Jamsostek Company Total', 'Jamsostek Employee Total', 'BPJS Kesehatan Company Ded', 'BPJS Kesehatan Employee',
+      'Gross Salary', 'Jam Lembur', 'Rate Jam', 'Total Lembur Jam', 'Hari/Duty Lembur', 'Rate Duty', 'Total Lembur Duty', 'Total Lembur', 'Gross After OT',
+      'Loan', 'Kasbon Reguler', 'Kasbon Wagely **', 'Potongan THR', 'Deduction Lain', 'Potongan Absen',
+      'BPJS-TK Company Total', 'BPJS-TK Employee Total', 'BPJS Kesehatan Company Ded', 'BPJS Kesehatan Employee',
       'Gross Taxable Base', 'TER Tax Rate', 'PPh21 Amount', 'Total Deductions', 'Salary Net',
       'Status', 'Site', 'Workforce Scope', 'Client Scope Type', 'Site Scope Type'
     ];
@@ -2530,25 +2541,29 @@
       const totalAllowances = money(record.tunjangan || allowances.total || (fixOt + titleAllowance + dailyAllowance + shiftAllowance + transportAllowance + otherAllowance + jkkJkm + jhtCompany + jpCompany + bpjsKesCompany + medicalClaim + thrAmount + lessSalary));
 
       const grossSalary = money(breakdown.gross ?? record.gross_salary ?? (baseSalary + totalAllowances));
-      const otHours = Number(overtime.hours || overtime.days || 0);
-      const otRate = money(overtime.rate);
-      const otAmount = money(overtime.amount);
-      const grossAfterOt = grossSalary + otAmount;
+      const otHours = Number(record.overtime_hours ?? overtime.hours ?? 0);
+      const otRate = money(record.overtime_rate ?? overtime.rate ?? 0);
+      const otHoursAmount = money(overtime.hours_amount ?? (otHours * otRate));
+      const otDutyDays = Number(record.overtime_duty_days ?? record.overtime_duty_count ?? overtime.duty_days ?? (record.overtime_days || 0));
+      const otDutyRate = money(record.overtime_duty_rate ?? overtime.duty_rate ?? (otDutyDays > 0 && overtime.duty_amount ? Math.round(overtime.duty_amount / otDutyDays) : 0));
+      const otDutyAmount = money(overtime.duty_amount ?? (otDutyDays * otDutyRate));
+      const otTotalAmount = money(overtime.amount ?? record.overtime_pay ?? (otHoursAmount + otDutyAmount));
+      const grossAfterOt = grossSalary + otTotalAmount;
 
       const loan = money(customDeductions.loan || customDeductions.pinjaman_koperasi);
       const reg = money(customDeductions.reg || customDeductions.potongan_reg);
-      const wagely = money(customDeductions.wagely || customDeductions.kasbon_wagely);
+      const wagely = 0; // Orphan / mock component without input form: strictly 0
       const potThr = money(customDeductions.thr || customDeductions.potongan_thr);
       const deductionLain = money(customDeductions.deduction || customDeductions.deduction_lain || record.potongan_lain);
       const potAbsen = money(record.potongan_absen) + money(record.potongan_telat) + money(deductions.potongan_absen) + money(deductions.potongan_telat);
-      const jamsostekCompany = money(bpjs.company_total || (jkkJkm + jhtCompany + jpCompany));
-      const jamsostekEmployee = money(bpjsEmployee.jht) + money(bpjsEmployee.jp);
+      const bpjsTkCompany = money(bpjs.company_total || (jkkJkm + jhtCompany + jpCompany));
+      const bpjsTkEmployee = money(bpjsEmployee.jht) + money(bpjsEmployee.jp);
       const bpjsKesCompanyDed = bpjsKesCompany;
       const bpjsKesEmployee = money(bpjsEmployee.kesehatan);
       const grossTax = money(tax.gross_monthly_taxable_base);
       const taxRate = Number(tax.ter_rate_percent || 0);
       const pph21 = money(tax.monthly_tax);
-      const totalDeductions = money(breakdown.total_deductions || (loan + reg + wagely + potThr + deductionLain + potAbsen + jamsostekEmployee + bpjsKesEmployee + pph21));
+      const totalDeductions = money(breakdown.total_deductions || (loan + reg + wagely + potThr + deductionLain + potAbsen + bpjsTkEmployee + bpjsKesEmployee + pph21));
       const salaryNet = money(breakdown.net ?? record.total_gaji ?? (grossAfterOt - totalDeductions));
 
       return [
@@ -2595,10 +2610,14 @@
         // Masterdata AD
         grossSalary,
 
-        // Masterdata AE-AG
+        // Overtime: Jam & Duty dipisahkan
         otHours,
         otRate,
-        otAmount,
+        otHoursAmount,
+        otDutyDays,
+        otDutyRate,
+        otDutyAmount,
+        otTotalAmount,
 
         // Masterdata AH
         grossAfterOt,
@@ -2610,8 +2629,8 @@
         potThr,
         deductionLain,
         potAbsen,
-        jamsostekCompany,
-        jamsostekEmployee,
+        bpjsTkCompany,
+        bpjsTkEmployee,
         bpjsKesCompanyDed,
         bpjsKesEmployee,
         grossTax,
