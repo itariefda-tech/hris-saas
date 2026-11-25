@@ -9615,3 +9615,11 @@ html[data-theme="light"] .gmi-matrix-info-modal__header {
   flex-direction: column !important;
   gap: 18px !important;
 }
+
+/* Orphan / Mock indicator (red **) */
+.payroll-orphan-mark {
+  color: #ef4444;
+  font-weight: 800;
+  margin-left: 3px;
+  cursor: help;
+}

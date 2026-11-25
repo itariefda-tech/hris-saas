@@ -53,12 +53,21 @@ def test_template_admin_payroll_has_clean_masterdata_headers_and_col_manager():
     assert 'class="col-nip">NIP<' in content
     assert 'class="col-jabatan">Jabatan<' in content
     assert 'class="col-rekening">No Rekening<' in content
-    # Verify separated Overtime columns (Jam vs Duty)
+    # Verify separated Overtime columns (Jam vs Duty & Holiday)
     assert "Jam Lembur" in content
     assert "Hari / Duty Lembur" in content
+    assert "Jam Lembur (Libur)" in content
+    assert "Duty Lembur (Libur)" in content
     assert 'colspan="7"' in content
-    assert 'colspan="15"' in content
-    # Verify Wagely and Gajiku columns exist without orphan mark **
+    assert 'colspan="9"' in content
+    assert 'colspan="17"' in content
+    # Verify Koperasi, Pinjaman, Registrasi, Lain-lain, Telat, Absen, Wagely and Gajiku columns exist
+    assert '<th class="text-right col-potongan-detail">Koperasi</th>' in content
+    assert '<th class="text-right col-potongan-detail">Pinjaman</th>' in content
+    assert '<th class="text-right col-potongan-detail">Registrasi</th>' in content
+    assert '<th class="text-right col-potongan-detail">Lain-lain</th>' in content
+    assert '<th class="text-right col-potongan-detail">Telat</th>' in content
+    assert '<th class="text-right col-potongan-detail">Absen</th>' in content
     assert '<th class="text-right col-potongan-detail">Wagely</th>' in content
     assert '<th class="text-right col-potongan-detail">Gajiku</th>' in content
     assert '<th class="text-right col-tunjangan-detail">FIX OT</th>' in content
@@ -99,8 +108,8 @@ def test_template_admin_payroll_has_clean_masterdata_headers_and_col_manager():
     assert '<input type="checkbox" data-col-target="col-periode"><span class="col-toggle-label">Periode Absensi</span>' in content
     assert '<input type="checkbox" data-col-target="col-skema"><span class="col-toggle-label">Skema &amp; Sumber</span>' in content
     assert 'hide-col-rekening hide-col-site hide-col-periode hide-col-skema' in content
-    # Verify total 59 columns colspan
-    assert 'colspan="59"' in content
+    # Verify total 65 columns colspan
+    assert 'colspan="65"' in content
 
 def test_js_payroll_workspace_masterdata_rendering_and_export():
     """Verify static/js/payroll_workspace.js renders all Masterdata columns and handles CSV export."""
@@ -108,8 +117,8 @@ def test_js_payroll_workspace_masterdata_rendering_and_export():
     with open(js_path, "r", encoding="utf-8") as f:
         content = f.read()
 
-    # Colspan 59
-    assert 'colspan="59"' in content
+    # Colspan 65
+    assert 'colspan="65"' in content
     # Check Masterdata variable extractions
     assert "const umpUmk2026 = Number(record.ump_umk_2026 || 4800000);" in content
     assert "const fixOt = Number(allowanceItems.fix_ot ?? record.fix_ot ?? 0);" in content
@@ -212,3 +221,41 @@ def test_payroll_breakdown_adjustments_fix_ot_and_medical_claim():
     assert updated["deductions"]["custom"]["items"]["wagely"] == 75000.0
     assert updated["deductions"]["custom"]["items"]["gajiku"] == 50000.0
 
+
+
+def test_medical_claim_not_double_counted_in_allowances():
+    """Verify medical_claim is counted once in allowances total, not duplicated into items['medical']."""
+    from payroll_engine import run_payroll_engine
+    employee = {"email": "emp2@example.com", "name": "Employee 2"}
+    attendance = {"attendance_days": 20, "working_days": 20, "late_days": 0, "absent_days": 0, "under_minimum_work_days": 0}
+    config = {
+        "salary_base": 5000000,
+        "potongan_telat_rate": 50000,
+        "potongan_absen_rate": 100000,
+        "payroll_scheme": "FULL_MONTHLY_DEDUCTION",
+        "allowances": {"jabatan": 200000},
+        "deductions": {},
+        "tunjangan": 0,
+        "potongan_lain": 0,
+        "medical_claim": 300000,
+    }
+    res = run_payroll_engine(employee, attendance, config)
+    assert res["tunjangan"] == 500000.0
+    assert res["breakdown"]["allowances"]["items"].get("medical_claim") == 300000.0
+    assert "medical" not in res["breakdown"]["allowances"]["items"]
+
+
+def test_records_orphan_markers_and_period_column_separation():
+    """Verify orphan columns carry red ** marker and Periode column is separated from Periode Absensi."""
+    tmpl = open(os.path.join("templates", "dashboard", "admin_payroll.html"), "r", encoding="utf-8").read()
+    css = open(os.path.join("static", "css", "payroll_workspace.css"), "r", encoding="utf-8").read()
+    js = open(os.path.join("static", "js", "payroll_workspace.js"), "r", encoding="utf-8").read()
+
+    assert 'class="col-periode-bulan">Periode<' in tmpl
+    assert 'class="col-periode">Periode Absensi<' in tmpl
+    assert 'Less Salary<span class="payroll-orphan-mark"' in tmpl
+    assert 'THR<span class="payroll-orphan-mark"' in tmpl
+    assert ".payroll-orphan-mark" in css
+    assert "ump_umk_2026_is_mock" in js
+    assert "applyPayrollClientFilters(body.data || [])" in js
+    assert "tunjangan: currentPayrollTunjangan" in js

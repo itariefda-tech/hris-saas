@@ -78513,11 +78513,21 @@ def _payroll_record_payload(record: dict | None) -> dict | None:
         or tax_info.get("status")
         or "TK0"
     )
-    payload["employee_ter_category"] = (
-        tax_info.get("category")
-        or "A"
+    payload["employee_ter_category"] = tax_info.get("category") or None
+    bpjs_min_wage = (
+        ((breakdown.get("calculation_inputs") or {}).get("config") or {}).get("official_bpjs_policy", {}).get("minimum_wage")
+        if isinstance(breakdown, dict) else None
     )
-    payload["ump_umk_2026"] = 4800000.0
+    if bpjs_min_wage not in (None, "", 0, "0"):
+        try:
+            payload["ump_umk_2026"] = float(bpjs_min_wage)
+            payload["ump_umk_2026_is_mock"] = False
+        except (TypeError, ValueError):
+            payload["ump_umk_2026"] = 4800000.0
+            payload["ump_umk_2026_is_mock"] = True
+    else:
+        payload["ump_umk_2026"] = 4800000.0
+        payload["ump_umk_2026_is_mock"] = True
     work_plan_dry_run = loads_breakdown(payload.get("work_plan_dry_run_json"))
     if work_plan_dry_run:
         diff = work_plan_dry_run.get("diff") if isinstance(work_plan_dry_run, dict) else {}
@@ -78712,11 +78722,54 @@ def _get_payroll_by_id(payroll_id: int) -> dict | None:
     try:
         if not _table_exists(conn, "payroll"):
             return None
+        has_bank = _table_exists(conn, "employee_bank_accounts")
+        has_fin = _table_exists(conn, "employee_payroll_finance_profiles")
+        has_assign = _table_exists(conn, "assignments")
+        has_emp_job = _table_exists(conn, "employee_employments")
+
+        select_cols = [
+            "p.*",
+            "e.name as employee_name",
+            "e.employee_number",
+            "e.nik as employee_nik",
+            "s.name AS site_name",
+            "COALESCE(c.name, s.client_name) AS client_name",
+        ]
+        table_joins = [
+            "LEFT JOIN employees e ON p.employee_id = e.id",
+            "LEFT JOIN sites s ON s.id = COALESCE(p.site_id, p.branch_id)",
+            "LEFT JOIN clients c ON c.id = COALESCE(p.client_id, e.client_id, s.client_id)",
+        ]
+        if has_fin:
+            select_cols.append("COALESCE(f.tax_number, e.npwp_number) as employee_npwp")
+            select_cols.append("COALESCE(p.tax_status, f.ptkp_status) as employee_ptkp")
+            table_joins.append("LEFT JOIN (SELECT employee_id, tax_number, ptkp_status FROM employee_payroll_finance_profiles WHERE (deleted_at IS NULL OR deleted_at = '') GROUP BY employee_id) f ON f.employee_id = p.employee_id")
+        else:
+            select_cols.append("e.npwp_number as employee_npwp")
+            select_cols.append("p.tax_status as employee_ptkp")
+
+        if has_bank:
+            select_cols.append("b.account_number as employee_bank_account")
+            select_cols.append("b.bank_name as employee_bank_name")
+            table_joins.append("LEFT JOIN (SELECT employee_id, account_number, bank_name FROM employee_bank_accounts WHERE (deleted_at IS NULL OR deleted_at = '') GROUP BY employee_id) b ON b.employee_id = p.employee_id")
+        else:
+            select_cols.append("NULL as employee_bank_account")
+            select_cols.append("NULL as employee_bank_name")
+
+        assign_clause = "a.job_title" if has_assign else "NULL"
+        emp_job_clause = "ee.position_name" if has_emp_job else "NULL"
+        select_cols.append(f"COALESCE({assign_clause}, {emp_job_clause}, '-') as employee_job_title")
+
+        if has_assign:
+            table_joins.append("LEFT JOIN (SELECT employee_id, job_title FROM assignments WHERE (UPPER(status) = 'ACTIVE' OR status IS NULL) AND archived_at IS NULL GROUP BY employee_id) a ON a.employee_id = p.employee_id")
+        if has_emp_job:
+            table_joins.append("LEFT JOIN (SELECT employee_id, position_name FROM employee_employments WHERE (deleted_at IS NULL OR deleted_at = '') GROUP BY employee_id) ee ON ee.employee_id = p.employee_id")
+
         cur = conn.execute(
-            """
-            SELECT p.*, e.name as employee_name
+            f"""
+            SELECT {', '.join(select_cols)}
             FROM payroll p
-            LEFT JOIN employees e ON p.employee_id = e.id
+            {' '.join(table_joins)}
             WHERE p.id = ?
             """,
             (payroll_id,),

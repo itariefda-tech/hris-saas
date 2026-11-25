@@ -59,6 +59,7 @@
 
 
   let currentPayrollId = null;
+  let currentPayrollTunjangan = 0;
 
 
 
@@ -1086,7 +1087,7 @@
 
 
 
-          clientSelect.innerHTML = '<option value="">All Clients</option>';
+          clientSelect.innerHTML = '<option value="">Semua Client</option>';
 
 
 
@@ -1218,7 +1219,7 @@
 
 
 
-    document.getElementById('payrollRows').innerHTML = '<tr><td colspan="59" class="muted text-center" style="padding:24px 16px;">Filter berubah. Tekan Load Payroll untuk memuat hasil.</td></tr>';
+    document.getElementById('payrollRows').innerHTML = '<tr><td colspan="65" class="muted text-center" style="padding:24px 16px;">Filter berubah. Tekan Load Payroll untuk memuat hasil.</td></tr>';
 
 
 
@@ -1362,7 +1363,7 @@
 
 
 
-    tbody.innerHTML = '<tr><td colspan="59" class="muted text-center" style="padding:24px 16px;"><span class="spinner"></span> Loading payroll data...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="65" class="muted text-center" style="padding:24px 16px;"><span class="spinner"></span> Loading payroll data...</td></tr>';
 
 
 
@@ -1407,7 +1408,7 @@
           }
           if (cachedPayrollRecords.length === 0 && avail.length > 0 && !avail.includes(period)) {
             const latestAvail = avail[0];
-            tbody.innerHTML = `<tr><td colspan="59" class="muted text-center" style="padding:28px 16px;">
+            tbody.innerHTML = `<tr><td colspan="65" class="muted text-center" style="padding:28px 16px;">
               <div style="display:flex;flex-direction:column;align-items:center;gap:10px;">
                 <span style="font-size:13px;color:var(--text);font-weight:600;">Belum ada data payroll tersimpan untuk periode <strong>${escapePayrollText(period)}</strong>.</span>
                 <span style="font-size:12px;color:var(--muted);">Ditemukan data tersimpan pada periode: <strong>${escapePayrollText(avail.join(', '))}</strong></span>
@@ -1435,7 +1436,7 @@
 
 
 
-          tbody.innerHTML = '<tr><td colspan="59" class="muted text-center" style="padding:24px 16px;">Failed to load payroll data</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="65" class="muted text-center" style="padding:24px 16px;">Failed to load payroll data</td></tr>';
 
 
 
@@ -1463,7 +1464,7 @@
 
 
 
-        tbody.innerHTML = '<tr><td colspan="59" class="muted text-center" style="padding:24px 16px;">Error loading payroll data</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="65" class="muted text-center" style="padding:24px 16px;">Error loading payroll data</td></tr>';
 
 
 
@@ -1682,7 +1683,7 @@
 
 
     if (!filtered || filtered.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="59" class="muted text-center" style="padding:24px 16px;">No payroll records found for this period</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="65" class="muted text-center" style="padding:24px 16px;">No payroll records found for this period</td></tr>';
       return;
     }
 
@@ -1701,15 +1702,19 @@
       // Masterdata F-I: Identitas & Pajak
       const npwp = record.employee_npwp || tax.finance_snapshot?.tax_number || record.npwp || '-';
       const ptkp = record.employee_ptkp || record.tax_status || tax.status || 'TK0';
-      const tierPph = record.employee_ter_category ? ('TER ' + record.employee_ter_category) : (tax.category ? ('TER ' + tax.category) : 'TER A');
+      const tierPph = record.employee_ter_category ? ('TER ' + record.employee_ter_category) : (tax.category ? ('TER ' + tax.category) : '-');
       // Col I: UMP / UMK 2026 (Benchmark display only, tidak untuk dihitung)
       const umpUmk2026 = Number(record.ump_umk_2026 || 4800000);
+      const umpIsMock = record.ump_umk_2026_is_mock !== false;
 
       // Masterdata J-N: Gaji Pokok & Kehadiran
       const baseSalary = Number(record.salary_base || record.base_salary || record.gaji_pokok || 0);
       const scheduleDays = Number(record.scheduled_work_days ?? breakdown.calculation_inputs?.attendance_summary?.scheduled_work_days ?? 0);
       const workingDays = Number(record.working_days ?? record.attendance_days ?? 0);
+      const lateDays = Number(record.late_days ?? breakdown.attendance?.late_days ?? 0);
       const absentDays = Number(record.absent_days ?? 0);
+      const leaveDays = Number(record.leave_days ?? breakdown.attendance?.leave_days ?? 0);
+      const projectScheduleIsFallback = record.project_schedule_days == null && record.scheduled_work_days == null;
       const projectScheduleDays = Number(record.project_schedule_days ?? record.scheduled_work_days ?? 21);
 
       // Masterdata O-AC: Allowances (Tunjangan)
@@ -1719,7 +1724,11 @@
       const dailyAllowance = Number(allowanceItems.daily || allowanceItems.harian || 0);
       const shiftAllowance = Number(allowanceItems.shift || allowanceItems.shift_allowance || 0);
       const transportAllowance = Number(allowanceItems.transport || 0);
-      const otherAllowance = Number(allowanceItems.lain_lain || allowanceItems.other || 0);
+      const otherAllowance = Number(allowanceItems.lain_lain || allowanceItems.other || 0)
+        + Number(allowanceItems.makan || 0)
+        + Number(allowanceItems.tetap || 0)
+        + Number(allowanceItems.custom || 0)
+        + Number(allowanceItems.period_adjustment || 0);
       const jkkJkm = Number(bpjsCompany.jkk || 0) + Number(bpjsCompany.jkm || 0);
       const jhtCompany = Number(bpjsCompany.jht || 0);
       const jpCompany = Number(bpjsCompany.jp || 0);
@@ -1727,10 +1736,12 @@
       const medicalClaim = Number(allowanceItems.medical_claim ?? record.medical_claim ?? 0);
       const thrAmount = Number(breakdown.thr?.amount || allowanceItems.thr || 0);
       const lessSalary = Number(allowanceItems.less_salary || 0);
-      const totalAllowances = Number(fixOt + titleAllowance + dailyAllowance + shiftAllowance + transportAllowance + otherAllowance + jkkJkm + jhtCompany + jpCompany + bpjsKesCompany + medicalClaim + thrAmount + lessSalary);
+      const totalAllowances = Number(
+        allowances.total ?? record.tunjangan ?? (fixOt + titleAllowance + dailyAllowance + shiftAllowance + transportAllowance + otherAllowance + medicalClaim + lessSalary)
+      ) + Number(tax.tax_allowance || 0);
 
-      // Masterdata AD: Gross Salary (11 = 1 + 10)
-      const grossSalary = Number(baseSalary + totalAllowances);
+      // Masterdata AD: Gross Salary (canonical basic gross + allowances + THR)
+      const grossSalary = Number(breakdown.gross ?? record.gross_salary ?? baseSalary) + totalAllowances + thrAmount;
 
       // Masterdata AE-AG & Duty: Overtime (Pisahkan Lembur Jam vs Lembur Hari/Duty)
       const otHours = Number(record.overtime_hours ?? overtime.hours ?? 0);
@@ -1740,6 +1751,8 @@
       const otDutyDays = Number(record.overtime_duty_days ?? record.overtime_duty_count ?? overtime.duty_days ?? (record.overtime_days || 0));
       const otDutyRate = Number(record.overtime_duty_rate ?? overtime.duty_rate ?? (otDutyDays > 0 && overtime.duty_amount ? Math.round(overtime.duty_amount / otDutyDays) : 0));
       const otDutyAmount = Number(overtime.duty_amount ?? (otDutyDays * otDutyRate));
+      const otHoursHoliday = Number(record.overtime_hours_holiday ?? overtime.hours_holiday ?? 0);
+      const otDutyHoliday = Number(record.overtime_duty_holiday ?? overtime.duty_holiday ?? 0);
 
       const otTotalAmount = Number(overtime.amount ?? record.overtime_pay ?? (otHoursAmount + otDutyAmount));
 
@@ -1754,8 +1767,19 @@
       const wagely = Number(customDeductions.wagely || record.wagely || 0);
       const gajiku = Number(customDeductions.gajiku || record.gajiku || 0);
       const potThr = Number(customDeductions.thr || customDeductions.potongan_thr || 0);
-      const deductionLain = Number(customDeductions.deduction || customDeductions.deduction_lain || record.potongan_lain || 0);
-      const potAbsen = Number(record.potongan_absen || 0) + Number(record.potongan_telat || 0) + Number(deductions.potongan_absen || 0) + Number(deductions.potongan_telat || 0);
+      const deductionLain = Number(
+        customDeductions.deduction
+        || customDeductions.deduction_lain
+        || customDeductions.custom
+        || customDeductions.lain
+        || customDeductions.penalty
+        || customDeductions.period_adjustment
+        || breakdown.adjustment?.potongan_lain
+        || (breakdown.deductions?.custom ? 0 : (record.potongan_lain || 0))
+      );
+      const potTelat = Number(deductions.potongan_telat ?? record.potongan_telat ?? 0);
+      const potAbsen = Number(deductions.potongan_absen ?? record.potongan_absen ?? 0)
+        + Number(deductions.potongan_under_minimum_work ?? record.potongan_under_minimum_work ?? 0);
       const bpjsTkCompany = Number(bpjs.company_total || (jkkJkm + jhtCompany + jpCompany));
       const bpjsTkEmployee = Number(bpjsEmployee.jht || 0) + Number(bpjsEmployee.jp || 0);
       const bpjsKesCompanyDed = bpjsKesCompany;
@@ -1763,7 +1787,7 @@
       const grossTax = Number(tax.gross_monthly_taxable_base || 0);
       const taxRate = Number(tax.ter_rate_percent || 0);
       const pph21 = Number(tax.monthly_tax || 0);
-      const totalDeductions = Number(breakdown.total_deductions || (loan + loanOffice + reg + wagely + gajiku + potThr + deductionLain + potAbsen + bpjsTkEmployee + bpjsKesEmployee + pph21));
+      const totalDeductions = Number(breakdown.total_deductions ?? (loan + loanOffice + reg + wagely + gajiku + potThr + deductionLain + potTelat + potAbsen + bpjsTkEmployee + bpjsKesEmployee + pph21));
 
       // Masterdata AW: SALARY NET (23 = 15 - 22)
       const salaryNet = Number(breakdown.net ?? record.total_gaji ?? (grossAfterOt - totalDeductions));
@@ -1782,7 +1806,7 @@
         <td class="col-site">
           <span class="payroll-site-tag">${escapePayrollText(record.site_name || '-')}</span>
         </td>
-        <td class="col-periode">${escapePayrollText(record.period || '-')}</td>
+        <td class="col-periode-bulan">${escapePayrollText(record.period || '-')}</td>
         <td class="col-periode">
           <span class="payroll-period-dates">${escapePayrollText(record.period_start || '')} – ${escapePayrollText(record.period_end || '')}</span>
         </td>
@@ -1797,14 +1821,16 @@
         <td class="col-npwp"><span class="payroll-code-text">${escapePayrollText(npwp)}</span></td>
         <td class="col-ptkp text-center"><span class="payroll-tax-badge">${escapePayrollText(ptkp)}</span></td>
         <td class="col-tier-pph text-center"><span class="payroll-ter-badge">${escapePayrollText(tierPph)}</span></td>
-        <td class="col-ump text-right tabular-nums td-col-ump" title="Nilai patokan hanya untuk dilihat tidak untuk dihitung">${payrollMoney(umpUmk2026)}</td>
+        <td class="col-ump text-right tabular-nums td-col-ump" title="Nilai patokan hanya untuk dilihat tidak untuk dihitung">${payrollMoney(umpUmk2026)}${umpIsMock ? '<span class="payroll-orphan-mark" title="Nilai mock default (belum terhubung ke UMP Project)">**</span>' : ''}</td>
 
         <!-- Gaji Pokok & Kehadiran -->
         <td class="col-base-salary text-right tabular-nums font-semibold">${payrollMoney(baseSalary)}</td>
         <td class="col-hk text-center tabular-nums">${scheduleDays}</td>
         <td class="col-hk text-center tabular-nums">${workingDays}</td>
+        <td class="col-hk text-center tabular-nums ${lateDays > 0 ? 'payroll-text-danger' : ''}">${lateDays}</td>
         <td class="col-hk text-center tabular-nums ${absentDays > 0 ? 'payroll-text-danger' : ''}">${absentDays}</td>
-        <td class="col-hk text-center tabular-nums">${projectScheduleDays}</td>
+        <td class="col-hk text-center tabular-nums">${leaveDays}</td>
+        <td class="col-hk text-center tabular-nums">${projectScheduleDays}${projectScheduleIsFallback ? '<span class="payroll-orphan-mark" title="Fallback default 21 hari">**</span>' : ''}</td>
 
         <!-- Tunjangan / Allowances -->
         <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(fixOt)}</td>
@@ -1819,7 +1845,7 @@
         <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(bpjsKesCompany)}</td>
         <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(medicalClaim)}</td>
         <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(thrAmount)}</td>
-        <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(lessSalary)}</td>
+        <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(lessSalary)}<span class="payroll-orphan-mark" title="Orphan: belum ada sumber data di backend">**</span></td>
         <td class="col-total-tunjangan text-right tabular-nums font-semibold" style="color:var(--text);">${payrollMoney(totalAllowances)}</td>
 
         <!-- Gross Salary -->
@@ -1832,6 +1858,8 @@
         <td class="col-overtime text-center tabular-nums">${otDutyDays}</td>
         <td class="col-overtime text-right tabular-nums">${payrollMoney(otDutyRate)}</td>
         <td class="col-overtime text-right tabular-nums">${payrollMoney(otDutyAmount)}</td>
+        <td class="col-overtime text-center tabular-nums">${otHoursHoliday}</td>
+        <td class="col-overtime text-center tabular-nums">${otDutyHoliday}</td>
         <td class="col-overtime text-right tabular-nums font-semibold">${payrollMoney(otTotalAmount)}</td>
 
         <!-- Gross after OT -->
@@ -1839,11 +1867,13 @@
 
         <!-- Potongan -->
         <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(loan)}</td>
+        <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(loanOffice)}</td>
         <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(reg)}</td>
         <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(wagely)}</td>
         <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(gajiku)}</td>
-        <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(potThr)}</td>
+        <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(potThr)}<span class="payroll-orphan-mark" title="Orphan: belum ada sumber data di backend">**</span></td>
         <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(deductionLain)}</td>
+        <td class="col-potongan-detail text-right tabular-nums ${potTelat > 0 ? 'payroll-text-danger' : ''}">${payrollMoney(potTelat)}</td>
         <td class="col-potongan-detail text-right tabular-nums ${potAbsen > 0 ? 'payroll-text-danger' : ''}">${payrollMoney(potAbsen)}</td>
         <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(bpjsTkCompany)}</td>
         <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(bpjsTkEmployee)}</td>
@@ -2193,19 +2223,30 @@
 
 
 
-    document.getElementById('calcOtherDeductions').textContent = `Rp ${formatNumber(record.potongan_lain || 0)}`;
-
-
-
     const bdown = payrollBreakdown(record);
     const bDeductions = bdown.deductions || {};
     const bOvertime = bdown.overtime || {};
     const pAuth = record.payroll_authority || {};
 
+    let parsedDeductions = {};
+    try {
+      if (typeof record.deduction_json === 'string') parsedDeductions = JSON.parse(record.deduction_json || '{}');
+      else if (typeof record.deduction_json === 'object') parsedDeductions = record.deduction_json || {};
+    } catch (_) {}
+
+    currentPayrollTunjangan = Number(bdown.adjustment?.tunjangan ?? bdown.calculation_inputs?.config?.tunjangan ?? 0);
+    const otherDeductionsVal = Number(
+      bdown.adjustment?.potongan_lain
+      ?? bdown.calculation_inputs?.config?.potongan_lain
+      ?? parsedDeductions.period_adjustment
+      ?? (Object.keys(bdown).length ? 0 : (record.potongan_lain || 0))
+    );
+    document.getElementById('calcOtherDeductions').textContent = `Rp ${formatNumber(otherDeductionsVal)}`;
+
     const otHours = Number(record.overtime_hours ?? bOvertime.hours ?? pAuth.overtime_hours ?? 0);
     const otRate = Number(record.overtime_rate ?? bOvertime.rate ?? 0);
     const otDutyDays = Number(record.overtime_duty_days ?? record.overtime_duty_count ?? bOvertime.duty_days ?? pAuth.overtime_duty_days ?? (record.overtime_days || 0));
-    const otDutyRate = Number(record.overtime_duty_rate ?? bOvertime.duty_rate ?? (otDutyDays > 0 && bOvertime.amount ? Math.round(bOvertime.amount / otDutyDays) : 0));
+    const otDutyRate = Number(record.overtime_duty_rate ?? bOvertime.duty_rate ?? (otDutyDays > 0 && bOvertime.duty_amount ? Math.round(bOvertime.duty_amount / otDutyDays) : 0));
 
     const otHoursHoliday = Number(record.overtime_hours_holiday ?? bOvertime.hours_holiday ?? pAuth.overtime_hours_holiday ?? 0);
     const otDutyHoliday = Number(record.overtime_duty_holiday ?? bOvertime.duty_holiday ?? pAuth.overtime_duty_holiday ?? 0);
@@ -2245,14 +2286,6 @@
     if (otDutyHolSub) {
       otDutyHolSub.textContent = otDutyRate > 0 ? `Rate Libur: Rp ${formatNumber(otDutyRate)}/duty` : 'Tugas Lembur Hari Libur';
     }
-
-    let parsedDeductions = {};
-
-    try {
-
-      if (typeof record.deduction_json === 'string') parsedDeductions = JSON.parse(record.deduction_json || '{}');
-      else if (typeof record.deduction_json === 'object') parsedDeductions = record.deduction_json || {};
-    } catch (_) {}
 
     const customDedItems = bDeductions.custom?.items || bDeductions.custom || {};
     const loanVal = Number(record.potongan_pinjaman ?? bDeductions.loan ?? parsedDeductions.loan ?? customDedItems.loan ?? 0);
@@ -2301,7 +2334,7 @@
 
     if (payrollEnabled) {
       const editOtherDedElem = document.getElementById('editOtherDeductions');
-      if (editOtherDedElem) editOtherDedElem.value = Number(record.potongan_lain || 0);
+      if (editOtherDedElem) editOtherDedElem.value = otherDeductionsVal;
       const editLoanElem = document.getElementById('editLoanDeduction');
       if (editLoanElem) editLoanElem.value = loanVal;
       const editLoanOfficeElem = document.getElementById('editLoanOffice');
@@ -2509,11 +2542,11 @@
 
 
 
-      if (!body.data.length) {showAlert('Tidak ada data pada filter ini untuk diekspor.', 'warning'); return;}
+      const filteredExport = applyPayrollClientFilters(body.data || []);
 
+      if (!filteredExport.length) {showAlert('Tidak ada data pada filter ini untuk diekspor.', 'warning'); return;}
 
-
-      exportToCSV(body.data, `payroll_${params.get('period')}.csv`);
+      exportToCSV(filteredExport, `payroll_${params.get('period')}.csv`);
 
 
 
@@ -2544,11 +2577,11 @@
     const headers = [
       'Employee', 'NIP', 'Jabatan', 'No Rekening', 'Period', 'Attendance Period', 'Pay Date', 'Schedule', 'Scheme', 'Official Source',
       'NPWP', 'Status PTKP', 'Tier PPh', 'UMP / UMK 2026',
-      'Base Salary', 'Scheduled Days', 'Working Days', 'Absent Days', 'Project Schedule Days',
+      'Base Salary', 'Scheduled Days', 'Working Days', 'Late Days', 'Absent Days', 'Leave Days', 'Project Schedule Days',
       'FIX OT', 'Title Allowance', 'Daily Allowance', 'Shift Allowance', 'Transport Allowance', 'Lain-lain Allowance',
       'JKK JKM Company', 'JHT Company', 'JP Company', 'BPJS Kesehatan Company', 'Medical Claim', 'THR Allowance', 'Less Salary', 'Total Allowances',
-      'Gross Salary', 'Jam Lembur', 'Rate Jam', 'Total Lembur Jam', 'Hari/Duty Lembur', 'Rate Duty', 'Total Lembur Duty', 'Total Lembur', 'Gross After OT',
-      'Loan', 'Kasbon Reguler', 'Kasbon Wagely', 'Kasbon Gajiku', 'Potongan THR', 'Deduction Lain', 'Potongan Absen',
+      'Gross Salary', 'Jam Lembur', 'Rate Jam', 'Total Lembur Jam', 'Hari/Duty Lembur', 'Rate Duty', 'Total Lembur Duty', 'Jam Lembur Libur', 'Duty Lembur Libur', 'Total Lembur', 'Gross After OT',
+      'Potongan Koperasi', 'Potongan Pinjaman', 'Kasbon Reguler', 'Kasbon Wagely', 'Kasbon Gajiku', 'Potongan THR', 'Potongan Lain-lain', 'Potongan Telat', 'Potongan Absen',
       'BPJS-TK Company Total', 'BPJS-TK Employee Total', 'BPJS Kesehatan Company Ded', 'BPJS Kesehatan Employee',
       'Gross Taxable Base', 'TER Tax Rate', 'PPh21 Amount', 'Total Deductions', 'Salary Net',
       'Status', 'Site', 'Workforce Scope', 'Client Scope Type', 'Site Scope Type'
@@ -2569,7 +2602,9 @@
       const baseSalary = money(record.salary_base || record.base_salary || record.gaji_pokok);
       const scheduleDays = Number(record.scheduled_work_days ?? breakdown.calculation_inputs?.attendance_summary?.scheduled_work_days ?? 0);
       const workingDays = Number(record.working_days ?? record.attendance_days ?? 0);
+      const lateDays = Number(record.late_days ?? breakdown.attendance?.late_days ?? 0);
       const absentDays = Number(record.absent_days ?? 0);
+      const leaveDays = Number(record.leave_days ?? breakdown.attendance?.leave_days ?? 0);
       const projectScheduleDays = Number(record.project_schedule_days ?? record.scheduled_work_days ?? 21);
 
       // FIX OT: Nilai dari canonical input (allowanceItems.fix_ot, record.fix_ot)
@@ -2578,7 +2613,11 @@
       const dailyAllowance = money(allowanceItems.daily || allowanceItems.harian);
       const shiftAllowance = money(allowanceItems.shift || allowanceItems.shift_allowance);
       const transportAllowance = money(allowanceItems.transport);
-      const otherAllowance = money(allowanceItems.lain_lain || allowanceItems.other);
+      const otherAllowance = money(allowanceItems.lain_lain || allowanceItems.other)
+        + money(allowanceItems.makan)
+        + money(allowanceItems.tetap)
+        + money(allowanceItems.custom)
+        + money(allowanceItems.period_adjustment);
       const jkkJkm = money(bpjsCompany.jkk) + money(bpjsCompany.jkm);
       const jhtCompany = money(bpjsCompany.jht);
       const jpCompany = money(bpjsCompany.jp);
@@ -2586,15 +2625,19 @@
       const medicalClaim = money(allowanceItems.medical_claim ?? record.medical_claim ?? 0);
       const thrAmount = money(breakdown.thr?.amount || allowanceItems.thr);
       const lessSalary = money(allowanceItems.less_salary);
-      const totalAllowances = money(fixOt + titleAllowance + dailyAllowance + shiftAllowance + transportAllowance + otherAllowance + jkkJkm + jhtCompany + jpCompany + bpjsKesCompany + medicalClaim + thrAmount + lessSalary);
+      const totalAllowances = money(
+        allowances.total ?? record.tunjangan ?? (fixOt + titleAllowance + dailyAllowance + shiftAllowance + transportAllowance + otherAllowance + medicalClaim + lessSalary)
+      ) + money(tax.tax_allowance);
 
-      const grossSalary = money(baseSalary + totalAllowances);
+      const grossSalary = money(breakdown.gross ?? record.gross_salary ?? baseSalary) + totalAllowances + thrAmount;
       const otHours = Number(record.overtime_hours ?? overtime.hours ?? 0);
       const otRate = money(record.overtime_rate ?? overtime.rate ?? 0);
       const otHoursAmount = money(overtime.hours_amount ?? (otHours * otRate));
       const otDutyDays = Number(record.overtime_duty_days ?? record.overtime_duty_count ?? overtime.duty_days ?? (record.overtime_days || 0));
       const otDutyRate = money(record.overtime_duty_rate ?? overtime.duty_rate ?? (otDutyDays > 0 && overtime.duty_amount ? Math.round(overtime.duty_amount / otDutyDays) : 0));
       const otDutyAmount = money(overtime.duty_amount ?? (otDutyDays * otDutyRate));
+      const otHoursHoliday = Number(record.overtime_hours_holiday ?? overtime.hours_holiday ?? 0);
+      const otDutyHoliday = Number(record.overtime_duty_holiday ?? overtime.duty_holiday ?? 0);
       const otTotalAmount = money(overtime.amount ?? record.overtime_pay ?? (otHoursAmount + otDutyAmount));
       const grossAfterOt = grossSalary + otTotalAmount;
 
@@ -2605,8 +2648,19 @@
       const wagely = money(customDeductions.wagely || record.wagely);
       const gajiku = money(customDeductions.gajiku || record.gajiku);
       const potThr = money(customDeductions.thr || customDeductions.potongan_thr);
-      const deductionLain = money(customDeductions.deduction || customDeductions.deduction_lain || record.potongan_lain);
-      const potAbsen = money(record.potongan_absen) + money(record.potongan_telat) + money(deductions.potongan_absen) + money(deductions.potongan_telat);
+      const deductionLain = money(
+        customDeductions.deduction
+        || customDeductions.deduction_lain
+        || customDeductions.custom
+        || customDeductions.lain
+        || customDeductions.penalty
+        || customDeductions.period_adjustment
+        || breakdown.adjustment?.potongan_lain
+        || (breakdown.deductions?.custom ? 0 : record.potongan_lain)
+      );
+      const potTelat = money(deductions.potongan_telat ?? record.potongan_telat);
+      const potAbsen = money(deductions.potongan_absen ?? record.potongan_absen)
+        + money(deductions.potongan_under_minimum_work ?? record.potongan_under_minimum_work);
       const bpjsTkCompany = money(bpjs.company_total || (jkkJkm + jhtCompany + jpCompany));
       const bpjsTkEmployee = money(bpjsEmployee.jht) + money(bpjsEmployee.jp);
       const bpjsKesCompanyDed = bpjsKesCompany;
@@ -2614,7 +2668,7 @@
       const grossTax = money(tax.gross_monthly_taxable_base);
       const taxRate = Number(tax.ter_rate_percent || 0);
       const pph21 = money(tax.monthly_tax);
-      const totalDeductions = money(breakdown.total_deductions || (loan + loanOffice + reg + wagely + gajiku + potThr + deductionLain + potAbsen + bpjsTkEmployee + bpjsKesEmployee + pph21));
+      const totalDeductions = money(breakdown.total_deductions ?? (loan + loanOffice + reg + wagely + gajiku + potThr + deductionLain + potTelat + potAbsen + bpjsTkEmployee + bpjsKesEmployee + pph21));
       const salaryNet = money(breakdown.net ?? record.total_gaji ?? (grossAfterOt - totalDeductions));
 
       return [
@@ -2632,14 +2686,16 @@
         // Masterdata F-I
         record.employee_npwp || tax.finance_snapshot?.tax_number || record.npwp || '-',
         record.employee_ptkp || record.tax_status || tax.status || 'TK0',
-        record.employee_ter_category ? ('TER ' + record.employee_ter_category) : (tax.category ? ('TER ' + tax.category) : 'TER A'),
+        record.employee_ter_category ? ('TER ' + record.employee_ter_category) : (tax.category ? ('TER ' + tax.category) : '-'),
         Number(record.ump_umk_2026 || 4800000),
 
         // Masterdata J-N
         baseSalary,
         scheduleDays,
         workingDays,
+        lateDays,
         absentDays,
+        leaveDays,
         projectScheduleDays,
 
         // Masterdata O-AC
@@ -2668,6 +2724,8 @@
         otDutyDays,
         otDutyRate,
         otDutyAmount,
+        otHoursHoliday,
+        otDutyHoliday,
         otTotalAmount,
 
         // Masterdata AH
@@ -2675,11 +2733,13 @@
 
         // Masterdata AI-AV
         loan,
+        loanOffice,
         reg,
         wagely,
         gajiku,
         potThr,
         deductionLain,
+        potTelat,
         potAbsen,
         bpjsTkCompany,
         bpjsTkEmployee,
@@ -2832,185 +2892,107 @@
 
 
   function savePayrollAdjustment() {
-
-
-
     if (!currentPayrollId || !payrollEnabled) return;
-
-
+    const readNonNegative = (id) => {
+      const raw = document.getElementById(id)?.value;
+      const num = raw === '' || raw === undefined || raw === null ? 0 : Number(raw);
+      return Number.isFinite(num) && num >= 0 ? num : null;
+    };
+    const potonganLain = readNonNegative('editOtherDeductions');
+    const loan = readNonNegative('editLoanDeduction');
+    const loanOffice = readNonNegative('editLoanOffice');
+    const wagely = readNonNegative('editLoanWagely');
+    const gajiku = readNonNegative('editLoanGajiku');
+    const medicalClaim = readNonNegative('editMedicalClaim');
+    if ([potonganLain, loan, loanOffice, wagely, gajiku, medicalClaim].some(v => v === null)) {
+      showAlert('Nominal penyesuaian payroll tidak valid atau bernilai minus.', 'error');
+      return;
+    }
+    const saveBtn = document.getElementById('btnSavePayroll');
+    if (saveBtn) {
+      if (saveBtn.disabled) return;
+      saveBtn.disabled = true;
+    }
 
     fetch(projectUrl(`/api/payroll/${currentPayrollId}/update`), {
-
-
-
       method: 'POST',
-
-
-
       headers: {
-
-
-
         'Content-Type': 'application/json',
-
-
-
         ...(payrollCsrfToken ? { 'X-CSRF-Token': payrollCsrfToken } : {})
-
-
-
       },
-
-
-
       body: JSON.stringify({
-        potongan_lain: parseFloat(document.getElementById('editOtherDeductions')?.value || '0'),
-        loan: parseFloat(document.getElementById('editLoanDeduction')?.value || '0'),
-        potongan_pinjaman: parseFloat(document.getElementById('editLoanDeduction')?.value || '0'),
-        loan_office: parseFloat(document.getElementById('editLoanOffice')?.value || '0'),
-        wagely: parseFloat(document.getElementById('editLoanWagely')?.value || '0'),
-        gajiku: parseFloat(document.getElementById('editLoanGajiku')?.value || '0'),
-        medical_claim: parseFloat(document.getElementById('editMedicalClaim')?.value || '0')
+        tunjangan: currentPayrollTunjangan,
+        potongan_lain: potonganLain,
+        loan,
+        potongan_pinjaman: loan,
+        loan_office: loanOffice,
+        wagely,
+        gajiku,
+        medical_claim: medicalClaim
       })
-
-
-
     })
-
-
-
-    .then(r => r.json())
-
-
-
-    .then(response => {
-
-
-
-      if (response.ok) {
-
-
-
-        populatePayrollDetail(response.data);
-
-
-
-        loadPayrollData();
-
-
-
-        showAlert(response.message || 'Payroll updated', 'success');
-
-
-
-      } else {
-
-
-
-        showAlert(response.message || 'Failed to update payroll', 'error');
-
-
-
+    .then(async r => {
+      const text = await r.text();
+      try {
+        return JSON.parse(text);
+      } catch (_) {
+        throw new Error(`HTTP ${r.status}`);
       }
-
-
-
     })
-
-
-
-    .catch(() => showAlert('Error updating payroll', 'error'));
-
-
-
+    .then(response => {
+      if (response.ok) {
+        populatePayrollDetail(response.data);
+        loadPayrollData();
+        showAlert(response.message || 'Payroll updated', 'success');
+      } else {
+        showAlert(response.message || 'Failed to update payroll', 'error');
+      }
+    })
+    .catch((err) => showAlert(err?.message ? `Gagal memperbarui payroll: ${err.message}` : 'Error updating payroll', 'error'))
+    .finally(() => {
+      if (saveBtn && currentPayrollId) {
+        // Re-sync based on latest populated state if still draft
+        const approveBtn = document.getElementById('btnApprovePayroll');
+        const isApproved = approveBtn && approveBtn.textContent === 'Approved';
+        if (!isApproved) saveBtn.disabled = false;
+      }
+    });
   }
 
-
-
   function approvePayroll() {
-
-
-
     if (!currentPayrollId) return;
-
-
+    const approveBtn = document.getElementById('btnApprovePayroll');
+    if (approveBtn) {
+      if (approveBtn.disabled) return;
+      approveBtn.disabled = true;
+    }
 
     fetch(projectUrl(`/api/payroll/${currentPayrollId}/approve`), {
-
-
-
       method: 'POST',
-
-
-
       headers: {
-
-
-
         'Content-Type': 'application/json',
-
-
-
         ...(payrollCsrfToken ? { 'X-CSRF-Token': payrollCsrfToken } : {})
-
-
-
       },
-
-
-
       body: JSON.stringify({})
-
-
-
     })
-
-
-
-    .then(r => r.json())
-
-
-
-    .then(response => {
-
-
-
-      if (response.ok) {
-
-
-
-        populatePayrollDetail(response.data);
-
-
-
-        loadPayrollData();
-
-
-
-        showAlert(response.message || 'Payroll approved', 'success');
-
-
-
-      } else {
-
-
-
-        showAlert(response.message || 'Failed to approve payroll', 'error');
-
-
-
+    .then(async r => {
+      const text = await r.text();
+      try {
+        return JSON.parse(text);
+      } catch (_) {
+        throw new Error(`HTTP ${r.status}`);
       }
-
-
-
     })
-
-
-
-    .catch(() => showAlert('Error approving payroll', 'error'));
-
-
-
+    .then(response => {
+      if (response.ok) {
+        populatePayrollDetail(response.data);
+        loadPayrollData();
+        showAlert(response.message || 'Payroll approved', 'success');
+      } else {
+        showAlert(response.message || 'Failed to approve payroll', 'error');
+      }
+    })
+    .catch((err) => showAlert(err?.message ? `Gagal approve payroll: ${err.message}` : 'Error approving payroll', 'error'));
   }
 
 
@@ -4169,6 +4151,13 @@
     if (payrollModal) {
       payrollModal.addEventListener('click', (e) => {
         if (e.target === payrollModal) {
+          payrollModal.setAttribute('aria-hidden', 'true');
+          payrollModal.classList.remove('show');
+          currentPayrollId = null;
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && payrollModal.classList.contains('show')) {
           payrollModal.setAttribute('aria-hidden', 'true');
           payrollModal.classList.remove('show');
           currentPayrollId = null;

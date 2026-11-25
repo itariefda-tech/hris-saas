@@ -74,7 +74,7 @@ def calculate_allowances(config: dict[str, Any]) -> dict[str, Any]:
         items["fix_ot"] = _number(config.get("fix_ot"))
     if "medical_claim" in config:
         items["medical_claim"] = _number(config.get("medical_claim"))
-    medical_val = _number(config.get("medical") or config.get("tunjangan_kesehatan") or items.get("medical") or items.get("medical_claim"))
+    medical_val = _number(config.get("medical") or config.get("tunjangan_kesehatan") or items.get("medical"))
     if medical_val > 0:
         items["medical"] = medical_val
     total = sum(_number(value) for value in items.values())

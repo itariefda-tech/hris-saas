@@ -477,16 +477,16 @@
               <th rowspan="2" class="col-jabatan">Jabatan</th>
               <th rowspan="2" class="col-rekening">No Rekening</th>
               <th rowspan="2" class="col-site">Site / Penempatan</th>
-              <th rowspan="2" class="col-periode">Periode</th>
+              <th rowspan="2" class="col-periode-bulan">Periode</th>
               <th rowspan="2" class="col-periode">Periode Absensi</th>
               <th rowspan="2" class="col-skema">Skema &amp; Sumber</th>
               <th colspan="4" class="text-center th-group-tax col-grp-tax">Identitas &amp; Pajak</th>
-              <th colspan="5" class="text-center th-group-base col-grp-base">Gaji Pokok &amp; Kehadiran</th>
+              <th colspan="7" class="text-center th-group-base col-grp-base">Gaji Pokok &amp; Kehadiran</th>
               <th colspan="14" class="text-center th-group-allowance col-grp-allowance">Tunjangan / Allowances</th>
               <th rowspan="2" class="text-right th-group-gross col-gross">Gross Salary</th>
-              <th colspan="7" class="text-center th-group-overtime col-grp-overtime">Overtime / Lembur</th>
+              <th colspan="9" class="text-center th-group-overtime col-grp-overtime">Overtime / Lembur</th>
               <th rowspan="2" class="text-right th-group-gross-ot col-gross-ot">Gross after OT</th>
-              <th colspan="15" class="text-center th-group-deduction col-grp-deduction">Potongan / Deduction</th>
+              <th colspan="17" class="text-center th-group-deduction col-grp-deduction">Potongan / Deduction</th>
               <th rowspan="2" class="text-right th-group-net col-salary-net">Salary Net</th>
               <th rowspan="2" class="text-center col-status">Status</th>
               <th rowspan="2" class="col-freeze-action text-center">Aksi</th>
@@ -501,7 +501,9 @@
               <th class="text-right col-base-salary">Base Salary</th>
               <th class="text-center col-hk">Schedule</th>
               <th class="text-center col-hk">Working Day</th>
+              <th class="text-center col-hk">Terlambat</th>
               <th class="text-center col-hk">Absen</th>
+              <th class="text-center col-hk">Cuti / Izin</th>
               <th class="text-center col-hk">Project Schedule</th>
               <!-- Tunjangan -->
               <th class="text-right col-tunjangan-detail">FIX OT</th>
@@ -516,7 +518,7 @@
               <th class="text-right col-tunjangan-detail">BPJS Kes Prsh</th>
               <th class="text-right col-tunjangan-detail">Medical Claim</th>
               <th class="text-right col-tunjangan-detail">THR</th>
-              <th class="text-right col-tunjangan-detail">Less Salary</th>
+              <th class="text-right col-tunjangan-detail">Less Salary<span class="payroll-orphan-mark" title="Orphan: belum ada sumber data di backend">**</span></th>
               <th class="text-right col-total-tunjangan">Total Tunjangan</th>
               <!-- Overtime (Jam & Duty Dipisahkan) -->
               <th class="text-center col-overtime">Jam Lembur</th>
@@ -525,15 +527,19 @@
               <th class="text-center col-overtime">Hari / Duty Lembur</th>
               <th class="text-right col-overtime">Rate Duty</th>
               <th class="text-right col-overtime">Total Lembur Duty</th>
+              <th class="text-center col-overtime">Jam Lembur (Libur)</th>
+              <th class="text-center col-overtime">Duty Lembur (Libur)</th>
               <th class="text-right col-overtime">Total Lembur</th>
               <!-- Potongan -->
-              <th class="text-right col-potongan-detail">Loan</th>
-              <th class="text-right col-potongan-detail">Reg</th>
+              <th class="text-right col-potongan-detail">Koperasi</th>
+              <th class="text-right col-potongan-detail">Pinjaman</th>
+              <th class="text-right col-potongan-detail">Registrasi</th>
               <th class="text-right col-potongan-detail">Wagely</th>
               <th class="text-right col-potongan-detail">Gajiku</th>
-              <th class="text-right col-potongan-detail">Pot. THR</th>
-              <th class="text-right col-potongan-detail">Deduction</th>
-              <th class="text-right col-potongan-detail">Pot Absen</th>
+              <th class="text-right col-potongan-detail">THR<span class="payroll-orphan-mark" title="Orphan: belum ada sumber data di backend">**</span></th>
+              <th class="text-right col-potongan-detail">Lain-lain</th>
+              <th class="text-right col-potongan-detail">Telat</th>
+              <th class="text-right col-potongan-detail">Absen</th>
               <th class="text-right col-potongan-detail">BPJS-TK Prsh</th>
               <th class="text-right col-potongan-detail">BPJS-TK Karyawan</th>
               <th class="text-right col-potongan-detail">BPJS Kes Prsh</th>
@@ -546,7 +552,7 @@
           </thead>
           <tbody id="payrollRows">
             <tr>
-              <td colspan="59" class="muted text-center" style="padding:24px 16px;">
+              <td colspan="65" class="muted text-center" style="padding:24px 16px;">
                 <span class="spinner" aria-hidden="true"></span>
                 Select period to load payroll data...
               </td>
