@@ -8370,6 +8370,7 @@ def create_app() -> Flask:
                 requested_minutes=requested_minutes,
                 reason=data.get("reason"),
                 actor=user,
+                overtime_type=data.get("overtime_type") or "hours",
                 submit=bool(data.get("submit")),
             )
         except PermissionError:
@@ -45962,6 +45963,7 @@ def _ensure_overtime_schema(conn: sqlite3.Connection) -> None:
             weekday_multiplier REAL NOT NULL DEFAULT 1.5,
             rest_day_multiplier REAL NOT NULL DEFAULT 2.0,
             holiday_multiplier REAL NOT NULL DEFAULT 2.0,
+            holiday_duty_multiplier REAL NOT NULL DEFAULT 2.0,
             status TEXT NOT NULL DEFAULT 'active',
             created_by_user_id INTEGER,
             created_by_email TEXT,
@@ -45987,6 +45989,7 @@ def _ensure_overtime_schema(conn: sqlite3.Connection) -> None:
             site_id INTEGER,
             work_date TEXT NOT NULL,
             requested_minutes INTEGER NOT NULL,
+            overtime_type TEXT NOT NULL DEFAULT 'hours',
             reason TEXT NOT NULL,
             source_type TEXT NOT NULL DEFAULT 'standard'
                 CHECK(source_type IN ('standard', 'duty_coverage_full_shift')),
@@ -46099,6 +46102,7 @@ def _ensure_overtime_schema(conn: sqlite3.Connection) -> None:
             rounded_minutes INTEGER NOT NULL DEFAULT 0,
             capped_minutes INTEGER NOT NULL DEFAULT 0,
             day_type TEXT NOT NULL,
+            overtime_type TEXT NOT NULL DEFAULT 'hours',
             multiplier REAL NOT NULL DEFAULT 1,
             hourly_rate_snapshot REAL NOT NULL DEFAULT 0,
             estimated_amount REAL NOT NULL DEFAULT 0,
@@ -46119,6 +46123,12 @@ def _ensure_overtime_schema(conn: sqlite3.Connection) -> None:
     )
     _ensure_column(
         conn,
+        "overtime_policies",
+        "holiday_duty_multiplier",
+        "holiday_duty_multiplier REAL NOT NULL DEFAULT 2.0",
+    )
+    _ensure_column(
+        conn,
         "overtime_requests",
         "approval_revision",
         "approval_revision INTEGER NOT NULL DEFAULT 1",
@@ -46132,8 +46142,20 @@ def _ensure_overtime_schema(conn: sqlite3.Connection) -> None:
     _ensure_column(
         conn,
         "overtime_requests",
+        "overtime_type",
+        "overtime_type TEXT NOT NULL DEFAULT 'hours'",
+    )
+    _ensure_column(
+        conn,
+        "overtime_requests",
         "coverage_evidence_id",
         "coverage_evidence_id INTEGER",
+    )
+    _ensure_column(
+        conn,
+        "overtime_calculations",
+        "overtime_type",
+        "overtime_type TEXT NOT NULL DEFAULT 'hours'",
     )
     conn.execute(
         """
@@ -48976,6 +48998,7 @@ def _create_overtime_policy(payload: dict, actor: User) -> dict:
         weekday_multiplier = float(payload.get("weekday_multiplier") or 0)
         rest_day_multiplier = float(payload.get("rest_day_multiplier") or 0)
         holiday_multiplier = float(payload.get("holiday_multiplier") or 0)
+        holiday_duty_multiplier = float(payload.get("holiday_duty_multiplier") or payload.get("holiday_multiplier") or 2.0)
     except (TypeError, ValueError):
         raise ValueError("invalid_overtime_policy_values")
     if (
@@ -48983,7 +49006,7 @@ def _create_overtime_policy(payload: dict, actor: User) -> dict:
         or rounding < 1
         or maximum < minimum
         or maximum > 1440
-        or min(weekday_multiplier, rest_day_multiplier, holiday_multiplier) <= 0
+        or min(weekday_multiplier, rest_day_multiplier, holiday_multiplier, holiday_duty_multiplier) <= 0
     ):
         raise ValueError("invalid_overtime_policy_values")
     name = str(payload.get("name") or "").strip()
@@ -48999,9 +49022,9 @@ def _create_overtime_policy(payload: dict, actor: User) -> dict:
                 tenant_id, client_id, site_id, name, policy_version,
                 effective_from, effective_to, minimum_eligible_minutes,
                 rounding_minutes, maximum_daily_minutes, weekday_multiplier,
-                rest_day_multiplier, holiday_multiplier, status,
+                rest_day_multiplier, holiday_multiplier, holiday_duty_multiplier, status,
                 created_by_user_id, created_by_email, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
             """,
             (
                 tenant_id,
@@ -49017,6 +49040,7 @@ def _create_overtime_policy(payload: dict, actor: User) -> dict:
                 weekday_multiplier,
                 rest_day_multiplier,
                 holiday_multiplier,
+                holiday_duty_multiplier,
                 actor.id,
                 actor.email,
                 now,
@@ -49327,15 +49351,43 @@ def _evaluate_overtime_request_with_conn(
         raise ValueError("overtime_policy_missing")
     snapshot = _safe_json_loads(entry["source_snapshot_json"], {})
     day_type = str(snapshot.get("day_type") or "").lower()
-    if day_type == "holiday":
+
+    holiday_info = _attendance_holiday_context(
+        conn,
+        tenant_id=int(request_row["tenant_id"]),
+        client_id=int(request_row["client_id"] or 0) or None,
+        site_id=int(request_row["site_id"] or 0) or None,
+        work_date=request_row["work_date"],
+    )
+    is_holiday = bool(holiday_info) or day_type == "holiday"
+
+    if is_holiday:
         normalized_day_type = "holiday"
-        multiplier = float(policy["holiday_multiplier"] or 0)
     elif day_type in {"rest_day", "off_day"} or str(entry["attendance_status"] or "").lower() == "off_day":
         normalized_day_type = "rest_day"
-        multiplier = float(policy["rest_day_multiplier"] or 0)
     else:
         normalized_day_type = "weekday"
-        multiplier = float(policy["weekday_multiplier"] or 0)
+
+    req_ot_type = str(request_row["overtime_type"] if "overtime_type" in request_row.keys() else "").lower()
+    ot_type = "duty" if (source_type == "duty_coverage_full_shift" or req_ot_type == "duty") else "hours"
+
+    if ot_type == "duty":
+        if normalized_day_type == "holiday":
+            multiplier = float(
+                _row_get(policy, "holiday_duty_multiplier")
+                or _row_get(policy, "holiday_multiplier")
+                or 2.0
+            )
+        else:
+            multiplier = float(_row_get(policy, "rest_day_multiplier") or 2.0)
+    else:
+        if normalized_day_type == "holiday":
+            multiplier = float(policy["holiday_multiplier"] or 2.0)
+        elif normalized_day_type == "rest_day":
+            multiplier = float(policy["rest_day_multiplier"] or 2.0)
+        else:
+            multiplier = float(policy["weekday_multiplier"] or 1.5)
+
     evidence_minutes = (
         int(entry["net_work_minutes"] or 0)
         if source_type == "duty_coverage_full_shift"
@@ -49358,11 +49410,18 @@ def _evaluate_overtime_request_with_conn(
     rate_row = None
     if _table_exists(conn, "payroll_employee_profiles"):
         rate_row = conn.execute(
-            "SELECT overtime_rate FROM payroll_employee_profiles WHERE employee_id = ?",
+            "SELECT overtime_rate, overtime_duty_rate FROM payroll_employee_profiles WHERE employee_id = ?",
             (request_row["employee_id"],),
         ).fetchone()
     hourly_rate = max(0.0, float(_row_get(rate_row, "overtime_rate") or 0))
-    estimated_amount = round((eligible_minutes / 60.0) * hourly_rate * multiplier, 2)
+    duty_rate = max(0.0, float(_row_get(rate_row, "overtime_duty_rate") or 0))
+
+    if ot_type == "duty" and duty_rate > 0:
+        estimated_amount = round(duty_rate * multiplier, 2)
+        rate_snapshot = duty_rate
+    else:
+        estimated_amount = round((eligible_minutes / 60.0) * hourly_rate * multiplier, 2)
+        rate_snapshot = hourly_rate
     active = conn.execute(
         """
         SELECT * FROM overtime_calculations
@@ -49388,6 +49447,9 @@ def _evaluate_overtime_request_with_conn(
         "actual_checkout": entry["actual_checkout"],
         "net_work_minutes": int(entry["net_work_minutes"] or 0),
         "day_type": normalized_day_type,
+        "is_holiday": is_holiday,
+        "holiday_name": holiday_info["name"] if holiday_info else None,
+        "overtime_type": ot_type,
         "policy_version": policy["policy_version"],
         "source_type": source_type,
         "coverage_evidence_id": int(coverage_evidence["id"]) if coverage_evidence else None,
@@ -49400,11 +49462,11 @@ def _evaluate_overtime_request_with_conn(
             overtime_request_id, calculation_version, contract_version,
             overtime_policy_id, timesheet_id, timesheet_entry_id,
             evidence_minutes, requested_minutes, eligible_minutes,
-            rounded_minutes, capped_minutes, day_type, multiplier,
+            rounded_minutes, capped_minutes, day_type, overtime_type, multiplier,
             hourly_rate_snapshot, estimated_amount, eligibility_status,
             reasons_json, evidence_snapshot_json, is_active,
             lifecycle_status, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'candidate', ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'candidate', ?)
         """,
         (
             request_row["id"],
@@ -49419,8 +49481,9 @@ def _evaluate_overtime_request_with_conn(
             rounded_minutes,
             capped_minutes,
             normalized_day_type,
+            ot_type,
             multiplier,
-            hourly_rate,
+            rate_snapshot,
             estimated_amount,
             "eligible" if eligible_minutes > 0 else "ineligible",
             json.dumps(reasons, ensure_ascii=True, sort_keys=True),
@@ -49455,10 +49518,12 @@ def _create_overtime_request(
     requested_minutes: int,
     reason: str,
     actor: User,
+    overtime_type: str = "hours",
     submit: bool = False,
 ) -> dict:
     date_key = _normalize_date_input(work_date)
     reason_value = str(reason or "").strip()
+    ot_type = "duty" if str(overtime_type or "").strip().lower() == "duty" else "hours"
     try:
         requested_value = int(requested_minutes)
     except (TypeError, ValueError):
@@ -49512,6 +49577,7 @@ def _create_overtime_request(
             "timesheet_entry_id": entry["id"],
             "attendance_calculation_id": entry["attendance_calculation_id"],
             "work_date": date_key,
+            "overtime_type": ot_type,
         }
         now = _now_ts()
         status = "submitted" if submit else "draft"
@@ -49521,10 +49587,10 @@ def _create_overtime_request(
                 request_key, contract_version, tenant_id, timesheet_id,
                 timesheet_entry_id, employee_id, employee_user_id,
                 employee_email, assignment_id, client_id, site_id, work_date,
-                requested_minutes, reason, status, source_snapshot_json,
+                requested_minutes, overtime_type, reason, status, source_snapshot_json,
                 submitted_by_user_id, submitted_by_email, submitted_at,
                 created_by_user_id, created_by_email, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 request_key,
@@ -49540,6 +49606,7 @@ def _create_overtime_request(
                 timesheet["site_id"],
                 date_key,
                 requested_value,
+                ot_type,
                 reason_value,
                 status,
                 json.dumps(source_snapshot, ensure_ascii=True, sort_keys=True),
@@ -50003,7 +50070,7 @@ def _approved_overtime_for_timesheet(timesheet_id: int, actor: User | None = Non
             """
             SELECT r.*, c.eligible_minutes, c.multiplier, c.hourly_rate_snapshot,
                    c.estimated_amount, c.id AS overtime_calculation_id,
-                   c.calculation_version
+                   c.calculation_version, c.day_type, c.overtime_type AS calc_overtime_type
             FROM overtime_requests r
             JOIN overtime_calculations c
               ON c.overtime_request_id = r.id
@@ -50018,6 +50085,46 @@ def _approved_overtime_for_timesheet(timesheet_id: int, actor: User | None = Non
             (timesheet_id,),
         ).fetchall()
         items = [dict(row) for row in rows]
+        hours = 0.0
+        duty_days = 0
+        hours_holiday = 0.0
+        duty_holiday = 0
+
+        amount_hours = 0.0
+        amount_duty = 0.0
+        amount_hours_holiday = 0.0
+        amount_duty_holiday = 0.0
+
+        for row in rows:
+            ot_type = (
+                "duty"
+                if (
+                    str(row["source_type"] or "") == "duty_coverage_full_shift"
+                    or str(row["calc_overtime_type"] or (row["overtime_type"] if "overtime_type" in row.keys() else "") or "").lower() == "duty"
+                )
+                else "hours"
+            )
+            day_type = str(row["day_type"] or "").lower()
+            is_holiday = day_type == "holiday"
+            eligible_mins = int(row["eligible_minutes"] or 0)
+            est_amt = float(row["estimated_amount"] or 0)
+
+            if ot_type == "duty":
+                if is_holiday:
+                    duty_holiday += 1
+                    amount_duty_holiday += est_amt
+                else:
+                    duty_days += 1
+                    amount_duty += est_amt
+            else:
+                row_hours = round(eligible_mins / 60.0, 2)
+                if is_holiday:
+                    hours_holiday += row_hours
+                    amount_hours_holiday += est_amt
+                else:
+                    hours += row_hours
+                    amount_hours += est_amt
+
         return {
             "contract_version": OVERTIME_VERSION,
             "timesheet_id": timesheet_id,
@@ -50026,6 +50133,14 @@ def _approved_overtime_for_timesheet(timesheet_id: int, actor: User | None = Non
             "period_end": timesheet["period_end"],
             "approved_minutes": sum(int(row["eligible_minutes"] or 0) for row in rows),
             "estimated_amount": round(sum(float(row["estimated_amount"] or 0) for row in rows), 2),
+            "hours": round(hours, 2),
+            "duty_days": duty_days,
+            "hours_holiday": round(hours_holiday, 2),
+            "duty_holiday": duty_holiday,
+            "amount_hours": round(amount_hours, 2),
+            "amount_duty": round(amount_duty, 2),
+            "amount_hours_holiday": round(amount_hours_holiday, 2),
+            "amount_duty_holiday": round(amount_duty_holiday, 2),
             "items": items,
         }
     finally:
@@ -77057,6 +77172,10 @@ def _canonical_payroll_authority(
         "overtime_calculation_ids": [int(item["overtime_calculation_id"]) for item in overtime_items],
         "approved_overtime_minutes": int(overtime.get("approved_minutes") or 0),
         "approved_overtime_amount": float(overtime.get("estimated_amount") or 0),
+        "overtime_hours": float(overtime.get("hours") or 0),
+        "overtime_duty_days": float(overtime.get("duty_days") or 0),
+        "overtime_hours_holiday": float(overtime.get("hours_holiday") or 0),
+        "overtime_duty_holiday": float(overtime.get("duty_holiday") or 0),
         "attendance_summary": attendance_summary,
     }
 
@@ -77502,7 +77621,10 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
         advanced_config.pop("overtime_hours", None)
         advanced_config.pop("overtime_multiplier", None)
         advanced_config["overtime_amount"] = float(canonical_authority.get("approved_overtime_amount") or 0)
-        advanced_config["overtime_hours"] = float(canonical_authority.get("approved_overtime_minutes") or 0) / 60.0
+        advanced_config["overtime_hours"] = float(canonical_authority.get("overtime_hours") or (float(canonical_authority.get("approved_overtime_minutes") or 0) / 60.0))
+        advanced_config["overtime_duty_days"] = float(canonical_authority.get("overtime_duty_days") or 0)
+        advanced_config["overtime_hours_holiday"] = float(canonical_authority.get("overtime_hours_holiday") or 0)
+        advanced_config["overtime_duty_holiday"] = float(canonical_authority.get("overtime_duty_holiday") or 0)
         advanced_config["overtime_multiplier"] = 1.0
     tax_status = (advanced_config['official_pph21']['policy_snapshot']['ptkp'] if 'official_pph21' in advanced_config
                   else _normalize_tax_status(profile.get("tax_status") or ""))
@@ -78358,6 +78480,24 @@ def _payroll_record_payload(record: dict | None) -> dict | None:
     for d_key in ("loan_office", "wagely", "gajiku"):
         if payload.get(d_key) is None and d_key in b_deductions:
             payload[d_key] = b_deductions[d_key]
+    b_overtime = (breakdown.get("overtime") if isinstance(breakdown, dict) else {}) or {}
+    if payload.get("overtime_hours") is None and "hours" in b_overtime:
+        payload["overtime_hours"] = b_overtime["hours"]
+    if payload.get("overtime_duty_days") is None and "duty_days" in b_overtime:
+        payload["overtime_duty_days"] = b_overtime["duty_days"]
+    if payload.get("overtime_hours_holiday") is None and "hours_holiday" in b_overtime:
+        payload["overtime_hours_holiday"] = b_overtime["hours_holiday"]
+    if payload.get("overtime_duty_holiday") is None and "duty_holiday" in b_overtime:
+        payload["overtime_duty_holiday"] = b_overtime["duty_holiday"]
+    if payroll_authority:
+        if payload.get("overtime_hours") is None and "overtime_hours" in payroll_authority:
+            payload["overtime_hours"] = payroll_authority["overtime_hours"]
+        if payload.get("overtime_duty_days") is None and "overtime_duty_days" in payroll_authority:
+            payload["overtime_duty_days"] = payroll_authority["overtime_duty_days"]
+        if payload.get("overtime_hours_holiday") is None and "overtime_hours_holiday" in payroll_authority:
+            payload["overtime_hours_holiday"] = payroll_authority["overtime_hours_holiday"]
+        if payload.get("overtime_duty_holiday") is None and "overtime_duty_holiday" in payroll_authority:
+            payload["overtime_duty_holiday"] = payroll_authority["overtime_duty_holiday"]
     b_bpjs = (breakdown.get("bpjs") if isinstance(breakdown, dict) else {}) or {}
     payload["bpjs_kesehatan_enabled"] = payload.get("bpjs_kesehatan_enabled", b_bpjs.get("kesehatan_enabled", True))
     tax_info = (breakdown.get("tax") if isinstance(breakdown, dict) else {}) or {}

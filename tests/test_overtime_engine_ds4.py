@@ -293,3 +293,92 @@ def test_ds4_api_lists_scoped_overtime_requests(tmp_path, monkeypatch):
     assert response.get_json()["data"][0]["id"] == request_row["id"]
     assert detail.status_code == 200
     assert detail.get_json()["data"]["calculation"]["eligible_minutes"] == 60
+
+
+def test_ds4_four_overtime_variables_and_holiday_integration(tmp_path, monkeypatch):
+    timesheet, actor = _prepare_ds4(tmp_path, monkeypatch)
+
+    # 1. Regular hours overtime on 2026-07-18
+    req_hours = presensi._create_overtime_request(
+        timesheet_id=timesheet["id"],
+        work_date="2026-07-18",
+        requested_minutes=60,
+        reason="Lembur jam kerja biasa",
+        actor=actor,
+        overtime_type="hours",
+        submit=True,
+    )
+    assert req_hours["overtime_type"] == "hours"
+    assert req_hours["calculation"]["day_type"] == "weekday"
+    assert req_hours["calculation"]["multiplier"] == 1.5
+
+    # 2. Insert holiday on 2026-07-18 and evaluate duty overtime with holiday detection
+    conn = presensi._db_connect()
+    try:
+        conn.execute(
+            """
+            INSERT INTO holidays (
+                tenant_id, name, holiday_date, status, created_at
+            ) VALUES (?, ?, ?, ?, ?)
+            """,
+            (actor.tenant_id, "Tahun Baru Islam", "2026-07-18", "active", presensi._now_ts()),
+        )
+        conn.execute(
+            "UPDATE overtime_requests SET overtime_type = 'duty', requested_minutes = 480 WHERE id = ?",
+            (req_hours["id"],),
+        )
+        req_row = conn.execute("SELECT * FROM overtime_requests WHERE id = ?", (req_hours["id"],)).fetchone()
+        calc = presensi._evaluate_overtime_request_with_conn(conn, req_row, actor=actor)
+        conn.commit()
+    finally:
+        conn.close()
+
+    assert calc["day_type"] == "holiday"
+    assert calc["overtime_type"] == "duty"
+    assert calc["multiplier"] == 2.0
+    evidence = presensi._safe_json_loads(calc["evidence_snapshot_json"], {})
+    assert evidence["is_holiday"] is True
+    assert evidence["holiday_name"] == "Tahun Baru Islam"
+    assert evidence["overtime_type"] == "duty"
+
+    # Lock and approve request
+    conn = presensi._db_connect()
+    try:
+        now = presensi._now_ts()
+        conn.execute(
+            "UPDATE overtime_requests SET status = 'approved', locked_at = ? WHERE timesheet_id = ?",
+            (now, timesheet["id"]),
+        )
+        conn.execute(
+            "UPDATE overtime_calculations SET lifecycle_status = 'approved', locked_at = ? WHERE timesheet_id = ?",
+            (now, timesheet["id"]),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    # Verify _approved_overtime_for_timesheet aggregates the 4 canonical variables
+    ot_summary = presensi._approved_overtime_for_timesheet(timesheet["id"], actor=actor)
+    assert ot_summary["duty_holiday"] == 1
+    assert ot_summary["amount_duty_holiday"] > 0
+    assert ot_summary["hours"] == 0.0
+    assert ot_summary["duty_days"] == 0
+    assert ot_summary["hours_holiday"] == 0.0
+
+    # Verify payroll engine supports all 4 variables
+    from payroll_engine import calculate_overtime
+    calc_res = calculate_overtime({
+        "overtime_hours": 2.5,
+        "overtime_duty_days": 1,
+        "overtime_hours_holiday": 1.5,
+        "overtime_duty_holiday": 1,
+        "overtime_rate": 50000,
+        "overtime_duty_rate": 200000,
+        "overtime_amount": 550000,
+    })
+    assert calc_res["hours"] == 2.5
+    assert calc_res["duty_days"] == 1
+    assert calc_res["hours_holiday"] == 1.5
+    assert calc_res["duty_holiday"] == 1
+    assert calc_res["amount"] == 550000
+

@@ -74,6 +74,11 @@ def test_template_admin_payroll_has_clean_masterdata_headers_and_col_manager():
     assert 'id="calcLoanOffice"' in content
     assert 'id="calcWagely"' in content
     assert 'id="calcGajiku"' in content
+    # Verify Overtime 4 variables KPI cards in Detail Modal
+    assert 'id="detailOvertimeHours"' in content
+    assert 'id="detailOvertimeDuty"' in content
+    assert 'id="detailOvertimeHoursHoliday"' in content
+    assert 'id="detailOvertimeDutyHoliday"' in content
     # Verify clean concise labels in Detail Modal
     assert "Medical (Rp)" in content
     assert "Potongan Koperasi (Rp)" in content
@@ -162,6 +167,8 @@ def test_css_payroll_workspace_masterdata_and_col_manager_styles():
     assert "width: 78px;" in content
     assert "payroll-row-action" in content
     assert "min-width: 130px;" in content
+    assert "payroll-detail-kpi--indigo" in content
+    assert "payroll-detail-kpi--orange" in content
 
 def test_payroll_breakdown_adjustments_fix_ot_and_medical_claim():
     """Verify update_payroll_breakdown_adjustments supports fix_ot, medical_claim, loan_office, wagely, gajiku."""

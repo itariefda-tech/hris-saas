@@ -219,14 +219,40 @@ def calculate_thr(config: dict[str, Any]) -> dict[str, Any]:
 
 def calculate_overtime(config: dict[str, Any]) -> dict[str, Any]:
     hours = max(0.0, _number(config.get("overtime_hours")))
+    duty_days = max(0.0, _number(config.get("overtime_duty_days")))
+    hours_holiday = max(0.0, _number(config.get("overtime_hours_holiday")))
+    duty_holiday = max(0.0, _number(config.get("overtime_duty_holiday")))
     rate = max(0.0, _number(config.get("overtime_rate")))
+    duty_rate = max(0.0, _number(config.get("overtime_duty_rate")))
     multiplier = max(0.0, _number(config.get("overtime_multiplier"), 1.0))
     manual_amount = config.get("overtime_amount")
     if manual_amount not in (None, ""):
         amount = max(0.0, _number(manual_amount))
-        return {"enabled": amount > 0, "method": "manual_override", "hours": hours, "rate": rate, "multiplier": multiplier, "amount": amount}
+        return {
+            "enabled": amount > 0,
+            "method": "manual_override",
+            "hours": hours,
+            "duty_days": duty_days,
+            "hours_holiday": hours_holiday,
+            "duty_holiday": duty_holiday,
+            "rate": rate,
+            "duty_rate": duty_rate,
+            "multiplier": multiplier,
+            "amount": amount,
+        }
     amount = hours * rate * multiplier
-    return {"enabled": amount > 0, "method": "hours_rate", "hours": hours, "rate": rate, "multiplier": multiplier, "amount": amount}
+    return {
+        "enabled": amount > 0,
+        "method": "hours_rate",
+        "hours": hours,
+        "duty_days": duty_days,
+        "hours_holiday": hours_holiday,
+        "duty_holiday": duty_holiday,
+        "rate": rate,
+        "duty_rate": duty_rate,
+        "multiplier": multiplier,
+        "amount": amount,
+    }
 
 
 def calculate_net_salary(gross: float, allowances: float, deductions: float, bpjs_employee: float, tax: float, thr: float, overtime: float) -> float:

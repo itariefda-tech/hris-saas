@@ -646,9 +646,10 @@
           <div class="tso-field"><label>Minimum eligible (menit)</label><input class="input" name="minimum_eligible_minutes" type="number" min="0" value="30" required /></div>
           <div class="tso-field"><label>Pembulatan (menit)</label><input class="input" name="rounding_minutes" type="number" min="1" value="30" required /></div>
           <div class="tso-field"><label>Maksimum harian (menit)</label><input class="input" name="maximum_daily_minutes" type="number" min="1" value="240" required /></div>
-          <div class="tso-field"><label>Multiplier weekday</label><input class="input" name="weekday_multiplier" type="number" min="0" step="0.1" value="1.5" required /></div>
-          <div class="tso-field"><label>Multiplier rest day</label><input class="input" name="rest_day_multiplier" type="number" min="0" step="0.1" value="2" required /></div>
-          <div class="tso-field"><label>Multiplier holiday</label><input class="input" name="holiday_multiplier" type="number" min="0" step="0.1" value="2" required /></div>
+          <div class="tso-field"><label>Multiplier weekday (jam)</label><input class="input" name="weekday_multiplier" type="number" min="0" step="0.1" value="1.5" required /></div>
+          <div class="tso-field"><label>Multiplier holiday (jam)</label><input class="input" name="holiday_multiplier" type="number" min="0" step="0.1" value="2" required /></div>
+          <div class="tso-field"><label>Multiplier rest day (duty)</label><input class="input" name="rest_day_multiplier" type="number" min="0" step="0.1" value="2" required /></div>
+          <div class="tso-field"><label>Multiplier holiday (duty)</label><input class="input" name="holiday_duty_multiplier" type="number" min="0" step="0.1" value="2" required /></div>
           <div class="tso-actions"><button class="btn primary" type="submit">Simpan Policy</button></div>
         </form>
       </section>
@@ -861,6 +862,7 @@
   const pageStatus = root.querySelector('[data-tso-page-status]');
   let timesheets = [];
   let selectedId = null;
+  let activeDetailItem = null;
   let parentPolicies = [];
   let coveragePolicies = [];
   let coverageEvidence = [];
@@ -1248,12 +1250,24 @@
     }
     try {
       const item = await api(`/api/timesheets/${id}`);
+      activeDetailItem = item;
       const overtime = mode === 'overtime' ? await api(`/api/overtime/requests?timesheet_id=${id}&limit=200`) : [];
       const overtimePeriod = mode === 'overtime' ? await api(`/api/overtime/periods/${id}`) : null;
       const entries = item.entries || [];
       const overtimeRows = overtime || [];
-      const overtimePanel = mode === 'overtime' ? `<div class="tso-form"><h3>Overtime request</h3><div data-tso-ot-list>${overtimeRows.length ? overtimeRows.map((ot) => `<article class="tso-entry"><strong>${esc(ot.work_date)} · ${esc(ot.requested_minutes)} menit</strong>${statusBadge(ot.status)}<small>${esc(ot.reason || '-')}</small>${sourcePanel(ot)}<div class="tso-actions">${overtimeActions(ot)}</div></article>`).join('') : '<div class="muted">Belum ada request Overtime.</div>'}</div>
-        <form data-tso-ot-form class="tso-form-grid"><input type="hidden" name="timesheet_id" value="${item.id}"><div class="tso-field"><label>Tanggal kerja</label><input class="input" type="date" name="work_date" min="${esc(item.period_start)}" max="${esc(item.period_end)}" required></div><div class="tso-field"><label>Menit diminta</label><input class="input" type="number" name="requested_minutes" min="1" required></div><div class="tso-field" style="grid-column:1/-1"><label>Alasan</label><input class="input" name="reason" required></div><label class="check"><input type="checkbox" name="submit" value="1" checked> Langsung submit</label><div><button class="btn primary" type="submit">Buat Overtime</button></div></form>
+      const overtimePanel = mode === 'overtime' ? `<div class="tso-form"><h3>Overtime request</h3><div data-tso-ot-list>${overtimeRows.length ? overtimeRows.map((ot) => {
+        const isDuty = ot.overtime_type === 'duty' || ot.source_type === 'duty_coverage_full_shift';
+        const typeLabel = isDuty ? 'Tambahan Hari / Duty' : 'Tambahan Jam';
+        const isHol = ot.calculation?.day_type === 'holiday' || ot.calculation?.evidence_snapshot?.is_holiday;
+        const holBadge = isHol ? '<span class="exec-badge-pill exec-badge-pill--purple" style="font-size:10px; margin-left:4px; padding:1px 6px;">Libur</span>' : '';
+        return `<article class="tso-entry"><strong>${esc(ot.work_date)} · ${typeLabel} · ${esc(ot.requested_minutes)} menit${holBadge}</strong>${statusBadge(ot.status)}<small>${esc(ot.reason || '-')}</small>${sourcePanel(ot)}<div class="tso-actions">${overtimeActions(ot)}</div></article>`;
+      }).join('') : '<div class="muted">Belum ada request Overtime.</div>'}</div>
+        <form data-tso-ot-form class="tso-form-grid"><input type="hidden" name="timesheet_id" value="${item.id}">
+          <div class="tso-field"><label>Tanggal kerja</label><input class="input" type="date" name="work_date" min="${esc(item.period_start)}" max="${esc(item.period_end)}" required data-tso-ot-workdate><div data-tso-ot-holiday-indicator style="margin-top:4px; font-size:11px; display:none;"></div></div>
+          <div class="tso-field"><label>Jenis Overtime</label><select class="input" name="overtime_type" data-tso-ot-type><option value="hours">Tambahan Jam (Hourly)</option><option value="duty">Tambahan Hari / Duty (Shift Penuh)</option></select></div>
+          <div class="tso-field"><label>Menit diminta</label><input class="input" type="number" name="requested_minutes" min="1" value="60" required data-tso-ot-mins><small class="muted" data-tso-ot-hint style="font-size:11px;">Jam lembur tambahan bertugas</small></div>
+          <div class="tso-field" style="grid-column:1/-1"><label>Alasan</label><input class="input" name="reason" placeholder="Kebutuhan operasional / instruksi lembur" required></div>
+          <label class="check"><input type="checkbox" name="submit" value="1" checked> Langsung submit</label><div><button class="btn primary" type="submit">Buat Overtime</button></div></form>
         <div class="tso-form"><h3>Status periode Overtime</h3><div data-tso-period-status>${statusBadge(overtimePeriod?.status || 'open')}<small>${overtimePeriod?.locked_at ? `Locked ${esc(overtimePeriod.locked_at)}` : 'Belum dikunci'}</small></div><div class="tso-actions">${overtimePeriod?.status === 'locked' ? `<button class="btn secondary" type="button" data-tso-period-action="reopen" data-id="${item.id}">Reopen periode</button>` : `<button class="btn primary" type="button" data-tso-period-action="lock" data-id="${item.id}">Lock periode Overtime</button>`}</div></div></div>` : '';
       if (detail) {
         detail.innerHTML = `<div class="tso-card-head"><div><h3>${esc(item.employee_name || item.employee_email)}</h3><div class="muted">${esc(item.period_start)} — ${esc(item.period_end)}</div></div>${statusBadge(item.status)}</div>
@@ -1311,6 +1325,41 @@
     if (openRequest) return loadDetail(openRequest.dataset.tsoOpenRequest);
   });
   detail.addEventListener('submit', async (event) => { const form=event.target.closest('[data-tso-ot-form]'); if(!form)return; event.preventDefault(); const data=jsonForm(form); data.requested_minutes=Number(data.requested_minutes); data.timesheet_id=Number(data.timesheet_id); data.submit=data.submit==='1'; try { await api('/api/overtime/requests',{method:'POST',body:JSON.stringify(data)}); setStatus('Overtime request tersimpan.',true); await loadDetail(selectedId); } catch(error){setStatus(error.message,false);} });
+  detail.addEventListener('change', (event) => {
+    const typeSelect = event.target.closest('[data-tso-ot-type]');
+    if (typeSelect) {
+      const form = typeSelect.closest('form');
+      const minsInput = form?.querySelector('[data-tso-ot-mins]');
+      const hint = form?.querySelector('[data-tso-ot-hint]');
+      if (typeSelect.value === 'duty') {
+        if (minsInput) minsInput.value = '480';
+        if (hint) hint.textContent = '1 shift penuh penggantian / dinas (480 menit)';
+      } else {
+        if (minsInput && (minsInput.value === '480' || !minsInput.value)) minsInput.value = '60';
+        if (hint) hint.textContent = 'Jam lembur tambahan bertugas';
+      }
+    }
+    const dateInput = event.target.closest('[data-tso-ot-workdate]');
+    if (dateInput) {
+      const form = dateInput.closest('form');
+      const ind = form?.querySelector('[data-tso-ot-holiday-indicator]');
+      if (ind) {
+        const val = dateInput.value;
+        if (!val) {
+          ind.style.display = 'none';
+        } else {
+          const matchedEntry = (activeDetailItem?.entries || []).find((e) => e.work_date === val);
+          const isHolidayEntry = matchedEntry?.attendance_status === 'holiday' || matchedEntry?.day_type === 'holiday';
+          ind.style.display = 'block';
+          if (isHolidayEntry) {
+            ind.innerHTML = '<span class="exec-badge-pill exec-badge-pill--purple" style="font-size:10px; padding:2px 8px;">📅 Hari Libur Terjadwal</span>';
+          } else {
+            ind.innerHTML = '<span class="exec-badge-pill exec-badge-pill--green" style="font-size:10px; padding:2px 8px;">📅 Hari Kerja / Operasional</span>';
+          }
+        }
+      }
+    }
+  });
 
   // Bulk Checkbox handlers
   root.querySelector('[data-tso-select-all]')?.addEventListener('change', (e) => {

@@ -2200,11 +2200,15 @@
     const bdown = payrollBreakdown(record);
     const bDeductions = bdown.deductions || {};
     const bOvertime = bdown.overtime || {};
+    const pAuth = record.payroll_authority || {};
 
-    const otHours = Number(record.overtime_hours ?? bOvertime.hours ?? 0);
+    const otHours = Number(record.overtime_hours ?? bOvertime.hours ?? pAuth.overtime_hours ?? 0);
     const otRate = Number(record.overtime_rate ?? bOvertime.rate ?? 0);
-    const otDutyDays = Number(record.overtime_duty_days ?? record.overtime_duty_count ?? bOvertime.duty_days ?? (record.overtime_days || 0));
+    const otDutyDays = Number(record.overtime_duty_days ?? record.overtime_duty_count ?? bOvertime.duty_days ?? pAuth.overtime_duty_days ?? (record.overtime_days || 0));
     const otDutyRate = Number(record.overtime_duty_rate ?? bOvertime.duty_rate ?? (otDutyDays > 0 && bOvertime.amount ? Math.round(bOvertime.amount / otDutyDays) : 0));
+
+    const otHoursHoliday = Number(record.overtime_hours_holiday ?? bOvertime.hours_holiday ?? pAuth.overtime_hours_holiday ?? 0);
+    const otDutyHoliday = Number(record.overtime_duty_holiday ?? bOvertime.duty_holiday ?? pAuth.overtime_duty_holiday ?? 0);
 
     const otHoursElem = document.getElementById('detailOvertimeHours');
     if (otHoursElem) {
@@ -2222,6 +2226,24 @@
     const otDutySub = document.getElementById('detailOvertimeDutySub');
     if (otDutySub) {
       otDutySub.textContent = otDutyRate > 0 ? `Rate: Rp ${formatNumber(otDutyRate)}/duty` : 'Tukar Jaga / Tambah 1 Duty';
+    }
+
+    const otHoursHolElem = document.getElementById('detailOvertimeHoursHoliday');
+    if (otHoursHolElem) {
+      otHoursHolElem.textContent = `${formatNumber(otHoursHoliday)} Jam`;
+    }
+    const otHoursHolSub = document.getElementById('detailOvertimeHoursHolidaySub');
+    if (otHoursHolSub) {
+      otHoursHolSub.textContent = otRate > 0 ? `Rate Libur: Rp ${formatNumber(otRate)}/jam` : 'Jam Lembur Hari Libur';
+    }
+
+    const otDutyHolElem = document.getElementById('detailOvertimeDutyHoliday');
+    if (otDutyHolElem) {
+      otDutyHolElem.textContent = `${otDutyHoliday} Hari`;
+    }
+    const otDutyHolSub = document.getElementById('detailOvertimeDutyHolidaySub');
+    if (otDutyHolSub) {
+      otDutyHolSub.textContent = otDutyRate > 0 ? `Rate Libur: Rp ${formatNumber(otDutyRate)}/duty` : 'Tugas Lembur Hari Libur';
     }
 
     let parsedDeductions = {};

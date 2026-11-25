@@ -3473,6 +3473,10 @@ html[data-theme="light"] .payroll-detail-kpi {
 
 .payroll-detail-kpi--cyan::before { background: linear-gradient(90deg, #06b6d4, #22d3ee); }
 
+.payroll-detail-kpi--indigo::before { background: linear-gradient(90deg, #6366f1, #818cf8); }
+
+.payroll-detail-kpi--orange::before { background: linear-gradient(90deg, #f97316, #fb923c); }
+
 .payroll-detail-kpi__label {
 
   font-size: 10.5px;
