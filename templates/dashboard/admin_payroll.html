@@ -437,7 +437,7 @@
                       </div>
                       <div class="col-toggle-group">
                         <div class="col-toggle-group__title">Potongan</div>
-                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-potongan-detail" checked><span class="col-toggle-label">Rincian Potongan (BPJS-TK, Wagely **, dll)</span></label>
+                        <label class="col-toggle-item"><input type="checkbox" data-col-target="col-potongan-detail" checked><span class="col-toggle-label">Rincian Potongan (BPJS-TK, Wagely, Gajiku, dll)</span></label>
                         <label class="col-toggle-item"><input type="checkbox" data-col-target="col-pph21" checked><span class="col-toggle-label">PPh 21 &amp; Tax Rate</span></label>
                         <label class="col-toggle-item"><input type="checkbox" data-col-target="col-total-potongan" checked><span class="col-toggle-label">Total Potongan</span></label>
                       </div>
@@ -486,7 +486,7 @@
               <th rowspan="2" class="text-right th-group-gross col-gross">Gross Salary</th>
               <th colspan="7" class="text-center th-group-overtime col-grp-overtime">Overtime / Lembur</th>
               <th rowspan="2" class="text-right th-group-gross-ot col-gross-ot">Gross after OT</th>
-              <th colspan="14" class="text-center th-group-deduction col-grp-deduction">Potongan / Deduction</th>
+              <th colspan="15" class="text-center th-group-deduction col-grp-deduction">Potongan / Deduction</th>
               <th rowspan="2" class="text-right th-group-net col-salary-net">Salary Net</th>
               <th rowspan="2" class="text-center col-status">Status</th>
               <th rowspan="2" class="col-freeze-action text-center">Aksi</th>
@@ -529,7 +529,8 @@
               <!-- Potongan -->
               <th class="text-right col-potongan-detail">Loan</th>
               <th class="text-right col-potongan-detail">Reg</th>
-              <th class="text-right col-potongan-detail" title="Komponen belum memiliki form input (orphan/mock)">Wagely <span style="color:#ef4444;font-weight:bold;">**</span></th>
+              <th class="text-right col-potongan-detail">Wagely</th>
+              <th class="text-right col-potongan-detail">Gajiku</th>
               <th class="text-right col-potongan-detail">Pot. THR</th>
               <th class="text-right col-potongan-detail">Deduction</th>
               <th class="text-right col-potongan-detail">Pot Absen</th>
@@ -545,7 +546,7 @@
           </thead>
           <tbody id="payrollRows">
             <tr>
-              <td colspan="58" class="muted text-center" style="padding:24px 16px;">
+              <td colspan="59" class="muted text-center" style="padding:24px 16px;">
                 <span class="spinner" aria-hidden="true"></span>
                 Select period to load payroll data...
               </td>
@@ -700,8 +701,20 @@
                 <span id="calcOtherDeductions">-</span>
               </div>
               <div class="calc-row deduction">
-                <span>Pinjaman / Koperasi:</span>
+                <span>Pinjaman Koperasi (Client):</span>
                 <span id="calcLoanDeduction">-</span>
+              </div>
+              <div class="calc-row deduction" id="calcLoanOfficeRow">
+                <span>Pinjaman Office (Kantor Pusat):</span>
+                <span id="calcLoanOffice">Rp 0</span>
+              </div>
+              <div class="calc-row deduction" id="calcWagelyRow">
+                <span>Pinjaman Wagely (Vendor):</span>
+                <span id="calcWagely">Rp 0</span>
+              </div>
+              <div class="calc-row deduction" id="calcGajikuRow">
+                <span>Pinjaman Gajiku (Vendor):</span>
+                <span id="calcGajiku">Rp 0</span>
               </div>
               <div class="calc-row">
                 <span>Allowances:</span>
@@ -720,33 +733,40 @@
                 <span id="calcTotalSalary"><strong>-</strong></span>
               </div>
             </div>
+            <!-- Form Input Adjustments -->
             <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 1.15rem;">
+              <div class="field-group">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                  <label for="editMedicalClaim" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:0;">Klaim Medis GMI (Rp)</label>
+                  <span id="medicalClaimStatusBadge" class="exec-badge-pill exec-badge-pill--blue" style="font-size:9.5px;padding:1px 6px;">Status BPJS</span>
+                </div>
+                <input type="number" id="editMedicalClaim" class="input" min="0" value="0" placeholder="0" style="height:38px;border-radius:10px;">
+                <small class="muted" id="medicalClaimHelp" style="font-size:10.5px;margin-top:4px;display:block;">Bantuan asuransi reimbursement kantor pusat GMI saat BPJS Kes off-cover.</small>
+              </div>
               <div class="field-group">
                 <label for="editOtherDeductions" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Other Deductions (Rp)</label>
                 <input type="number" id="editOtherDeductions" class="input" min="0" value="0" style="height:38px;border-radius:10px;">
               </div>
+            </div>
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 0.75rem;">
               <div class="field-group">
-                <label for="editLoanDeduction" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Pinjaman / Koperasi (Rp)</label>
+                <label for="editLoanDeduction" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Pinjaman Koperasi (Client) (Rp)</label>
                 <input type="number" id="editLoanDeduction" class="input" min="0" value="0" style="height:38px;border-radius:10px;">
+              </div>
+              <div class="field-group">
+                <label for="editLoanOffice" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Pinjaman Office (Kantor Pusat) (Rp)</label>
+                <input type="number" id="editLoanOffice" class="input" min="0" value="0" style="height:38px;border-radius:10px;">
               </div>
             </div>
             <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 0.75rem;">
               <div class="field-group">
-                <label for="editAllowances" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Other Allowances (Rp)</label>
-                <input type="number" id="editAllowances" class="input" min="0" value="0" style="height:38px;border-radius:10px;">
+                <label for="editLoanWagely" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Potongan Wagely (Vendor) (Rp)</label>
+                <input type="number" id="editLoanWagely" class="input" min="0" value="0" style="height:38px;border-radius:10px;">
               </div>
               <div class="field-group">
-                <label for="editFixOt" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Tunjangan FIX OT (Rp)</label>
-                <input type="number" id="editFixOt" class="input" min="0" value="0" style="height:38px;border-radius:10px;">
+                <label for="editLoanGajiku" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Potongan Gajiku (Vendor) (Rp)</label>
+                <input type="number" id="editLoanGajiku" class="input" min="0" value="0" style="height:38px;border-radius:10px;">
               </div>
-            </div>
-            <div class="field-group" id="groupEditMedicalClaim" style="margin-top: 0.75rem; display: none;">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                <label for="editMedicalClaim" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:0;">Klaim Medis GMI (Reimbursement)</label>
-                <span class="exec-badge-pill exec-badge-pill--amber" style="font-size:10px;padding:2px 8px;">BPJS Kes Off-Cover</span>
-              </div>
-              <input type="number" id="editMedicalClaim" class="input" min="0" value="0" placeholder="0" style="height:38px;border-radius:10px;">
-              <small class="muted" style="font-size:11px;margin-top:4px;display:block;">Bantuan asuransi reimbursement kantor pusat GMI karena BPJS Kesehatan off-cover.</small>
             </div>
           </div>
         </div>

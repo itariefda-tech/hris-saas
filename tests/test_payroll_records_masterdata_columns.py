@@ -57,15 +57,23 @@ def test_template_admin_payroll_has_clean_masterdata_headers_and_col_manager():
     assert "Jam Lembur" in content
     assert "Hari / Duty Lembur" in content
     assert 'colspan="7"' in content
-    # Verify Wagely marked with red ** (no form input), but FIX OT is clean (connected to setup & modal inputs)
-    assert 'Wagely <span style="color:#ef4444;font-weight:bold;">**</span>' in content
+    assert 'colspan="15"' in content
+    # Verify Wagely and Gajiku columns exist without orphan mark **
+    assert '<th class="text-right col-potongan-detail">Wagely</th>' in content
+    assert '<th class="text-right col-potongan-detail">Gajiku</th>' in content
     assert '<th class="text-right col-tunjangan-detail">FIX OT</th>' in content
-    # Verify FIX OT & Medical Claim inputs exist in detail modal
-    assert 'id="editFixOt"' in content
-    assert 'id="groupEditMedicalClaim"' in content
+    # Verify Detail Modal inputs and summary elements
     assert 'id="editMedicalClaim"' in content
+    assert 'id="editLoanOffice"' in content
+    assert 'id="editLoanWagely"' in content
+    assert 'id="editLoanGajiku"' in content
+    assert 'id="editLoanDeduction"' in content
+    assert 'id="editFixOt"' not in content  # FIX OT moved to Setup Payroll, not in detail modal form
     assert 'id="calcFixOt"' in content
     assert 'id="calcMedicalClaim"' in content
+    assert 'id="calcLoanOffice"' in content
+    assert 'id="calcWagely"' in content
+    assert 'id="calcGajiku"' in content
     # Verify BPJS-TK labels (no Jamsostek)
     assert "BPJS-TK Prsh" in content
     assert "BPJS-TK Karyawan" in content
@@ -79,8 +87,8 @@ def test_template_admin_payroll_has_clean_masterdata_headers_and_col_manager():
     assert '<input type="checkbox" data-col-target="col-periode"><span class="col-toggle-label">Periode Absensi</span>' in content
     assert '<input type="checkbox" data-col-target="col-skema"><span class="col-toggle-label">Skema &amp; Sumber</span>' in content
     assert 'hide-col-rekening hide-col-site hide-col-periode hide-col-skema' in content
-    # Verify total 58 columns colspan
-    assert 'colspan="58"' in content
+    # Verify total 59 columns colspan
+    assert 'colspan="59"' in content
 
 def test_js_payroll_workspace_masterdata_rendering_and_export():
     """Verify static/js/payroll_workspace.js renders all Masterdata columns and handles CSV export."""
@@ -88,8 +96,8 @@ def test_js_payroll_workspace_masterdata_rendering_and_export():
     with open(js_path, "r", encoding="utf-8") as f:
         content = f.read()
 
-    # Colspan 58
-    assert 'colspan="58"' in content
+    # Colspan 59
+    assert 'colspan="59"' in content
     # Check Masterdata variable extractions
     assert "const umpUmk2026 = Number(record.ump_umk_2026 || 4800000);" in content
     assert "const fixOt = Number(allowanceItems.fix_ot ?? record.fix_ot ?? 0);" in content
@@ -97,8 +105,8 @@ def test_js_payroll_workspace_masterdata_rendering_and_export():
     assert "const jkkJkm = Number(bpjsCompany.jkk || 0) + Number(bpjsCompany.jkm || 0);" in content
     assert "const otRate = Number(record.overtime_rate ?? overtime.rate ?? 0);" in content
     assert "const otDutyDays = Number(record.overtime_duty_days ?? record.overtime_duty_count ?? overtime.duty_days ?? (record.overtime_days || 0));" in content
-    assert "const wagely = 0;" in content
-    assert 'Komponen belum memiliki form input' in content
+    assert "const wagely = Number(customDeductions.wagely || record.wagely || 0);" in content
+    assert "const gajiku = Number(customDeductions.gajiku || record.gajiku || 0);" in content
     assert "bpjsTkCompany" in content
     assert "bpjsTkEmployee" in content
     assert "td-col-ump" in content
@@ -115,7 +123,8 @@ def test_js_payroll_workspace_masterdata_rendering_and_export():
     assert "'Jam Lembur'" in content
     assert "'Hari/Duty Lembur'" in content
     assert "'Total Lembur'" in content
-    assert "'Kasbon Wagely **'" in content
+    assert "'Kasbon Wagely'" in content
+    assert "'Kasbon Gajiku'" in content
     assert "'BPJS-TK Company Total'" in content
     assert "'BPJS-TK Employee Total'" in content
     assert "'Gross After OT'" in content
@@ -148,7 +157,7 @@ def test_css_payroll_workspace_masterdata_and_col_manager_styles():
     assert "min-width: 130px;" in content
 
 def test_payroll_breakdown_adjustments_fix_ot_and_medical_claim():
-    """Verify update_payroll_breakdown_adjustments supports fix_ot and medical_claim."""
+    """Verify update_payroll_breakdown_adjustments supports fix_ot, medical_claim, loan_office, wagely, gajiku."""
     from payroll_engine import run_payroll_engine, update_payroll_breakdown_adjustments
     employee = {"email": "emp1@example.com", "name": "Employee 1"}
     attendance = {"attendance_days": 20, "working_days": 20, "late_days": 0, "absent_days": 0, "under_minimum_work_days": 0}
@@ -157,7 +166,7 @@ def test_payroll_breakdown_adjustments_fix_ot_and_medical_claim():
         "potongan_telat_rate": 50000,
         "potongan_absen_rate": 100000,
         "payroll_scheme": "FULL_MONTHLY_DEDUCTION",
-        "allowances": {"jabatan": 500000},
+        "allowances": {"jabatan": 500000, "fix_ot": 200000},
         "deductions": {},
         "tunjangan": 0,
         "potongan_lain": 0,
@@ -165,17 +174,27 @@ def test_payroll_breakdown_adjustments_fix_ot_and_medical_claim():
     initial = run_payroll_engine(employee, attendance, config)
     breakdown = initial["breakdown"]
 
+    # When fix_ot is not passed (None), existing fix_ot in profile must be preserved
     updated = update_payroll_breakdown_adjustments(
         breakdown,
         potongan_lain=50000,
         tunjangan=100000,
         loan=200000,
-        fix_ot=250000,
+        loan_office=150000,
+        wagely=75000,
+        gajiku=50000,
+        fix_ot=None,
         medical_claim=300000,
     )
     assert updated is not None
-    assert updated["adjustment"]["fix_ot"] == 250000.0
+    assert updated["adjustment"]["fix_ot"] == 200000.0  # Preserved from profile!
     assert updated["adjustment"]["medical_claim"] == 300000.0
-    assert updated["allowances"]["items"]["fix_ot"] == 250000.0
+    assert updated["adjustment"]["loan_office"] == 150000.0
+    assert updated["adjustment"]["wagely"] == 75000.0
+    assert updated["adjustment"]["gajiku"] == 50000.0
+    assert updated["allowances"]["items"]["fix_ot"] == 200000.0
     assert updated["allowances"]["items"]["medical_claim"] == 300000.0
+    assert updated["deductions"]["custom"]["items"]["loan_office"] == 150000.0
+    assert updated["deductions"]["custom"]["items"]["wagely"] == 75000.0
+    assert updated["deductions"]["custom"]["items"]["gajiku"] == 50000.0
 

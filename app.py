@@ -11992,7 +11992,7 @@ def create_app() -> Flask:
             )
             deductions = _payroll_component_payload(
                 source.get("deductions"),
-                {"loan", "penalty", "custom", "potongan_lain", "lain"},
+                {"loan", "penalty", "custom", "potongan_lain", "lain", "loan_office", "wagely", "gajiku", "reg"},
             )
         except ValueError as exc:
             return jsonify(ok=False, message=str(exc)), 400
@@ -12354,12 +12354,18 @@ def create_app() -> Flask:
         try:
             potongan_lain = float(data.get("potongan_lain", 0) or 0)
             loan = float(data.get("loan") or data.get("potongan_pinjaman") or 0)
+            loan_office = float(data.get("loan_office") or data.get("pinjaman_office") or 0)
+            wagely = float(data.get("wagely") or data.get("loan_wagely") or 0)
+            gajiku = float(data.get("gajiku") or data.get("loan_gajiku") or 0)
             tunjangan = float(data.get("tunjangan", 0) or 0)
-            fix_ot = float(data.get("fix_ot", 0) or 0)
+            fix_ot = float(data["fix_ot"]) if ("fix_ot" in data and data["fix_ot"] is not None) else None
             medical_claim = float(data.get("medical_claim", 0) or 0)
         except (TypeError, ValueError):
             return jsonify(ok=False, message="Nominal update payroll tidak valid."), 400
-        if not all(math.isfinite(v) and v >= 0 for v in (potongan_lain, tunjangan, loan, fix_ot, medical_claim)):
+        check_vals = [potongan_lain, tunjangan, loan, loan_office, wagely, gajiku, medical_claim]
+        if fix_ot is not None:
+            check_vals.append(fix_ot)
+        if not all(math.isfinite(v) and v >= 0 for v in check_vals):
             return jsonify(ok=False, message="Nominal payroll tidak boleh minus."), 400
         record = _get_payroll_by_id(payroll_id)
         if not record:
@@ -12377,7 +12383,15 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Payroll approved tidak dapat diubah."), 400
         try:
             updated = _update_payroll_adjustments(
-                payroll_id, potongan_lain, tunjangan, loan=loan, fix_ot=fix_ot, medical_claim=medical_claim
+                payroll_id,
+                potongan_lain,
+                tunjangan,
+                loan=loan,
+                loan_office=loan_office,
+                wagely=wagely,
+                gajiku=gajiku,
+                fix_ot=fix_ot,
+                medical_claim=medical_claim,
             )
         except ValueError as exc:
             return jsonify(
@@ -78334,6 +78348,16 @@ def _payroll_record_payload(record: dict | None) -> dict | None:
         payload["fix_ot"] = b_allowances["fix_ot"]
     if payload.get("medical_claim") is None and "medical_claim" in b_allowances:
         payload["medical_claim"] = b_allowances["medical_claim"]
+    deduction_items = loads_breakdown(payload.get("deduction_json"))
+    if deduction_items:
+        payload["deductions"] = deduction_items
+        for d_key in ("loan", "loan_office", "wagely", "gajiku"):
+            if d_key in deduction_items:
+                payload[d_key] = deduction_items[d_key]
+    b_deductions = ((breakdown.get("deductions") or {}).get("custom") or {}).get("items") or {}
+    for d_key in ("loan_office", "wagely", "gajiku"):
+        if payload.get(d_key) is None and d_key in b_deductions:
+            payload[d_key] = b_deductions[d_key]
     b_bpjs = (breakdown.get("bpjs") if isinstance(breakdown, dict) else {}) or {}
     payload["bpjs_kesehatan_enabled"] = payload.get("bpjs_kesehatan_enabled", b_bpjs.get("kesehatan_enabled", True))
     tax_info = (breakdown.get("tax") if isinstance(breakdown, dict) else {}) or {}
@@ -78871,7 +78895,10 @@ def _update_payroll_adjustments(
     potongan_lain: float,
     tunjangan: float,
     loan: float = 0.0,
-    fix_ot: float = 0.0,
+    loan_office: float = 0.0,
+    wagely: float = 0.0,
+    gajiku: float = 0.0,
+    fix_ot: float | None = None,
     medical_claim: float = 0.0,
 ) -> dict | None:
     conn = _db_connect()
@@ -78888,19 +78915,33 @@ def _update_payroll_adjustments(
             potongan_lain,
             tunjangan,
             loan=loan,
+            loan_office=loan_office,
+            wagely=wagely,
+            gajiku=gajiku,
             fix_ot=fix_ot,
             medical_claim=medical_claim,
         )
         current_deductions = loads_breakdown(record["deduction_json"]) or {}
         if loan > 0 or "loan" in current_deductions:
             current_deductions["loan"] = loan
+        if loan_office > 0 or "loan_office" in current_deductions:
+            current_deductions["loan_office"] = loan_office
+        if wagely > 0 or "wagely" in current_deductions:
+            current_deductions["wagely"] = wagely
+        if gajiku > 0 or "gajiku" in current_deductions:
+            current_deductions["gajiku"] = gajiku
         current_deductions["period_adjustment"] = potongan_lain
 
         current_allowances = loads_breakdown(record["allowance_json"]) or {}
-        if fix_ot > 0 or "fix_ot" in current_allowances:
-            current_allowances["fix_ot"] = fix_ot
-        if medical_claim > 0 or "medical_claim" in current_allowances:
+        if fix_ot is not None:
+            if fix_ot > 0:
+                current_allowances["fix_ot"] = fix_ot
+            elif "fix_ot" in current_allowances:
+                current_allowances.pop("fix_ot", None)
+        if medical_claim > 0:
             current_allowances["medical_claim"] = medical_claim
+        elif "medical_claim" in current_allowances and medical_claim == 0:
+            current_allowances.pop("medical_claim", None)
         current_allowances["period_adjustment"] = tunjangan
 
         # Persist all projections atomically so detail, reports and mobile agree.

@@ -1218,7 +1218,7 @@
 
 
 
-    document.getElementById('payrollRows').innerHTML = '<tr><td colspan="58" class="muted text-center" style="padding:24px 16px;">Filter berubah. Tekan Load Payroll untuk memuat hasil.</td></tr>';
+    document.getElementById('payrollRows').innerHTML = '<tr><td colspan="59" class="muted text-center" style="padding:24px 16px;">Filter berubah. Tekan Load Payroll untuk memuat hasil.</td></tr>';
 
 
 
@@ -1362,7 +1362,7 @@
 
 
 
-    tbody.innerHTML = '<tr><td colspan="58" class="muted text-center" style="padding:24px 16px;"><span class="spinner"></span> Loading payroll data...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="59" class="muted text-center" style="padding:24px 16px;"><span class="spinner"></span> Loading payroll data...</td></tr>';
 
 
 
@@ -1407,7 +1407,7 @@
           }
           if (cachedPayrollRecords.length === 0 && avail.length > 0 && !avail.includes(period)) {
             const latestAvail = avail[0];
-            tbody.innerHTML = `<tr><td colspan="58" class="muted text-center" style="padding:28px 16px;">
+            tbody.innerHTML = `<tr><td colspan="59" class="muted text-center" style="padding:28px 16px;">
               <div style="display:flex;flex-direction:column;align-items:center;gap:10px;">
                 <span style="font-size:13px;color:var(--text);font-weight:600;">Belum ada data payroll tersimpan untuk periode <strong>${escapePayrollText(period)}</strong>.</span>
                 <span style="font-size:12px;color:var(--muted);">Ditemukan data tersimpan pada periode: <strong>${escapePayrollText(avail.join(', '))}</strong></span>
@@ -1435,7 +1435,7 @@
 
 
 
-          tbody.innerHTML = '<tr><td colspan="58" class="muted text-center" style="padding:24px 16px;">Failed to load payroll data</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="59" class="muted text-center" style="padding:24px 16px;">Failed to load payroll data</td></tr>';
 
 
 
@@ -1463,7 +1463,7 @@
 
 
 
-        tbody.innerHTML = '<tr><td colspan="58" class="muted text-center" style="padding:24px 16px;">Error loading payroll data</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="59" class="muted text-center" style="padding:24px 16px;">Error loading payroll data</td></tr>';
 
 
 
@@ -1682,7 +1682,7 @@
 
 
     if (!filtered || filtered.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="58" class="muted text-center" style="padding:24px 16px;">No payroll records found for this period</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="59" class="muted text-center" style="padding:24px 16px;">No payroll records found for this period</td></tr>';
       return;
     }
 
@@ -1747,10 +1747,12 @@
       const grossAfterOt = grossSalary + otTotalAmount;
 
       // Masterdata AI-AV: DEDUCTION (Potongan)
-      const loan = Number(customDeductions.loan || customDeductions.pinjaman_koperasi || 0);
+      const loanKoperasi = Number(customDeductions.loan || customDeductions.pinjaman_koperasi || record.potongan_pinjaman || 0);
+      const loanOffice = Number(customDeductions.loan_office || record.loan_office || 0);
+      const loan = loanKoperasi;
       const reg = Number(customDeductions.reg || customDeductions.potongan_reg || 0);
-      // Wagely: Tidak mengambil nilai xlsx/mock; karena form input belum ada di UI, selalu Rp 0 dan ditandai orphan/mock **
-      const wagely = 0;
+      const wagely = Number(customDeductions.wagely || record.wagely || 0);
+      const gajiku = Number(customDeductions.gajiku || record.gajiku || 0);
       const potThr = Number(customDeductions.thr || customDeductions.potongan_thr || 0);
       const deductionLain = Number(customDeductions.deduction || customDeductions.deduction_lain || record.potongan_lain || 0);
       const potAbsen = Number(record.potongan_absen || 0) + Number(record.potongan_telat || 0) + Number(deductions.potongan_absen || 0) + Number(deductions.potongan_telat || 0);
@@ -1761,7 +1763,7 @@
       const grossTax = Number(tax.gross_monthly_taxable_base || 0);
       const taxRate = Number(tax.ter_rate_percent || 0);
       const pph21 = Number(tax.monthly_tax || 0);
-      const totalDeductions = Number(breakdown.total_deductions || (loan + reg + wagely + potThr + deductionLain + potAbsen + bpjsTkEmployee + bpjsKesEmployee + pph21));
+      const totalDeductions = Number(breakdown.total_deductions || (loan + loanOffice + reg + wagely + gajiku + potThr + deductionLain + potAbsen + bpjsTkEmployee + bpjsKesEmployee + pph21));
 
       // Masterdata AW: SALARY NET (23 = 15 - 22)
       const salaryNet = Number(breakdown.net ?? record.total_gaji ?? (grossAfterOt - totalDeductions));
@@ -1838,7 +1840,8 @@
         <!-- Potongan -->
         <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(loan)}</td>
         <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(reg)}</td>
-        <td class="col-potongan-detail text-right tabular-nums"><span style="color:var(--muted);">Rp 0</span> <span style="color:#ef4444;font-weight:bold;" title="Komponen belum memiliki form input (orphan/mock)">**</span></td>
+        <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(wagely)}</td>
+        <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(gajiku)}</td>
         <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(potThr)}</td>
         <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(deductionLain)}</td>
         <td class="col-potongan-detail text-right tabular-nums ${potAbsen > 0 ? 'payroll-text-danger' : ''}">${payrollMoney(potAbsen)}</td>
@@ -2226,26 +2229,29 @@
     try {
 
       if (typeof record.deduction_json === 'string') parsedDeductions = JSON.parse(record.deduction_json || '{}');
-
       else if (typeof record.deduction_json === 'object') parsedDeductions = record.deduction_json || {};
-
     } catch (_) {}
 
-    const loanVal = Number(record.potongan_pinjaman ?? bDeductions.loan ?? parsedDeductions.loan ?? bDeductions.custom?.items?.loan ?? 0);
+    const customDedItems = bDeductions.custom?.items || bDeductions.custom || {};
+    const loanVal = Number(record.potongan_pinjaman ?? bDeductions.loan ?? parsedDeductions.loan ?? customDedItems.loan ?? 0);
+    const loanOfficeVal = Number(record.loan_office ?? bDeductions.loan_office ?? parsedDeductions.loan_office ?? customDedItems.loan_office ?? 0);
+    const wagelyVal = Number(record.wagely ?? bDeductions.wagely ?? parsedDeductions.wagely ?? customDedItems.wagely ?? 0);
+    const gajikuVal = Number(record.gajiku ?? bDeductions.gajiku ?? parsedDeductions.gajiku ?? customDedItems.gajiku ?? 0);
 
     const calcLoanElem = document.getElementById('calcLoanDeduction');
-
     if (calcLoanElem) calcLoanElem.textContent = `Rp ${formatNumber(loanVal)}`;
 
+    const calcLoanOfficeElem = document.getElementById('calcLoanOffice');
+    if (calcLoanOfficeElem) calcLoanOfficeElem.textContent = `Rp ${formatNumber(loanOfficeVal)}`;
 
+    const calcWagelyElem = document.getElementById('calcWagely');
+    if (calcWagelyElem) calcWagelyElem.textContent = `Rp ${formatNumber(wagelyVal)}`;
+
+    const calcGajikuElem = document.getElementById('calcGajiku');
+    if (calcGajikuElem) calcGajikuElem.textContent = `Rp ${formatNumber(gajikuVal)}`;
 
     document.getElementById('calcAllowances').textContent = `Rp ${formatNumber(Number(record.tunjangan || 0) + Number(payrollBreakdown(record).tax?.tax_allowance || 0))}`;
-
-
-
     document.getElementById('calcTotalSalary').textContent = payrollNetMoney(record.total_gaji);
-
-
 
     let parsedAllowances = {};
     try {
@@ -2267,40 +2273,60 @@
     const bpjsEmpKes = Number((record.breakdown?.bpjs?.items?.employee?.kesehatan) || 0);
     const isBpjsKesOffCover = !bpjsKesehatanEnabled || (!record.bpjs_enabled && bpjsCompanyKes === 0 && bpjsEmpKes === 0);
 
-    const groupMedical = document.getElementById('groupEditMedicalClaim');
-    if (groupMedical) {
-      groupMedical.style.display = isBpjsKesOffCover ? 'block' : 'none';
-    }
-
-    if (payrollEnabled) {
-      document.getElementById('editOtherDeductions').value = Number(record.potongan_lain || 0);
-      const editLoanElem = document.getElementById('editLoanDeduction');
-      if (editLoanElem) editLoanElem.value = loanVal;
-      document.getElementById('editAllowances').value = Number(record.tunjangan || 0);
-      const editFixOtElem = document.getElementById('editFixOt');
-      if (editFixOtElem) editFixOtElem.value = fixOtVal;
-      const editMedicalElem = document.getElementById('editMedicalClaim');
-      if (editMedicalElem) editMedicalElem.value = medicalClaimVal;
-    }
-
-    renderPayrollBreakdown(record);
-
     const canonicalDraft = record.official_calculation_source === 'approved_timesheet_and_overtime' &&
       !record.read_only && String(record.status || '').toLowerCase() === 'draft';
     const editable = payrollCanManage && canonicalDraft;
 
-    ['btnSavePayroll', 'editOtherDeductions', 'editLoanDeduction', 'editAllowances', 'editFixOt', 'editMedicalClaim'].forEach(id => {
+    if (payrollEnabled) {
+      const editOtherDedElem = document.getElementById('editOtherDeductions');
+      if (editOtherDedElem) editOtherDedElem.value = Number(record.potongan_lain || 0);
+      const editLoanElem = document.getElementById('editLoanDeduction');
+      if (editLoanElem) editLoanElem.value = loanVal;
+      const editLoanOfficeElem = document.getElementById('editLoanOffice');
+      if (editLoanOfficeElem) editLoanOfficeElem.value = loanOfficeVal;
+      const editWagelyElem = document.getElementById('editLoanWagely');
+      if (editWagelyElem) editWagelyElem.value = wagelyVal;
+      const editGajikuElem = document.getElementById('editLoanGajiku');
+      if (editGajikuElem) editGajikuElem.value = gajikuVal;
 
+      const editMedicalElem = document.getElementById('editMedicalClaim');
+      const medicalBadge = document.getElementById('medicalClaimStatusBadge');
+      const medicalHelp = document.getElementById('medicalClaimHelp');
+      if (editMedicalElem) {
+        editMedicalElem.value = medicalClaimVal;
+        if (!isBpjsKesOffCover) {
+          // BPJS Kes dicover -> Klaim Medis GMI disabled (abu-abu)
+          editMedicalElem.disabled = true;
+          editMedicalElem.style.backgroundColor = 'var(--bg-muted, #f1f5f9)';
+          editMedicalElem.style.cursor = 'not-allowed';
+          if (medicalBadge) {
+            medicalBadge.textContent = 'BPJS Kes Dicover';
+            medicalBadge.className = 'exec-badge-pill exec-badge-pill--green';
+          }
+          if (medicalHelp) {
+            medicalHelp.textContent = 'Klaim non-aktif karena BPJS Kesehatan karyawan aktif tercover.';
+          }
+        } else {
+          // BPJS Kes off-cover -> Klaim Medis GMI bisa diinput jika draft/editable
+          editMedicalElem.disabled = !editable;
+          editMedicalElem.style.backgroundColor = '';
+          editMedicalElem.style.cursor = '';
+          if (medicalBadge) {
+            medicalBadge.textContent = 'BPJS Kes Off-Cover (Aktif)';
+            medicalBadge.className = 'exec-badge-pill exec-badge-pill--amber';
+          }
+          if (medicalHelp) {
+            medicalHelp.textContent = 'Bantuan asuransi reimbursement kantor pusat GMI saat BPJS Kes off-cover.';
+          }
+        }
+      }
+    }
 
+    renderPayrollBreakdown(record);
 
+    ['btnSavePayroll', 'editOtherDeductions', 'editLoanDeduction', 'editLoanOffice', 'editLoanWagely', 'editLoanGajiku'].forEach(id => {
       const control = document.getElementById(id);
-
-
-
       if (control) control.disabled = !editable;
-
-
-
     });
 
 
@@ -2516,7 +2542,7 @@
       'FIX OT', 'Title Allowance', 'Daily Allowance', 'Shift Allowance', 'Transport Allowance', 'Lain-lain Allowance',
       'JKK JKM Company', 'JHT Company', 'JP Company', 'BPJS Kesehatan Company', 'Medical Claim', 'THR Allowance', 'Less Salary', 'Total Allowances',
       'Gross Salary', 'Jam Lembur', 'Rate Jam', 'Total Lembur Jam', 'Hari/Duty Lembur', 'Rate Duty', 'Total Lembur Duty', 'Total Lembur', 'Gross After OT',
-      'Loan', 'Kasbon Reguler', 'Kasbon Wagely **', 'Potongan THR', 'Deduction Lain', 'Potongan Absen',
+      'Loan', 'Kasbon Reguler', 'Kasbon Wagely', 'Kasbon Gajiku', 'Potongan THR', 'Deduction Lain', 'Potongan Absen',
       'BPJS-TK Company Total', 'BPJS-TK Employee Total', 'BPJS Kesehatan Company Ded', 'BPJS Kesehatan Employee',
       'Gross Taxable Base', 'TER Tax Rate', 'PPh21 Amount', 'Total Deductions', 'Salary Net',
       'Status', 'Site', 'Workforce Scope', 'Client Scope Type', 'Site Scope Type'
@@ -2566,9 +2592,12 @@
       const otTotalAmount = money(overtime.amount ?? record.overtime_pay ?? (otHoursAmount + otDutyAmount));
       const grossAfterOt = grossSalary + otTotalAmount;
 
-      const loan = money(customDeductions.loan || customDeductions.pinjaman_koperasi);
+      const loanKoperasi = money(customDeductions.loan || customDeductions.pinjaman_koperasi || record.potongan_pinjaman);
+      const loanOffice = money(customDeductions.loan_office || record.loan_office);
+      const loan = loanKoperasi;
       const reg = money(customDeductions.reg || customDeductions.potongan_reg);
-      const wagely = 0; // Orphan / mock component without input form: strictly 0
+      const wagely = money(customDeductions.wagely || record.wagely);
+      const gajiku = money(customDeductions.gajiku || record.gajiku);
       const potThr = money(customDeductions.thr || customDeductions.potongan_thr);
       const deductionLain = money(customDeductions.deduction || customDeductions.deduction_lain || record.potongan_lain);
       const potAbsen = money(record.potongan_absen) + money(record.potongan_telat) + money(deductions.potongan_absen) + money(deductions.potongan_telat);
@@ -2579,7 +2608,7 @@
       const grossTax = money(tax.gross_monthly_taxable_base);
       const taxRate = Number(tax.ter_rate_percent || 0);
       const pph21 = money(tax.monthly_tax);
-      const totalDeductions = money(breakdown.total_deductions || (loan + reg + wagely + potThr + deductionLain + potAbsen + bpjsTkEmployee + bpjsKesEmployee + pph21));
+      const totalDeductions = money(breakdown.total_deductions || (loan + loanOffice + reg + wagely + gajiku + potThr + deductionLain + potAbsen + bpjsTkEmployee + bpjsKesEmployee + pph21));
       const salaryNet = money(breakdown.net ?? record.total_gaji ?? (grossAfterOt - totalDeductions));
 
       return [
@@ -2642,6 +2671,7 @@
         loan,
         reg,
         wagely,
+        gajiku,
         potThr,
         deductionLain,
         potAbsen,
@@ -2828,11 +2858,12 @@
 
 
       body: JSON.stringify({
-        potongan_lain: parseFloat(document.getElementById('editOtherDeductions').value || '0'),
+        potongan_lain: parseFloat(document.getElementById('editOtherDeductions')?.value || '0'),
         loan: parseFloat(document.getElementById('editLoanDeduction')?.value || '0'),
         potongan_pinjaman: parseFloat(document.getElementById('editLoanDeduction')?.value || '0'),
-        tunjangan: parseFloat(document.getElementById('editAllowances').value || '0'),
-        fix_ot: parseFloat(document.getElementById('editFixOt')?.value || '0'),
+        loan_office: parseFloat(document.getElementById('editLoanOffice')?.value || '0'),
+        wagely: parseFloat(document.getElementById('editLoanWagely')?.value || '0'),
+        gajiku: parseFloat(document.getElementById('editLoanGajiku')?.value || '0'),
         medical_claim: parseFloat(document.getElementById('editMedicalClaim')?.value || '0')
       })
 

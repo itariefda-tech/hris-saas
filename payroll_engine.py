@@ -329,22 +329,49 @@ def update_payroll_breakdown_adjustments(
     potongan_lain: float,
     tunjangan: float,
     loan: float = 0.0,
-    fix_ot: float = 0.0,
+    loan_office: float = 0.0,
+    wagely: float = 0.0,
+    gajiku: float = 0.0,
+    fix_ot: float | None = None,
     medical_claim: float = 0.0,
 ) -> dict[str, Any]:
     """Recalculate all dependent amounts using the original, server-owned inputs."""
-    if any(not math.isfinite(float(v)) or float(v) < 0 for v in (potongan_lain, tunjangan, loan, fix_ot, medical_claim)):
+    check_vals = [potongan_lain, tunjangan, loan, loan_office, wagely, gajiku, medical_claim]
+    if fix_ot is not None:
+        check_vals.append(fix_ot)
+    if any(not math.isfinite(float(v)) or float(v) < 0 for v in check_vals):
         raise ValueError("invalid_payroll_adjustment")
     inputs = deepcopy((breakdown or {}).get("calculation_inputs"))
     if not isinstance(inputs, dict) or not all(isinstance(inputs.get(k), dict) for k in ("employee", "attendance_summary", "config")):
         raise ValueError("payroll_input_snapshot_required_regenerate_draft")
     config = inputs["config"]
-    deductions = {"loan": float(loan)} if float(loan) > 0 else {}
+    deductions = dict(config.get("deductions") or {})
+    if float(loan) > 0:
+        deductions["loan"] = float(loan)
+    elif "loan" in deductions and float(loan) == 0:
+        deductions.pop("loan", None)
+
+    if float(loan_office) > 0:
+        deductions["loan_office"] = float(loan_office)
+    elif "loan_office" in deductions and float(loan_office) == 0:
+        deductions.pop("loan_office", None)
+
+    if float(wagely) > 0:
+        deductions["wagely"] = float(wagely)
+    elif "wagely" in deductions and float(wagely) == 0:
+        deductions.pop("wagely", None)
+
+    if float(gajiku) > 0:
+        deductions["gajiku"] = float(gajiku)
+    elif "gajiku" in deductions and float(gajiku) == 0:
+        deductions.pop("gajiku", None)
+
     allowance_items = dict(config.get("allowances") or {})
-    if float(fix_ot) > 0:
-        allowance_items["fix_ot"] = float(fix_ot)
-    elif "fix_ot" in allowance_items and float(fix_ot) == 0:
-        allowance_items.pop("fix_ot", None)
+    if fix_ot is not None:
+        if float(fix_ot) > 0:
+            allowance_items["fix_ot"] = float(fix_ot)
+        elif "fix_ot" in allowance_items and float(fix_ot) == 0:
+            allowance_items.pop("fix_ot", None)
 
     if float(medical_claim) > 0:
         allowance_items["medical_claim"] = float(medical_claim)
@@ -356,16 +383,21 @@ def update_payroll_breakdown_adjustments(
         deductions=deductions,
         tunjangan=float(tunjangan),
         potongan_lain=float(potongan_lain),
-        fix_ot=float(fix_ot),
         medical_claim=float(medical_claim),
     )
+    if fix_ot is not None:
+        config["fix_ot"] = float(fix_ot)
     updated = run_payroll_engine(inputs["employee"], inputs["attendance_summary"], config)["breakdown"]
+    effective_fix_ot = float(allowance_items.get("fix_ot") or 0)
     updated["adjustment"] = {
         "kind": "period_total_override",
         "tunjangan": float(tunjangan),
         "potongan_lain": float(potongan_lain),
         "loan": float(loan),
-        "fix_ot": float(fix_ot),
+        "loan_office": float(loan_office),
+        "wagely": float(wagely),
+        "gajiku": float(gajiku),
+        "fix_ot": effective_fix_ot,
         "medical_claim": float(medical_claim),
     }
     return updated
