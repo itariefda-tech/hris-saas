@@ -400,7 +400,10 @@
 
         <!-- Employee hourly rate remains profile-owned. Duty and Project rates are Compensation drafts. -->
         <div class="form-row" id="pdEmployeeOvertimeHourlyRow" data-employee-component="OVERTIME_CONFIG" hidden>
-          <label class="label" for="payrollOvertimeRateMode">Skema Overtime Rate / Jam</label>
+          <label class="label" for="payrollOvertimeRateMode" style="display:flex;align-items:center;gap:6px;">
+            <span>Skema Overtime Rate / Jam</span>
+            <button type="button" id="btnOpenOvertimeAllowanceInfo" class="btn secondary small" aria-label="Panduan Tunjangan Tetap vs Tidak Tetap" title="Panduan Tunjangan Tetap vs Tidak Tetap" style="width:20px;height:20px;min-width:20px;padding:0;border-radius:999px;font-size:11px;font-weight:800;line-height:1;display:inline-flex;align-items:center;justify-content:center;">!</button>
+          </label>
           <select id="payrollOvertimeRateMode" class="input" style="margin-bottom:8px;" disabled>
             <option value="PP35_1_173" selected>Peraturan Pemerintah (1/173 &times; Upah Sebulan)</option>
             <option value="CUSTOM">Custom (Input Manual)</option>
@@ -584,3 +587,44 @@
 
 
 
+
+<!-- Modal Panduan Tunjangan Tetap vs Tidak Tetap (PP No. 35 Tahun 2021) -->
+<div class="modal" id="payrollOvertimeAllowanceInfoModal" aria-hidden="true">
+  <div class="modal-card modal-large" role="dialog" aria-modal="true" aria-labelledby="payrollOvertimeAllowanceInfoTitle">
+    <div class="modal-title exec-card__header exec-card__header--blue" id="payrollOvertimeAllowanceInfoTitle" style="display:flex;justify-content:space-between;align-items:center;">
+      <div class="exec-card__title-wrap">
+        <div>
+          <span style="font-size:16px;font-weight:850;color:var(--text);display:block;line-height:1.2;">Panduan Klasifikasi Tunjangan (PP No. 35 Tahun 2021)</span>
+          <span style="font-size:12px;color:var(--muted);font-weight:600;">Dasar perhitungan Overtime Rate / Jam = 1/173 &times; (Gaji Pokok + Tunjangan Tetap)</span>
+        </div>
+      </div>
+      <button type="button" class="payroll-profile-info-close" id="btnCloseOvertimeAllowanceInfoX" aria-label="Tutup panduan tunjangan" title="Tutup">&times;</button>
+    </div>
+    <div class="modal-body" style="padding:20px;display:grid;gap:16px;">
+      <div class="detail-section payroll-detail-panel" style="padding:14px 16px;">
+        <h5 style="margin:0 0 8px;color:#10b981;">A. Tunjangan Tetap (Masuk Rumus 1/173)</h5>
+        <p class="muted" style="margin:0 0 8px;font-size:13px;">Tunjangan yang dibayarkan secara teratur dan <strong>tidak dikaitkan dengan kehadiran</strong> atau pencapaian prestasi tertentu:</p>
+        <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.6;">
+          <li><strong>Tunjangan Jabatan</strong> (<code>jabatan</code> / <code>title</code>)</li>
+          <li><strong>Tunjangan Tetap</strong> (<code>tetap</code>)</li>
+        </ul>
+      </div>
+      <div class="detail-section payroll-detail-panel" style="padding:14px 16px;">
+        <h5 style="margin:0 0 8px;color:#f59e0b;">B. Tunjangan Tidak Tetap (Tidak Masuk Rumus 1/173)</h5>
+        <p class="muted" style="margin:0 0 8px;font-size:13px;">Tunjangan yang dikaitkan dengan kehadiran, jadwal kerja, klaim, atau bersifat insidental/tahunan:</p>
+        <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.6;">
+          <li><strong>Tunjangan Harian</strong> (<code>daily</code> / <code>harian</code>) &mdash; berbasis hari kerja/kehadiran</li>
+          <li><strong>Shift Allowance</strong> (<code>shift</code> / <code>shift_allowance</code>) &mdash; berbasis jadwal shift</li>
+          <li><strong>Transport &amp; Makan</strong> (<code>transport</code>, <code>makan</code>) &mdash; tunjangan kehadiran</li>
+          <li><strong>FIX OT</strong> (<code>fix_ot</code>) &mdash; kompensasi lembur tetap</li>
+          <li><strong>Medical Claim</strong> (<code>medical_claim</code>) &mdash; klaim/reimbursement</li>
+          <li><strong>THR &amp; Lain-lain</strong> (<code>thr</code>, <code>lain_lain</code>, <code>period_adjustment</code>) &mdash; tahunan/insidental</li>
+          <li><strong>BPJS Perusahaan</strong> (JKK/JKM, JHT, JP, Kes) &mdash; iuran jaminan sosial, bukan tunjangan tunai</li>
+        </ul>
+      </div>
+    </div>
+    <div class="modal-footer" style="display:flex;justify-content:center;">
+      <button class="btn secondary" type="button" id="btnCloseOvertimeAllowanceInfo">Tutup</button>
+    </div>
+  </div>
+</div>

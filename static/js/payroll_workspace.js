@@ -324,6 +324,29 @@
       el.addEventListener('input', syncOvertimeRateInputMode);
     });
 
+    const otInfoModal = document.getElementById('payrollOvertimeAllowanceInfoModal');
+    const otInfoOpenBtn = document.getElementById('btnOpenOvertimeAllowanceInfo');
+    const closeOtInfoModal = () => {
+      if (!otInfoModal) return;
+      otInfoModal.classList.remove('show');
+      otInfoModal.setAttribute('aria-hidden', 'true');
+    };
+    otInfoOpenBtn?.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!otInfoModal) return;
+      otInfoModal.classList.add('show');
+      otInfoModal.setAttribute('aria-hidden', 'false');
+    });
+    document.getElementById('btnCloseOvertimeAllowanceInfo')?.addEventListener('click', closeOtInfoModal);
+    document.getElementById('btnCloseOvertimeAllowanceInfoX')?.addEventListener('click', closeOtInfoModal);
+    otInfoModal?.addEventListener('click', (e) => {
+      if (e.target === otInfoModal) closeOtInfoModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && otInfoModal?.classList.contains('show')) closeOtInfoModal();
+    });
+
     const btnLoad = document.getElementById('btnLoadSavedPayrollProfile');
 
 
