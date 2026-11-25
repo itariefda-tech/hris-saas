@@ -6825,6 +6825,10 @@ html[data-theme="light"] .payroll-workspace .payroll-summary-table[data-view-mod
 
 }
 
+.payroll-workspace .payroll-summary-table[data-view-mode="straight"] .col-salary-net {
+  min-width: 130px;
+}
+
 .payroll-net-cell strong {
 
   font-size: 13.5px;

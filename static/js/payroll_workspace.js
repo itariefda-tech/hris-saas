@@ -1495,6 +1495,16 @@
 
 
 
+  function payrollNetMoney(value) {
+
+    const num = Number(value || 0);
+
+    return `Rp ${new Intl.NumberFormat('id-ID', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(num)}`;
+
+  }
+
+
+
   function payrollBreakdown(record) {
 
 
@@ -1611,7 +1621,7 @@
 
 
 
-    if (kpiNet) kpiNet.textContent = payrollMoney(totalNet);
+    if (kpiNet) kpiNet.textContent = payrollNetMoney(totalNet);
 
 
 
@@ -1842,7 +1852,7 @@
 
         <!-- SALARY NET -->
         <td class="col-salary-net text-right tabular-nums payroll-net-cell" style="background:color-mix(in srgb, #8b5cf6 10%, transparent);">
-          <strong>${payrollMoney(salaryNet)}</strong>
+          <strong>${payrollNetMoney(salaryNet)}</strong>
         </td>
 
         <td class="col-status text-center">
@@ -2079,7 +2089,7 @@
 
 
 
-      valueEl.textContent = currency ? payrollBreakdownValue(value, true) : String(value || '-');
+      valueEl.textContent = label === 'Net Salary' ? payrollNetMoney(value) : (currency ? payrollBreakdownValue(value, true) : String(value || '-'));
 
 
 
@@ -2232,7 +2242,7 @@
 
 
 
-    document.getElementById('calcTotalSalary').textContent = `Rp ${formatNumber(record.total_gaji)}`;
+    document.getElementById('calcTotalSalary').textContent = payrollNetMoney(record.total_gaji);
 
 
 

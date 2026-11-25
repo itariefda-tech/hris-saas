@@ -104,6 +104,11 @@ def test_js_payroll_workspace_masterdata_rendering_and_export():
     assert "'BPJS-TK Employee Total'" in content
     assert "'Gross After OT'" in content
     assert "'Total Deductions'" in content
+    # Verify 3-digit decimal formatting for salary net
+    assert "payrollNetMoney" in content
+    assert "minimumFractionDigits: 3, maximumFractionDigits: 3" in content
+    assert "${payrollNetMoney(salaryNet)}" in content
+    assert "payrollNetMoney(record.total_gaji)" in content
 
 def test_css_payroll_workspace_masterdata_and_col_manager_styles():
     """Verify static/css/payroll_workspace.css contains styling for condensed detail button & column manager."""
@@ -122,3 +127,4 @@ def test_css_payroll_workspace_masterdata_and_col_manager_styles():
     assert "hide-col-nip" in content
     assert "width: 78px;" in content
     assert "payroll-row-action" in content
+    assert "min-width: 130px;" in content
