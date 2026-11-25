@@ -214,6 +214,10 @@
 
 
     form.querySelectorAll('input, select, button').forEach(control => {
+      if (control.id === 'btnOpenOvertimeAllowanceInfo' || control.classList.contains('pd-field-info-btn')) {
+        control.disabled = false;
+        return;
+      }
 
 
 
@@ -322,29 +326,6 @@
     document.getElementById('salaryBase')?.addEventListener('input', syncOvertimeRateInputMode);
     document.querySelectorAll('[data-payroll-allowance="jabatan"], [data-payroll-allowance="tetap"]').forEach(el => {
       el.addEventListener('input', syncOvertimeRateInputMode);
-    });
-
-    const otInfoModal = document.getElementById('payrollOvertimeAllowanceInfoModal');
-    const otInfoOpenBtn = document.getElementById('btnOpenOvertimeAllowanceInfo');
-    const closeOtInfoModal = () => {
-      if (!otInfoModal) return;
-      otInfoModal.classList.remove('show');
-      otInfoModal.setAttribute('aria-hidden', 'true');
-    };
-    otInfoOpenBtn?.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (!otInfoModal) return;
-      otInfoModal.classList.add('show');
-      otInfoModal.setAttribute('aria-hidden', 'false');
-    });
-    document.getElementById('btnCloseOvertimeAllowanceInfo')?.addEventListener('click', closeOtInfoModal);
-    document.getElementById('btnCloseOvertimeAllowanceInfoX')?.addEventListener('click', closeOtInfoModal);
-    otInfoModal?.addEventListener('click', (e) => {
-      if (e.target === otInfoModal) closeOtInfoModal();
-    });
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && otInfoModal?.classList.contains('show')) closeOtInfoModal();
     });
 
     const btnLoad = document.getElementById('btnLoadSavedPayrollProfile');
@@ -3863,6 +3844,29 @@
     });
 
 
+
+    const otInfoModal = document.getElementById('payrollOvertimeAllowanceInfoModal');
+    const otInfoOpenBtn = document.getElementById('btnOpenOvertimeAllowanceInfo');
+    const closeOtInfoModal = () => {
+      if (!otInfoModal) return;
+      otInfoModal.classList.remove('show');
+      otInfoModal.setAttribute('aria-hidden', 'true');
+    };
+    otInfoOpenBtn?.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!otInfoModal) return;
+      otInfoModal.classList.add('show');
+      otInfoModal.setAttribute('aria-hidden', 'false');
+    });
+    document.getElementById('btnCloseOvertimeAllowanceInfo')?.addEventListener('click', closeOtInfoModal);
+    document.getElementById('btnCloseOvertimeAllowanceInfoX')?.addEventListener('click', closeOtInfoModal);
+    otInfoModal?.addEventListener('click', (e) => {
+      if (e.target === otInfoModal) closeOtInfoModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && otInfoModal?.classList.contains('show')) closeOtInfoModal();
+    });
 
     const profileInfoModal = document.getElementById('payrollProfileInfoModal');
 
