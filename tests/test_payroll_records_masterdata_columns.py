@@ -57,9 +57,15 @@ def test_template_admin_payroll_has_clean_masterdata_headers_and_col_manager():
     assert "Jam Lembur" in content
     assert "Hari / Duty Lembur" in content
     assert 'colspan="7"' in content
-    # Verify Wagely & FIX OT marked with red **
+    # Verify Wagely marked with red ** (no form input), but FIX OT is clean (connected to setup & modal inputs)
     assert 'Wagely <span style="color:#ef4444;font-weight:bold;">**</span>' in content
-    assert 'FIX OT <span style="color:#ef4444;font-weight:bold;">**</span>' in content
+    assert '<th class="text-right col-tunjangan-detail">FIX OT</th>' in content
+    # Verify FIX OT & Medical Claim inputs exist in detail modal
+    assert 'id="editFixOt"' in content
+    assert 'id="groupEditMedicalClaim"' in content
+    assert 'id="editMedicalClaim"' in content
+    assert 'id="calcFixOt"' in content
+    assert 'id="calcMedicalClaim"' in content
     # Verify BPJS-TK labels (no Jamsostek)
     assert "BPJS-TK Prsh" in content
     assert "BPJS-TK Karyawan" in content
@@ -86,7 +92,8 @@ def test_js_payroll_workspace_masterdata_rendering_and_export():
     assert 'colspan="58"' in content
     # Check Masterdata variable extractions
     assert "const umpUmk2026 = Number(record.ump_umk_2026 || 4800000);" in content
-    assert "const fixOt = 0;" in content
+    assert "const fixOt = Number(allowanceItems.fix_ot ?? record.fix_ot ?? 0);" in content
+    assert "const medicalClaim = Number(allowanceItems.medical_claim ?? record.medical_claim ?? 0);" in content
     assert "const jkkJkm = Number(bpjsCompany.jkk || 0) + Number(bpjsCompany.jkm || 0);" in content
     assert "const otRate = Number(record.overtime_rate ?? overtime.rate ?? 0);" in content
     assert "const otDutyDays = Number(record.overtime_duty_days ?? record.overtime_duty_count ?? overtime.duty_days ?? (record.overtime_days || 0));" in content
@@ -103,7 +110,7 @@ def test_js_payroll_workspace_masterdata_rendering_and_export():
     assert "'Jabatan'" in content
     assert "'No Rekening'" in content
     assert "'UMP / UMK 2026'" in content
-    assert "'FIX OT **'" in content
+    assert "'FIX OT'" in content
     assert "'Total Allowances'" in content
     assert "'Jam Lembur'" in content
     assert "'Hari/Duty Lembur'" in content
@@ -139,3 +146,36 @@ def test_css_payroll_workspace_masterdata_and_col_manager_styles():
     assert "width: 78px;" in content
     assert "payroll-row-action" in content
     assert "min-width: 130px;" in content
+
+def test_payroll_breakdown_adjustments_fix_ot_and_medical_claim():
+    """Verify update_payroll_breakdown_adjustments supports fix_ot and medical_claim."""
+    from payroll_engine import run_payroll_engine, update_payroll_breakdown_adjustments
+    employee = {"email": "emp1@example.com", "name": "Employee 1"}
+    attendance = {"attendance_days": 20, "working_days": 20, "late_days": 0, "absent_days": 0, "under_minimum_work_days": 0}
+    config = {
+        "salary_base": 5000000,
+        "potongan_telat_rate": 50000,
+        "potongan_absen_rate": 100000,
+        "payroll_scheme": "FULL_MONTHLY_DEDUCTION",
+        "allowances": {"jabatan": 500000},
+        "deductions": {},
+        "tunjangan": 0,
+        "potongan_lain": 0,
+    }
+    initial = run_payroll_engine(employee, attendance, config)
+    breakdown = initial["breakdown"]
+
+    updated = update_payroll_breakdown_adjustments(
+        breakdown,
+        potongan_lain=50000,
+        tunjangan=100000,
+        loan=200000,
+        fix_ot=250000,
+        medical_claim=300000,
+    )
+    assert updated is not None
+    assert updated["adjustment"]["fix_ot"] == 250000.0
+    assert updated["adjustment"]["medical_claim"] == 300000.0
+    assert updated["allowances"]["items"]["fix_ot"] == 250000.0
+    assert updated["allowances"]["items"]["medical_claim"] == 300000.0
+

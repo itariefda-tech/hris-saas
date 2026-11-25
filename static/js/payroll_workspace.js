@@ -1713,8 +1713,8 @@
       const projectScheduleDays = Number(record.project_schedule_days ?? record.scheduled_work_days ?? 21);
 
       // Masterdata O-AC: Allowances (Tunjangan)
-      // FIX OT: Nilai dari xlsx/mock legacy tidak boleh dipakai jika belum ada penginputan langsung di aplikasi; diset Rp 0 dan ditandai orphan/mock **
-      const fixOt = 0;
+      // FIX OT: Nilai dari canonical input (allowanceItems.fix_ot, record.fix_ot)
+      const fixOt = Number(allowanceItems.fix_ot ?? record.fix_ot ?? 0);
       const titleAllowance = Number(allowanceItems.title || allowanceItems.tunjangan_jabatan || allowanceItems.jabatan || 0);
       const dailyAllowance = Number(allowanceItems.daily || allowanceItems.harian || 0);
       const shiftAllowance = Number(allowanceItems.shift || allowanceItems.shift_allowance || 0);
@@ -1724,10 +1724,10 @@
       const jhtCompany = Number(bpjsCompany.jht || 0);
       const jpCompany = Number(bpjsCompany.jp || 0);
       const bpjsKesCompany = Number(bpjsCompany.kesehatan || 0);
-      const medicalClaim = Number(allowanceItems.medical_claim || 0);
+      const medicalClaim = Number(allowanceItems.medical_claim ?? record.medical_claim ?? 0);
       const thrAmount = Number(breakdown.thr?.amount || allowanceItems.thr || 0);
       const lessSalary = Number(allowanceItems.less_salary || 0);
-      const totalAllowances = Number(titleAllowance + dailyAllowance + shiftAllowance + transportAllowance + otherAllowance + jkkJkm + jhtCompany + jpCompany + bpjsKesCompany + medicalClaim + thrAmount + lessSalary);
+      const totalAllowances = Number(fixOt + titleAllowance + dailyAllowance + shiftAllowance + transportAllowance + otherAllowance + jkkJkm + jhtCompany + jpCompany + bpjsKesCompany + medicalClaim + thrAmount + lessSalary);
 
       // Masterdata AD: Gross Salary (11 = 1 + 10)
       const grossSalary = Number(baseSalary + totalAllowances);
@@ -1805,7 +1805,7 @@
         <td class="col-hk text-center tabular-nums">${projectScheduleDays}</td>
 
         <!-- Tunjangan / Allowances -->
-        <td class="col-tunjangan-detail text-right tabular-nums"><span style="color:#ef4444;font-weight:600;" title="Komponen belum memiliki form input langsung di aplikasi (orphan/mock)">**</span> ${payrollMoney(fixOt)}</td>
+        <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(fixOt)}</td>
         <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(titleAllowance)}</td>
         <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(dailyAllowance)}</td>
         <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(shiftAllowance)}</td>
@@ -2247,45 +2247,49 @@
 
 
 
-    if (payrollEnabled) {
+    let parsedAllowances = {};
+    try {
+      if (typeof record.allowance_json === 'string') parsedAllowances = JSON.parse(record.allowance_json || '{}');
+      else if (typeof record.allowance_json === 'object') parsedAllowances = record.allowance_json || {};
+    } catch (_) {}
+    const bAllowances = (record.breakdown && record.breakdown.allowances && record.breakdown.allowances.items) || {};
+    const fixOtVal = Number(record.fix_ot ?? parsedAllowances.fix_ot ?? bAllowances.fix_ot ?? 0);
+    const medicalClaimVal = Number(record.medical_claim ?? parsedAllowances.medical_claim ?? bAllowances.medical_claim ?? 0);
 
+    const calcFixOtElem = document.getElementById('calcFixOt');
+    if (calcFixOtElem) calcFixOtElem.textContent = `Rp ${formatNumber(fixOtVal)}`;
 
+    const calcMedicalClaimElem = document.getElementById('calcMedicalClaim');
+    if (calcMedicalClaimElem) calcMedicalClaimElem.textContent = `Rp ${formatNumber(medicalClaimVal)}`;
 
-      document.getElementById('editOtherDeductions').value = Number(record.potongan_lain || 0);
+    const bpjsKesehatanEnabled = (record.bpjs_kesehatan_enabled !== 0 && record.bpjs_kesehatan_enabled !== false && record.bpjs_kesehatan_enabled !== '0');
+    const bpjsCompanyKes = Number((record.breakdown?.bpjs?.items?.company?.kesehatan) || 0);
+    const bpjsEmpKes = Number((record.breakdown?.bpjs?.items?.employee?.kesehatan) || 0);
+    const isBpjsKesOffCover = !bpjsKesehatanEnabled || (!record.bpjs_enabled && bpjsCompanyKes === 0 && bpjsEmpKes === 0);
 
-
-
-      const editLoanElem = document.getElementById('editLoanDeduction');
-
-      if (editLoanElem) editLoanElem.value = loanVal;
-
-
-
-      document.getElementById('editAllowances').value = Number(record.tunjangan || 0);
-
-
-
+    const groupMedical = document.getElementById('groupEditMedicalClaim');
+    if (groupMedical) {
+      groupMedical.style.display = isBpjsKesOffCover ? 'block' : 'none';
     }
 
-
+    if (payrollEnabled) {
+      document.getElementById('editOtherDeductions').value = Number(record.potongan_lain || 0);
+      const editLoanElem = document.getElementById('editLoanDeduction');
+      if (editLoanElem) editLoanElem.value = loanVal;
+      document.getElementById('editAllowances').value = Number(record.tunjangan || 0);
+      const editFixOtElem = document.getElementById('editFixOt');
+      if (editFixOtElem) editFixOtElem.value = fixOtVal;
+      const editMedicalElem = document.getElementById('editMedicalClaim');
+      if (editMedicalElem) editMedicalElem.value = medicalClaimVal;
+    }
 
     renderPayrollBreakdown(record);
 
-
-
     const canonicalDraft = record.official_calculation_source === 'approved_timesheet_and_overtime' &&
-
-
-
       !record.read_only && String(record.status || '').toLowerCase() === 'draft';
-
-
-
     const editable = payrollCanManage && canonicalDraft;
 
-
-
-    ['btnSavePayroll', 'editOtherDeductions', 'editLoanDeduction', 'editAllowances'].forEach(id => {
+    ['btnSavePayroll', 'editOtherDeductions', 'editLoanDeduction', 'editAllowances', 'editFixOt', 'editMedicalClaim'].forEach(id => {
 
 
 
@@ -2509,7 +2513,7 @@
       'Employee', 'NIP', 'Jabatan', 'No Rekening', 'Period', 'Attendance Period', 'Pay Date', 'Schedule', 'Scheme', 'Official Source',
       'NPWP', 'Status PTKP', 'Tier PPh', 'UMP / UMK 2026',
       'Base Salary', 'Scheduled Days', 'Working Days', 'Absent Days', 'Project Schedule Days',
-      'FIX OT **', 'Title Allowance', 'Daily Allowance', 'Shift Allowance', 'Transport Allowance', 'Lain-lain Allowance',
+      'FIX OT', 'Title Allowance', 'Daily Allowance', 'Shift Allowance', 'Transport Allowance', 'Lain-lain Allowance',
       'JKK JKM Company', 'JHT Company', 'JP Company', 'BPJS Kesehatan Company', 'Medical Claim', 'THR Allowance', 'Less Salary', 'Total Allowances',
       'Gross Salary', 'Jam Lembur', 'Rate Jam', 'Total Lembur Jam', 'Hari/Duty Lembur', 'Rate Duty', 'Total Lembur Duty', 'Total Lembur', 'Gross After OT',
       'Loan', 'Kasbon Reguler', 'Kasbon Wagely **', 'Potongan THR', 'Deduction Lain', 'Potongan Absen',
@@ -2536,8 +2540,8 @@
       const absentDays = Number(record.absent_days ?? 0);
       const projectScheduleDays = Number(record.project_schedule_days ?? record.scheduled_work_days ?? 21);
 
-      // FIX OT: Nilai dari xlsx/mock legacy tidak boleh dipakai jika belum ada penginputan langsung di aplikasi; diset Rp 0 dan ditandai orphan/mock **
-      const fixOt = 0;
+      // FIX OT: Nilai dari canonical input (allowanceItems.fix_ot, record.fix_ot)
+      const fixOt = money(allowanceItems.fix_ot ?? record.fix_ot ?? 0);
       const titleAllowance = money(allowanceItems.title || allowanceItems.tunjangan_jabatan || allowanceItems.jabatan);
       const dailyAllowance = money(allowanceItems.daily || allowanceItems.harian);
       const shiftAllowance = money(allowanceItems.shift || allowanceItems.shift_allowance);
@@ -2547,10 +2551,10 @@
       const jhtCompany = money(bpjsCompany.jht);
       const jpCompany = money(bpjsCompany.jp);
       const bpjsKesCompany = money(bpjsCompany.kesehatan);
-      const medicalClaim = money(allowanceItems.medical_claim);
+      const medicalClaim = money(allowanceItems.medical_claim ?? record.medical_claim ?? 0);
       const thrAmount = money(breakdown.thr?.amount || allowanceItems.thr);
       const lessSalary = money(allowanceItems.less_salary);
-      const totalAllowances = money(titleAllowance + dailyAllowance + shiftAllowance + transportAllowance + otherAllowance + jkkJkm + jhtCompany + jpCompany + bpjsKesCompany + medicalClaim + thrAmount + lessSalary);
+      const totalAllowances = money(fixOt + titleAllowance + dailyAllowance + shiftAllowance + transportAllowance + otherAllowance + jkkJkm + jhtCompany + jpCompany + bpjsKesCompany + medicalClaim + thrAmount + lessSalary);
 
       const grossSalary = money(baseSalary + totalAllowances);
       const otHours = Number(record.overtime_hours ?? overtime.hours ?? 0);
@@ -2824,25 +2828,12 @@
 
 
       body: JSON.stringify({
-
-
-
         potongan_lain: parseFloat(document.getElementById('editOtherDeductions').value || '0'),
-
-
-
         loan: parseFloat(document.getElementById('editLoanDeduction')?.value || '0'),
-
-
-
         potongan_pinjaman: parseFloat(document.getElementById('editLoanDeduction')?.value || '0'),
-
-
-
-        tunjangan: parseFloat(document.getElementById('editAllowances').value || '0')
-
-
-
+        tunjangan: parseFloat(document.getElementById('editAllowances').value || '0'),
+        fix_ot: parseFloat(document.getElementById('editFixOt')?.value || '0'),
+        medical_claim: parseFloat(document.getElementById('editMedicalClaim')?.value || '0')
       })
 
 

@@ -504,7 +504,7 @@
               <th class="text-center col-hk">Absen</th>
               <th class="text-center col-hk">Project Schedule</th>
               <!-- Tunjangan -->
-              <th class="text-right col-tunjangan-detail">FIX OT <span style="color:#ef4444;font-weight:bold;">**</span></th>
+              <th class="text-right col-tunjangan-detail">FIX OT</th>
               <th class="text-right col-tunjangan-detail">Jabatan</th>
               <th class="text-right col-tunjangan-detail">Harian</th>
               <th class="text-right col-tunjangan-detail">Shift Allowance</th>
@@ -707,6 +707,14 @@
                 <span>Allowances:</span>
                 <span id="calcAllowances">-</span>
               </div>
+              <div class="calc-row" id="calcFixOtRow">
+                <span>FIX OT:</span>
+                <span id="calcFixOt">Rp 0</span>
+              </div>
+              <div class="calc-row" id="calcMedicalClaimRow">
+                <span>Klaim Medis GMI:</span>
+                <span id="calcMedicalClaim">Rp 0</span>
+              </div>
               <div class="calc-row total">
                 <span><strong>Total Salary:</strong></span>
                 <span id="calcTotalSalary"><strong>-</strong></span>
@@ -722,9 +730,23 @@
                 <input type="number" id="editLoanDeduction" class="input" min="0" value="0" style="height:38px;border-radius:10px;">
               </div>
             </div>
-            <div class="field-group" style="margin-top: 0.75rem;">
-              <label for="editAllowances" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Allowances (Rp)</label>
-              <input type="number" id="editAllowances" class="input" min="0" value="0" style="height:38px;border-radius:10px;">
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 0.75rem;">
+              <div class="field-group">
+                <label for="editAllowances" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Other Allowances (Rp)</label>
+                <input type="number" id="editAllowances" class="input" min="0" value="0" style="height:38px;border-radius:10px;">
+              </div>
+              <div class="field-group">
+                <label for="editFixOt" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Tunjangan FIX OT (Rp)</label>
+                <input type="number" id="editFixOt" class="input" min="0" value="0" style="height:38px;border-radius:10px;">
+              </div>
+            </div>
+            <div class="field-group" id="groupEditMedicalClaim" style="margin-top: 0.75rem; display: none;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <label for="editMedicalClaim" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:0;">Klaim Medis GMI (Reimbursement)</label>
+                <span class="exec-badge-pill exec-badge-pill--amber" style="font-size:10px;padding:2px 8px;">BPJS Kes Off-Cover</span>
+              </div>
+              <input type="number" id="editMedicalClaim" class="input" min="0" value="0" placeholder="0" style="height:38px;border-radius:10px;">
+              <small class="muted" style="font-size:11px;margin-top:4px;display:block;">Bantuan asuransi reimbursement kantor pusat GMI karena BPJS Kesehatan off-cover.</small>
             </div>
           </div>
         </div>

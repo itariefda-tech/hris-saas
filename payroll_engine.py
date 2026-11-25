@@ -70,7 +70,11 @@ def calculate_attendance_deductions(attendance_summary: dict[str, Any], config: 
 def calculate_allowances(config: dict[str, Any]) -> dict[str, Any]:
     items = config.get("allowances") if isinstance(config.get("allowances"), dict) else {}
     items = dict(items)
-    medical_val = _number(config.get("medical") or config.get("tunjangan_kesehatan") or items.get("medical"))
+    if "fix_ot" in config:
+        items["fix_ot"] = _number(config.get("fix_ot"))
+    if "medical_claim" in config:
+        items["medical_claim"] = _number(config.get("medical_claim"))
+    medical_val = _number(config.get("medical") or config.get("tunjangan_kesehatan") or items.get("medical") or items.get("medical_claim"))
     if medical_val > 0:
         items["medical"] = medical_val
     total = sum(_number(value) for value in items.values())
@@ -320,19 +324,50 @@ def run_payroll_engine(employee: dict[str, Any], attendance_summary: dict[str, A
     }
 
 
-def update_payroll_breakdown_adjustments(breakdown: dict[str, Any] | None, potongan_lain: float, tunjangan: float, loan: float = 0.0) -> dict[str, Any]:
+def update_payroll_breakdown_adjustments(
+    breakdown: dict[str, Any] | None,
+    potongan_lain: float,
+    tunjangan: float,
+    loan: float = 0.0,
+    fix_ot: float = 0.0,
+    medical_claim: float = 0.0,
+) -> dict[str, Any]:
     """Recalculate all dependent amounts using the original, server-owned inputs."""
-    if any(not math.isfinite(float(v)) or float(v) < 0 for v in (potongan_lain, tunjangan, loan)):
+    if any(not math.isfinite(float(v)) or float(v) < 0 for v in (potongan_lain, tunjangan, loan, fix_ot, medical_claim)):
         raise ValueError("invalid_payroll_adjustment")
     inputs = deepcopy((breakdown or {}).get("calculation_inputs"))
     if not isinstance(inputs, dict) or not all(isinstance(inputs.get(k), dict) for k in ("employee", "attendance_summary", "config")):
         raise ValueError("payroll_input_snapshot_required_regenerate_draft")
     config = inputs["config"]
-    # Existing detail fields replace totals, not individual profile components.
     deductions = {"loan": float(loan)} if float(loan) > 0 else {}
-    config.update(allowances={}, deductions=deductions, tunjangan=float(tunjangan), potongan_lain=float(potongan_lain))
+    allowance_items = dict(config.get("allowances") or {})
+    if float(fix_ot) > 0:
+        allowance_items["fix_ot"] = float(fix_ot)
+    elif "fix_ot" in allowance_items and float(fix_ot) == 0:
+        allowance_items.pop("fix_ot", None)
+
+    if float(medical_claim) > 0:
+        allowance_items["medical_claim"] = float(medical_claim)
+    elif "medical_claim" in allowance_items and float(medical_claim) == 0:
+        allowance_items.pop("medical_claim", None)
+
+    config.update(
+        allowances=allowance_items,
+        deductions=deductions,
+        tunjangan=float(tunjangan),
+        potongan_lain=float(potongan_lain),
+        fix_ot=float(fix_ot),
+        medical_claim=float(medical_claim),
+    )
     updated = run_payroll_engine(inputs["employee"], inputs["attendance_summary"], config)["breakdown"]
-    updated["adjustment"] = {"kind": "period_total_override", "tunjangan": float(tunjangan), "potongan_lain": float(potongan_lain), "loan": float(loan)}
+    updated["adjustment"] = {
+        "kind": "period_total_override",
+        "tunjangan": float(tunjangan),
+        "potongan_lain": float(potongan_lain),
+        "loan": float(loan),
+        "fix_ot": float(fix_ot),
+        "medical_claim": float(medical_claim),
+    }
     return updated
 
 

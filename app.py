@@ -11988,7 +11988,7 @@ def create_app() -> Flask:
         try:
             allowances = _payroll_component_payload(
                 source.get("allowances"),
-                {"jabatan", "transport", "makan", "tetap", "custom"},
+                {"jabatan", "transport", "makan", "tetap", "custom", "fix_ot", "shift_allowance", "medical_claim", "daily"},
             )
             deductions = _payroll_component_payload(
                 source.get("deductions"),
@@ -12355,9 +12355,11 @@ def create_app() -> Flask:
             potongan_lain = float(data.get("potongan_lain", 0) or 0)
             loan = float(data.get("loan") or data.get("potongan_pinjaman") or 0)
             tunjangan = float(data.get("tunjangan", 0) or 0)
+            fix_ot = float(data.get("fix_ot", 0) or 0)
+            medical_claim = float(data.get("medical_claim", 0) or 0)
         except (TypeError, ValueError):
             return jsonify(ok=False, message="Nominal update payroll tidak valid."), 400
-        if not all(math.isfinite(v) and v >= 0 for v in (potongan_lain, tunjangan, loan)):
+        if not all(math.isfinite(v) and v >= 0 for v in (potongan_lain, tunjangan, loan, fix_ot, medical_claim)):
             return jsonify(ok=False, message="Nominal payroll tidak boleh minus."), 400
         record = _get_payroll_by_id(payroll_id)
         if not record:
@@ -12374,7 +12376,9 @@ def create_app() -> Flask:
         if (record.get("status") or "").lower() == "approved":
             return jsonify(ok=False, message="Payroll approved tidak dapat diubah."), 400
         try:
-            updated = _update_payroll_adjustments(payroll_id, potongan_lain, tunjangan, loan=loan)
+            updated = _update_payroll_adjustments(
+                payroll_id, potongan_lain, tunjangan, loan=loan, fix_ot=fix_ot, medical_claim=medical_claim
+            )
         except ValueError as exc:
             return jsonify(
                 ok=False,
@@ -77207,14 +77211,25 @@ def _get_project_position_rate_fallback(
             return None
 
         pos_id = int(assignment["position_id"])
+        # Check EMPLOYEE_RATE first, then SITE_POSITION_RATE
         rev = conn.execute("""
             SELECT v.id, v.status, v.version_no
             FROM payroll_compensation_revisions v
             JOIN payroll_compensation_records r ON r.id = v.record_id AND r.tenant_id = v.tenant_id
-            WHERE v.tenant_id = ? AND r.site_id = ? AND r.position_id = ? AND r.record_type = 'SITE_POSITION_RATE'
+            WHERE v.tenant_id = ? AND r.site_id = ? AND r.employee_id = ? AND r.record_type = 'EMPLOYEE_RATE'
               AND v.status IN ('APPROVED', 'PENDING_APPROVAL', 'DRAFT')
             ORDER BY CASE v.status WHEN 'APPROVED' THEN 1 WHEN 'PENDING_APPROVAL' THEN 2 ELSE 3 END, v.id DESC LIMIT 1
-        """, (tenant_id, int(site_id), pos_id)).fetchone()
+        """, (tenant_id, int(site_id), emp_id)).fetchone()
+
+        if not rev:
+            rev = conn.execute("""
+                SELECT v.id, v.status, v.version_no
+                FROM payroll_compensation_revisions v
+                JOIN payroll_compensation_records r ON r.id = v.record_id AND r.tenant_id = v.tenant_id
+                WHERE v.tenant_id = ? AND r.site_id = ? AND r.position_id = ? AND r.record_type = 'SITE_POSITION_RATE'
+                  AND v.status IN ('APPROVED', 'PENDING_APPROVAL', 'DRAFT')
+                ORDER BY CASE v.status WHEN 'APPROVED' THEN 1 WHEN 'PENDING_APPROVAL' THEN 2 ELSE 3 END, v.id DESC LIMIT 1
+            """, (tenant_id, int(site_id), pos_id)).fetchone()
 
         if not rev:
             return None
@@ -77237,6 +77252,8 @@ def _get_project_position_rate_fallback(
             allowances["transport"] = line_map["TRANSPORT"]
         if "OTHER" in line_map:
             allowances["custom"] = line_map["OTHER"]
+        if "FIX_OT" in line_map:
+            allowances["fix_ot"] = line_map["FIX_OT"]
 
         return {
             "employee_id": emp_id,
@@ -77397,6 +77414,10 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
             deductions = {**deductions, "logistics_registration": registration_deduction["amount"]}
     target_emp_id = int((canonical_authority or {}).get("employee_id") or employee.get("id") or 0)
     target_site_id = int((canonical_authority or {}).get("site_id") or site_id or 0)
+    if target_site_id and (allowances.get("fix_ot") is None or float(allowances.get("fix_ot") or 0) == 0):
+        fallback_rates = _get_project_position_rate_fallback(employee_email, site_id=target_site_id, period=period)
+        if fallback_rates and fallback_rates.get("allowances", {}).get("fix_ot"):
+            allowances["fix_ot"] = fallback_rates["allowances"]["fix_ot"]
     resolved_tenant = int((employee.get("tenant_id") if isinstance(employee, dict) else None) or employee_scope.get("tenant_id") or 0) or None
     if target_emp_id:
         loan_deduction = _payroll_employee_active_loans(
@@ -78301,6 +78322,20 @@ def _payroll_record_payload(record: dict | None) -> dict | None:
     breakdown = loads_breakdown(payload.get("breakdown_json"))
     if breakdown:
         payload["breakdown"] = breakdown
+    allowance_items = loads_breakdown(payload.get("allowance_json"))
+    if allowance_items:
+        payload["allowances"] = allowance_items
+        if "fix_ot" in allowance_items:
+            payload["fix_ot"] = allowance_items["fix_ot"]
+        if "medical_claim" in allowance_items:
+            payload["medical_claim"] = allowance_items["medical_claim"]
+    b_allowances = (breakdown.get("allowances") or {}).get("items") or {}
+    if payload.get("fix_ot") is None and "fix_ot" in b_allowances:
+        payload["fix_ot"] = b_allowances["fix_ot"]
+    if payload.get("medical_claim") is None and "medical_claim" in b_allowances:
+        payload["medical_claim"] = b_allowances["medical_claim"]
+    b_bpjs = (breakdown.get("bpjs") if isinstance(breakdown, dict) else {}) or {}
+    payload["bpjs_kesehatan_enabled"] = payload.get("bpjs_kesehatan_enabled", b_bpjs.get("kesehatan_enabled", True))
     tax_info = (breakdown.get("tax") if isinstance(breakdown, dict) else {}) or {}
     tax_snapshot = tax_info.get("finance_snapshot") or {}
     payload["employee_npwp"] = (
@@ -78836,6 +78871,8 @@ def _update_payroll_adjustments(
     potongan_lain: float,
     tunjangan: float,
     loan: float = 0.0,
+    fix_ot: float = 0.0,
+    medical_claim: float = 0.0,
 ) -> dict | None:
     conn = _db_connect()
     try:
@@ -78847,12 +78884,25 @@ def _update_payroll_adjustments(
             raise ValueError("payroll_not_editable")
         _validate_payroll_snapshot_authority(conn, record)
         breakdown = update_payroll_breakdown_adjustments(
-            loads_breakdown(record["breakdown_json"]), potongan_lain, tunjangan, loan=loan,
+            loads_breakdown(record["breakdown_json"]),
+            potongan_lain,
+            tunjangan,
+            loan=loan,
+            fix_ot=fix_ot,
+            medical_claim=medical_claim,
         )
         current_deductions = loads_breakdown(record["deduction_json"]) or {}
         if loan > 0 or "loan" in current_deductions:
             current_deductions["loan"] = loan
         current_deductions["period_adjustment"] = potongan_lain
+
+        current_allowances = loads_breakdown(record["allowance_json"]) or {}
+        if fix_ot > 0 or "fix_ot" in current_allowances:
+            current_allowances["fix_ot"] = fix_ot
+        if medical_claim > 0 or "medical_claim" in current_allowances:
+            current_allowances["medical_claim"] = medical_claim
+        current_allowances["period_adjustment"] = tunjangan
+
         # Persist all projections atomically so detail, reports and mobile agree.
         conn.execute(
             """UPDATE payroll SET potongan_lain = ?, tunjangan = ?, total_gaji = ?,
@@ -78860,7 +78910,7 @@ def _update_payroll_adjustments(
                thr_json = ?, overtime_json = ?, breakdown_json = ?, updated_at = ?
                WHERE id = ? AND status = 'draft'""",
             (potongan_lain, tunjangan, breakdown["net"],
-             dumps_breakdown({"period_adjustment": tunjangan}),
+             dumps_breakdown(current_allowances),
              dumps_breakdown(current_deductions),
              dumps_breakdown(breakdown["bpjs"]), dumps_breakdown(breakdown["tax"]),
              dumps_breakdown(breakdown["thr"]), dumps_breakdown(breakdown["overtime"]),
