@@ -298,6 +298,32 @@
 
 
 
+    function syncOvertimeRateInputMode() {
+      const modeEl = document.getElementById('payrollOvertimeRateMode');
+      const rateEl = document.getElementById('payrollOvertimeRate');
+      if (!modeEl || !rateEl) return;
+      const isPp35 = modeEl.value === 'PP35_1_173';
+      rateEl.readOnly = isPp35;
+      if (isPp35) {
+        const baseVal = Number(document.getElementById('salaryBase')?.value || 0);
+        let fixedAllow = 0;
+        document.querySelectorAll('[data-payroll-allowance]').forEach(el => {
+          const key = el.dataset.payrollAllowance;
+          if (['jabatan', 'tetap', 'title', 'tunjangan_jabatan'].includes(key)) {
+            fixedAllow += Number(el.value || 0);
+          }
+        });
+        const ppRate = baseVal > 0 ? Math.round((baseVal + fixedAllow) / 173) : 0;
+        rateEl.value = ppRate > 0 ? ppRate : '';
+      }
+    }
+
+    document.getElementById('payrollOvertimeRateMode')?.addEventListener('change', syncOvertimeRateInputMode);
+    document.getElementById('salaryBase')?.addEventListener('input', syncOvertimeRateInputMode);
+    document.querySelectorAll('[data-payroll-allowance="jabatan"], [data-payroll-allowance="tetap"]').forEach(el => {
+      el.addEventListener('input', syncOvertimeRateInputMode);
+    });
+
     const btnLoad = document.getElementById('btnLoadSavedPayrollProfile');
 
 
@@ -571,6 +597,21 @@
 
 
     document.getElementById('payrollOvertimeRate').value = Number(profile.overtime_rate || 0) || '';
+    const otModeEl = document.getElementById('payrollOvertimeRateMode');
+    if (otModeEl) {
+      const baseVal = Number(profile.salary_base || 0);
+      const allowObj = profile.allowances || {};
+      const fixedAllow = Number(allowObj.jabatan || 0) + Number(allowObj.tetap || 0) + Number(allowObj.title || 0) + Number(allowObj.tunjangan_jabatan || 0);
+      const ppRate = baseVal > 0 ? Math.round((baseVal + fixedAllow) / 173) : 0;
+      const savedRate = Number(profile.overtime_rate || 0);
+      if (savedRate > 0 && ppRate > 0 && Math.abs(savedRate - ppRate) > 1) {
+        otModeEl.value = 'CUSTOM';
+      } else {
+        otModeEl.value = 'PP35_1_173';
+        if (ppRate > 0) document.getElementById('payrollOvertimeRate').value = ppRate;
+      }
+      syncOvertimeRateInputMode();
+    }
     if (document.getElementById('payrollOvertimeDutyRateEmployee') && profile.overtime_duty_rate) document.getElementById('payrollOvertimeDutyRateEmployee').value = Number(profile.overtime_duty_rate);
     const ptkpBadge = document.getElementById('pdEmployeePtkpBadge');
     if (ptkpBadge) {

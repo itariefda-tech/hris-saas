@@ -77660,7 +77660,10 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
             "bpjs_tk_enabled": advanced_config.get('official_bpjs', {}).get('tk_enabled', bool(profile.get("bpjs_tk_enabled", True))),
             "bpjs_rates": {} if 'official_bpjs' in advanced_config else _payroll_bpjs_rates(),
             "bpjs_caps": {} if 'official_bpjs' in advanced_config else _payroll_bpjs_caps(),
-            "overtime_rate": profile.get("overtime_rate") or 0,
+            "overtime_rate": float(profile.get("overtime_rate") or 0) or round(
+                (float(salary_base or 0) + sum(float((profile.get("allowances") or {}).get(k) or 0) for k in ("jabatan", "tetap", "title", "tunjangan_jabatan"))) / 173.0,
+                2,
+            ),
             "thr_base_multiplier": profile.get("thr_base_multiplier") or 1,
             **advanced_config,
         },
@@ -78481,6 +78484,15 @@ def _payroll_record_payload(record: dict | None) -> dict | None:
         if payload.get(d_key) is None and d_key in b_deductions:
             payload[d_key] = b_deductions[d_key]
     b_overtime = (breakdown.get("overtime") if isinstance(breakdown, dict) else {}) or {}
+    if payload.get("overtime_rate") in (None, 0, 0.0):
+        b_ot_rate = b_overtime.get("rate")
+        if b_ot_rate not in (None, 0, 0.0):
+            payload["overtime_rate"] = b_ot_rate
+        else:
+            sal_base = float(payload.get("salary_base") or 0)
+            fixed_allow = sum(float(allowance_items.get(k) or 0) for k in ("jabatan", "tetap", "title", "tunjangan_jabatan"))
+            if sal_base + fixed_allow > 0:
+                payload["overtime_rate"] = round((sal_base + fixed_allow) / 173.0, 2)
     if payload.get("overtime_hours") is None and "hours" in b_overtime:
         payload["overtime_hours"] = b_overtime["hours"]
     if payload.get("overtime_duty_days") is None and "duty_days" in b_overtime:

@@ -400,9 +400,14 @@
 
         <!-- Employee hourly rate remains profile-owned. Duty and Project rates are Compensation drafts. -->
         <div class="form-row" id="pdEmployeeOvertimeHourlyRow" data-employee-component="OVERTIME_CONFIG" hidden>
-          <label class="label" for="payrollOvertimeRate">Overtime Rate / Jam</label>
-          <input type="number" id="payrollOvertimeRate" class="input" min="0" step="1000" placeholder="Rate per jam" disabled>
-          <small class="field-hint">Disimpan dalam Saved Profile Employee. Perhitungan Overtime memakai approval dan rate snapshot dari modul Overtime.</small>
+          <label class="label" for="payrollOvertimeRateMode">Skema Overtime Rate / Jam</label>
+          <select id="payrollOvertimeRateMode" class="input" style="margin-bottom:8px;" disabled>
+            <option value="PP35_1_173" selected>Peraturan Pemerintah (1/173 &times; Upah Sebulan)</option>
+            <option value="CUSTOM">Custom (Input Manual)</option>
+          </select>
+          <label class="label" for="payrollOvertimeRate">Overtime Rate / Jam (Rp)</label>
+          <input type="number" id="payrollOvertimeRate" class="input" min="0" step="1" placeholder="Otomatis 1/173 × (Gaji Pokok + Tunjangan Tetap)" disabled>
+          <small class="field-hint" id="payrollOvertimeRateHint">Default mengikuti PP No. 35 Tahun 2021: 1/173 &times; (Gaji Pokok + Tunjangan Tetap). Pilih Custom untuk input manual.</small>
         </div>
         <div class="form-row" id="pdEmployeeOvertimeDutyRow" data-employee-component="OVERTIME_DUTY_RATE" data-compensation-draft-field hidden>
           <label class="label" for="payrollOvertimeDutyRateEmployee">Overtime Rate / Duty</label>
