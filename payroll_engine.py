@@ -358,11 +358,13 @@ def update_payroll_breakdown_adjustments(
     loan_office: float = 0.0,
     wagely: float = 0.0,
     gajiku: float = 0.0,
+    potongan_thr: float = 0.0,
+    less_salary: float = 0.0,
     fix_ot: float | None = None,
     medical_claim: float = 0.0,
 ) -> dict[str, Any]:
     """Recalculate all dependent amounts using the original, server-owned inputs."""
-    check_vals = [potongan_lain, tunjangan, loan, loan_office, wagely, gajiku, medical_claim]
+    check_vals = [potongan_lain, tunjangan, loan, loan_office, wagely, gajiku, potongan_thr, less_salary, medical_claim]
     if fix_ot is not None:
         check_vals.append(fix_ot)
     if any(not math.isfinite(float(v)) or float(v) < 0 for v in check_vals):
@@ -391,8 +393,18 @@ def update_payroll_breakdown_adjustments(
         deductions["gajiku"] = float(gajiku)
     elif "gajiku" in deductions and float(gajiku) == 0:
         deductions.pop("gajiku", None)
+    if float(potongan_thr) > 0:
+        deductions["potongan_thr"] = float(potongan_thr)
+    elif "potongan_thr" in deductions and float(potongan_thr) == 0:
+        deductions.pop("potongan_thr", None)
+    deductions.pop("thr", None)
+    deductions.pop("potongan_lain", None)
 
     allowance_items = dict(config.get("allowances") or {})
+    if float(less_salary) > 0:
+        allowance_items["less_salary"] = float(less_salary)
+    elif "less_salary" in allowance_items and float(less_salary) == 0:
+        allowance_items.pop("less_salary", None)
     if fix_ot is not None:
         if float(fix_ot) > 0:
             allowance_items["fix_ot"] = float(fix_ot)
@@ -423,6 +435,8 @@ def update_payroll_breakdown_adjustments(
         "loan_office": float(loan_office),
         "wagely": float(wagely),
         "gajiku": float(gajiku),
+        "potongan_thr": float(potongan_thr),
+        "less_salary": float(less_salary),
         "fix_ot": effective_fix_ot,
         "medical_claim": float(medical_claim),
     }

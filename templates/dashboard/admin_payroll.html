@@ -631,10 +631,57 @@
           </div>
         </div>
         
-        <!-- 2. Split Row: Attendance Summary & Salary Calculation -->
+        <!-- 2. Full-Width Panel: Penyesuaian Gaji & Potongan (4 col x 2 row) -->
+        <div class="detail-section payroll-detail-panel payroll-adjustment-panel">
+          <div class="payroll-detail-panel__header">
+            <div class="payroll-detail-panel__title-wrap">
+              <span class="payroll-detail-panel__icon payroll-detail-panel__icon--blue">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+              </span>
+              <h5>Penyesuaian Gaji &amp; Potongan</h5>
+            </div>
+            <span class="exec-badge-pill exec-badge-pill--blue">Input Penyesuaian Draft</span>
+          </div>
+          <div class="payroll-adjustment-grid">
+            <div class="field-group">
+              <label for="editMedicalClaim">Medical (Rp)</label>
+              <input type="number" id="editMedicalClaim" class="input" min="0" value="0" placeholder="0">
+            </div>
+            <div class="field-group">
+              <label for="editOtherDeductions">Other Deductions (Rp)</label>
+              <input type="number" id="editOtherDeductions" class="input" min="0" value="0" placeholder="0">
+            </div>
+            <div class="field-group">
+              <label for="editLoanDeduction">Potongan Koperasi (Rp)</label>
+              <input type="number" id="editLoanDeduction" class="input" min="0" value="0" placeholder="0">
+            </div>
+            <div class="field-group">
+              <label for="editLoanOffice">Potongan Pinjaman (Rp)</label>
+              <input type="number" id="editLoanOffice" class="input" min="0" value="0" placeholder="0">
+            </div>
+            <div class="field-group">
+              <label for="editLoanWagely">Potongan Wagely (Rp)</label>
+              <input type="number" id="editLoanWagely" class="input" min="0" value="0" placeholder="0">
+            </div>
+            <div class="field-group">
+              <label for="editLoanGajiku">Potongan Gajiku (Rp)</label>
+              <input type="number" id="editLoanGajiku" class="input" min="0" value="0" placeholder="0">
+            </div>
+            <div class="field-group">
+              <label for="editPotonganThr">Potongan THR (Rp)</label>
+              <input type="number" id="editPotonganThr" class="input" min="0" value="0" placeholder="0">
+            </div>
+            <div class="field-group">
+              <label for="editLessSalary" title="Pendapatan koreksi kurang bayar gaji bulan lalu atau pengembalian sisa kelebihan PPh">Less Salary (Rp)</label>
+              <input type="number" id="editLessSalary" class="input" min="0" value="0" placeholder="0" title="Pendapatan koreksi kurang bayar gaji bulan lalu atau pengembalian sisa kelebihan PPh">
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Split Row: Attendance Summary (KPI) & Salary Calculation -->
         <div class="payroll-detail-split-row">
           <!-- Column A: Attendance Summary -->
-          <div class="detail-section payroll-detail-panel">
+          <div class="detail-section payroll-detail-panel payroll-detail-panel--kpi">
             <div class="payroll-detail-panel__header">
               <div class="payroll-detail-panel__title-wrap">
                 <span class="payroll-detail-panel__icon payroll-detail-panel__icon--green">
@@ -689,13 +736,13 @@
           </div>
 
           <!-- Column B: Salary Calculation -->
-          <div class="detail-section payroll-detail-panel">
+          <div class="detail-section payroll-detail-panel payroll-detail-panel--calc">
             <div class="payroll-detail-panel__header">
               <div class="payroll-detail-panel__title-wrap">
                 <span class="payroll-detail-panel__icon payroll-detail-panel__icon--amber">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
                 </span>
-                <h5>Kalkulasi Gaji &amp; Penyesuaian</h5>
+                <h5>Kalkulasi Gaji</h5>
               </div>
               <span class="exec-badge-pill exec-badge-pill--amber">Finansial</span>
             </div>
@@ -732,9 +779,17 @@
                 <span>Potongan Gajiku:</span>
                 <span id="calcGajiku">Rp 0</span>
               </div>
+              <div class="calc-row deduction" id="calcPotonganThrRow">
+                <span>Potongan THR:</span>
+                <span id="calcPotonganThr">Rp 0</span>
+              </div>
               <div class="calc-row">
                 <span>Allowances:</span>
                 <span id="calcAllowances">-</span>
+              </div>
+              <div class="calc-row" id="calcLessSalaryRow">
+                <span>Less Salary:</span>
+                <span id="calcLessSalary">Rp 0</span>
               </div>
               <div class="calc-row" id="calcFixOtRow">
                 <span>FIX OT:</span>
@@ -747,37 +802,6 @@
               <div class="calc-row total">
                 <span><strong>Total Salary:</strong></span>
                 <span id="calcTotalSalary"><strong>-</strong></span>
-              </div>
-            </div>
-            <!-- Form Input Adjustments -->
-            <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 1.15rem;">
-              <div class="field-group">
-                <label for="editMedicalClaim" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Medical (Rp)</label>
-                <input type="number" id="editMedicalClaim" class="input" min="0" value="0" placeholder="0" style="height:38px;border-radius:10px;">
-              </div>
-              <div class="field-group">
-                <label for="editOtherDeductions" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Other Deductions (Rp)</label>
-                <input type="number" id="editOtherDeductions" class="input" min="0" value="0" style="height:38px;border-radius:10px;">
-              </div>
-            </div>
-            <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 0.75rem;">
-              <div class="field-group">
-                <label for="editLoanDeduction" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Potongan Koperasi (Rp)</label>
-                <input type="number" id="editLoanDeduction" class="input" min="0" value="0" style="height:38px;border-radius:10px;">
-              </div>
-              <div class="field-group">
-                <label for="editLoanOffice" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Potongan Pinjaman (Rp)</label>
-                <input type="number" id="editLoanOffice" class="input" min="0" value="0" style="height:38px;border-radius:10px;">
-              </div>
-            </div>
-            <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 0.75rem;">
-              <div class="field-group">
-                <label for="editLoanWagely" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Potongan Wagely (Rp)</label>
-                <input type="number" id="editLoanWagely" class="input" min="0" value="0" style="height:38px;border-radius:10px;">
-              </div>
-              <div class="field-group">
-                <label for="editLoanGajiku" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Potongan Gajiku (Rp)</label>
-                <input type="number" id="editLoanGajiku" class="input" min="0" value="0" style="height:38px;border-radius:10px;">
               </div>
             </div>
           </div>

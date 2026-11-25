@@ -317,9 +317,21 @@
 
         <!-- Sub Header Deduction (Potongan) -->
 
-        <div class="pd-section-subheader" style="grid-column: 1 / -1; margin-top: 4px; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1.5px solid var(--border);">
+        <div class="pd-section-subheader" style="grid-column: 1 / -1; margin-top: 4px; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1.5px solid var(--border); display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
 
           <span style="font-size: 13px; font-weight: 750; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text);">Deduction (Potongan)</span>
+
+          <div data-project-component="DEDUCTION_IMPORT" style="display:flex; align-items:center; gap:8px;">
+            <button type="button" class="btn secondary sm" id="btnOpenProjectDeductionImportModal"
+                    title="Import 5 potongan (Koperasi, Pinjaman, Wagely, Gajiku, Lain-lain) via XLSX untuk seluruh karyawan Project">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:4px;">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+              Import Potongan XLSX
+            </button>
+          </div>
 
         </div>
 
@@ -365,11 +377,29 @@
 
 
 
-        <!-- Deduction Items: Loan & Potongan Lain-lain -->
+        <!-- Deduction Items: 5 Potongan (Koperasi, Pinjaman, Wagely, Gajiku, Lain-lain) -->
         <div class="form-row" id="pdEmployeeLoanRow" data-employee-component="LOAN" data-personal-field="true" hidden>
-          <label class="label" for="payrollLoanEmployee">Loan</label>
+          <label class="label" for="payrollLoanEmployee">Potongan Koperasi</label>
           <input type="number" id="payrollLoanEmployee" class="input" placeholder="0" min="0" step="1000" data-payroll-deduction="loan" disabled>
           <small class="field-hint" id="pdEmployeeLoanHint" hidden>Nilai ditampilkan atau diinput pilih Employee personal</small>
+        </div>
+
+        <div class="form-row" id="pdEmployeeLoanOfficeRow" data-employee-component="LOAN_OFFICE" data-personal-field="true" hidden>
+          <label class="label" for="payrollLoanOfficeEmployee">Potongan Pinjaman</label>
+          <input type="number" id="payrollLoanOfficeEmployee" class="input" placeholder="0" min="0" step="1000" data-payroll-deduction="loan_office" disabled>
+          <small class="field-hint" id="pdEmployeeLoanOfficeHint" hidden>Nilai ditampilkan atau diinput pilih Employee personal</small>
+        </div>
+
+        <div class="form-row" id="pdEmployeeWagelyRow" data-employee-component="WAGELY" data-personal-field="true" hidden>
+          <label class="label" for="payrollWagelyEmployee">Potongan Wagely</label>
+          <input type="number" id="payrollWagelyEmployee" class="input" placeholder="0" min="0" step="1000" data-payroll-deduction="wagely" disabled>
+          <small class="field-hint" id="pdEmployeeWagelyHint" hidden>Nilai ditampilkan atau diinput pilih Employee personal</small>
+        </div>
+
+        <div class="form-row" id="pdEmployeeGajikuRow" data-employee-component="GAJIKU" data-personal-field="true" hidden>
+          <label class="label" for="payrollGajikuEmployee">Potongan Gajiku</label>
+          <input type="number" id="payrollGajikuEmployee" class="input" placeholder="0" min="0" step="1000" data-payroll-deduction="gajiku" disabled>
+          <small class="field-hint" id="pdEmployeeGajikuHint" hidden>Nilai ditampilkan atau diinput pilih Employee personal</small>
         </div>
 
         <div class="form-row" id="pdEmployeePotonganLainRow" data-employee-component="POTONGAN_LAIN" data-personal-field="true" hidden>
@@ -625,6 +655,100 @@
     </div>
     <div class="modal-footer" style="display:flex;justify-content:center;">
       <button class="btn secondary" type="button" id="btnCloseOvertimeAllowanceInfo">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Import Potongan Massal Project (XLSX 5 Kolom + Matrix Employee) -->
+<div class="modal" id="projectDeductionImportModal" aria-hidden="true"
+     data-list-endpoint="{{ url_for('payroll_project_deductions_list') }}"
+     data-template-endpoint="{{ url_for('payroll_project_deductions_template') }}"
+     data-import-endpoint="{{ url_for('payroll_project_deductions_import') }}">
+  <div class="modal-card modal-large" role="dialog" aria-modal="true" aria-labelledby="projectDeductionImportTitle" style="max-width:1040px;width:95vw;">
+    <div class="modal-title exec-card__header exec-card__header--purple" style="display:flex;justify-content:space-between;align-items:center;">
+      <div class="exec-card__title-wrap">
+        <div class="exec-card__icon exec-card__icon--purple">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <line x1="8" y1="13" x2="16" y2="13"/>
+            <line x1="8" y1="17" x2="16" y2="17"/>
+          </svg>
+        </div>
+        <div>
+          <span id="projectDeductionImportTitle" style="font-size:16px;font-weight:850;color:var(--text);display:block;line-height:1.2;">Import Potongan Massal Project (XLSX)</span>
+          <span id="projectDeductionImportSubtitle" style="font-size:12px;color:var(--muted);font-weight:600;">5 Potongan: Koperasi, Pinjaman, Wagely, Gajiku, Lain-lain</span>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span class="exec-badge-pill exec-badge-pill--purple" id="projectDeductionScopeBadge">Scope Project</span>
+        <button type="button" class="payroll-profile-info-close" id="btnCloseProjectDeductionModalX" aria-label="Tutup modal import potongan" title="Tutup">&times;</button>
+      </div>
+    </div>
+
+    <div class="modal-body" style="padding:20px;display:grid;gap:16px;">
+      <!-- Filter & Action Toolbar -->
+      <div class="proj-op-filter-bar" style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:16px 20px;border-radius:14px;border:1px solid var(--border);background:var(--panel);">
+        <div style="display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;">
+          <div class="form-row" style="margin:0;">
+            <label class="label" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">1. Export Template 5 Kolom</label>
+            <button type="button" class="btn secondary" id="btnExportDeductionTemplate" style="height:40px;border-radius:10px;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:6px;">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              Export Template XLSX
+            </button>
+          </div>
+          <div class="form-row" style="margin:0;">
+            <label class="label" for="projectDeductionXlsxInput" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">2. Pilih File XLSX Terisi</label>
+            <input type="file" id="projectDeductionXlsxInput" class="input" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="height:40px;border-radius:10px;padding:6px 10px;min-width:250px;">
+          </div>
+          <div class="form-row" style="margin:0;">
+            <button type="button" class="btn primary" id="btnImportDeductionXlsx" style="height:40px;border-radius:10px;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:6px;">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+              Import &amp; Terapkan
+            </button>
+          </div>
+        </div>
+        <button type="button" class="btn secondary sm" id="btnRefreshDeductionMatrix" style="height:40px;border-radius:10px;">Muat Ulang Matrix</button>
+      </div>
+
+      <div id="projectDeductionImportStatus" class="field-hint" role="status" aria-live="polite" style="margin:0;padding:10px 14px;border-radius:10px;border:1px solid var(--border);background:color-mix(in srgb, var(--panel) 80%, var(--border));">
+        Memuat daftar karyawan Project…
+      </div>
+
+      <!-- Matrix Table of Employees in Selected Project -->
+      <div class="project-table-wrap" style="max-height:380px;overflow:auto;border-radius:14px;border:1px solid var(--border);">
+        <table class="table" style="width:100%;border-collapse:collapse;">
+          <thead>
+            <tr>
+              <th style="text-align:center;width:44px;">No</th>
+              <th>Karyawan</th>
+              <th>Jabatan</th>
+              <th style="text-align:right;">Koperasi</th>
+              <th style="text-align:right;">Pinjaman</th>
+              <th style="text-align:right;">Wagely</th>
+              <th style="text-align:right;">Gajiku</th>
+              <th style="text-align:right;">Lain-lain</th>
+              <th style="text-align:center;">Status</th>
+            </tr>
+          </thead>
+          <tbody id="projectDeductionMatrixBody">
+            <tr><td colspan="9" style="text-align:center;padding:18px;" class="muted">Memuat data…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="modal-footer" style="display:flex;justify-content:space-between;align-items:center;padding:12px 20px;border-top:1px solid var(--border);">
+      <span class="field-hint" style="margin:0;font-size:12px;">Nilai yang di-import otomatis mengisi Setup Payroll (Personal) dan slip Draft periode aktif.</span>
+      <button class="btn secondary" type="button" id="btnCloseProjectDeductionModalFooter">Tutup</button>
     </div>
   </div>
 </div>
