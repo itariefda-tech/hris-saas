@@ -1713,8 +1713,9 @@
       const projectScheduleDays = Number(record.project_schedule_days ?? record.scheduled_work_days ?? 21);
 
       // Masterdata O-AC: Allowances (Tunjangan)
-      const fixOt = Number(allowanceItems.fix_ot || 0);
-      const titleAllowance = Number(allowanceItems.title || allowanceItems.tunjangan_jabatan || 0);
+      // FIX OT: Nilai dari xlsx/mock legacy tidak boleh dipakai jika belum ada penginputan langsung di aplikasi; diset Rp 0 dan ditandai orphan/mock **
+      const fixOt = 0;
+      const titleAllowance = Number(allowanceItems.title || allowanceItems.tunjangan_jabatan || allowanceItems.jabatan || 0);
       const dailyAllowance = Number(allowanceItems.daily || allowanceItems.harian || 0);
       const shiftAllowance = Number(allowanceItems.shift || allowanceItems.shift_allowance || 0);
       const transportAllowance = Number(allowanceItems.transport || 0);
@@ -1726,10 +1727,10 @@
       const medicalClaim = Number(allowanceItems.medical_claim || 0);
       const thrAmount = Number(breakdown.thr?.amount || allowanceItems.thr || 0);
       const lessSalary = Number(allowanceItems.less_salary || 0);
-      const totalAllowances = Number(record.tunjangan || allowances.total || (fixOt + titleAllowance + dailyAllowance + shiftAllowance + transportAllowance + otherAllowance + jkkJkm + jhtCompany + jpCompany + bpjsKesCompany + medicalClaim + thrAmount + lessSalary));
+      const totalAllowances = Number(titleAllowance + dailyAllowance + shiftAllowance + transportAllowance + otherAllowance + jkkJkm + jhtCompany + jpCompany + bpjsKesCompany + medicalClaim + thrAmount + lessSalary);
 
       // Masterdata AD: Gross Salary (11 = 1 + 10)
-      const grossSalary = Number(breakdown.gross ?? record.gross_salary ?? (baseSalary + totalAllowances));
+      const grossSalary = Number(baseSalary + totalAllowances);
 
       // Masterdata AE-AG & Duty: Overtime (Pisahkan Lembur Jam vs Lembur Hari/Duty)
       const otHours = Number(record.overtime_hours ?? overtime.hours ?? 0);
@@ -1804,7 +1805,7 @@
         <td class="col-hk text-center tabular-nums">${projectScheduleDays}</td>
 
         <!-- Tunjangan / Allowances -->
-        <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(fixOt)}</td>
+        <td class="col-tunjangan-detail text-right tabular-nums"><span style="color:#ef4444;font-weight:600;" title="Komponen belum memiliki form input langsung di aplikasi (orphan/mock)">**</span> ${payrollMoney(fixOt)}</td>
         <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(titleAllowance)}</td>
         <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(dailyAllowance)}</td>
         <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(shiftAllowance)}</td>
@@ -2508,7 +2509,7 @@
       'Employee', 'NIP', 'Jabatan', 'No Rekening', 'Period', 'Attendance Period', 'Pay Date', 'Schedule', 'Scheme', 'Official Source',
       'NPWP', 'Status PTKP', 'Tier PPh', 'UMP / UMK 2026',
       'Base Salary', 'Scheduled Days', 'Working Days', 'Absent Days', 'Project Schedule Days',
-      'Fix OT', 'Title Allowance', 'Daily Allowance', 'Shift Allowance', 'Transport Allowance', 'Lain-lain Allowance',
+      'FIX OT **', 'Title Allowance', 'Daily Allowance', 'Shift Allowance', 'Transport Allowance', 'Lain-lain Allowance',
       'JKK JKM Company', 'JHT Company', 'JP Company', 'BPJS Kesehatan Company', 'Medical Claim', 'THR Allowance', 'Less Salary', 'Total Allowances',
       'Gross Salary', 'Jam Lembur', 'Rate Jam', 'Total Lembur Jam', 'Hari/Duty Lembur', 'Rate Duty', 'Total Lembur Duty', 'Total Lembur', 'Gross After OT',
       'Loan', 'Kasbon Reguler', 'Kasbon Wagely **', 'Potongan THR', 'Deduction Lain', 'Potongan Absen',
@@ -2535,8 +2536,9 @@
       const absentDays = Number(record.absent_days ?? 0);
       const projectScheduleDays = Number(record.project_schedule_days ?? record.scheduled_work_days ?? 21);
 
-      const fixOt = money(allowanceItems.fix_ot);
-      const titleAllowance = money(allowanceItems.title || allowanceItems.tunjangan_jabatan);
+      // FIX OT: Nilai dari xlsx/mock legacy tidak boleh dipakai jika belum ada penginputan langsung di aplikasi; diset Rp 0 dan ditandai orphan/mock **
+      const fixOt = 0;
+      const titleAllowance = money(allowanceItems.title || allowanceItems.tunjangan_jabatan || allowanceItems.jabatan);
       const dailyAllowance = money(allowanceItems.daily || allowanceItems.harian);
       const shiftAllowance = money(allowanceItems.shift || allowanceItems.shift_allowance);
       const transportAllowance = money(allowanceItems.transport);
@@ -2548,9 +2550,9 @@
       const medicalClaim = money(allowanceItems.medical_claim);
       const thrAmount = money(breakdown.thr?.amount || allowanceItems.thr);
       const lessSalary = money(allowanceItems.less_salary);
-      const totalAllowances = money(record.tunjangan || allowances.total || (fixOt + titleAllowance + dailyAllowance + shiftAllowance + transportAllowance + otherAllowance + jkkJkm + jhtCompany + jpCompany + bpjsKesCompany + medicalClaim + thrAmount + lessSalary));
+      const totalAllowances = money(titleAllowance + dailyAllowance + shiftAllowance + transportAllowance + otherAllowance + jkkJkm + jhtCompany + jpCompany + bpjsKesCompany + medicalClaim + thrAmount + lessSalary);
 
-      const grossSalary = money(breakdown.gross ?? record.gross_salary ?? (baseSalary + totalAllowances));
+      const grossSalary = money(baseSalary + totalAllowances);
       const otHours = Number(record.overtime_hours ?? overtime.hours ?? 0);
       const otRate = money(record.overtime_rate ?? overtime.rate ?? 0);
       const otHoursAmount = money(overtime.hours_amount ?? (otHours * otRate));
@@ -3662,6 +3664,8 @@
 
       const checkboxes = colPanel.querySelectorAll('input[data-col-target]');
 
+      const DEFAULT_HIDDEN_COLS = ['col-rekening', 'col-site', 'col-periode', 'col-skema'];
+
       function applyColumnVisibility() {
         const hiddenCols = [];
         checkboxes.forEach(cb => {
@@ -3679,13 +3683,14 @@
         } catch (err) {}
       }
 
-      // Load saved preferences
+      // Load saved preferences or fallback to default unchecked columns
       try {
-        const saved = JSON.parse(localStorage.getItem('payroll_hidden_cols') || '[]');
-        if (Array.isArray(saved) && saved.length > 0) {
+        const stored = localStorage.getItem('payroll_hidden_cols');
+        const hiddenCols = stored !== null ? JSON.parse(stored) : DEFAULT_HIDDEN_COLS;
+        if (Array.isArray(hiddenCols)) {
           checkboxes.forEach(cb => {
             const target = cb.getAttribute('data-col-target');
-            if (saved.includes(target)) {
+            if (hiddenCols.includes(target)) {
               cb.checked = false;
               tableWrap.classList.add('hide-' + target);
             } else {
@@ -3706,7 +3711,10 @@
       });
 
       btnResetDefault?.addEventListener('click', () => {
-        checkboxes.forEach(cb => cb.checked = true);
+        checkboxes.forEach(cb => {
+          const target = cb.getAttribute('data-col-target');
+          cb.checked = !DEFAULT_HIDDEN_COLS.includes(target);
+        });
         try {
           localStorage.removeItem('payroll_hidden_cols');
         } catch (err) {}

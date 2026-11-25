@@ -57,8 +57,9 @@ def test_template_admin_payroll_has_clean_masterdata_headers_and_col_manager():
     assert "Jam Lembur" in content
     assert "Hari / Duty Lembur" in content
     assert 'colspan="7"' in content
-    # Verify Wagely marked with red **
+    # Verify Wagely & FIX OT marked with red **
     assert 'Wagely <span style="color:#ef4444;font-weight:bold;">**</span>' in content
+    assert 'FIX OT <span style="color:#ef4444;font-weight:bold;">**</span>' in content
     # Verify BPJS-TK labels (no Jamsostek)
     assert "BPJS-TK Prsh" in content
     assert "BPJS-TK Karyawan" in content
@@ -66,6 +67,12 @@ def test_template_admin_payroll_has_clean_masterdata_headers_and_col_manager():
     # Verify Column Manager Button and Panel
     assert 'id="btnToggleColManager"' in content
     assert 'id="payrollColManagerPanel"' in content
+    # Verify default unchecked columns in template markup
+    assert '<input type="checkbox" data-col-target="col-rekening"><span class="col-toggle-label">No Rekening</span>' in content
+    assert '<input type="checkbox" data-col-target="col-site"><span class="col-toggle-label">Site / Penempatan</span>' in content
+    assert '<input type="checkbox" data-col-target="col-periode"><span class="col-toggle-label">Periode Absensi</span>' in content
+    assert '<input type="checkbox" data-col-target="col-skema"><span class="col-toggle-label">Skema &amp; Sumber</span>' in content
+    assert 'hide-col-rekening hide-col-site hide-col-periode hide-col-skema' in content
     # Verify total 58 columns colspan
     assert 'colspan="58"' in content
 
@@ -79,22 +86,24 @@ def test_js_payroll_workspace_masterdata_rendering_and_export():
     assert 'colspan="58"' in content
     # Check Masterdata variable extractions
     assert "const umpUmk2026 = Number(record.ump_umk_2026 || 4800000);" in content
-    assert "const fixOt = Number(allowanceItems.fix_ot || 0);" in content
+    assert "const fixOt = 0;" in content
     assert "const jkkJkm = Number(bpjsCompany.jkk || 0) + Number(bpjsCompany.jkm || 0);" in content
-    assert "const otRate = Number(record.overtime_rate ?? bOvertime.rate ?? 0);" in content
-    assert "const otDutyDays = Number(record.overtime_duty_days ?? record.overtime_duty_count ?? bOvertime.duty_days ?? (record.overtime_days || 0));" in content
+    assert "const otRate = Number(record.overtime_rate ?? overtime.rate ?? 0);" in content
+    assert "const otDutyDays = Number(record.overtime_duty_days ?? record.overtime_duty_count ?? overtime.duty_days ?? (record.overtime_days || 0));" in content
     assert "const wagely = 0;" in content
-    assert 'Komponen belum memiliki form input (orphan/mock)' in content
+    assert 'Komponen belum memiliki form input' in content
     assert "bpjsTkCompany" in content
     assert "bpjsTkEmployee" in content
     assert "td-col-ump" in content
-    # Column manager function
+    # Column manager function and defaults
     assert "initPayrollColumnManager" in content
+    assert "DEFAULT_HIDDEN_COLS" in content
     # CSV export headers
     assert "'NIP'" in content
     assert "'Jabatan'" in content
     assert "'No Rekening'" in content
     assert "'UMP / UMK 2026'" in content
+    assert "'FIX OT **'" in content
     assert "'Total Allowances'" in content
     assert "'Jam Lembur'" in content
     assert "'Hari/Duty Lembur'" in content
@@ -124,6 +133,8 @@ def test_css_payroll_workspace_masterdata_and_col_manager_styles():
     assert "td-col-ump" in content
     assert "position: sticky" in content
     assert "payroll-col-manager-panel" in content
+    assert "col-toggle-label" in content
+    assert "flex-direction: row !important;" in content
     assert "hide-col-nip" in content
     assert "width: 78px;" in content
     assert "payroll-row-action" in content
