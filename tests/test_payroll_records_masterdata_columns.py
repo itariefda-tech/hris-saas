@@ -74,6 +74,13 @@ def test_template_admin_payroll_has_clean_masterdata_headers_and_col_manager():
     assert 'id="calcLoanOffice"' in content
     assert 'id="calcWagely"' in content
     assert 'id="calcGajiku"' in content
+    # Verify clean concise labels in Detail Modal
+    assert "Medical (Rp)" in content
+    assert "Potongan Koperasi (Rp)" in content
+    assert "Potongan Pinjaman (Rp)" in content
+    assert "Potongan Wagely (Rp)" in content
+    assert "Potongan Gajiku (Rp)" in content
+    assert "medicalClaimStatusBadge" not in content
     # Verify BPJS-TK labels (no Jamsostek)
     assert "BPJS-TK Prsh" in content
     assert "BPJS-TK Karyawan" in content

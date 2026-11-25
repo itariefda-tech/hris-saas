@@ -2290,34 +2290,18 @@
       if (editGajikuElem) editGajikuElem.value = gajikuVal;
 
       const editMedicalElem = document.getElementById('editMedicalClaim');
-      const medicalBadge = document.getElementById('medicalClaimStatusBadge');
-      const medicalHelp = document.getElementById('medicalClaimHelp');
       if (editMedicalElem) {
         editMedicalElem.value = medicalClaimVal;
         if (!isBpjsKesOffCover) {
-          // BPJS Kes dicover -> Klaim Medis GMI disabled (abu-abu)
+          // BPJS Kes dicover -> Medical disabled (abu-abu)
           editMedicalElem.disabled = true;
           editMedicalElem.style.backgroundColor = 'var(--bg-muted, #f1f5f9)';
           editMedicalElem.style.cursor = 'not-allowed';
-          if (medicalBadge) {
-            medicalBadge.textContent = 'BPJS Kes Dicover';
-            medicalBadge.className = 'exec-badge-pill exec-badge-pill--green';
-          }
-          if (medicalHelp) {
-            medicalHelp.textContent = 'Klaim non-aktif karena BPJS Kesehatan karyawan aktif tercover.';
-          }
         } else {
-          // BPJS Kes off-cover -> Klaim Medis GMI bisa diinput jika draft/editable
+          // BPJS Kes off-cover -> Medical bisa diinput jika draft/editable
           editMedicalElem.disabled = !editable;
           editMedicalElem.style.backgroundColor = '';
           editMedicalElem.style.cursor = '';
-          if (medicalBadge) {
-            medicalBadge.textContent = 'BPJS Kes Off-Cover (Aktif)';
-            medicalBadge.className = 'exec-badge-pill exec-badge-pill--amber';
-          }
-          if (medicalHelp) {
-            medicalHelp.textContent = 'Bantuan asuransi reimbursement kantor pusat GMI saat BPJS Kes off-cover.';
-          }
         }
       }
     }

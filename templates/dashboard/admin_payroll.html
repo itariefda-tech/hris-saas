@@ -701,19 +701,19 @@
                 <span id="calcOtherDeductions">-</span>
               </div>
               <div class="calc-row deduction">
-                <span>Pinjaman Koperasi (Client):</span>
+                <span>Potongan Koperasi:</span>
                 <span id="calcLoanDeduction">-</span>
               </div>
               <div class="calc-row deduction" id="calcLoanOfficeRow">
-                <span>Pinjaman Office (Kantor Pusat):</span>
+                <span>Potongan Pinjaman:</span>
                 <span id="calcLoanOffice">Rp 0</span>
               </div>
               <div class="calc-row deduction" id="calcWagelyRow">
-                <span>Pinjaman Wagely (Vendor):</span>
+                <span>Potongan Wagely:</span>
                 <span id="calcWagely">Rp 0</span>
               </div>
               <div class="calc-row deduction" id="calcGajikuRow">
-                <span>Pinjaman Gajiku (Vendor):</span>
+                <span>Potongan Gajiku:</span>
                 <span id="calcGajiku">Rp 0</span>
               </div>
               <div class="calc-row">
@@ -725,7 +725,7 @@
                 <span id="calcFixOt">Rp 0</span>
               </div>
               <div class="calc-row" id="calcMedicalClaimRow">
-                <span>Klaim Medis GMI:</span>
+                <span>Medical:</span>
                 <span id="calcMedicalClaim">Rp 0</span>
               </div>
               <div class="calc-row total">
@@ -736,12 +736,8 @@
             <!-- Form Input Adjustments -->
             <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 1.15rem;">
               <div class="field-group">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                  <label for="editMedicalClaim" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:0;">Klaim Medis GMI (Rp)</label>
-                  <span id="medicalClaimStatusBadge" class="exec-badge-pill exec-badge-pill--blue" style="font-size:9.5px;padding:1px 6px;">Status BPJS</span>
-                </div>
+                <label for="editMedicalClaim" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Medical (Rp)</label>
                 <input type="number" id="editMedicalClaim" class="input" min="0" value="0" placeholder="0" style="height:38px;border-radius:10px;">
-                <small class="muted" id="medicalClaimHelp" style="font-size:10.5px;margin-top:4px;display:block;">Bantuan asuransi reimbursement kantor pusat GMI saat BPJS Kes off-cover.</small>
               </div>
               <div class="field-group">
                 <label for="editOtherDeductions" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Other Deductions (Rp)</label>
@@ -750,21 +746,21 @@
             </div>
             <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 0.75rem;">
               <div class="field-group">
-                <label for="editLoanDeduction" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Pinjaman Koperasi (Client) (Rp)</label>
+                <label for="editLoanDeduction" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Potongan Koperasi (Rp)</label>
                 <input type="number" id="editLoanDeduction" class="input" min="0" value="0" style="height:38px;border-radius:10px;">
               </div>
               <div class="field-group">
-                <label for="editLoanOffice" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Pinjaman Office (Kantor Pusat) (Rp)</label>
+                <label for="editLoanOffice" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Potongan Pinjaman (Rp)</label>
                 <input type="number" id="editLoanOffice" class="input" min="0" value="0" style="height:38px;border-radius:10px;">
               </div>
             </div>
             <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 0.75rem;">
               <div class="field-group">
-                <label for="editLoanWagely" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Potongan Wagely (Vendor) (Rp)</label>
+                <label for="editLoanWagely" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Potongan Wagely (Rp)</label>
                 <input type="number" id="editLoanWagely" class="input" min="0" value="0" style="height:38px;border-radius:10px;">
               </div>
               <div class="field-group">
-                <label for="editLoanGajiku" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Potongan Gajiku (Vendor) (Rp)</label>
+                <label for="editLoanGajiku" style="font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Potongan Gajiku (Rp)</label>
                 <input type="number" id="editLoanGajiku" class="input" min="0" value="0" style="height:38px;border-radius:10px;">
               </div>
             </div>
