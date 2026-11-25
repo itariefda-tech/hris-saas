@@ -269,7 +269,7 @@
       el.querySelectorAll('input, select, button').forEach(inp => { inp.disabled = activeScope !== 'project'; });
     });
 
-    const PERSONAL_COMPONENTS = ['LOAN', 'POTONGAN_LAIN', 'BACKPAY_CANDIDATE', 'LOGISTICS_REGISTRATION'];
+    const PERSONAL_COMPONENTS = ['LOAN', 'LOAN_OFFICE', 'WAGELY', 'GAJIKU', 'POTONGAN_LAIN', 'BACKPAY_CANDIDATE', 'LOGISTICS_REGISTRATION'];
     const personalMsg = 'Nilai ditampilkan atau diinput pilih Employee personal';
 
     profileCard.querySelectorAll('[data-employee-component]').forEach(el => {

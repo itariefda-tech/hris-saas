@@ -1813,7 +1813,8 @@
       const gajiku = Number(customDeductions.gajiku || record.gajiku || 0);
       const potThr = Number(customDeductions.thr || customDeductions.potongan_thr || 0);
       const deductionLain = Number(
-        customDeductions.deduction
+        customDeductions.potongan_lain
+        || customDeductions.deduction
         || customDeductions.deduction_lain
         || customDeductions.custom
         || customDeductions.lain
@@ -2280,10 +2281,13 @@
     } catch (_) {}
 
     currentPayrollTunjangan = Number(bdown.adjustment?.tunjangan ?? bdown.calculation_inputs?.config?.tunjangan ?? 0);
+    const customDedItems = bDeductions.custom?.items || bDeductions.custom || {};
     const otherDeductionsVal = Number(
       bdown.adjustment?.potongan_lain
       ?? bdown.calculation_inputs?.config?.potongan_lain
       ?? parsedDeductions.period_adjustment
+      ?? parsedDeductions.potongan_lain
+      ?? customDedItems.potongan_lain
       ?? (Object.keys(bdown).length ? 0 : (record.potongan_lain || 0))
     );
     document.getElementById('calcOtherDeductions').textContent = `Rp ${formatNumber(otherDeductionsVal)}`;
@@ -2332,11 +2336,11 @@
       otDutyHolSub.textContent = otDutyRate > 0 ? `Rate Libur: Rp ${formatNumber(otDutyRate)}/duty` : 'Tugas Lembur Hari Libur';
     }
 
-    const customDedItems = bDeductions.custom?.items || bDeductions.custom || {};
     const loanVal = Number(record.potongan_pinjaman ?? bDeductions.loan ?? parsedDeductions.loan ?? customDedItems.loan ?? 0);
     const loanOfficeVal = Number(record.loan_office ?? bDeductions.loan_office ?? parsedDeductions.loan_office ?? customDedItems.loan_office ?? 0);
     const wagelyVal = Number(record.wagely ?? bDeductions.wagely ?? parsedDeductions.wagely ?? customDedItems.wagely ?? 0);
     const gajikuVal = Number(record.gajiku ?? bDeductions.gajiku ?? parsedDeductions.gajiku ?? customDedItems.gajiku ?? 0);
+    const potonganThrVal = Number(record.potongan_thr ?? bDeductions.potongan_thr ?? parsedDeductions.potongan_thr ?? customDedItems.potongan_thr ?? customDedItems.thr ?? 0);
 
     const calcLoanElem = document.getElementById('calcLoanDeduction');
     if (calcLoanElem) calcLoanElem.textContent = `Rp ${formatNumber(loanVal)}`;
@@ -2350,6 +2354,9 @@
     const calcGajikuElem = document.getElementById('calcGajiku');
     if (calcGajikuElem) calcGajikuElem.textContent = `Rp ${formatNumber(gajikuVal)}`;
 
+    const calcPotonganThrElem = document.getElementById('calcPotonganThr');
+    if (calcPotonganThrElem) calcPotonganThrElem.textContent = `Rp ${formatNumber(potonganThrVal)}`;
+
     document.getElementById('calcAllowances').textContent = `Rp ${formatNumber(Number(record.tunjangan || 0) + Number(payrollBreakdown(record).tax?.tax_allowance || 0))}`;
     document.getElementById('calcTotalSalary').textContent = payrollNetMoney(record.total_gaji);
 
@@ -2361,6 +2368,10 @@
     const bAllowances = (record.breakdown && record.breakdown.allowances && record.breakdown.allowances.items) || {};
     const fixOtVal = Number(record.fix_ot ?? parsedAllowances.fix_ot ?? bAllowances.fix_ot ?? 0);
     const medicalClaimVal = Number(record.medical_claim ?? parsedAllowances.medical_claim ?? bAllowances.medical_claim ?? 0);
+    const lessSalaryVal = Number(record.less_salary ?? parsedAllowances.less_salary ?? bAllowances.less_salary ?? bdown.adjustment?.less_salary ?? 0);
+
+    const calcLessSalaryElem = document.getElementById('calcLessSalary');
+    if (calcLessSalaryElem) calcLessSalaryElem.textContent = `Rp ${formatNumber(lessSalaryVal)}`;
 
     const calcFixOtElem = document.getElementById('calcFixOt');
     if (calcFixOtElem) calcFixOtElem.textContent = `Rp ${formatNumber(fixOtVal)}`;
@@ -2388,6 +2399,10 @@
       if (editWagelyElem) editWagelyElem.value = wagelyVal;
       const editGajikuElem = document.getElementById('editLoanGajiku');
       if (editGajikuElem) editGajikuElem.value = gajikuVal;
+      const editPotonganThrElem = document.getElementById('editPotonganThr');
+      if (editPotonganThrElem) editPotonganThrElem.value = potonganThrVal;
+      const editLessSalaryElem = document.getElementById('editLessSalary');
+      if (editLessSalaryElem) editLessSalaryElem.value = lessSalaryVal;
 
       const editMedicalElem = document.getElementById('editMedicalClaim');
       if (editMedicalElem) {
@@ -2408,7 +2423,7 @@
 
     renderPayrollBreakdown(record);
 
-    ['btnSavePayroll', 'editOtherDeductions', 'editLoanDeduction', 'editLoanOffice', 'editLoanWagely', 'editLoanGajiku'].forEach(id => {
+    ['btnSavePayroll', 'editOtherDeductions', 'editLoanDeduction', 'editLoanOffice', 'editLoanWagely', 'editLoanGajiku', 'editPotonganThr', 'editLessSalary'].forEach(id => {
       const control = document.getElementById(id);
       if (control) control.disabled = !editable;
     });
@@ -2694,7 +2709,8 @@
       const gajiku = money(customDeductions.gajiku || record.gajiku);
       const potThr = money(customDeductions.thr || customDeductions.potongan_thr);
       const deductionLain = money(
-        customDeductions.deduction
+        customDeductions.potongan_lain
+        || customDeductions.deduction
         || customDeductions.deduction_lain
         || customDeductions.custom
         || customDeductions.lain
@@ -2948,8 +2964,10 @@
     const loanOffice = readNonNegative('editLoanOffice');
     const wagely = readNonNegative('editLoanWagely');
     const gajiku = readNonNegative('editLoanGajiku');
+    const potonganThr = readNonNegative('editPotonganThr');
+    const lessSalary = readNonNegative('editLessSalary');
     const medicalClaim = readNonNegative('editMedicalClaim');
-    if ([potonganLain, loan, loanOffice, wagely, gajiku, medicalClaim].some(v => v === null)) {
+    if ([potonganLain, loan, loanOffice, wagely, gajiku, potonganThr, lessSalary, medicalClaim].some(v => v === null)) {
       showAlert('Nominal penyesuaian payroll tidak valid atau bernilai minus.', 'error');
       return;
     }
@@ -2973,6 +2991,8 @@
         loan_office: loanOffice,
         wagely,
         gajiku,
+        potongan_thr: potonganThr,
+        less_salary: lessSalary,
         medical_claim: medicalClaim
       })
     })
@@ -4073,6 +4093,14 @@
 
 
     document.getElementById('btnLoadSavedPayrollProfile').addEventListener('click', () => loadPayrollProfile(selectedProfileEmployeeEmail));
+
+    window.loadPayrollData = loadPayrollData;
+    window.addEventListener('payroll-project-deductions-imported', () => {
+      loadPayrollData();
+      if (selectedProfileEmployeeEmail) {
+        loadPayrollProfile(selectedProfileEmployeeEmail);
+      }
+    });
 
 
 

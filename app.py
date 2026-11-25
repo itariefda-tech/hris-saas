@@ -11425,6 +11425,331 @@ def create_app() -> Flask:
         response.headers["Cache-Control"] = "no-store"
         return response
 
+    @app.get("/api/payroll/project-deductions")
+    def payroll_project_deductions_list():
+        """List 5-field deduction matrix for all employees in the selected Project."""
+        from services.payroll_project_deductions import get_project_deduction_matrix
+
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        denied = _require_payroll_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES | CLIENT_ROLES,
+            module_key=MODULE_PAYROLL,
+            permission_keys="view_payroll",
+        )
+        if denied:
+            return denied
+        client_scope = _client_user_client_id(user) if user.role in CLIENT_ROLES else None
+        if user.role in CLIENT_ROLES and not client_scope:
+            return _json_forbidden()
+        if user.role in ADMIN_ROLES and not _is_pro(user):
+            return _json_forbidden()
+        if not _payroll_enabled(user, client_scope):
+            return _payroll_required_response()
+        site = _payroll_selected_project(user, request.args.get("site_id"))
+        if not site:
+            return jsonify(ok=False, message="Pilih Project terlebih dahulu."), 400
+        period_key = _normalize_period_input(request.args.get("period")) or _today_key()[:7]
+        period = _payroll_project_period(user, period_key, selected_site=site)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        conn = _db_connect()
+        try:
+            rows = get_project_deduction_matrix(
+                conn,
+                tenant_id=tenant_id,
+                site_id=site["id"],
+                period=period_key,
+                period_start=period["period_start"],
+                period_end=period["period_end"],
+            )
+        finally:
+            conn.close()
+        response = jsonify(
+            ok=True,
+            data={"site_id": site["id"], "site_name": site.get("name") or "", "period": period_key, "rows": rows, **period},
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.get("/api/payroll/project-deductions/template")
+    def payroll_project_deductions_template():
+        """Export XLSX template pre-filled with all employees in the selected Project."""
+        from services.payroll_project_deductions import (
+            build_project_deduction_template_xlsx,
+            get_project_deduction_matrix,
+        )
+
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        denied = _require_payroll_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES | CLIENT_ROLES,
+            module_key=MODULE_PAYROLL,
+            permission_keys="view_payroll",
+        )
+        if denied:
+            return denied
+        client_scope = _client_user_client_id(user) if user.role in CLIENT_ROLES else None
+        if user.role in CLIENT_ROLES and not client_scope:
+            return _json_forbidden()
+        if user.role in ADMIN_ROLES and not _is_pro(user):
+            return _json_forbidden()
+        if not _payroll_enabled(user, client_scope):
+            return _payroll_required_response()
+        site = _payroll_selected_project(user, request.args.get("site_id"))
+        if not site:
+            return jsonify(ok=False, message="Pilih Project terlebih dahulu."), 400
+        period_key = _normalize_period_input(request.args.get("period")) or _today_key()[:7]
+        period = _payroll_project_period(user, period_key, selected_site=site)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        conn = _db_connect()
+        try:
+            rows = get_project_deduction_matrix(
+                conn,
+                tenant_id=tenant_id,
+                site_id=site["id"],
+                period=period_key,
+                period_start=period["period_start"],
+                period_end=period["period_end"],
+            )
+        finally:
+            conn.close()
+        xlsx_bytes = build_project_deduction_template_xlsx(
+            rows,
+            site_name=str(site.get("name") or f"Project-{site['id']}"),
+            period=period_key,
+        )
+        safe_site = re.sub(r"[^A-Za-z0-9_-]+", "_", str(site.get("name") or site["id"])).strip("_") or str(site["id"])
+        filename = f"template_potongan_{safe_site}_{period_key}.xlsx"
+        return send_file(
+            io.BytesIO(xlsx_bytes),
+            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            as_attachment=True,
+            download_name=filename,
+        )
+
+    @app.post("/api/payroll/project-deductions/import")
+    def payroll_project_deductions_import():
+        """Import 5-field deductions from XLSX into Employee profiles and existing draft Payroll records."""
+        from services.payroll_project_deductions import (
+            DEDUCTION_FIELD_KEYS,
+            get_project_deduction_matrix,
+            parse_project_deduction_xlsx,
+        )
+
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        denied = _require_payroll_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES | CLIENT_ROLES,
+            module_key=MODULE_PAYROLL,
+            permission_keys="manage_payroll",
+        )
+        if denied:
+            return denied
+        client_scope = _client_user_client_id(user) if user.role in CLIENT_ROLES else None
+        if user.role in CLIENT_ROLES and not client_scope:
+            return _json_forbidden()
+        if user.role in ADMIN_ROLES and not _is_pro(user):
+            return _json_forbidden()
+        if not _payroll_enabled(user, client_scope):
+            return _payroll_required_response()
+
+        raw_site_id = request.form.get("site_id") or request.args.get("site_id")
+        site = _payroll_selected_project(user, raw_site_id)
+        if not site:
+            return jsonify(ok=False, message="Pilih Project terlebih dahulu."), 400
+        raw_period = request.form.get("period") or request.args.get("period")
+        period_key = _normalize_period_input(raw_period) or _today_key()[:7]
+        period = _payroll_project_period(user, period_key, selected_site=site)
+        uploaded = request.files.get("file")
+        if not uploaded or not uploaded.filename:
+            return jsonify(ok=False, message="Pilih file XLSX terlebih dahulu."), 400
+        if not str(uploaded.filename).lower().endswith(".xlsx"):
+            return jsonify(ok=False, message="Format file harus .xlsx."), 400
+
+        tenant_id = _resolve_tenant_id_for_user(user)
+        conn = _db_connect()
+        try:
+            current_rows = get_project_deduction_matrix(
+                conn,
+                tenant_id=tenant_id,
+                site_id=site["id"],
+                period=period_key,
+                period_start=period["period_start"],
+                period_end=period["period_end"],
+            )
+        finally:
+            conn.close()
+
+        by_emp_id = {int(r["employee_id"]): r for r in current_rows}
+        try:
+            parsed_rows = parse_project_deduction_xlsx(
+                uploaded.read(),
+                valid_employee_ids=set(by_emp_id.keys()),
+            )
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc)), 400
+
+        updated_profiles = 0
+        updated_drafts = 0
+        approved_skipped = 0
+        draft_needs_regenerate = 0
+
+        for item in parsed_rows:
+            emp_id = int(item["employee_id"])
+            emp_meta = by_emp_id[emp_id]
+            email = str(emp_meta.get("email") or "").strip().lower()
+            if not email:
+                continue
+
+            existing_profile = _get_payroll_profile_for_employee(email) or {}
+            merged_deductions = dict(existing_profile.get("deductions") or {})
+            for key in DEDUCTION_FIELD_KEYS:
+                val = float(item.get(key) or 0)
+                if val > 0:
+                    merged_deductions[key] = val
+                else:
+                    merged_deductions.pop(key, None)
+
+            _upsert_payroll_profile_for_employee(
+                email,
+                deductions=merged_deductions,
+                potongan_lain=_payroll_component_total(merged_deductions),
+            )
+            updated_profiles += 1
+
+            conn = _db_connect()
+            try:
+                pay_row = conn.execute(
+                    """
+                    SELECT id, status, tunjangan, allowance_json, deduction_json, breakdown_json
+                    FROM payroll
+                    WHERE employee_id = ? AND period = ? AND (site_id = ? OR site_id IS NULL)
+                    ORDER BY id DESC LIMIT 1
+                    """,
+                    (emp_id, period_key, site["id"]),
+                ).fetchone()
+            finally:
+                conn.close()
+
+            if pay_row:
+                pay_status = str(pay_row["status"] or "").lower()
+                if pay_status == "approved":
+                    approved_skipped += 1
+                elif pay_status == "draft":
+                    allowance_items = loads_breakdown(pay_row["allowance_json"])
+                    bdown = loads_breakdown(pay_row["breakdown_json"])
+                    b_allow = (bdown.get("allowances") or {}).get("items") or {}
+                    adj = bdown.get("adjustment") if isinstance(bdown.get("adjustment"), dict) else {}
+                    calc_cfg = ((bdown.get("calculation_inputs") or {}).get("config") or {})
+                    existing_tunjangan = float(
+                        adj.get("tunjangan")
+                        if "tunjangan" in adj
+                        else calc_cfg.get("tunjangan")
+                        if "tunjangan" in calc_cfg
+                        else allowance_items.get("period_adjustment")
+                        or 0
+                    )
+                    existing_fix_ot = (
+                        float(adj["fix_ot"])
+                        if "fix_ot" in adj and adj["fix_ot"] is not None
+                        else float(allowance_items["fix_ot"])
+                        if "fix_ot" in allowance_items and allowance_items["fix_ot"] is not None
+                        else float(b_allow["fix_ot"])
+                        if "fix_ot" in b_allow and b_allow["fix_ot"] is not None
+                        else None
+                    )
+                    existing_medical = float(
+                        adj.get("medical_claim")
+                        if "medical_claim" in adj
+                        else allowance_items.get("medical_claim")
+                        if "medical_claim" in allowance_items
+                        else b_allow.get("medical_claim")
+                        or 0
+                    )
+                    existing_potongan_thr = float(
+                        adj.get("potongan_thr")
+                        if "potongan_thr" in adj
+                        else loads_breakdown(pay_row["deduction_json"]).get("potongan_thr")
+                        or 0
+                    )
+                    existing_less_salary = float(
+                        adj.get("less_salary")
+                        if "less_salary" in adj
+                        else allowance_items.get("less_salary")
+                        or b_allow.get("less_salary")
+                        or 0
+                    )
+                    try:
+                        _update_payroll_adjustments(
+                            int(pay_row["id"]),
+                            float(item["potongan_lain"]),
+                            existing_tunjangan,
+                            loan=float(item["loan"]),
+                            loan_office=float(item["loan_office"]),
+                            wagely=float(item["wagely"]),
+                            gajiku=float(item["gajiku"]),
+                            potongan_thr=existing_potongan_thr,
+                            less_salary=existing_less_salary,
+                            fix_ot=existing_fix_ot,
+                            medical_claim=existing_medical,
+                        )
+                        updated_drafts += 1
+                    except ValueError:
+                        draft_needs_regenerate += 1
+
+        conn = _db_connect()
+        try:
+            refreshed_rows = get_project_deduction_matrix(
+                conn,
+                tenant_id=tenant_id,
+                site_id=site["id"],
+                period=period_key,
+                period_start=period["period_start"],
+                period_end=period["period_end"],
+            )
+        finally:
+            conn.close()
+
+        _log_audit_event(
+            entity_type="payroll_project_deductions",
+            entity_id=site["id"],
+            action="IMPORT_XLSX",
+            actor=user,
+            summary=f"Imported 5-field deductions from XLSX for site {site['id']} period {period_key}.",
+            details={
+                "site_id": site["id"],
+                "period": period_key,
+                "updated_profiles": updated_profiles,
+                "updated_drafts": updated_drafts,
+                "approved_skipped": approved_skipped,
+                "draft_needs_regenerate": draft_needs_regenerate,
+            },
+        )
+        return jsonify(
+            ok=True,
+            message=(
+                f"Import berhasil: {updated_profiles} profil karyawan diperbarui"
+                + (f", {updated_drafts} slip draft diperbarui" if updated_drafts else "")
+                + (f", {approved_skipped} slip approved dilewati" if approved_skipped else "")
+                + "."
+            ),
+            data={
+                "site_id": site["id"],
+                "period": period_key,
+                "updated_profiles": updated_profiles,
+                "updated_drafts": updated_drafts,
+                "approved_skipped": approved_skipped,
+                "draft_needs_regenerate": draft_needs_regenerate,
+                "rows": refreshed_rows,
+            },
+        ), 200
+
     @app.get("/api/payroll/reference/minimum-wages")
     def payroll_reference_minimum_wages():
         """Read standard 2026 Indonesian provincial minimum wages (UMP)."""
@@ -12358,12 +12683,14 @@ def create_app() -> Flask:
             loan_office = float(data.get("loan_office") or data.get("pinjaman_office") or 0)
             wagely = float(data.get("wagely") or data.get("loan_wagely") or 0)
             gajiku = float(data.get("gajiku") or data.get("loan_gajiku") or 0)
+            potongan_thr = float(data.get("potongan_thr") or data.get("thr_deduction") or 0)
+            less_salary = float(data.get("less_salary") or 0)
             tunjangan = float(data.get("tunjangan", 0) or 0)
             fix_ot = float(data["fix_ot"]) if ("fix_ot" in data and data["fix_ot"] is not None) else None
             medical_claim = float(data.get("medical_claim", 0) or 0)
         except (TypeError, ValueError):
             return jsonify(ok=False, message="Nominal update payroll tidak valid."), 400
-        check_vals = [potongan_lain, tunjangan, loan, loan_office, wagely, gajiku, medical_claim]
+        check_vals = [potongan_lain, tunjangan, loan, loan_office, wagely, gajiku, potongan_thr, less_salary, medical_claim]
         if fix_ot is not None:
             check_vals.append(fix_ot)
         if not all(math.isfinite(v) and v >= 0 for v in check_vals):
@@ -12391,6 +12718,8 @@ def create_app() -> Flask:
                 loan_office=loan_office,
                 wagely=wagely,
                 gajiku=gajiku,
+                potongan_thr=potongan_thr,
+                less_salary=less_salary,
                 fix_ot=fix_ot,
                 medical_claim=medical_claim,
             )
@@ -78468,19 +78797,23 @@ def _payroll_record_payload(record: dict | None) -> dict | None:
             payload["fix_ot"] = allowance_items["fix_ot"]
         if "medical_claim" in allowance_items:
             payload["medical_claim"] = allowance_items["medical_claim"]
+        if "less_salary" in allowance_items:
+            payload["less_salary"] = allowance_items["less_salary"]
     b_allowances = (breakdown.get("allowances") or {}).get("items") or {}
     if payload.get("fix_ot") is None and "fix_ot" in b_allowances:
         payload["fix_ot"] = b_allowances["fix_ot"]
     if payload.get("medical_claim") is None and "medical_claim" in b_allowances:
         payload["medical_claim"] = b_allowances["medical_claim"]
+    if payload.get("less_salary") is None and "less_salary" in b_allowances:
+        payload["less_salary"] = b_allowances["less_salary"]
     deduction_items = loads_breakdown(payload.get("deduction_json"))
     if deduction_items:
         payload["deductions"] = deduction_items
-        for d_key in ("loan", "loan_office", "wagely", "gajiku"):
+        for d_key in ("loan", "loan_office", "wagely", "gajiku", "potongan_thr"):
             if d_key in deduction_items:
                 payload[d_key] = deduction_items[d_key]
     b_deductions = ((breakdown.get("deductions") or {}).get("custom") or {}).get("items") or {}
-    for d_key in ("loan_office", "wagely", "gajiku"):
+    for d_key in ("loan_office", "wagely", "gajiku", "potongan_thr"):
         if payload.get(d_key) is None and d_key in b_deductions:
             payload[d_key] = b_deductions[d_key]
     b_overtime = (breakdown.get("overtime") if isinstance(breakdown, dict) else {}) or {}
@@ -79103,6 +79436,8 @@ def _update_payroll_adjustments(
     loan_office: float = 0.0,
     wagely: float = 0.0,
     gajiku: float = 0.0,
+    potongan_thr: float = 0.0,
+    less_salary: float = 0.0,
     fix_ot: float | None = None,
     medical_claim: float = 0.0,
 ) -> dict | None:
@@ -79123,6 +79458,8 @@ def _update_payroll_adjustments(
             loan_office=loan_office,
             wagely=wagely,
             gajiku=gajiku,
+            potongan_thr=potongan_thr,
+            less_salary=less_salary,
             fix_ot=fix_ot,
             medical_claim=medical_claim,
         )
@@ -79135,9 +79472,16 @@ def _update_payroll_adjustments(
             current_deductions["wagely"] = wagely
         if gajiku > 0 or "gajiku" in current_deductions:
             current_deductions["gajiku"] = gajiku
+        if potongan_thr > 0 or "potongan_thr" in current_deductions:
+            current_deductions["potongan_thr"] = potongan_thr
+        current_deductions.pop("thr", None)
         current_deductions["period_adjustment"] = potongan_lain
 
         current_allowances = loads_breakdown(record["allowance_json"]) or {}
+        if less_salary > 0:
+            current_allowances["less_salary"] = less_salary
+        elif "less_salary" in current_allowances and less_salary == 0:
+            current_allowances.pop("less_salary", None)
         if fix_ot is not None:
             if fix_ot > 0:
                 current_allowances["fix_ot"] = fix_ot
