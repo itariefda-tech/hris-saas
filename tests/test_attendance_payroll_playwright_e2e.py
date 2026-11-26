@@ -257,9 +257,9 @@ def test_canonical_attendance_to_payroll_browser_flow_persists_and_revalidates_a
             assert page.locator('[data-tso-period-action="lock"]').count() == 0
 
             page.goto(f"{base_url}/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period={seeded['period']}", wait_until="networkidle")
-            page.locator('[data-pd-setup-scope="employee"]').check()
-            page.locator(f'#pdScopeEmployeeSelect option[value="{seeded["employee_id"]}"]').wait_for(state="attached")
-            page.locator('#pdScopeEmployeeSelect').select_option(str(seeded['employee_id']))
+            page.locator('[data-pd-setup-scope="bulk"]').check()
+            page.locator(f'.pd-employee-bulk-checkbox[value="{seeded["employee_id"]}"]').wait_for(state="attached")
+            page.locator(f'.pd-employee-bulk-checkbox[value="{seeded["employee_id"]}"]').check()
             page.locator('#salaryBase:enabled').wait_for()
             page.locator("#salaryBase").fill("5000000")
             with page.expect_response(lambda response: "/api/payroll/generate?" in response.url) as payroll_response:

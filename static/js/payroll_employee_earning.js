@@ -74,16 +74,38 @@
     if (status) status.hidden = detail.scope !== 'employee' || detail.mode === 'bulk';
     if (detail.scope !== 'employee') return;
     fields.forEach(({id}) => { const input = form.querySelector('#' + id); if (input) input.closest('[data-compensation-draft-field]').hidden = false; });
+    const bulkPersonalOnlyIds = new Set([
+      'payrollBaseCompensationEmployee',
+      'payrollDailyAllowanceEmployee',
+      'payrollTransportEmployee',
+      'payrollOtherEmployee',
+      'payrollThrEmployee',
+      'payrollLessSalaryEmployee',
+      'payrollOvertimeDutyRateEmployee',
+    ]);
     if (detail.mode === 'bulk') {
-      const lessSalary = form.querySelector('#payrollLessSalaryEmployee');
-      if (lessSalary) {
-        lessSalary.disabled = true;
-        lessSalary.value = '';
-        lessSalary.classList.add('pd-input-personal-disabled');
-        lessSalary.placeholder = 'Nilai ditampilkan atau diinput pilih Employee personal';
-      }
+      fields.forEach(({id}) => {
+        const input = form.querySelector('#' + id);
+        if (input && bulkPersonalOnlyIds.has(id)) {
+          input.disabled = true;
+          input.value = '';
+          input.classList.add('pd-input-personal-disabled');
+          input.dataset.originalPlaceholder = input.dataset.originalPlaceholder ?? input.placeholder;
+          input.placeholder = 'Pilih tepat 1 Employee untuk melihat atau menginput field ini';
+        }
+      });
+      if (baseTemplateButton) baseTemplateButton.disabled = true;
       return;
     }
+    fields.forEach(({id}) => {
+      const input = form.querySelector('#' + id);
+      if (input) {
+        input.classList.remove('pd-input-personal-disabled');
+        if (input.dataset.originalPlaceholder !== undefined) {
+          input.placeholder = input.dataset.originalPlaceholder;
+        }
+      }
+    });
     if (!context.employeeId || !siteId || !/^\d{4}-(0[1-9]|1[0-2])$/.test(context.period)) {
       setStatus('Pilih Employee dan periode terlebih dahulu.');
       setBusy(false);

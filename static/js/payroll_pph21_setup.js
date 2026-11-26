@@ -8,10 +8,18 @@
     monthly: {noncash_taxable:'Natura/premi kena pajak lain · bukan tunai',cash_exempt:'Bagian earning tunai Payroll yang dikecualikan · wajib dasar hukum',pension_extra:'Iuran pensiun memenuhi syarat selain JHT/JP otomatis',religious_donation:'Zakat/sumbangan wajib melalui pemberi kerja',same_month_gross:'Bruto pembayaran sebelumnya dalam masa yang sama',same_month_tax:'PPh21 sudah dipotong dalam masa yang sama',same_month_pension:'Iuran pensiun/JHT/JP pembayaran sebelumnya dalam masa yang sama',same_month_donation:'Zakat pembayaran sebelumnya dalam masa yang sama'},
     annual: {ytd_gross:'Bruto kumulatif sebelum masa ini · termasuk tunjangan pajak/premi/natura',ytd_pension:'Iuran pensiun/JHT/JP kumulatif sebelum masa ini',ytd_donation:'Zakat wajib melalui pemberi kerja kumulatif sebelum masa ini',ytd_tax:'PPh21 telah dipotong sebelum masa ini · tanpa DTP'}
   };
+  const PERSONAL_CUMULATIVE_KEYS = new Set([
+    'same_month_gross', 'same_month_tax', 'same_month_pension', 'same_month_donation',
+    'ytd_gross', 'ytd_pension', 'ytd_donation', 'ytd_tax',
+  ]);
+  const PERSONAL_PPH21_MSG = 'Pilih tepat 1 Employee untuk melihat atau menginput field ini';
+
   Object.entries(amounts).forEach(([group,items]) => {
     const grid=root.querySelector(group==='monthly'?'#pdTaxMonthlyAmounts':'#pdTaxAnnualAmounts');
     Object.entries(items).forEach(([key,text]) => {
-      const row=node('div');row.className='form-row';const label=node('label',`${text} (Rp)`);label.className='label';label.htmlFor=`pdTax_${key}`;
+      const row=node('div');row.className='form-row';
+      if (PERSONAL_CUMULATIVE_KEYS.has(key)) row.dataset.personalField = 'true';
+      const label=node('label',`${text} (Rp)`);label.className='label';label.htmlFor=`pdTax_${key}`;
       const input=node('input');Object.assign(input,{id:`pdTax_${key}`,type:'number',min:'0',max:'1000000000000000',step:'0.01',value:'0',className:'input',placeholder:'Optional · kosong = Rp0 (nihil)'});input.dataset.pphField=key;
       row.append(label,input);grid.append(row);
     });
@@ -191,24 +199,28 @@
 
       const dailyInput = root.querySelector('#pdTaxDaily');
       const dailyHint = root.querySelector('#pdTaxDailyHint');
-      const personalMsg = 'Nilai ditampilkan atau diinput pilih Employee personal';
+      const ytdRefInput = root.querySelector('#pdTaxYtdRef');
+      const personalMsg = PERSONAL_PPH21_MSG;
+      const cumulativeInputs = [...PERSONAL_CUMULATIVE_KEYS].map(k => root.querySelector(`#pdTax_${k}`)).filter(Boolean);
 
       if (isBulk) {
-        if (taxFinanceEl) taxFinanceEl.textContent = 'Mode Bulk: Status PTKP masing-masing Employee dipertahankan otomatis sesuai data profil/histori master data.';
+        if (taxFinanceEl) taxFinanceEl.textContent = 'Mode Bulk: Status PTKP & saldo kumulatif masing-masing Employee dipertahankan otomatis sesuai data profil/riwayat.';
         if (link) link.hidden = true;
         if (copyFinanceBtn) copyFinanceBtn.hidden = true;
         if (ptkpInput) {
           ptkpInput.value = 'Sesuai PTKP masing-masing Employee (Otomatis)';
           ptkpInput.readOnly = true;
+          ptkpInput.disabled = true;
+          ptkpInput.classList.add('pd-input-personal-disabled');
         }
         if (taxCategory) taxCategory.textContent = 'TER mengikuti PTKP masing-masing Employee';
-        if (dailyInput) {
-          dailyInput.disabled = true;
-          dailyInput.value = '';
-          dailyInput.classList.add('pd-input-personal-disabled');
-          dailyInput.dataset.originalPlaceholder = dailyInput.dataset.originalPlaceholder || dailyInput.placeholder;
-          dailyInput.placeholder = personalMsg;
-        }
+        [dailyInput, ytdRefInput, ...cumulativeInputs].filter(Boolean).forEach(inp => {
+          inp.disabled = true;
+          inp.value = '';
+          inp.classList.add('pd-input-personal-disabled');
+          inp.dataset.originalPlaceholder = inp.dataset.originalPlaceholder ?? inp.placeholder;
+          inp.placeholder = personalMsg;
+        });
         if (dailyHint) {
           dailyHint.dataset.originalText = dailyHint.dataset.originalText || dailyHint.textContent;
           dailyHint.textContent = personalMsg;
@@ -220,12 +232,18 @@
         if (copyFinanceBtn) copyFinanceBtn.hidden = false;
         if (data.employee_finance_url && link) link.href=data.employee_finance_url;
         else if (link) link.removeAttribute('href');
-        if (dailyInput) {
-          dailyInput.classList.remove('pd-input-personal-disabled');
-          if (dailyInput.dataset.originalPlaceholder !== undefined) {
-            dailyInput.placeholder = dailyInput.dataset.originalPlaceholder;
-          }
+        if (ptkpInput) {
+          ptkpInput.readOnly = false;
+          ptkpInput.disabled = !canSave;
+          ptkpInput.classList.remove('pd-input-personal-disabled');
         }
+        [dailyInput, ytdRefInput, ...cumulativeInputs].filter(Boolean).forEach(inp => {
+          inp.disabled = !canSave;
+          inp.classList.remove('pd-input-personal-disabled');
+          if (inp.dataset.originalPlaceholder !== undefined) {
+            inp.placeholder = inp.dataset.originalPlaceholder;
+          }
+        });
         if (dailyHint && dailyHint.dataset.originalText) {
           dailyHint.textContent = dailyHint.dataset.originalText;
           dailyHint.classList.remove('pd-personal-hint-active');
@@ -256,11 +274,19 @@
       if (currentTarget?.mode === 'bulk' || (readFields.ptkp && (readFields.ptkp.includes('Otomatis') || readFields.ptkp.includes('Employee')))) {
         readFields.ptkp = 'AUTO';
       }
+      if (currentTarget?.mode === 'bulk') {
+        PERSONAL_CUMULATIVE_KEYS.forEach(k => { readFields[k] = '0'; });
+        readFields.ytd_reference = '';
+      }
       return {...view.policy,...readFields,employer_reference:employer.value.trim(),daily_payments:daily?daily.split(/\r?\n/).filter(s=>s.trim()).map(line=>{const pair=line.split(';');return {gross:pair.length===2?pair[0].trim():'INVALID',days:pair[1]?.trim()||''};}):[]};
     },
     setBusy(busy) {
       root.querySelectorAll('input,select,textarea,#pdTaxCopyFinance').forEach(el=>{
-        if (currentTarget?.mode === 'bulk' && (el.id === 'pdTaxDaily' || el.id === 'pdTaxPtkp' || el.id === 'pdTaxCopyFinance')) {
+        const isBulkPersonalEl = currentTarget?.mode === 'bulk' && (
+          el.id === 'pdTaxDaily' || el.id === 'pdTaxPtkp' || el.id === 'pdTaxCopyFinance' ||
+          el.id === 'pdTaxYtdRef' || PERSONAL_CUMULATIVE_KEYS.has(el.dataset?.pphField)
+        );
+        if (isBulkPersonalEl) {
           el.disabled = true;
         } else {
           el.disabled=busy||!canSave;

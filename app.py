@@ -12379,6 +12379,150 @@ def create_app() -> Flask:
             )
         return jsonify(ok=True, message="Profile payroll disimpan.", data=profile or {}), 200
 
+    @app.route("/api/payroll/profile/bulk", methods=["POST"])
+    def payroll_profile_bulk():
+        """Bulk upsert shared Payroll profile fields for selected Employees without overwriting personal-only fields."""
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        denied = _require_payroll_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES | {"client_admin"},
+            module_key=MODULE_PAYROLL,
+            permission_keys="manage_payroll",
+        )
+        if denied:
+            return denied
+        if user.role in ADMIN_ROLES:
+            if not _is_pro(user):
+                return _json_forbidden()
+            client_scope = None
+            site_scope = None
+        elif user.role == "client_admin":
+            client_scope = _client_user_client_id(user)
+            site_scope = _client_user_site_id(user)
+            if not client_scope or not site_scope:
+                return _json_forbidden()
+        else:
+            return _json_forbidden()
+        if not _payroll_enabled(user, client_scope if user.role == "client_admin" else None):
+            return _payroll_required_response()
+
+        source = _get_json()
+        raw_ids = source.get("employee_ids")
+        if not isinstance(raw_ids, list) or not raw_ids:
+            return jsonify(ok=False, message="Pilih minimal satu Employee untuk simpan massal."), 422
+        clean_ids = []
+        for raw_id in raw_ids:
+            try:
+                val = int(raw_id)
+                if val > 0 and val not in clean_ids:
+                    clean_ids.append(val)
+            except (TypeError, ValueError):
+                return jsonify(ok=False, message="Daftar employee_ids tidak valid."), 422
+        if not clean_ids:
+            return jsonify(ok=False, message="Pilih minimal satu Employee untuk simpan massal."), 422
+
+        selected_project = _payroll_selected_project(user, source.get("site_id") or request.args.get("site_id"))
+        if not selected_project:
+            return jsonify(ok=False, message="Pilih Project terlebih dahulu."), 422
+        if user.role == "client_admin" and int(selected_project["id"]) != int(site_scope):
+            return _json_forbidden()
+
+        period = _normalize_period_input(source.get("period"))
+        salary_base = None
+        if source.get("salary_base") not in (None, ""):
+            try:
+                salary_base = float(source.get("salary_base"))
+            except (TypeError, ValueError):
+                return jsonify(ok=False, message="Nominal Base Salary tidak valid."), 400
+            if not math.isfinite(salary_base) or salary_base <= 0:
+                return jsonify(ok=False, message="Nominal Base Salary harus > 0."), 400
+
+        optional_non_neg = {}
+        for field_key in ("potongan_telat_rate", "potongan_absen_rate", "overtime_rate", "thr_base_multiplier"):
+            if source.get(field_key) not in (None, ""):
+                try:
+                    val = float(source.get(field_key))
+                except (TypeError, ValueError):
+                    return jsonify(ok=False, message=f"Nominal {field_key} tidak valid."), 400
+                if not math.isfinite(val) or val < 0:
+                    return jsonify(ok=False, message=f"Nominal {field_key} tidak boleh negatif."), 400
+                optional_non_neg[field_key] = val
+
+        try:
+            shared_allowances = _payroll_component_payload(
+                source.get("allowances"),
+                {"jabatan", "shift_allowance", "fix_ot"},
+            )
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc)), 400
+
+        if salary_base is None and not optional_non_neg and not shared_allowances:
+            return jsonify(ok=False, message="Isi minimal satu komponen profil untuk disimpan massal."), 400
+
+        tenant_id = _resolve_tenant_id_for_user(user)
+        conn = _db_connect()
+        try:
+            placeholders = ",".join("?" for _ in clean_ids)
+            emp_rows = conn.execute(
+                f"SELECT id, email, tenant_id FROM employees WHERE id IN ({placeholders}) AND tenant_id = ?",
+                (*clean_ids, tenant_id),
+            ).fetchall()
+        finally:
+            conn.close()
+        emp_by_id = {int(r["id"]): dict(r) for r in emp_rows}
+        if len(emp_by_id) != len(clean_ids):
+            return _json_forbidden()
+
+        target_emails = []
+        for eid in clean_ids:
+            emp_email = str(emp_by_id[eid].get("email") or "").strip().lower()
+            if not emp_email or not _payroll_employee_access_allowed(user, emp_email):
+                return _json_forbidden()
+            _payroll_require_project_employee(user, selected_project, emp_email, period)
+            if client_scope is not None and not _employee_email_in_payroll_scope(
+                emp_email, client_id=client_scope, site_id=site_scope,
+            ):
+                return _json_forbidden()
+            target_emails.append(emp_email)
+
+        saved_count = 0
+        for emp_email in target_emails:
+            existing = _get_payroll_profile_for_employee(emp_email) or {}
+            merged_allowances = dict(existing.get("allowances") or {})
+            if shared_allowances:
+                merged_allowances.update(shared_allowances)
+            _upsert_payroll_profile_for_employee(
+                emp_email,
+                salary_base=salary_base,
+                potongan_telat_rate=optional_non_neg.get("potongan_telat_rate"),
+                potongan_absen_rate=optional_non_neg.get("potongan_absen_rate"),
+                overtime_rate=optional_non_neg.get("overtime_rate"),
+                thr_base_multiplier=optional_non_neg.get("thr_base_multiplier"),
+                allowances=merged_allowances if shared_allowances else None,
+            )
+            saved_count += 1
+
+        _log_audit_event(
+            entity_type="payroll_profile_bulk",
+            entity_id=int(selected_project["id"]),
+            action="BULK_UPSERT",
+            actor=user,
+            summary=f"Bulk payroll profile saved for {saved_count} employees.",
+            details={
+                "site_id": int(selected_project["id"]),
+                "period": period,
+                "employee_ids": clean_ids,
+                "saved_count": saved_count,
+            },
+        )
+        return jsonify(
+            ok=True,
+            message=f"Profil payroll massal berhasil disimpan untuk {saved_count} Employee.",
+            data={"saved_count": saved_count, "employee_ids": clean_ids},
+        ), 200
+
     @app.route("/api/payroll/latest-input", methods=["GET"])
     def payroll_latest_input():
         user = _current_user()
@@ -78859,9 +79003,16 @@ def _payroll_record_payload(record: dict | None) -> dict | None:
         or "TK0"
     )
     payload["employee_ter_category"] = tax_info.get("category") or None
+    bpjs_payload = loads_breakdown(payload.get("bpjs_json"))
     bpjs_min_wage = (
         ((breakdown.get("calculation_inputs") or {}).get("config") or {}).get("official_bpjs_policy", {}).get("minimum_wage")
         if isinstance(breakdown, dict) else None
+    ) or (
+        ((breakdown.get("bpjs") or {}).get("policy_snapshot") or {}).get("minimum_wage")
+        if isinstance(breakdown, dict) else None
+    ) or (
+        ((bpjs_payload.get("policy_snapshot") or {}).get("minimum_wage"))
+        if isinstance(bpjs_payload, dict) else None
     )
     if bpjs_min_wage not in (None, "", 0, "0"):
         try:

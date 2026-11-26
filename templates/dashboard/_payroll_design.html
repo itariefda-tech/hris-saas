@@ -88,14 +88,6 @@
 
             </label>
 
-            <label class="pd-setup-scope__option pd-segmented-option">
-
-              <input type="radio" name="pd_setup_scope" value="employee" data-pd-setup-scope="employee" data-pd-setup-scope-alias="personal" {% if not payroll_selected_project %}disabled{% endif %}>
-
-              <span>Personal</span>
-
-            </label>
-
           </div>
 
         </fieldset>
@@ -207,17 +199,21 @@
 
       <div id="pdEmployeeScopePanel" data-pd-scope-panel="employee" hidden>
 
-        <!-- 1. DEDICATED PANEL KONTEN: SCOPE BULK EMPLOYEE -->
-        <div class="pd-bulk-employee-wrap" id="pdBulkEmployeeScopeCard" style="margin-bottom:16px;" hidden>
-          <!-- Konten Checklist Karyawan Bulk (Panel Khusus) -->
+        <!-- WADAH TUNGGAL: BULK EMPLOYEE (1 = Mode Personal Lengkap, >1 = Mode Bulk Massal) -->
+        <div class="pd-bulk-employee-wrap" id="pdBulkEmployeeScopeCard" style="margin-bottom:16px;">
           <div class="pd-employee-bulk-container" id="pdEmployeeBulkContainer">
-            <div class="pd-employee-bulk-head" style="padding:10px 16px;border-radius:12px 12px 0 0;background:color-mix(in srgb, var(--panel) 75%, var(--border));border:1px solid var(--border);border-bottom:0;display:flex;align-items:center;justify-content:space-between;gap:12px;">
-              <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:750;cursor:pointer;margin:0;">
-                <input type="checkbox" id="pdEmployeeBulkSelectAll" style="width:17px;height:17px;margin:0;accent-color:var(--accent);">
-                <span>Pilih Semua Karyawan</span>
-              </label>
-              <div style="display:flex;align-items:center;gap:10px;">
+            <div class="pd-employee-bulk-head" style="padding:10px 16px;border-radius:12px 12px 0 0;background:color-mix(in srgb, var(--panel) 75%, var(--border));border:1px solid var(--border);border-bottom:0;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+              <div style="display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:750;cursor:pointer;margin:0;">
+                  <input type="checkbox" id="pdEmployeeBulkSelectAll" style="width:17px;height:17px;margin:0;accent-color:var(--accent);">
+                  <span>Pilih Semua Karyawan</span>
+                </label>
+                <button type="button" class="btn secondary sm" id="pdEmployeeBulkReset" style="height:28px;padding:0 10px;font-size:11.5px;border-radius:7px;" hidden>Reset</button>
+              </div>
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <span id="pdEmployeePtkpBadge" class="exec-badge-pill exec-badge-pill--blue" style="font-size:11.5px;font-weight:700;display:none;"></span>
                 <span class="pd-employee-bulk-count" id="pdEmployeeBulkCount" aria-live="polite" style="font-size:12.5px;font-weight:750;color:var(--accent);">0 dipilih</span>
+                <button type="button" class="btn secondary sm" id="pdScopeEmployeeRetry" hidden style="height:30px;padding:0 10px;font-size:12px;">Muat ulang daftar Employee</button>
                 <input type="text" class="input sm" id="pdEmployeeBulkSearch" placeholder="Cari nama / jabatan / PTKP..." style="height:32px;font-size:12px;width:215px;border-radius:8px;padding:4px 8px;">
               </div>
             </div>
@@ -227,34 +223,15 @@
             <div class="pd-employee-bulk-empty" id="pdEmployeeBulkEmpty" hidden style="padding:14px;color:var(--muted);text-align:center;font-size:13px;">Tidak ada Employee yang tersedia pada periode ini.</div>
           </div>
 
-          <div style="margin-top:12px;padding:10px 14px;border-radius:10px;background:color-mix(in srgb, var(--accent) 8%, var(--panel));border:1px solid color-mix(in srgb, var(--accent) 25%, var(--border));font-size:12px;color:var(--text);display:flex;align-items:center;gap:8px;">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--accent);flex-shrink:0;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-            <span><strong>Panduan Bulk:</strong> Form di bawah berfungsi sebagai template massal. Setelah data diisi, klik <strong>"Simpan Setup Massal"</strong> untuk menanamkan konfigurasi ke seluruh karyawan yang dicentang.</span>
-          </div>
-        </div>
-
-        <!-- 2. DEDICATED PANEL KONTEN: SCOPE PERSONAL EMPLOYEE -->
-        <div class="pd-personal-employee-wrap" id="pdPersonalEmployeeScopeCard" style="margin-bottom:16px;">
-          <div class="pd-employee-scope-controls" id="pdEmployeeSingleContainer">
-            <div class="form-row pd-employee-select-row">
-              <div class="pd-form-label-row">
-                <label class="label" for="pdScopeEmployeeSelect">Employee <span class="required-mark" aria-hidden="true">*</span></label>
-                <button type="button" class="pd-field-info-btn" data-pd-field-info="scope_employee" title="Penjelasan Scope Employee" aria-label="Penjelasan Scope Employee">!</button>
-              </div>
-              <div class="pd-employee-select-wrapper" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                <select class="input" id="pdScopeEmployeeSelect" style="flex:1;min-width:240px;" {% if not payroll_selected_project %}disabled{% endif %}>
-                  <option value="">Pilih Employee</option>
-                </select>
-                <span id="pdEmployeePtkpBadge" class="exec-badge-pill exec-badge-pill--blue" style="font-size:12px;font-weight:700;display:none;"></span>
-                <button type="button" class="btn secondary" id="pdScopeEmployeeRetry" hidden>Muat ulang daftar Employee</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Inline Callout Kesiapan Generate untuk Employee Terpilih -->
+          <!-- Inline Callout Kesiapan Generate (muncul saat tepat 1 Employee dipilih) -->
           <div id="pdEmployeeScopeReadinessCallout" style="display:none; margin:14px 0 0; border-radius:12px; padding:14px 18px; border:1px solid var(--border);" role="status" aria-live="polite"></div>
 
-          <p id="pdScopeEmployeeStatus" class="field-hint" style="margin-top:10px;" role="status" aria-live="polite">{% if payroll_selected_project %}Pilih Employee untuk melihat rekap Attendance.{% else %}Pilih Project pada filter di atas terlebih dahulu.{% endif %}</p>
+          <div id="pdEmployeeScopeModeBanner" style="margin-top:12px;padding:10px 14px;border-radius:10px;background:color-mix(in srgb, var(--accent) 8%, var(--panel));border:1px solid color-mix(in srgb, var(--accent) 25%, var(--border));font-size:12px;color:var(--text);display:flex;align-items:center;gap:8px;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--accent);flex-shrink:0;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+            <span id="pdEmployeeScopeModeText"><strong>Panduan Scope:</strong> Pilih <strong>1 Employee</strong> untuk konfigurasi <strong>Personal</strong> lengkap (PTKP, keluarga BPJS, potongan individu, Less Salary, &amp; rekap Attendance), atau pilih <strong>&gt; 1 Employee</strong> untuk konfigurasi <strong>Bulk Massal</strong> (field personal otomatis dinonaktifkan).</span>
+          </div>
+
+          <p id="pdScopeEmployeeStatus" class="field-hint" style="margin-top:10px;" role="status" aria-live="polite">{% if payroll_selected_project %}Pilih 1 Employee untuk mode Personal atau beberapa Employee untuk mode Bulk.{% else %}Pilih Project pada filter di atas terlebih dahulu.{% endif %}</p>
         </div>
 
         <section class="gmi-panel exec-card pd-attendance-panel" id="pdScopeAttendancePanel" aria-labelledby="pdScopeAttendanceTitle" hidden>

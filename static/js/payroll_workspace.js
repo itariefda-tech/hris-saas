@@ -68,6 +68,7 @@
 
 
   let selectedProfileEmployeeEmail = '', selectedProfileEmployeeId = '';
+  let selectedProfileEmployeeIds = [];
   let earningSourceRequest = 0, earningSourceController;
 
 
@@ -124,6 +125,16 @@
       return;
 
 
+
+    }
+
+    if (selectedProfileEmployeeIds.length > 1) {
+
+      status.textContent = `Mode Bulk · ${selectedProfileEmployeeIds.length} Employee dipilih`;
+
+      status.dataset.state = 'idle';
+
+      return;
 
     }
 
@@ -210,8 +221,16 @@
 
 
     const isProjectScope = Boolean(document.querySelector('[data-pd-setup-scope="project"]')?.checked);
-
-
+    const isBulkMode = !isProjectScope && selectedProfileEmployeeIds.length > 1;
+    const PERSONAL_ONLY_COMP_IDS = new Set([
+      'payrollBaseCompensationEmployee',
+      'payrollDailyAllowanceEmployee',
+      'payrollTransportEmployee',
+      'payrollOtherEmployee',
+      'payrollThrEmployee',
+      'payrollLessSalaryEmployee',
+      'payrollOvertimeDutyRateEmployee',
+    ]);
 
     form.querySelectorAll('input, select, button').forEach(control => {
       if (control.id === 'btnOpenOvertimeAllowanceInfo' || control.classList.contains('pd-field-info-btn')) {
@@ -219,114 +238,63 @@
         return;
       }
 
-
-
       if (control.closest('[data-project-component], #pdProjectRatesCard, #pdProjectFixOtCard')) {
         control.disabled = isProjectScope ? (!payrollCanManage || profileBusy || document.getElementById('gmiDesign')?.dataset.projectCompCanSave !== 'true') : true;
         return;
       }
 
+      if (control.closest('[data-personal-field="true"]')) {
+        if (isProjectScope || isBulkMode) {
+          control.disabled = true;
+          return;
+        }
+      }
+
       if (control.closest('[data-compensation-draft-field]')) {
+        if (isProjectScope || (isBulkMode && PERSONAL_ONLY_COMP_IDS.has(control.id))) {
+          control.disabled = true;
+          return;
+        }
+        if (isBulkMode) {
+          control.disabled = !payrollCanManage || profileBusy;
+          return;
+        }
         const row = control.closest('[data-compensation-draft-field]');
         control.disabled = !payrollCanManage || row.dataset.compBusy === 'true' || control.dataset.compReadonly === 'true' || !selectedProfileEmployeeEmail;
         return;
       }
 
-
-
       if (isProjectScope) {
-
-
-
         if (control.id === 'salaryBase' || control.id === 'payrollFixOtEmployee' || control.id === 'payrollTaxStatus' || control.closest('[data-employee-component]')) {
-
-
-
           control.disabled = true;
-
-
-
           return;
-
-
-
         }
-
-
-
         if (control.id === 'btnGeneratePayroll') {
-
-
-
           control.disabled = true;
-
-
-
           control.title = 'Generate dilakukan pada Scope Employee';
-
-
-
           return;
-
-
-
         }
-
-
-
         control.disabled = !payrollCanManage || profileBusy;
-
-
-
+      } else if (isBulkMode) {
+        if (control.id === 'btnLoadSavedPayrollProfile' || control.id === 'btnGeneratePayroll') {
+          control.disabled = true;
+          return;
+        }
+        control.disabled = !payrollCanManage || profileBusy;
       } else {
-
-
-
         control.disabled = !payrollCanManage || profileBusy || !selectedProfileEmployeeEmail ||
-
-
-
           (control.id !== 'period' && !profileReady);
-
-
-
       }
-
-
-
     });
+
+    const salaryBaseEl = document.getElementById('salaryBase');
+    if (salaryBaseEl) {
+      salaryBaseEl.required = !isProjectScope && !isBulkMode && Boolean(selectedProfileEmployeeEmail);
+    }
 
 
 
     form.setAttribute('aria-busy', String(profileBusy));
-
-
-
-    function syncOvertimeRateInputMode() {
-      const modeEl = document.getElementById('payrollOvertimeRateMode');
-      const rateEl = document.getElementById('payrollOvertimeRate');
-      if (!modeEl || !rateEl) return;
-      const isPp35 = modeEl.value === 'PP35_1_173';
-      rateEl.readOnly = isPp35;
-      if (isPp35) {
-        const baseVal = Number(document.getElementById('salaryBase')?.value || 0);
-        let fixedAllow = 0;
-        document.querySelectorAll('[data-payroll-allowance]').forEach(el => {
-          const key = el.dataset.payrollAllowance;
-          if (['jabatan', 'tetap', 'title', 'tunjangan_jabatan'].includes(key)) {
-            fixedAllow += Number(el.value || 0);
-          }
-        });
-        const ppRate = baseVal > 0 ? Math.round((baseVal + fixedAllow) / 173) : 0;
-        rateEl.value = ppRate > 0 ? ppRate : '';
-      }
-    }
-
-    document.getElementById('payrollOvertimeRateMode')?.addEventListener('change', syncOvertimeRateInputMode);
-    document.getElementById('salaryBase')?.addEventListener('input', syncOvertimeRateInputMode);
-    document.querySelectorAll('[data-payroll-allowance="jabatan"], [data-payroll-allowance="tetap"]').forEach(el => {
-      el.addEventListener('input', syncOvertimeRateInputMode);
-    });
 
     const btnLoad = document.getElementById('btnLoadSavedPayrollProfile');
 
@@ -344,7 +312,7 @@
 
 
 
-    const isBulkScope = Boolean(document.querySelector('[data-pd-setup-scope="bulk"]')?.checked);
+    const isBulkScope = !isProjectScope && selectedProfileEmployeeIds.length > 1;
     const btnGenerate = document.getElementById('btnGeneratePayroll');
 
     if (btnGenerate) {
@@ -359,7 +327,7 @@
       if (isProjectScope) {
         btnSaveText.textContent = 'Simpan Profil Project';
       } else if (isBulkScope) {
-        btnSaveText.textContent = 'Simpan Konfigurasi Bulk';
+        btnSaveText.textContent = `Simpan Profil Massal (${selectedProfileEmployeeIds.length} Employee)`;
       } else {
         btnSaveText.textContent = 'Simpan Profil Employee';
       }
@@ -374,6 +342,32 @@
   }
 
 
+
+  function syncOvertimeRateInputMode() {
+    const modeEl = document.getElementById('payrollOvertimeRateMode');
+    const rateEl = document.getElementById('payrollOvertimeRate');
+    if (!modeEl || !rateEl) return;
+    const isPp35 = modeEl.value === 'PP35_1_173';
+    rateEl.readOnly = isPp35;
+    if (isPp35) {
+      const baseVal = Number(document.getElementById('salaryBase')?.value || 0);
+      let fixedAllow = 0;
+      document.querySelectorAll('[data-payroll-allowance]').forEach(el => {
+        const key = el.dataset.payrollAllowance;
+        if (['jabatan', 'tetap', 'title', 'tunjangan_jabatan'].includes(key)) {
+          fixedAllow += Number(el.value || 0);
+        }
+      });
+      const ppRate = baseVal > 0 ? Math.round((baseVal + fixedAllow) / 173) : 0;
+      rateEl.value = ppRate > 0 ? ppRate : '';
+    }
+  }
+
+  document.getElementById('payrollOvertimeRateMode')?.addEventListener('change', syncOvertimeRateInputMode);
+  document.getElementById('salaryBase')?.addEventListener('input', syncOvertimeRateInputMode);
+  document.querySelectorAll('[data-payroll-allowance="jabatan"], [data-payroll-allowance="tetap"]').forEach(el => {
+    el.addEventListener('input', syncOvertimeRateInputMode);
+  });
 
   // Initialize period options
 
@@ -621,8 +615,7 @@
     if (ptkpBadge) {
       let ptkp = profile.tax_status || '';
       if (!ptkp) {
-        const empSelect = document.getElementById('pdScopeEmployeeSelect');
-        const empId = empSelect ? empSelect.value : '';
+        const empId = selectedProfileEmployeeIds.length === 1 ? String(selectedProfileEmployeeIds[0]) : '';
         if (empId) {
           fetch(`/dashboard/admin/employees/${encodeURIComponent(empId)}/ptkp-history`)
             .then(r => r.ok ? r.json() : null)
@@ -1033,13 +1026,69 @@
 
     }
 
-    const isBulkScope = Boolean(document.querySelector('[data-pd-setup-scope="bulk"]')?.checked);
+    const isBulkScope = !isProjectScope && selectedProfileEmployeeIds.length > 1;
     if (isBulkScope) {
-      const policySaveBtn = document.getElementById('pdPolicySave');
-      if (policySaveBtn) {
-        policySaveBtn.click();
-      } else {
-        showAlert('Silakan simpan konfigurasi melalui tombol Simpan pada panel Kebijakan Payroll.', 'info');
+      if (profileBusy || !payrollCanManage) return;
+      const rawSalary = (document.getElementById('salaryBase')?.value || '').trim();
+      const rawLate = (document.getElementById('potonganTelat')?.value || '').trim();
+      const rawAbsent = (document.getElementById('potonganAbsen')?.value || '').trim();
+      const rawOtRate = (document.getElementById('payrollOvertimeRate')?.value || '').trim();
+      const rawThrMult = (document.getElementById('payrollThrMultiplier')?.value || '').trim();
+      const bulkPayload = {
+        employee_ids: selectedProfileEmployeeIds.map(Number),
+        ...(payrollSiteId ? { site_id: payrollSiteId, period: document.getElementById('period')?.value || '' } : {}),
+      };
+      if (rawSalary !== '') bulkPayload.salary_base = parseFloat(rawSalary);
+      if (rawLate !== '') bulkPayload.potongan_telat_rate = parseFloat(rawLate);
+      if (rawAbsent !== '') bulkPayload.potongan_absen_rate = parseFloat(rawAbsent);
+      if (rawOtRate !== '') bulkPayload.overtime_rate = parseFloat(rawOtRate);
+      if (rawThrMult !== '') bulkPayload.thr_base_multiplier = parseFloat(rawThrMult);
+
+      const sharedAllowances = {};
+      ['jabatan', 'shift_allowance', 'fix_ot'].forEach(key => {
+        const el = document.querySelector(`[data-payroll-allowance="${key}"]`);
+        const raw = (el?.value || '').trim();
+        if (raw !== '') sharedAllowances[key] = parseFloat(raw);
+      });
+      if (Object.keys(sharedAllowances).length > 0) {
+        bulkPayload.allowances = sharedAllowances;
+      }
+
+      const statusEl = document.getElementById('payrollProfileSaveStatus');
+      profileBusy = true;
+      syncProfileControls();
+      if (statusEl) {
+        statusEl.textContent = 'Menyimpan Massal…';
+        statusEl.dataset.state = 'saving';
+      }
+      try {
+        const response = await fetch(projectUrl('/api/payroll/profile/bulk'), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(payrollCsrfToken ? { 'X-CSRF-Token': payrollCsrfToken } : {}),
+          },
+          body: JSON.stringify(bulkPayload),
+        });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok || !body.ok) {
+          throw new Error(body.message || 'Gagal menyimpan profil payroll massal.');
+        }
+        const savedCount = body.data?.saved_count || selectedProfileEmployeeIds.length;
+        if (statusEl) {
+          statusEl.textContent = `Bulk Saved · ${savedCount} Employee`;
+          statusEl.dataset.state = 'saved';
+        }
+        showAlert(body.message || `Profil payroll massal berhasil disimpan untuk ${savedCount} Employee.`, 'success');
+      } catch (error) {
+        if (statusEl) {
+          statusEl.textContent = 'Gagal';
+          statusEl.dataset.state = 'error';
+        }
+        showAlert(error.message || 'Gagal menyimpan profil payroll massal.', 'error');
+      } finally {
+        profileBusy = false;
+        syncProfileControls();
       }
       return;
     }
@@ -1867,7 +1916,7 @@
         <td class="col-npwp"><span class="payroll-code-text">${escapePayrollText(npwp)}</span></td>
         <td class="col-ptkp text-center"><span class="payroll-tax-badge">${escapePayrollText(ptkp)}</span></td>
         <td class="col-tier-pph text-center"><span class="payroll-ter-badge">${escapePayrollText(tierPph)}</span></td>
-        <td class="col-ump text-right tabular-nums td-col-ump" title="Nilai patokan hanya untuk dilihat tidak untuk dihitung">${payrollMoney(umpUmk2026)}${umpIsMock ? '<span class="payroll-orphan-mark" title="Nilai mock default (belum terhubung ke UMP Project)">**</span>' : ''}</td>
+        <td class="col-ump text-right tabular-nums td-col-ump" title="Nilai patokan UMP/UMK Project">${payrollMoney(umpUmk2026)}</td>
 
         <!-- Gaji Pokok & Kehadiran -->
         <td class="col-base-salary text-right tabular-nums font-semibold">${payrollMoney(baseSalary)}</td>
@@ -1876,7 +1925,7 @@
         <td class="col-hk text-center tabular-nums ${lateDays > 0 ? 'payroll-text-danger' : ''}">${lateDays}</td>
         <td class="col-hk text-center tabular-nums ${absentDays > 0 ? 'payroll-text-danger' : ''}">${absentDays}</td>
         <td class="col-hk text-center tabular-nums">${leaveDays}</td>
-        <td class="col-hk text-center tabular-nums">${projectScheduleDays}${projectScheduleIsFallback ? '<span class="payroll-orphan-mark" title="Fallback default 21 hari">**</span>' : ''}</td>
+        <td class="col-hk text-center tabular-nums">${projectScheduleDays}</td>
 
         <!-- Tunjangan / Allowances -->
         <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(fixOt)}</td>
@@ -1891,7 +1940,7 @@
         <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(bpjsKesCompany)}</td>
         <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(medicalClaim)}</td>
         <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(thrAmount)}</td>
-        <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(lessSalary)}<span class="payroll-orphan-mark" title="Orphan: belum ada sumber data di backend">**</span></td>
+        <td class="col-tunjangan-detail text-right tabular-nums">${payrollMoney(lessSalary)}</td>
         <td class="col-total-tunjangan text-right tabular-nums font-semibold" style="color:var(--text);">${payrollMoney(totalAllowances)}</td>
 
         <!-- Gross Salary -->
@@ -1917,7 +1966,7 @@
         <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(reg)}</td>
         <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(wagely)}</td>
         <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(gajiku)}</td>
-        <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(potThr)}<span class="payroll-orphan-mark" title="Orphan: belum ada sumber data di backend">**</span></td>
+        <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(potThr)}</td>
         <td class="col-potongan-detail text-right tabular-nums">${payrollMoney(deductionLain)}</td>
         <td class="col-potongan-detail text-right tabular-nums ${potTelat > 0 ? 'payroll-text-danger' : ''}">${payrollMoney(potTelat)}</td>
         <td class="col-potongan-detail text-right tabular-nums ${potAbsen > 0 ? 'payroll-text-danger' : ''}">${payrollMoney(potAbsen)}</td>
@@ -3270,32 +3319,23 @@
 
     window.addEventListener('payroll-profile-employee-change', event => {
 
-
-
       const detail = event.detail || {};
 
+      selectedProfileEmployeeIds = detail.scope === 'employee' && Array.isArray(detail.employee_ids)
+        ? detail.employee_ids.map(String).filter(Boolean)
+        : [];
 
+      const isSingle = detail.scope === 'employee' && selectedProfileEmployeeIds.length === 1 && String(detail.site_id) === String(payrollSiteId);
 
-      selectedProfileEmployeeEmail = detail.scope === 'employee' && String(detail.site_id) === String(payrollSiteId)
-
-
-
+      selectedProfileEmployeeEmail = isSingle
         ? String(detail.employee_email || '').trim() : '';
-
-
 
       selectedProfileEmployeeId = selectedProfileEmployeeEmail ? String(detail.employee_id || '') : '';
 
-
-
       document.getElementById('period').value = detail.period || document.getElementById('pdContextPeriod')?.value || '';
-
-
 
       loadPayrollProfile(selectedProfileEmployeeEmail);
       loadEmployeeEarningSources();
-
-
 
     });
 

@@ -64,6 +64,15 @@
           selectTab(tab.dataset.gmiTab);
           tab.focus();
         }
+        const scopeTarget = button.dataset.payrollScopeTarget;
+        if (scopeTarget) {
+          const scopeRadio = document.querySelector(`[data-pd-setup-scope="${scopeTarget}"]`);
+          if (scopeRadio) {
+            scopeRadio.checked = true;
+            scopeRadio.dispatchEvent(new Event('change', { bubbles: true }));
+            scopeRadio.click();
+          }
+        }
         const guideModal = document.getElementById('payrollWorkflowGuideModal');
         if (guideModal && guideModal.classList.contains('show')) {
           guideModal.classList.remove('show');

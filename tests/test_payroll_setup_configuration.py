@@ -611,3 +611,86 @@ def test_permission_feature_unprepared_scope_and_missing_storage_fail_closed(pmr
     assert api(fixture,period='2026-13').status_code==422
     monkeypatch.setattr(p,'_tenant_user_has_permission',lambda actor,key:key=='view_payroll')
     assert api(fixture,'POST',{},'permission-key-001').status_code==403
+
+
+def test_bulk_profile_save_preserves_personal_fields_and_pph21_cumulative(configured_setup):
+    fixture, source, conn, _, _, _ = configured_setup
+    application, actor, _, _ = fixture
+    conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300 AND tenant_id=50100")
+    conn.commit()
+    p._upsert_payroll_profile_for_employee(
+        'stage5@test.local',
+        salary_base=4200000,
+        allowances={'jabatan': 100000, 'transport': 150000},
+        deductions={'pinjaman_kasbon': 250000},
+        tax_status='K/2',
+        potongan_telat_rate=10000,
+        potongan_absen_rate=50000,
+        overtime_rate=20000,
+        thr_base_multiplier=1.0,
+    )
+    with application.test_request_context('/api/payroll/profile/bulk?site_id=50300', method='POST', json={
+        'employee_ids': [50500, 50501],
+        'salary_base': 5100000,
+        'potongan_telat_rate': 15000,
+        'potongan_absen_rate': 75000,
+        'overtime_rate': 30000,
+        'thr_base_multiplier': 1.25,
+        'allowances': {'jabatan': 300000, 'shift_allowance': 200000, 'fix_ot': 400000},
+    }):
+        p.session['user'] = {'tenant_id': actor.tenant_id}
+        res = application.make_response(application.view_functions['payroll_profile_bulk']())
+    assert res.status_code == 200, res.get_json()
+    body = res.get_json()['data']
+    assert body['saved_count'] == 2
+    saved_50500_profile = p._get_payroll_profile_for_employee('stage5@test.local')
+    assert float(saved_50500_profile['salary_base']) == 5100000.0
+    assert saved_50500_profile['tax_status'] == 'K2'
+    assert saved_50500_profile['deductions']['pinjaman_kasbon'] == 250000
+    assert saved_50500_profile['allowances']['jabatan'] == 300000
+    assert saved_50500_profile['allowances']['transport'] == 150000
+
+    # Verify save_bulk_employee_policy_draft preserves PPh21 cumulative personal fields
+    from services.payroll_pph21 import defaults as pph21_defaults
+    from services.payroll_setup_configuration import install_employee_policy_schema
+    install_employee_policy_schema(conn)
+    svc = SetupConfigurationService(conn, 50100, 50300, source)
+    proj_payload = policy_payload()
+    svc.save_policy_draft(actor.id, proj_payload, 'proj-baseline-001')
+
+    personal_tax = pph21_defaults()
+    personal_tax.update({
+        'employer_reference': 'PT_PUSAT',
+        'ptkp': 'K/2',
+        'ytd_gross': '45000000',
+        'ytd_tax': '1200000',
+        'same_month_gross': '5000000',
+        'ytd_reference': 'BUPOT-001',
+    })
+    emp_payload = policy_payload()
+    emp_payload['expected_project_version'] = 1
+    emp_payload['settings']['pph21_policy'] = personal_tax
+    svc.save_policy_draft(actor.id, emp_payload, 'emp-personal-001', employee_id=50500)
+
+    bulk_tax = pph21_defaults()
+    bulk_tax.update({
+        'employer_reference': 'PT_CABANG',
+        'ptkp': 'AUTO',
+        'ytd_gross': '0',
+        'ytd_tax': '0',
+        'same_month_gross': '0',
+        'ytd_reference': '',
+    })
+    bulk_payload = policy_payload()
+    bulk_payload['expected_project_version'] = 1
+    bulk_payload['settings']['pph21_policy'] = bulk_tax
+    saved_count = svc.save_bulk_employee_policy_draft(
+        actor.id, bulk_payload, 'bulk-pph21-preserve-001', [50500, 50501],
+    )
+    assert saved_count == 2
+    saved_50500 = svc.latest_employee_policy('2026-07', 50500)['settings']['pph21_policy']
+    assert saved_50500['employer_reference'] == 'PT_CABANG'
+    assert saved_50500['ytd_gross'] == '45000000'
+    assert saved_50500['ytd_tax'] == '1200000'
+    assert saved_50500['same_month_gross'] == '5000000'
+    assert saved_50500['ytd_reference'] == 'BUPOT-001'
