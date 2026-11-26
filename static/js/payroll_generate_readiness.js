@@ -50,7 +50,6 @@
 
   // Employee Scope Callout & Page Controls
   const employeeScopeCallout = document.getElementById('pdEmployeeScopeReadinessCallout');
-  const employeeSelect = document.getElementById('pdScopeEmployeeSelect');
   const periodInput = document.getElementById('pdContextPeriod');
 
   let currentEmployees = [];
@@ -775,7 +774,7 @@
     document.getElementById('pdReadinessPanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
-  // Table row click actions: "Buka Setup" -> Navigate to Tab 01 Setup Payroll (Scope Employee)
+  // Table row click actions: "Buka Setup" -> Navigate to Tab 01 Setup Payroll (Scope Bulk Employee -> 1 Personal)
   tableBody?.addEventListener('click', e => {
     const selBtn = e.target.closest('[data-readiness-select]');
     if (selBtn) {
@@ -787,29 +786,19 @@
         tabDesign.click();
       }
 
-      // Switch to Scope Employee
-      const empScopeRadio = document.querySelector('input[name="pd_setup_scope"][value="employee"]')
-        || document.querySelector('[data-pd-setup-scope="employee"]');
-      if (empScopeRadio) {
-        empScopeRadio.checked = true;
-        empScopeRadio.dispatchEvent(new Event('change', { bubbles: true }));
-        empScopeRadio.click();
-      }
-      setTimeout(() => {
-        if (employeeSelect) {
-          employeeSelect.value = empId;
-          employeeSelect.dispatchEvent(new Event('change', { bubbles: true }));
-          employeeSelect.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-      }, 150);
+      window.dispatchEvent(new CustomEvent('payroll-select-single-employee', {
+        detail: { employee_id: empId },
+      }));
     }
   });
 
-  // Listen to employee select change in Scope Employee (diagnose individual)
-  employeeSelect?.addEventListener('change', () => {
-    const val = employeeSelect.value;
-    if (val) {
-      checkReadiness(val);
+  // Listen to employee selection change in Bulk Employee scope (diagnose individual when N === 1)
+  window.addEventListener('payroll-profile-employee-change', event => {
+    const detail = event.detail || {};
+    const ids = Array.isArray(detail.employee_ids) ? detail.employee_ids : [];
+    const singleId = ids.length === 1 ? String(ids[0]) : '';
+    if (detail.scope === 'employee' && singleId) {
+      checkReadiness(singleId);
     } else if (employeeScopeCallout) {
       employeeScopeCallout.style.display = 'none';
     }

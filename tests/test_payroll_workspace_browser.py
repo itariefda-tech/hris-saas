@@ -45,13 +45,12 @@ def select_profile(page, email="stage5@test.local", expected_status=200):
     page.locator('#gmiTabDesign').click()
     if page.locator('#pdContextPeriod').input_value() != '2026-07':
         page.locator('#pdContextPeriod').fill('2026-07')
-    if not page.locator('[data-pd-setup-scope="employee"]').is_checked():
-        page.locator('[data-pd-setup-scope="employee"]').check()
-    page.wait_for_function('(email) => [...document.querySelectorAll("#pdScopeEmployeeSelect option")].some(option => option.dataset.employeeEmail === email)', arg=email)
-    employee_id = page.locator('#pdScopeEmployeeSelect option').evaluate_all('(options, email) => options.find(option => option.dataset.employeeEmail === email)?.value', email)
+    if not page.locator('[data-pd-setup-scope="bulk"]').is_checked():
+        page.locator('[data-pd-setup-scope="bulk"]').check()
+    page.wait_for_function('(email) => [...document.querySelectorAll(".pd-employee-bulk-personal-btn")].some(btn => btn.dataset.employeeEmail === email)', arg=email)
     with page.expect_response(lambda response: "/api/payroll/profile?" in response.url) as loaded, \
          page.expect_response(lambda response: "/api/payroll/employee-earning-sources?" in response.url) as sources:
-        page.locator('#pdScopeEmployeeSelect').select_option(employee_id)
+        page.locator(f'.pd-employee-bulk-personal-btn[data-employee-email="{email}"]').click()
     assert loaded.value.status == expected_status
     assert sources.value.status == 200
     assert page.locator('#payrollSetupCard').is_visible()
@@ -104,7 +103,9 @@ def test_project_rate_dropdown_contains_only_positions_used_by_selected_project(
     assert selects.first.locator('option').evaluate_all('(options) => options.map(option => option.value)') == ['', str(active_position_id)]
 
 
-def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace_browser):
+def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace_browser, monkeypatch):
+    from tests.test_payroll_source_ds5 import _day_cycle
+    monkeypatch.setattr(p, "_payroll_project_period", lambda *_a, **_kw: _day_cycle())
     page, _, pid, _ = workspace_browser
     # Allowances are no longer mutable Saved Profile fields in the current
     # Compensation form. Existing saved values must survive profile/generate.
@@ -162,7 +163,7 @@ def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace
     assert 'Log Saved' in page.locator('#payrollProfileSaveStatus').inner_text()
     page.locator('#btnPayrollProfileInfo').click()
     page.locator('#payrollProfileInfoModal.show').wait_for(state='visible')
-    assert 'Timesheet approved/locked' in page.locator('#payrollProfileInfoText').inner_text()
+    assert 'Eksekusi Generate Payroll dipusatkan 1 pintu' in page.locator('#payrollProfileInfoText').inner_text()
     page.locator('#btnClosePayrollProfileInfo').click()
     page.locator('#payrollProfileInfoModal').wait_for(state='hidden')
     page.locator("#salaryBase").fill("6000000")
@@ -207,10 +208,13 @@ def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace
     assert record["tunjangan"] == 700000
     assert record["potongan_lain"] == 350000
     try:
+        page.locator("#gmiRecords").wait_for(state="visible")
+        page.locator("#payrollRows button", has_text="Detail").first.click()
         page.locator("#payrollDetailModal.show").wait_for()
     except Exception as error:
         raise AssertionError(page.locator("#payrollAlert").inner_text()) from error
     assert page.locator("#gmiRecords").is_visible()
+    page.locator("#btnCloseDetail").click()
     profile = p._get_payroll_profile_for_employee("stage5@test.local")
     assert profile["salary_base"] == 6000000
     assert profile["potongan_telat_rate"] == profile["potongan_absen_rate"] == 0
@@ -325,7 +329,7 @@ def test_export_filter_history_readonly_escaped_text_and_mobile(workspace_browse
     csv_rows = list(csv.reader(StringIO((tmp_path / "export.csv").read_text())))
     assert len(csv_rows) == 2
     assert csv_rows[1][0] == "'" + hostile_name
-    assert len(csv_rows[0]) == len(csv_rows[1]) == 55
+    assert len(csv_rows[0]) == len(csv_rows[1]) == 69
     page.locator("#payrollRows button").first.click(); page.locator("#payrollDetailModal.show").wait_for()
     assert "Legacy" in page.locator("#detailOfficialSource").inner_text()
     assert page.locator("#btnSavePayroll").is_disabled()

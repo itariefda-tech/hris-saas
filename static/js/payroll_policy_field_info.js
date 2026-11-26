@@ -204,24 +204,24 @@
     },
 
     scope_config: {
-      title: 'Scope Konfigurasi Payroll (Hierarki & Fallback Policy)',
-      subtitle: 'Tingkatan cakupan penetapan kebijakan upah, prioritas kalkulasi, dan urutan resolusi fallback.',
-      overview: 'Scope Konfigurasi menentukan jangkauan penetapan kebijakan (policy) penggajian. Sistem HRIS menerapkan prinsip <strong>hierarki resolusi bertingkat (Cascading Fallback)</strong>: aturan individual yang paling spesifik (Personal) selalu memenangkan prioritas atas aturan kelompok (Bulk Employee) dan aturan dasar penempatan (Project).',
+      title: 'Scope Konfigurasi Payroll (2 Scope: Project & Bulk Employee)',
+      subtitle: 'Tingkatan cakupan penetapan kebijakan upah, mode Personal otomatis pada 1 employee, dan urutan resolusi fallback.',
+      overview: 'Scope Konfigurasi menentukan jangkauan penetapan kebijakan (policy) dan profil payroll. Sistem kini menggunakan <strong>2 Scope</strong>: <strong>Project</strong> (baseline default penempatan) dan <strong>Bulk Employee</strong> (wadah tunggal untuk override massal maupun personal). Memilih <strong>tepat 1 karyawan</strong> di Bulk Employee otomatis mengaktifkan <strong>Mode Personal</strong> (seluruh field gap personal aktif), sedangkan memilih <strong>lebih dari 1 karyawan</strong> mengaktifkan <strong>Mode Bulk</strong> (field gap personal dinonaktifkan abu-abu agar tidak menimpa data individual).',
       optionsTitle: 'Urutan Hierarki & Resolusi Fallback Scope',
       options: [
         {
-          name: '1. Personal (Prioritas Tertinggi · Override)',
-          formula: 'Resolusi: Override Individual Karyawan Terpilih\nJika belum ada override → Otomatis Fallback ke Bulk / Project',
-          output: 'Konfigurasi yang diset pada scope Personal disimpan khusus untuk 1 orang karyawan (misal: status PTKP awal tahun perorangan, upah BPJS individual, atau status pajak khusus). Engine payroll selalu memprioritaskan nilai Personal ini terlebih dahulu saat menghitung slip gaji.',
-          example: 'Karyawan A memiliki PTKP K/2 dan upah BPJS perorangan Rp 6.000.000. Meskipun default project adalah TK/0 dan Rp 5.000.000, kalkulasi slip gaji Karyawan A tetap menggunakan nilai Personal.',
-          recommendation: 'Gunakan hanya untuk personil dengan kesepakatan kontrak khusus, penugasan tertentu, atau penyesuaian porsi BPJS perorangan.'
+          name: '1. Bulk Employee — Pilih 1 Karyawan (Mode Personal · Prioritas Tertinggi)',
+          formula: 'Resolusi: Override Individual Karyawan Terpilih (N = 1)\nSemua field gap personal aktif penuh (PTKP, potongan personal, BPJS anggota keluarga, saldo PPh21)',
+          output: 'Ketika Anda mencentang tepat 1 karyawan (atau klik tombol "Pilih Personal" di baris karyawan), sistem memuat policy, profil payroll, attendance summary, dan earning sources milik karyawan tersebut serta membuka seluruh field khusus personal.',
+          example: 'Karyawan A memiliki PTKP K/2, potongan kasbon, dan saldo PPh21 YTD sebelumnya. Pilih tepat 1 karyawan A di Bulk Employee untuk mengelola nilai individualnya.',
+          recommendation: 'Gunakan mode 1 karyawan untuk konfigurasi personal, kontrak khusus, atau audit/edit komponen gaji individual.'
         },
         {
-          name: '2. Bulk Employee (Penetapan Kelompok)',
-          formula: 'Resolusi: Penyesuaian Massal Multi-Employee\nMenimpa baseline Project untuk karyawan yang dipilih',
-          output: 'Memungkinkan Anda memilih sejumlah karyawan dalam satu penempatan project untuk menerapkan kebijakan, program BPJS, atau pengaturan pajak yang seragam secara serentak tanpa perlu mengedit profil satu per satu.',
-          example: 'Memilih 20 personil security di Project Bitung untuk mengaktifkan kepesertaan 4 Program BPJS secara serentak.',
-          recommendation: 'Sangat efisien untuk onboarding batch karyawan baru atau pembaruan paket kepesertaan per divisi kerja.'
+          name: '2. Bulk Employee — Pilih > 1 Karyawan (Mode Bulk Massal)',
+          formula: 'Resolusi: Penyesuaian Massal Multi-Employee (N > 1)\nField gap personal otomatis abu-abu (disabled) & data personal existing tetap terjaga',
+          output: 'Memungkinkan Anda memilih beberapa karyawan sekaligus dalam satu project untuk menerapkan kebijakan, BPJS, atau profil gaji bersama secara serentak. Field khusus personal dinonaktifkan agar nilai individual masing-masing karyawan tidak tertimpa.',
+          example: 'Memilih 20 personil security di Project Bitung untuk mengaktifkan kepesertaan 4 Program BPJS atau memperbarui Gaji Pokok & Tunjangan Jabatan secara serentak.',
+          recommendation: 'Sangat efisien untuk onboarding batch karyawan baru atau pembaruan paket komponen bersama per divisi kerja.'
         },
         {
           name: '3. Project (Baseline Default Fallback)',
@@ -232,34 +232,34 @@
         }
       ],
       downstream: [
-        '<strong>Urutan Resolusi Kalkulasi:</strong> Saat Generate Slip dijalankan, engine mencari: <em>Personal Override &rarr; Bulk Update &rarr; Project Default Baseline</em>.',
-        '<strong>Integritas Database (ADR-004 &amp; ADR-005):</strong> Setup tersimpan canonical pada tabel <code>sites</code> (Project) dan <code>payroll_employee_policy</code> (Personal/Bulk).',
+        '<strong>Urutan Resolusi Kalkulasi:</strong> Saat Generate Slip dijalankan, engine mencari: <em>Override Karyawan (Personal/Bulk) &rarr; Project Default Baseline</em>.',
+        '<strong>Integritas Database (ADR-004 &amp; ADR-005):</strong> Setup tersimpan canonical pada tabel <code>sites</code> (Project) dan <code>payroll_employee_policy</code> (Employee Override).',
         '<strong>Readiness Validation:</strong> Kesiapan generate memeriksa apakah seluruh personil telah ter-cover oleh setidaknya konfigurasi Scope Project yang sah.'
       ]
     },
 
     scope_employee: {
-      title: 'Scope Pemilihan Employee (Personal Policy Override)',
-      subtitle: 'Penetapan kebijakan individual karyawan di luar default policy project.',
-      overview: 'Fitur Scope Employee memungkinkan Anda memilih karyawan tertentu pada project terpilih untuk mengonfigurasi pengaturan personal khusus seperti status PTKP awal tahun, kepesertaan/upah BPJS individual, atau memeriksa rekapitulasi audit kehadiran.',
+      title: 'Scope Bulk Employee (Personal N=1 & Bulk Massal N>1)',
+      subtitle: 'Wadah tunggal untuk memilih 1 karyawan (Mode Personal) atau beberapa karyawan sekaligus (Mode Bulk).',
+      overview: 'Gunakan daftar checklist Bulk Employee untuk memilih karyawan pada project terpilih. Pilih <strong>tepat 1 karyawan</strong> (atau klik tombol <em>Pilih Personal</em>) untuk membuka seluruh field personal dan melihat Attendance Summary, atau pilih <strong>lebih dari 1 karyawan</strong> untuk mengubah kebijakan &amp; profil bersama secara massal dengan field gap personal otomatis terkunci abu-abu.',
       optionsTitle: 'Mode Konfigurasi Payroll',
       options: [
         {
-          name: 'Project Default Scope',
-          formula: 'Berlaku otomatis untuk seluruh karyawan dalam project/site yang tidak memiliki override khusus',
-          output: 'Semua personil yang ditempatkan pada project menggunakan skema perhitungan, hari kerja terjadwal, formula upah harian, serta pengaturan BPJS/PPh21 standar yang telah ditetapkan.',
-          recommendation: 'Gunakan mode Project Default untuk efisiensi dan keseragaman kebijakan penempatan.'
+          name: 'Mode Personal (1 Karyawan Terpilih)',
+          formula: 'N = 1 → Semua field personal aktif + Attendance Summary & Readiness tampil',
+          output: 'Menimpa (override) default policy & profil project khusus untuk karyawan yang dipilih. Seluruh field khusus personal (PTKP, potongan pinjaman/kasbon, iuran logistik/registrasi, approved overtime, tanggungan BPJS, serta saldo PPh21 YTD/sebulan) dapat diedit.',
+          recommendation: 'Klik tombol "Pilih Personal" pada baris karyawan atau centang tepat 1 karyawan.'
         },
         {
-          name: 'Employee Personal Scope',
-          formula: 'Kebijakan spesifik per individu karyawan',
-          output: 'Menimpa (override) default policy project khusus untuk karyawan yang dipilih. Berguna untuk karyawan dengan perlakuan tunjangan khusus atau status pajak tersendiri.',
-          recommendation: 'Gunakan bila ada kesepakatan kontrak kerja khusus atau penyesuaian porsi BPJS perorangan.'
+          name: 'Mode Bulk Massal (>1 Karyawan Terpilih)',
+          formula: 'N > 1 → Hanya field bersama aktif; field gap personal abu-abu (disabled)',
+          output: 'Menerapkan policy dan profil gaji bersama ke seluruh karyawan terpilih sekaligus. Field gap personal dinonaktifkan agar nilai personal tiap karyawan tidak tertimpa.',
+          recommendation: 'Gunakan untuk onboarding batch atau pembaruan komponen bersama untuk banyak karyawan sekaligus.'
         }
       ],
       downstream: [
         '<strong>Integritas Roster & Presensi:</strong> Terhubung langsung dengan modul Assignment dan Attendance (ADR-004 & ADR-005).',
-        '<strong>Prioritas Kalkulasi:</strong> Nilai personal diprioritaskan saat kalkulasi Generate Payroll dijalankan.'
+        '<strong>Prioritas Kalkulasi:</strong> Nilai employee override diprioritaskan saat kalkulasi Generate Payroll dijalankan.'
       ]
     },
 

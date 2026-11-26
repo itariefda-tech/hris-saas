@@ -78,19 +78,18 @@
 
 
 
-  const employeeSelect = root.querySelector('#pdScopeEmployeeSelect');
   const employeeStatus = root.querySelector('#pdScopeEmployeeStatus');
   const employeeRetry = root.querySelector('#pdScopeEmployeeRetry');
   const bulkEmployeeCard = root.querySelector('#pdBulkEmployeeScopeCard');
-  const personalEmployeeCard = root.querySelector('#pdPersonalEmployeeScopeCard');
-  const employeeSingleContainer = root.querySelector('#pdEmployeeSingleContainer');
   const employeeBulkContainer = root.querySelector('#pdEmployeeBulkContainer');
   const employeeBulkList = root.querySelector('#pdEmployeeBulkList');
   const employeeBulkSelectAll = root.querySelector('#pdEmployeeBulkSelectAll');
+  const employeeBulkReset = root.querySelector('#pdEmployeeBulkReset');
   const employeeBulkCount = root.querySelector('#pdEmployeeBulkCount');
   const employeeBulkSearch = root.querySelector('#pdEmployeeBulkSearch');
   const employeeBulkEmpty = root.querySelector('#pdEmployeeBulkEmpty');
-  const employeeScopeSubtitle = root.querySelector('#pdEmployeeScopeSubtitle');
+  const employeeScopeModeText = root.querySelector('#pdEmployeeScopeModeText');
+  const employeeReadinessCallout = root.querySelector('#pdEmployeeScopeReadinessCallout');
 
   const attendancePanel = root.querySelector('#pdScopeAttendancePanel');
   const attendanceStatus = root.querySelector('#pdScopeAttendanceStatus');
@@ -106,6 +105,7 @@
   let periodMeta = null;
   let selectedEmployeeId = '';
   let selectedEmployeeIds = [];
+  let pendingSingleSelectId = '';
   let employeeGeneration = 0;
   let attendanceGeneration = 0;
 
@@ -239,14 +239,17 @@
 
     projectRatesCard.hidden = activeScope !== 'project';
 
-    const isBulk = activeScope === 'employee' && employeeMode === 'bulk';
-    const isPersonal = activeScope === 'employee' && employeeMode === 'single';
-    const hasEmployeeTarget = isBulk ? selectedEmployeeIds.length > 0 : !!selectedEmployeeId;
+    const count = selectedEmployeeIds.length;
+    const isBulk = activeScope === 'employee' && count > 1;
+    const isPersonal = activeScope === 'employee' && count === 1;
+    const hasEmployeeTarget = activeScope === 'employee' && count > 0;
+    employeeMode = isBulk ? 'bulk' : 'single';
+    selectedEmployeeId = isPersonal ? selectedEmployeeIds[0] : '';
 
-    if (bulkEmployeeCard) bulkEmployeeCard.hidden = !isBulk;
-    if (personalEmployeeCard) personalEmployeeCard.hidden = !isPersonal;
-    if (employeeSingleContainer) employeeSingleContainer.hidden = !isPersonal;
-    if (employeeBulkContainer) employeeBulkContainer.hidden = !isBulk;
+    if (bulkEmployeeCard) bulkEmployeeCard.hidden = activeScope !== 'employee';
+    if (employeeBulkContainer) employeeBulkContainer.hidden = activeScope !== 'employee';
+    if (employeeBulkReset) employeeBulkReset.hidden = count === 0;
+    if (employeeReadinessCallout && !isPersonal) employeeReadinessCallout.style.display = 'none';
 
     profileCard.hidden = (activeScope === 'employee' && !hasEmployeeTarget);
 
@@ -269,16 +272,18 @@
       el.querySelectorAll('input, select, button').forEach(inp => { inp.disabled = activeScope !== 'project'; });
     });
 
-    const PERSONAL_COMPONENTS = ['LOAN', 'LOAN_OFFICE', 'WAGELY', 'GAJIKU', 'POTONGAN_LAIN', 'BACKPAY_CANDIDATE', 'LOGISTICS_REGISTRATION'];
-    const personalMsg = 'Nilai ditampilkan atau diinput pilih Employee personal';
+    const PERSONAL_COMPONENTS = ['LOAN', 'LOAN_OFFICE', 'WAGELY', 'GAJIKU', 'POTONGAN_LAIN', 'BACKPAY_CANDIDATE', 'LOGISTICS_REGISTRATION', 'APPROVED_OVERTIME'];
+    const PERSONAL_ONLY_COMPENSATION_IDS = ['payrollBaseCompensationEmployee', 'payrollDailyAllowanceEmployee', 'payrollTransportEmployee', 'payrollOtherEmployee', 'payrollThrEmployee', 'payrollOvertimeDutyRateEmployee'];
+    const personalMsg = 'Pilih tepat 1 Employee untuk melihat atau menginput field ini';
 
     profileCard.querySelectorAll('[data-employee-component]').forEach(el => {
       el.hidden = activeScope !== 'employee';
-      const isPersonal = el.dataset.personalField === 'true' || PERSONAL_COMPONENTS.includes(el.dataset.employeeComponent);
+      const isPersonalField = el.dataset.personalField === 'true' || PERSONAL_COMPONENTS.includes(el.dataset.employeeComponent);
       const hint = el.querySelector('.field-hint');
 
       el.querySelectorAll('input, select').forEach(inp => {
-        if (activeScope === 'employee' && employeeMode === 'bulk' && isPersonal) {
+        const isCompPersonalOnly = PERSONAL_ONLY_COMPENSATION_IDS.includes(inp.id);
+        if (isBulk && (isPersonalField || isCompPersonalOnly)) {
           inp.disabled = true;
           inp.value = '';
           inp.classList.add('pd-input-personal-disabled');
@@ -294,7 +299,7 @@
       });
 
       if (hint) {
-        if (activeScope === 'employee' && employeeMode === 'bulk' && isPersonal) {
+        if (isBulk && isPersonalField) {
           hint.dataset.originalText = hint.dataset.originalText ?? hint.textContent;
           hint.textContent = personalMsg;
           hint.classList.add('pd-personal-hint-active');
@@ -308,8 +313,31 @@
 
     const salaryBaseInput = profileCard.querySelector('#salaryBase');
     if (salaryBaseInput) {
-      salaryBaseInput.required = activeScope === 'employee' && employeeMode === 'single';
+      salaryBaseInput.required = isPersonal;
       salaryBaseInput.disabled = activeScope !== 'employee' || !hasEmployeeTarget;
+    }
+
+    if (employeeScopeModeText) {
+      if (isPersonal) {
+        const emp = employees.find(item => String(item.id) === selectedEmployeeId);
+        const empName = emp?.name || `ID ${selectedEmployeeId}`;
+        employeeScopeModeText.innerHTML = '';
+        const strong = document.createElement('strong');
+        strong.textContent = 'Mode Personal Aktif: ';
+        const nameStrong = document.createElement('strong');
+        nameStrong.textContent = empName;
+        employeeScopeModeText.append(strong, 'Konfigurasi individual untuk ', nameStrong, '. Seluruh field spesifik personal terbuka dan rekap Attendance ditampilkan.');
+      } else if (isBulk) {
+        employeeScopeModeText.innerHTML = '';
+        const strong = document.createElement('strong');
+        strong.textContent = `Mode Bulk Aktif (${count} Employee): `;
+        employeeScopeModeText.append(strong, 'Form berfungsi sebagai template massal. Field khusus personal dinonaktifkan (abu-abu) agar data individu masing-masing Employee tidak tertimpa.');
+      } else {
+        employeeScopeModeText.innerHTML = '';
+        const strong = document.createElement('strong');
+        strong.textContent = 'Panduan Scope: ';
+        employeeScopeModeText.append(strong, 'Pilih ', Object.assign(document.createElement('strong'), {textContent: '1 Employee'}), ' untuk konfigurasi ', Object.assign(document.createElement('strong'), {textContent: 'Personal'}), ' lengkap, atau pilih ', Object.assign(document.createElement('strong'), {textContent: '> 1 Employee'}), ' untuk konfigurasi ', Object.assign(document.createElement('strong'), {textContent: 'Bulk Massal'}), '.');
+      }
     }
 
 
@@ -330,39 +358,24 @@
       generateBtn.disabled = true;
     }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
     const scopeBadge = document.getElementById('pdPolicyScopeBadge');
     const activeBadge = document.getElementById('pdPolicyActiveBadge');
 
     if (scopeBadge) {
       if (activeScope === 'employee') {
         if (isBulk) {
-          scopeBadge.textContent = `Scope: Bulk Employee (${selectedEmployeeIds.length} Dipilih)`;
+          scopeBadge.textContent = `Scope: Bulk Employee (${count} Dipilih)`;
           scopeBadge.className = 'exec-badge-pill exec-badge-pill--purple';
-          scopeBadge.title = `Policy massal untuk ${selectedEmployeeIds.length} Employee terpilih`;
-        } else {
+          scopeBadge.title = `Policy massal untuk ${count} Employee terpilih`;
+        } else if (isPersonal) {
           const emp = employees.find(item => String(item.id) === selectedEmployeeId);
-          if (emp) {
-            scopeBadge.textContent = `Scope: Personal (${emp.name || `ID ${emp.id}`})`;
-            scopeBadge.className = 'exec-badge-pill exec-badge-pill--purple';
-            scopeBadge.title = `Policy individual untuk ${emp.name || `ID ${emp.id}`}`;
-          } else {
-            scopeBadge.textContent = 'Scope: Personal (Pilih Karyawan)';
-            scopeBadge.className = 'exec-badge-pill exec-badge-pill--amber';
-            scopeBadge.title = 'Pilih karyawan untuk mengonfigurasi policy individual';
-          }
+          scopeBadge.textContent = `Scope: Personal (${emp?.name || `ID ${selectedEmployeeId}`})`;
+          scopeBadge.className = 'exec-badge-pill exec-badge-pill--purple';
+          scopeBadge.title = `Policy individual untuk ${emp?.name || `ID ${selectedEmployeeId}`}`;
+        } else {
+          scopeBadge.textContent = 'Scope: Bulk Employee (0 Dipilih)';
+          scopeBadge.className = 'exec-badge-pill exec-badge-pill--amber';
+          scopeBadge.title = 'Pilih 1 Employee untuk Personal atau >1 Employee untuk Bulk';
         }
       } else {
         scopeBadge.textContent = 'Default policy';
@@ -400,16 +413,18 @@
       } else {
         if (profilePositionBadge) profilePositionBadge.hidden = true;
         if (isBulk) {
-          profileBadge.textContent = `Scope: Bulk Employee (${selectedEmployeeIds.length} Dipilih)`;
+          profileBadge.textContent = `Scope: Bulk Employee (${count} Dipilih)`;
           profileBadge.className = 'exec-badge-pill exec-badge-pill--purple';
-          profileSubtitle.textContent = `Konfigurasi komponen massal untuk ${selectedEmployeeIds.length} personil penempatan terpilih.`;
-        } else {
+          profileSubtitle.textContent = `Konfigurasi komponen massal untuk ${count} personil penempatan terpilih.`;
+        } else if (isPersonal) {
           const emp = employees.find(item => String(item.id) === selectedEmployeeId);
-          profileBadge.textContent = emp ? `Override Employee (${emp.name || `ID ${emp.id}`})` : 'Scope: Personal Employee';
+          profileBadge.textContent = `Override Employee (${emp?.name || `ID ${selectedEmployeeId}`})`;
           profileBadge.className = 'exec-badge-pill exec-badge-pill--amber';
-          profileSubtitle.textContent = emp
-            ? `Profil Existing milik ${emp.name || 'Employee'}; komponen spesifik untuk validasi Gaji Net.`
-            : 'Pilih Employee untuk melihat dan mengonfigurasi profil gaji individual.';
+          profileSubtitle.textContent = `Profil Existing milik ${emp?.name || 'Employee'}; seluruh field personal aktif.`;
+        } else {
+          profileBadge.textContent = 'Scope: Bulk Employee';
+          profileBadge.className = 'exec-badge-pill exec-badge-pill--amber';
+          profileSubtitle.textContent = 'Pilih 1 Employee untuk profil personal atau beberapa Employee untuk konfigurasi massal.';
         }
         if (profileHeader) {
           profileHeader.classList.remove('exec-card__header--green');
@@ -419,6 +434,17 @@
           profileIcon.classList.remove('exec-card__icon--green');
           profileIcon.classList.add('exec-card__icon--amber');
         }
+      }
+    }
+
+    const toolbarScope = document.getElementById('pdToolbarScopeDisplay');
+    if (toolbarScope) {
+      if (activeScope === 'project') {
+        toolbarScope.textContent = 'Project Level';
+      } else if (isPersonal) {
+        toolbarScope.textContent = 'Personal Employee Level';
+      } else {
+        toolbarScope.textContent = 'Bulk Employee Level';
       }
     }
   }
@@ -635,15 +661,9 @@
 
     updatePanels();
 
-
-
     loadReviewDrafts();
 
-
-
-    if (activeScope === 'employee') loadEmployees(selectedEmployeeId);
-
-
+    if (activeScope === 'employee') loadEmployees(selectedEmployeeIds);
 
   }
 
@@ -659,62 +679,35 @@
       if (scopeVal === 'project') {
         input.checked = (activeScope === 'project');
       } else if (scopeVal === 'bulk') {
-        input.checked = (activeScope === 'employee' && employeeMode === 'bulk');
-      } else if (scopeVal === 'employee' || scopeVal === 'personal') {
-        input.checked = (activeScope === 'employee' && employeeMode === 'single');
+        input.checked = (activeScope === 'employee');
       }
     });
   }
 
   function setScope(name) {
-    let nextScope = 'project';
-    let nextMode = 'single';
-
-    if (name === 'bulk' && siteId) {
-      nextScope = 'employee';
-      nextMode = 'bulk';
-    } else if ((name === 'employee' || name === 'personal') && siteId) {
-      nextScope = 'employee';
-      nextMode = 'single';
-    } else {
-      nextScope = 'project';
-      nextMode = 'single';
-    }
+    const isEmployeeScope = (name === 'bulk' || name === 'employee' || name === 'personal') && Boolean(siteId);
+    const nextScope = isEmployeeScope ? 'employee' : 'project';
+    const nextMode = (nextScope === 'employee' && selectedEmployeeIds.length > 1) ? 'bulk' : 'single';
+    const nextEmpId = (nextScope === 'employee' && selectedEmployeeIds.length === 1) ? selectedEmployeeIds[0] : '';
 
     if ((nextScope !== activeScope || nextMode !== employeeMode) &&
-        !requestPolicyScope(nextScope, (nextMode === 'single' ? selectedEmployeeId : ''), nextMode, selectedEmployeeIds)) {
+        !requestPolicyScope(nextScope, nextEmpId, nextMode, selectedEmployeeIds)) {
       syncScopeInputs();
+      window.dispatchEvent(new Event('payroll-compensation-state-change'));
       return;
     }
 
     activeScope = nextScope;
     employeeMode = nextMode;
-
-    if (activeScope === 'project') {
-      selectedEmployeeId = '';
-    }
+    selectedEmployeeId = nextEmpId;
 
     notifyProfileSelection();
     syncScopeInputs();
     updatePanels();
     loadReviewDrafts();
 
-    const toolbarScope = document.getElementById('pdToolbarScopeDisplay');
-    if (toolbarScope) {
-      if (activeScope === 'project') {
-        toolbarScope.textContent = 'Project Level';
-      } else if (employeeMode === 'bulk') {
-        toolbarScope.textContent = 'Bulk Employee Level';
-      } else {
-        toolbarScope.textContent = 'Personal Employee Level';
-      }
-    }
-
     if (activeScope === 'employee') {
-      loadEmployees(selectedEmployeeId);
-      if (employeeMode === 'bulk') {
-        renderBulkEmployeeList(employeeBulkSearch?.value || '');
-      }
+      loadEmployees(selectedEmployeeIds);
     } else {
       cancelEmployeeRequests();
     }
@@ -726,334 +719,115 @@
 
 
 
-  async function loadEmployees(preserveEmployeeId = '') {
-
-
+  async function loadEmployees(preserveSelection = []) {
+    const preserveIds = Array.isArray(preserveSelection)
+      ? preserveSelection.map(String).filter(Boolean)
+      : (preserveSelection ? [String(preserveSelection)] : [...selectedEmployeeIds]);
 
     cancelEmployeeRequests();
-
-
-
     clearAttendance();
-
-
-
     selectedEmployeeId = '';
-
-
-
+    selectedEmployeeIds = [];
     notifyProfileSelection();
-
-
-
     updatePanels();
 
-
-
     employees = [];
-
-
-
     periodMeta = null;
 
-
-
-    employeeSelect.replaceChildren(option('', 'Memuat daftar Employee…'));
-
-
-
-
-
-
+    if (employeeBulkList) employeeBulkList.replaceChildren();
+    if (employeeBulkEmpty) {
+      employeeBulkEmpty.hidden = false;
+      employeeBulkEmpty.textContent = 'Memuat daftar Employee…';
+    }
+    if (employeeBulkSelectAll) employeeBulkSelectAll.disabled = true;
 
     if (!siteId) {
-
-
-
-      employeeSelect.replaceChildren(option('', 'Pilih Project terlebih dahulu'));
-
-
-
-      employeeSelect.disabled = true;
-
-
-
+      if (employeeBulkEmpty) employeeBulkEmpty.textContent = 'Pilih Project terlebih dahulu.';
       employeeStatus.textContent = 'Pilih satu Project pada filter Payroll di atas.';
-
-
-
       return;
-
-
-
     }
-
-
 
     if (!validPeriod()) {
-
-
-
-      employeeSelect.replaceChildren(option('', 'Pilih periode Payroll yang valid'));
-
-
-
-      employeeSelect.disabled = true;
-
-
-
+      if (employeeBulkEmpty) employeeBulkEmpty.textContent = 'Pilih periode Payroll yang valid.';
       employeeStatus.textContent = 'Pilih periode Payroll yang valid untuk memuat daftar Employee.';
-
-
-
       rangeLabel.textContent = 'Periode Project belum valid';
-
-
-
       return;
-
-
-
     }
-
-
-
-
-
-
 
     const generation = ++employeeGeneration;
-
-
-
     employeeController = new AbortController();
-
-
-
     const controller = employeeController;
-
-
-
     const timeout = setTimeout(() => controller.abort(), 15000);
 
-
-
-    employeeSelect.disabled = true;
-
-
-
     employeeRetry.hidden = true;
-
-
-
     employeeStatus.textContent = 'Memuat Employee dari Assignment Project dan periode efektif…';
-
-
-
     employeeStatus.setAttribute('role', 'status');
-
-
-
     rangeLabel.textContent = 'Mengambil cutoff Project…';
 
-
-
-
-
-
-
     const url = new URL(root.dataset.projectEmployeesEndpoint, location.origin);
-
-
-
     url.searchParams.set('site_id', siteId);
-
-
-
     url.searchParams.set('period', periodInput.value);
 
-
-
     try {
-
-
-
       const payload = await getJson(url, controller.signal);
-
-
-
       if (generation !== employeeGeneration) return;
-
-
 
       if (!/^\d{4}-\d{2}-\d{2}$/.test(payload.meta?.period_start || '') || !/^\d{4}-\d{2}-\d{2}$/.test(payload.meta?.period_end || '')) {
-
-
-
         throw new Error('Rentang Payroll Project tidak tersedia.');
-
-
-
       }
-
-
 
       employees = Array.isArray(payload.data) ? payload.data : [];
-
-
-
       periodMeta = payload.meta || null;
 
-
-
       const range = formatRange(periodMeta?.period_start, periodMeta?.period_end);
-
-
-
       rangeLabel.textContent = `Periode efektif ${range}`;
 
+      const targetIds = pendingSingleSelectId ? [pendingSingleSelectId] : preserveIds;
+      pendingSingleSelectId = '';
+      selectedEmployeeIds = targetIds.filter(id => employees.some(item => String(item.id) === id));
 
-
-      employeeSelect.replaceChildren(option('', employees.length ? 'Pilih Employee' : 'Tidak ada Employee pada periode ini'));
-
-
-
-      employees.forEach(employee => {
-        const id = String(employee.id);
-        const ptkpLabel = employee.ptkp_status ? ` · PTKP: ${employee.ptkp_status}` : '';
-        const label = `${employee.name || 'Employee'}${ptkpLabel} · ID ${id}`;
-        const choice = option(id, label);
-        choice.dataset.employeeEmail = employee.email || '';
-        employeeSelect.append(choice);
-      });
       renderBulkEmployeeList(employeeBulkSearch?.value || '');
 
-
-
-      employeeSelect.disabled = employees.length === 0;
-
-
-
       employeeStatus.textContent = employees.length
-
-
-
         ? ''
-
-
-
         : 'Tidak ada Employee dengan Assignment yang mencakup periode efektif ini.';
 
-
-
-      if (preserveEmployeeId && employees.some(item => String(item.id) === String(preserveEmployeeId))) {
-
-
-
-        employeeSelect.value = String(preserveEmployeeId);
-
-
-
-        if (!requestPolicyScope('employee', employeeSelect.value)) {
-
-
-
-          employeeSelect.value = '';
-
-
-
-          employeeStatus.textContent = 'Perubahan policy belum disimpan. Pilih Employee kembali setelah menyimpan atau membuang perubahan.';
-
-
-
-          return;
-
-
-
-        }
-
-
-
-        selectedEmployeeId = employeeSelect.value;
-
-
-
-        updatePanels();
-
-
-
-        notifyProfileSelection();
-
-
-
-        await loadAttendance();
-
-
-
-      } else if (preserveEmployeeId) {
-
-
-
-        employeeStatus.textContent = 'Employee sebelumnya tidak memiliki Assignment pada periode baru. Pilih Employee yang tersedia.';
-
-
-
+      if (targetIds.length && selectedEmployeeIds.length < targetIds.length) {
+        employeeStatus.textContent = 'Sebagian atau seluruh Employee sebelumnya tidak memiliki Assignment pada periode baru.';
       }
 
-
-
+      if (selectedEmployeeIds.length > 0) {
+        const nextMode = selectedEmployeeIds.length > 1 ? 'bulk' : 'single';
+        const nextSingleId = nextMode === 'single' ? selectedEmployeeIds[0] : '';
+        if (!requestPolicyScope('employee', nextSingleId, nextMode, selectedEmployeeIds)) {
+          selectedEmployeeIds = [];
+          renderBulkEmployeeList(employeeBulkSearch?.value || '');
+          employeeStatus.textContent = 'Perubahan policy belum disimpan. Pilih Employee kembali setelah menyimpan atau membuang perubahan.';
+          updatePanels();
+          notifyProfileSelection();
+          return;
+        }
+        updatePanels();
+        notifyProfileSelection();
+        if (nextMode === 'single') {
+          await loadAttendance();
+        }
+      } else {
+        updatePanels();
+        notifyProfileSelection();
+      }
     } catch (error) {
-
-
-
       if (generation !== employeeGeneration) return;
-
-
-
       employees = [];
-
-
-
       periodMeta = null;
-
-
-
-      employeeSelect.replaceChildren(option('', 'Daftar Employee gagal dimuat'));
-
-
-
-      employeeSelect.disabled = true;
-
-
-
+      selectedEmployeeIds = [];
+      renderBulkEmployeeList('');
       employeeStatus.textContent = `Daftar Employee tidak dapat dimuat: ${error.name === 'AbortError' ? 'waktu tunggu habis.' : error.message} Coba muat ulang.`;
-
-
-
       employeeStatus.setAttribute('role', 'alert');
-
-
-
       employeeRetry.hidden = false;
-
-
-
     } finally {
-
-
-
       clearTimeout(timeout);
-
-
-
-      if (generation === employeeGeneration) employeeSelect.disabled = employees.length === 0;
-
-
-
     }
-
-
-
   }
 
 
@@ -1064,27 +838,16 @@
 
   async function loadAttendance() {
 
-
-
-    const employee = employees.find(item => String(item.id) === String(employeeSelect.value));
-
-
+    const singleId = selectedEmployeeIds.length === 1 ? selectedEmployeeIds[0] : '';
+    const employee = employees.find(item => String(item.id) === String(singleId));
 
     selectedEmployeeId = employee ? String(employee.id) : '';
 
-
-
     if (!employee || !periodMeta?.period_start || !periodMeta?.period_end) {
-
-
 
       clearAttendance();
 
-
-
       return;
-
-
 
     }
 
@@ -1493,23 +1256,18 @@
 
 
       const drafts = allDrafts.filter(draft => {
-
         if (activeScope === 'project') {
-
           return (draft.scope || '').toUpperCase() === 'PROJECT';
-
         } else {
-
-          if (selectedEmployeeId) {
-
-            return (draft.scope || '').toUpperCase() === 'EMPLOYEE' && String(draft.employee_id) === String(selectedEmployeeId);
-
+          if (selectedEmployeeIds.length === 1) {
+            return (draft.scope || '').toUpperCase() === 'EMPLOYEE' && String(draft.employee_id) === String(selectedEmployeeIds[0]);
           }
-
+          if (selectedEmployeeIds.length > 1) {
+            const selectedSet = new Set(selectedEmployeeIds.map(String));
+            return (draft.scope || '').toUpperCase() === 'EMPLOYEE' && selectedSet.has(String(draft.employee_id));
+          }
           return (draft.scope || '').toUpperCase() === 'EMPLOYEE';
-
         }
-
       });
 
 
@@ -1727,54 +1485,40 @@
 
 
   document.querySelectorAll('[data-payroll-employee-scope]').forEach(button => {
-
-
-
-    button.addEventListener('click', () => setScope('employee'));
-
-
-
+    button.addEventListener('click', () => setScope('bulk'));
   });
 
-
-
-  employeeSelect.addEventListener('change', () => {
-
-
-
-    const nextEmployeeId = String(employeeSelect.value || '');
-
-
-
-    if (!requestPolicyScope('employee', nextEmployeeId)) {
-
-
-
-      employeeSelect.value = selectedEmployeeId;
-
-
-
+  window.addEventListener('payroll-select-single-employee', event => {
+    const empId = String(event.detail?.employee_id || '').trim();
+    if (!empId || !siteId) return;
+    if (activeScope !== 'employee') {
+      pendingSingleSelectId = empId;
+      setScope('bulk');
       return;
+    }
+    if (employees.some(item => String(item.id) === empId)) {
+      applyEmployeeSelection([empId]);
+    } else {
+      pendingSingleSelectId = empId;
+      loadEmployees([empId]);
+    }
+  });
 
+  function applyEmployeeSelection(nextIds) {
+    const cleanIds = [...new Set((nextIds || []).map(String).filter(Boolean))];
+    const nextMode = cleanIds.length > 1 ? 'bulk' : 'single';
+    const nextSingleId = nextMode === 'single' ? cleanIds[0] : '';
 
-
+    if (!requestPolicyScope('employee', nextSingleId, nextMode, cleanIds)) {
+      renderBulkEmployeeList(employeeBulkSearch?.value || '');
+      return false;
     }
 
-
-
-    selectedEmployeeId = nextEmployeeId;
-
-
-
-    updatePanels();
-
-
-
-    notifyProfileSelection();
-
-    loadAttendance();
-
-  });
+    selectedEmployeeIds = cleanIds;
+    renderBulkEmployeeList(employeeBulkSearch?.value || '');
+    syncBulkState();
+    return true;
+  }
 
   function renderBulkEmployeeList(filterText = '') {
     if (!employeeBulkList) return;
@@ -1816,12 +1560,12 @@
       checkbox.checked = selectedEmployeeIds.includes(id);
 
       checkbox.addEventListener('change', () => {
-        if (checkbox.checked) {
-          if (!selectedEmployeeIds.includes(id)) selectedEmployeeIds.push(id);
-        } else {
-          selectedEmployeeIds = selectedEmployeeIds.filter(x => x !== id);
+        const nextIds = checkbox.checked
+          ? (selectedEmployeeIds.includes(id) ? selectedEmployeeIds : [...selectedEmployeeIds, id])
+          : selectedEmployeeIds.filter(x => x !== id);
+        if (!applyEmployeeSelection(nextIds)) {
+          checkbox.checked = selectedEmployeeIds.includes(id);
         }
-        syncBulkState();
       });
 
       const info = document.createElement('div');
@@ -1834,10 +1578,24 @@
       info.append(strong, meta);
 
       const tags = document.createElement('div');
+      tags.className = 'pd-employee-bulk-actions';
       const ptkpBadge = document.createElement('span');
       ptkpBadge.className = 'exec-badge-pill exec-badge-pill--blue pd-employee-bulk-ptkp';
       ptkpBadge.textContent = `PTKP: ${ptkp}`;
-      tags.append(ptkpBadge);
+      const personalBtn = document.createElement('button');
+      personalBtn.type = 'button';
+      const isActivePersonal = selectedEmployeeIds.length === 1 && selectedEmployeeIds[0] === id;
+      personalBtn.className = `pd-employee-bulk-personal-btn${isActivePersonal ? ' is-active' : ''}`;
+      personalBtn.dataset.employeeId = id;
+      personalBtn.dataset.employeeEmail = employee.email || '';
+      personalBtn.textContent = isActivePersonal ? 'Personal Aktif' : 'Pilih Personal';
+      personalBtn.title = `Pilih hanya ${name} untuk mode Personal`;
+      personalBtn.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        applyEmployeeSelection([id]);
+      });
+      tags.append(ptkpBadge, personalBtn);
 
       label.append(checkbox, info, tags);
       employeeBulkList.append(label);
@@ -1864,9 +1622,13 @@
     }
     updateBulkSelectAllState();
     updatePanels();
-    if (activeScope === 'employee' && employeeMode === 'bulk') {
+    if (activeScope === 'employee') {
       notifyProfileSelection();
-      requestPolicyScope('employee', '', 'bulk', selectedEmployeeIds);
+      if (count === 1) {
+        loadAttendance();
+      } else {
+        clearAttendance(count > 1 ? 'Rekap Attendance hanya tersedia saat memilih tepat 1 Employee.' : 'Pilih 1 Employee untuk melihat rekap Attendance.');
+      }
     }
   }
 
@@ -1889,17 +1651,17 @@
   if (employeeBulkSelectAll) {
     employeeBulkSelectAll.addEventListener('change', () => {
       const checked = employeeBulkSelectAll.checked;
-      const visibleCheckboxes = [...employeeBulkList.querySelectorAll('.pd-employee-bulk-checkbox')];
-      visibleCheckboxes.forEach(cb => {
-        cb.checked = checked;
-        const id = cb.value;
-        if (checked) {
-          if (!selectedEmployeeIds.includes(id)) selectedEmployeeIds.push(id);
-        } else {
-          selectedEmployeeIds = selectedEmployeeIds.filter(x => x !== id);
-        }
-      });
-      syncBulkState();
+      const visibleIds = [...employeeBulkList.querySelectorAll('.pd-employee-bulk-checkbox')].map(cb => cb.value);
+      const nextIds = checked
+        ? [...new Set([...selectedEmployeeIds, ...visibleIds])]
+        : selectedEmployeeIds.filter(id => !visibleIds.includes(id));
+      applyEmployeeSelection(nextIds);
+    });
+  }
+
+  if (employeeBulkReset) {
+    employeeBulkReset.addEventListener('click', () => {
+      applyEmployeeSelection([]);
     });
   }
 
@@ -1909,7 +1671,7 @@
     });
   }
 
-  employeeRetry.addEventListener('click', () => loadEmployees(selectedEmployeeId));
+  employeeRetry.addEventListener('click', () => loadEmployees(selectedEmployeeIds));
 
 
 
@@ -1966,7 +1728,7 @@
 
 
 
-    if (activeBinder === 'policy' && activeScope === 'employee') loadEmployees(selectedEmployeeId);
+    if (activeScope === 'employee') loadEmployees(selectedEmployeeIds);
 
 
 
@@ -1988,7 +1750,7 @@
 
 
 
-    if (activeBinder === 'policy' && activeScope === 'employee') loadEmployees(selectedEmployeeId);
+    if (activeScope === 'employee') loadEmployees(selectedEmployeeIds);
 
 
 
@@ -2001,17 +1763,7 @@
 
 
   if (!siteId) {
-
-
-
-    employeeSelect.disabled = true;
-
-
-
     employeeStatus.textContent = 'Pilih satu Project pada filter Payroll di atas sebelum memilih Employee.';
-
-
-
   }
 
 

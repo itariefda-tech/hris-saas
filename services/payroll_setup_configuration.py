@@ -712,6 +712,13 @@ class SetupConfigurationService:
                         raise SetupConfigurationError(str(exc)) from exc
 
                 if 'pph21_policy' in emp_incoming:
+                    prev_tax = latest.get('settings', {}).get('pph21_policy', {}) if latest else {}
+                    for tax_personal_key in (
+                        'same_month_gross', 'same_month_tax', 'same_month_pension', 'same_month_donation',
+                        'ytd_gross', 'ytd_pension', 'ytd_donation', 'ytd_tax', 'ytd_reference', 'daily_payments',
+                    ):
+                        if prev_tax.get(tax_personal_key) not in (None, '', '0', []):
+                            emp_incoming['pph21_policy'][tax_personal_key] = prev_tax[tax_personal_key]
                     user_ptkp = (emp_incoming['pph21_policy'].get('ptkp') or '').strip().upper()
                     if not user_ptkp or user_ptkp in ('AUTO', 'OTOMATIS', 'SESUAI DATA PTKP MASING-MASING EMPLOYEE (OTOMATIS)'):
                         resolved_ptkp = resolve_employee_ptkp(self.conn, tenant_id=self.tenant_id, employee_id=emp_id, period=period)

@@ -3946,6 +3946,33 @@ html[data-theme="light"] .payroll-workspace .pd-employee-scope-icon {
   font-weight: 750;
   letter-spacing: 0.03em;
 }
+.payroll-workspace .pd-employee-bulk-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.payroll-workspace .pd-employee-bulk-personal-btn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel) 80%, var(--border));
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.payroll-workspace .pd-employee-bulk-personal-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+}
+.payroll-workspace .pd-employee-bulk-personal-btn.is-active {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  border-color: #2563eb;
+  color: #fff;
+}
 
 /* ── Personal Fields Disabled in Bulk Mode ── */
 .payroll-workspace .input:disabled.pd-input-personal-disabled,

@@ -639,6 +639,7 @@
         show(`Konfigurasi policy massal berhasil tersimpan untuk ${count} Employee. Policy resmi masuk kalkulasi Payroll.`);
         setVersionBadge(`Bulk Saved · ${count} Employee`);
         isDirty = false;
+        root.querySelector('#pdReviewReload')?.click();
         return;
       }
 

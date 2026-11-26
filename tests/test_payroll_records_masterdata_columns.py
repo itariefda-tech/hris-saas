@@ -246,15 +246,16 @@ def test_medical_claim_not_double_counted_in_allowances():
 
 
 def test_records_orphan_markers_and_period_column_separation():
-    """Verify orphan columns carry red ** marker and Periode column is separated from Periode Absensi."""
+    """Verify Less Salary and THR are no longer marked orphan and Periode column is separated from Periode Absensi."""
     tmpl = open(os.path.join("templates", "dashboard", "admin_payroll.html"), "r", encoding="utf-8").read()
     css = open(os.path.join("static", "css", "payroll_workspace.css"), "r", encoding="utf-8").read()
     js = open(os.path.join("static", "js", "payroll_workspace.js"), "r", encoding="utf-8").read()
 
     assert 'class="col-periode-bulan">Periode<' in tmpl
     assert 'class="col-periode">Periode Absensi<' in tmpl
-    assert 'Less Salary<span class="payroll-orphan-mark"' in tmpl
-    assert 'THR<span class="payroll-orphan-mark"' in tmpl
+    assert 'Less Salary<span class="payroll-orphan-mark"' not in tmpl
+    assert 'THR<span class="payroll-orphan-mark"' not in tmpl
+    assert 'class="payroll-orphan-mark"' not in js
     assert ".payroll-orphan-mark" in css
     assert "ump_umk_2026_is_mock" in js
     assert "applyPayrollClientFilters(body.data || [])" in js

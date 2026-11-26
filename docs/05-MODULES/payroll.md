@@ -69,7 +69,11 @@ Setup Payroll mengadopsi model kesiapan operasional resmi (bukan draft percobaan
    - **Eksekusi Generate Payroll 1-Pintu**: Eksekusi kalkulasi dan pembuatan draft slip gaji kini terpusat 1 pintu melalui tombol **Generate Payroll** pada *Panel Kesiapan Generate Payroll*. Tombol hanya aktif apabila prasyarat kesiapan terpenuhi (`ready_count > 0` dan tidak diblokir).
    - **Transisi Otomatis ke Records Existing**: Saat generate batch berhasil, sistem secara otomatis mengarahkan ke tab 03 *Records Existing* dengan filter periode yang telah disinkronkan, namun panel Records Existing tetap sepenuhnya independen ketika operator ingin mengubah filter pencarian.
    - **Penghapusan Generate pada Scope Personal**: Tombol generate pada Scope Personal (Tab 01 Setup Payroll) dihilangkan untuk menegakkan arsitektur 1-pintu dan mencegah pembuatan slip parsial yang melangkahi verifikasi kesiapan upstream presensi (ADR-005).
-   - **Penandaan Mandatory Field (`*`)**: Seluruh form pada Scope Project maupun Scope Employee (Metode Perhitungan, Jadwal Project, BPJS UMP/NPP/JKK, PPh21 Pemotong/Metode/Masa Pajak/Klasifikasi/PTKP, Gaji Pokok, dan Potongan Telat/Absen) dilengkapi tanda bintang merah resmi (`<span class="required-mark">*</span>`) untuk memandu operator selama persiapan dan UAT operasional.
+   - **Penggabungan Scope Bulk Employee & Personal (2-Scope Architecture)**: Tab 01 Setup Payroll kini hanya memiliki **2 scope** (`Project` dan `Bulk Employee`). Scope `Personal` terpisah dihapus; `Bulk Employee` menjadi wadah tunggal:
+     - Memilih **0 karyawan**: form Policy, Profile, Attendance Summary, dan Readiness callout disembunyikan.
+     - Memilih **tepat 1 karyawan** (`N = 1`, atau lewat tombol *Pilih Personal* di baris checklist): otomatis mengaktifkan **Mode Personal** (memuat policy individual, Saved Profile, Earning Sources, Compensation Draft, Attendance Summary, dan Readiness callout, serta mengaktifkan seluruh field gap personal).
+     - Memilih **lebih dari 1 karyawan** (`N > 1`): mengaktifkan **Mode Bulk Massal** (menampilkan field bersama untuk update massal Policy & Profile, menyembunyikan Attendance Summary & Readiness callout, serta menonaktifkan/membuat abu-abu seluruh field gap personal termasuk PTKP, saldo kumulatif PPh21, tanggungan BPJS, potongan personal, Less Salary, Logistics & Registrasi, Approved Overtime, dan field kompensasi individual agar nilai individual tiap karyawan tetap terjaga).
+   - **Penandaan Mandatory Field (`*`)**: Seluruh form pada Scope Project maupun Scope Bulk Employee (Metode Perhitungan, Jadwal Project, BPJS UMP/NPP/JKK, PPh21 Pemotong/Metode/Masa Pajak/Klasifikasi/PTKP, Gaji Pokok, dan Potongan Telat/Absen) dilengkapi tanda bintang merah resmi (`<span class="required-mark">*</span>`) untuk memandu operator selama persiapan dan UAT operasional.
 
 ## PPh21 resmi 2026 — aturan, implementasi, dan verifikasi otomatis
 
@@ -450,7 +454,11 @@ Component policy dan perlakuan formula tetap belum disahkan.
 
 Field non-earning pada panel juga mengikuti owner masing-masing: rate telat/absen
 Project adalah draft Compensation per Jabatan; rate telat/absen, cicilan/komponen
-potongan serta rate Overtime per jam Employee disimpan lewat `/api/payroll/profile`.
+potongan serta rate Overtime per jam Employee disimpan lewat `/api/payroll/profile`
+(atau `/api/payroll/profile/bulk` ketika memilih >1 karyawan di scope `Bulk Employee`,
+yang hanya memperbarui field bersama `salary_base`, `potongan_telat_rate`,
+`potongan_absen_rate`, `overtime_rate`, `thr_base_multiplier`, serta `allowances`
+bersama tanpa menimpa `deductions`, `tax_status`, atau tunjangan personal lain).
 Rate Overtime Project per Jam/per Duty dan rate Employee per Duty hanya menyimpan
 referensi Compensation DRAFT, belum mengubah rate snapshot atau kalkulasi Overtime.
 Rate deduction Project yang belum tersimpan ditampilkan kosong; form tidak mengisi

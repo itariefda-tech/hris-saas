@@ -168,9 +168,10 @@ def test_employee_existing_earning_fields_save_compensation_draft(configured_set
 
     page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period=2026-07',wait_until='networkidle')
 
-    page.locator('[data-pd-setup-scope="employee"]').check()
+    page.locator('[data-pd-setup-scope="bulk"]').check()
 
-    page.locator('#pdScopeEmployeeSelect').select_option('50500')
+    with page.expect_response(lambda response:'/api/payroll/profile?' in response.url):
+        page.locator('.pd-employee-bulk-personal-btn[data-employee-id="50500"]').click()
 
     assert page.locator('#pdEmployeeOvertimeDutyRow').is_visible()
 
@@ -204,10 +205,10 @@ def test_employee_existing_earning_fields_save_compensation_draft(configured_set
     page.locator('[data-pd-setup-scope="project"]').check()
 
     with page.expect_response(lambda response:'/api/payroll/project-employees?' in response.url):
-        page.locator('[data-pd-setup-scope="employee"]').check()
+        page.locator('[data-pd-setup-scope="bulk"]').check()
 
     with page.expect_response(lambda response:'/api/payroll/compensation/employee-rate?' in response.url):
-        page.locator('#pdScopeEmployeeSelect').select_option('50500')
+        page.locator('.pd-employee-bulk-personal-btn[data-employee-id="50500"]').click()
 
     assert page.locator('#payrollFixOtEmployee').input_value()=='500000'
 
@@ -224,8 +225,8 @@ def test_v8_employee_base_is_manual_or_explicit_position_template(configured_set
     baseline = rate_draft(fixture, source, conn, position_id, key='v8-position-baseline')
     page, _, _, _ = workspace_browser
     page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period=2026-07', wait_until='networkidle')
-    page.locator('[data-pd-setup-scope="employee"]').check()
-    page.locator('#pdScopeEmployeeSelect').select_option('50500')
+    page.locator('[data-pd-setup-scope="bulk"]').check()
+    page.locator('.pd-employee-bulk-personal-btn[data-employee-id="50500"]').click()
     base = page.locator('#payrollBaseCompensationEmployee')
     base.wait_for(state='visible')
     assert base.input_value() == ''
@@ -236,7 +237,7 @@ def test_v8_employee_base_is_manual_or_explicit_position_template(configured_set
     assert first.value.status == 200, first.value.text()
     first_id = first.value.json()['data']['revision_id']
 
-    page.locator('#pdScopeEmployeeSelect').select_option('50501')
+    page.locator('.pd-employee-bulk-personal-btn[data-employee-id="50501"]').click()
     second_base = page.locator('#payrollBaseCompensationEmployee')
     assert second_base.input_value() == ''
     with page.expect_response(lambda response: '/api/payroll/compensation/project-rates?' in response.url) as default_rate:
@@ -254,9 +255,9 @@ def test_v8_employee_base_is_manual_or_explicit_position_template(configured_set
     manifest = conn.execute('SELECT source_manifest_json FROM payroll_compensation_revisions WHERE id=?', (second_id,)).fetchone()[0]
     assert str(baseline['revision_id']) in manifest and 'EXPLICIT_POSITION_BASE_TEMPLATE' in manifest
     page.reload(wait_until='networkidle')
-    page.locator('[data-pd-setup-scope="employee"]').check()
+    page.locator('[data-pd-setup-scope="bulk"]').check()
     with page.expect_response(lambda response: '/api/payroll/compensation/employee-rate?' in response.url and 'employee_id=50501' in response.url):
-        page.locator('#pdScopeEmployeeSelect').select_option('50501')
+        page.locator('.pd-employee-bulk-personal-btn[data-employee-id="50501"]').click()
     page.wait_for_function("document.querySelector('#payrollBaseCompensationEmployee').value === '3500000'")
     assert page.locator('#payrollBaseCompensationEmployee').input_value() == '3500000'
 
@@ -283,9 +284,9 @@ def test_official_bpjs_project_employee_save_reload_and_mobile(configured_setup,
     assert saved.value.json()['data']['can_calculate_payroll'] is False
     assert saved.value.json()['data']['bpjs']['ready'] is True
     page.wait_for_function("document.querySelector('#pdBpjsState').textContent === 'Default Project tersimpan'")
-    page.locator('[data-pd-setup-scope="employee"]').check()
+    page.locator('[data-pd-setup-scope="bulk"]').check()
     with page.expect_response(lambda response: '/api/payroll/setup/policy?' in response.url and 'employee_id=50500' in response.url):
-        page.locator('#pdScopeEmployeeSelect').select_option('50500')
+        page.locator('.pd-employee-bulk-personal-btn[data-employee-id="50500"]').click()
     page.locator('#pdBpjsHealthWage').wait_for(state='visible')
     assert page.locator('#pdBpjsHealthWage').input_value() == ''
     assert page.locator('#pdBpjsRisk').input_value() == 'LOW'
@@ -302,9 +303,9 @@ def test_official_bpjs_project_employee_save_reload_and_mobile(configured_setup,
     page.wait_for_function("document.querySelector('#pdBpjsState').textContent === 'Siap dihitung'")
     assert '530.863' in page.locator('#pdBpjsResult').inner_text()
     page.reload(wait_until='networkidle')
-    page.locator('[data-pd-setup-scope="employee"]').check()
+    page.locator('[data-pd-setup-scope="bulk"]').check()
     with page.expect_response(lambda response: '/api/payroll/setup/policy?' in response.url and 'employee_id=50500' in response.url):
-        page.locator('#pdScopeEmployeeSelect').select_option('50500')
+        page.locator('.pd-employee-bulk-personal-btn[data-employee-id="50500"]').click()
     page.wait_for_function("document.querySelector('#pdBpjsTkWage').value === '15000000'")
     assert '530.863' in page.locator('#pdBpjsResult').inner_text()
     artifacts=Path(p.__file__).parent / '.tmp-tests'
@@ -323,7 +324,7 @@ def test_official_bpjs_project_employee_save_reload_and_mobile(configured_setup,
     assert page.locator('.bpjs-setup__table').first.evaluate('(el) => el.scrollWidth > el.clientWidth')
     page.locator('#pdBpjsSetup').screenshot(path=str(artifacts/'payroll-bpjs-2026-mobile.png'))
     with page.expect_response(lambda response: '/api/payroll/setup/policy?' in response.url and 'employee_id=50501' in response.url):
-        page.locator('#pdScopeEmployeeSelect').select_option('50501')
+        page.locator('.pd-employee-bulk-personal-btn[data-employee-id="50501"]').click()
     page.wait_for_function("document.querySelector('#pdBpjsTkWage').value === ''")
     assert '530.863' not in page.locator('#pdBpjsResult').inner_text()
 
@@ -438,7 +439,7 @@ def test_project_position_salary_draft_add_save_reload_and_scope(configured_setu
 
     page.once('dialog',lambda dialog:dialog.dismiss())
 
-    page.locator('[data-pd-setup-scope="employee"]').click()
+    page.locator('[data-pd-setup-scope="bulk"]').click()
 
     assert page.locator('[data-pd-setup-scope="project"]').is_checked()
 
@@ -446,7 +447,7 @@ def test_project_position_salary_draft_add_save_reload_and_scope(configured_setu
 
     with page.expect_response(lambda response:'/api/payroll/project-employees?' in response.url):
 
-        page.locator('[data-pd-setup-scope="employee"]').check()
+        page.locator('[data-pd-setup-scope="bulk"]').check()
 
     assert card.is_hidden()
 
@@ -484,13 +485,13 @@ def test_setup_policy_and_employee_attendance_scope_switches(configured_setup,wo
 
     assert page.locator('#pdEmployeeScopePanel').is_hidden()
 
-    assert page.locator('#pdScopeEmployeeSelect').is_hidden()
+    assert page.locator('#pdBulkEmployeeScopeCard').is_hidden()
 
 
 
     with page.expect_response(lambda r:'/api/payroll/project-employees?' in r.url) as cohort:
 
-        page.locator('[data-pd-setup-scope="employee"]').check()
+        page.locator('[data-pd-setup-scope="bulk"]').check()
 
     assert cohort.value.status==200,cohort.value.text()
 
@@ -504,13 +505,15 @@ def test_setup_policy_and_employee_attendance_scope_switches(configured_setup,wo
 
     assert page.locator('#pdEmployeeScopePanel').is_visible()
 
-    assert page.locator('#pdScopeEmployeeSelect option').count()==len(data)+1
+    page.locator('.pd-employee-bulk-checkbox').first.wait_for(state='attached')
+
+    assert page.locator('.pd-employee-bulk-checkbox').count()==len(data)
 
     assert page.locator('#pdScopeAttendancePanel').is_hidden()
 
     with page.expect_response(lambda r:'/api/payroll/setup/policy?' in r.url and 'scope=employee' in r.url and 'employee_id=50500' in r.url) as employee_policy:
 
-        page.locator('#pdScopeEmployeeSelect').select_option('50500')
+        page.locator('.pd-employee-bulk-personal-btn[data-employee-id="50500"]').click()
 
     assert employee_policy.value.status==200,employee_policy.value.text()
 
@@ -532,7 +535,7 @@ def test_setup_policy_and_employee_attendance_scope_switches(configured_setup,wo
 
     assert page.locator('#payrollSetupCard').is_visible()
 
-    assert page.locator('[data-pd-setup-scope="employee"]').is_checked()
+    assert page.locator('[data-pd-setup-scope="bulk"]').is_checked()
 
     assert page.locator('#pdEmployeeScopePanel').is_visible()
 
@@ -556,7 +559,7 @@ def test_setup_policy_and_employee_attendance_scope_switches(configured_setup,wo
 
     assert page.locator('#pdEmployeeScopePanel').is_hidden()
 
-    assert page.locator('#pdScopeEmployeeSelect').is_hidden()
+    assert page.locator('#pdBulkEmployeeScopeCard').is_hidden()
 
 
 
@@ -668,13 +671,13 @@ def test_project_period_policy_form_saves_draft_and_reload(configured_setup,work
 
     with page.expect_response(lambda response:'/api/payroll/project-employees?' in response.url and 'period=2026-07' in response.url) as cohort:
 
-        page.locator('[data-pd-setup-scope="employee"]').check()
+        page.locator('[data-pd-setup-scope="bulk"]').check()
 
     assert cohort.value.status==200,cohort.value.text()
 
     assert cohort.value.json()['data'],cohort.value.json()
 
-    page.wait_for_function("document.querySelector('#pdScopeEmployeeSelect').options.length > 1", timeout=5000)
+    page.wait_for_function("document.querySelectorAll('.pd-employee-bulk-checkbox').length > 0", timeout=5000)
 
     assert page.locator('#pdProjectPolicyForm').is_hidden()
 
@@ -682,7 +685,7 @@ def test_project_period_policy_form_saves_draft_and_reload(configured_setup,work
 
     with page.expect_response(lambda response:'/api/payroll/setup/policy?' in response.url and 'scope=employee' in response.url and 'employee_id=50500' in response.url) as employee_policy:
 
-        page.locator('#pdScopeEmployeeSelect').select_option('50500')
+        page.locator('.pd-employee-bulk-personal-btn[data-employee-id="50500"]').click()
 
     assert employee_policy.value.status==200,employee_policy.value.text()
 
@@ -756,11 +759,11 @@ def test_project_period_policy_form_saves_draft_and_reload(configured_setup,work
 
     with page.expect_response(lambda r:'/api/payroll/project-employees?' in r.url):
 
-        page.locator('[data-pd-setup-scope="employee"]').check()
+        page.locator('[data-pd-setup-scope="bulk"]').check()
 
     with page.expect_response(lambda r:'/api/payroll/setup/policy?' in r.url and 'scope=employee' in r.url and 'employee_id=50500' in r.url) as inherited:
 
-        page.locator('#pdScopeEmployeeSelect').select_option('50500')
+        page.locator('.pd-employee-bulk-personal-btn[data-employee-id="50500"]').click()
 
     assert inherited.value.status==200
 
@@ -788,13 +791,13 @@ def test_employee_policy_save_is_employee_scoped_and_reviewable(configured_setup
 
     with page.expect_response(lambda r:'/api/payroll/project-employees?' in r.url) as cohort:
 
-        page.locator('[data-pd-setup-scope="employee"]').check()
+        page.locator('[data-pd-setup-scope="bulk"]').check()
 
     assert cohort.value.status==200
 
     with page.expect_response(lambda r:'/api/payroll/setup/policy?' in r.url and 'scope=employee' in r.url and 'employee_id=50500' in r.url) as loaded:
 
-        page.locator('#pdScopeEmployeeSelect').select_option('50500')
+        page.locator('.pd-employee-bulk-personal-btn[data-employee-id="50500"]').click()
 
     assert loaded.value.status==200,loaded.value.text()
 
@@ -836,11 +839,11 @@ def test_employee_policy_save_is_employee_scoped_and_reviewable(configured_setup
 
     with page.expect_response(lambda r:'/api/payroll/project-employees?' in r.url):
 
-        page.locator('[data-pd-setup-scope="employee"]').check()
+        page.locator('[data-pd-setup-scope="bulk"]').check()
 
     with page.expect_response(lambda r:'/api/payroll/setup/policy?' in r.url and 'scope=employee' in r.url and 'employee_id=50500' in r.url) as reloaded:
 
-        page.locator('#pdScopeEmployeeSelect').select_option('50500')
+        page.locator('.pd-employee-bulk-personal-btn[data-employee-id="50500"]').click()
 
     assert reloaded.value.status==200
 
@@ -867,13 +870,13 @@ def test_employee_scope_load_failure_can_retry(configured_setup,workspace_browse
 
     page.route('**/api/payroll/project-employees?*',lambda route:route.fulfill(status=503,json={'ok':False,'reason':'temporary cohort failure'}))
 
-    page.locator('[data-pd-setup-scope="employee"]').check()
+    page.locator('[data-pd-setup-scope="bulk"]').check()
 
     page.wait_for_function("document.querySelector('#pdScopeEmployeeStatus').getAttribute('role')==='alert'")
 
     assert page.locator('#pdScopeEmployeeRetry').is_visible()
 
-    assert page.locator('#pdScopeEmployeeSelect').is_disabled()
+    assert page.locator('#pdEmployeeBulkChecklist .pd-employee-bulk-checkbox').count()==0
 
     page.unroute('**/api/payroll/project-employees?*')
 
@@ -883,7 +886,7 @@ def test_employee_scope_load_failure_can_retry(configured_setup,workspace_browse
 
     assert retried.value.status==200,retried.value.text()
 
-    assert page.locator('#pdScopeEmployeeSelect').is_enabled()
+    assert page.locator('.pd-employee-bulk-checkbox').first.is_enabled()
 
     assert page.locator('#pdScopeEmployeeRetry').is_hidden()
 
@@ -891,7 +894,7 @@ def test_employee_scope_load_failure_can_retry(configured_setup,workspace_browse
 
     with page.expect_response(lambda r:'/api/payroll/setup/policy?' in r.url and 'scope=employee' in r.url) as failed:
 
-        page.locator('#pdScopeEmployeeSelect').select_option('50500')
+        page.locator('.pd-employee-bulk-personal-btn[data-employee-id="50500"]').click()
 
     assert failed.value.status==503
 
@@ -943,13 +946,13 @@ def test_employee_attendance_api_counts_reload_failure_retry_and_no_excel_fallba
 
     with page.expect_response(lambda r:'/api/payroll/project-employees?' in r.url) as cohort:
 
-        page.locator('[data-pd-setup-scope="employee"]').check()
+        page.locator('[data-pd-setup-scope="bulk"]').check()
 
     assert cohort.value.status==200
 
     with page.expect_response(lambda r:'/api/attendance/employee-summary?' in r.url) as read:
 
-        page.locator('#pdScopeEmployeeSelect').select_option('50500')
+        page.locator('.pd-employee-bulk-personal-btn[data-employee-id="50500"]').click()
 
     assert read.value.status==200 and read.value.json()['data']['employee_id']==50500
 
@@ -967,15 +970,15 @@ def test_employee_attendance_api_counts_reload_failure_retry_and_no_excel_fallba
 
     with page.expect_response(lambda r:'/api/payroll/project-employees?' in r.url):
 
-        page.locator('[data-pd-setup-scope="employee"]').check()
+        page.locator('[data-pd-setup-scope="bulk"]').check()
 
     with page.expect_response(lambda r:'/api/attendance/employee-summary?' in r.url):
 
-        page.locator('#pdScopeEmployeeSelect').select_option('50500')
+        page.locator('.pd-employee-bulk-personal-btn[data-employee-id="50500"]').click()
 
     page.wait_for_function("document.querySelector('#pdScopeObservedDays').textContent==='1'")
 
-    page.locator('#pdScopeEmployeeSelect').select_option('50501')
+    page.locator('.pd-employee-bulk-personal-btn[data-employee-id="50501"]').click()
 
     page.wait_for_function("document.querySelector('#pdScopeObservedDays').textContent==='0'")
 
@@ -1015,11 +1018,11 @@ def test_employee_attendance_api_counts_reload_failure_retry_and_no_excel_fallba
 
     }""")
 
-    page.locator('#pdScopeEmployeeSelect').select_option('50500')
+    page.locator('.pd-employee-bulk-personal-btn[data-employee-id="50500"]').click()
 
     page.wait_for_function('typeof window.releaseOldAttendance === "function"')
 
-    page.locator('#pdScopeEmployeeSelect').select_option('50501')
+    page.locator('.pd-employee-bulk-personal-btn[data-employee-id="50501"]').click()
 
     page.wait_for_function("document.querySelector('#pdScopeObservedDays').textContent==='0'")
 
@@ -1069,7 +1072,10 @@ def test_bulk_scope_employee_checklist_and_kpi_toggle_visibility(configured_setu
     page.wait_for_selector('#payrollKpiToggleBtn', state='hidden')
     assert not page.locator('#payrollKpiToggleBtn').is_visible()
 
-    # 4. Switch to Bulk Scope
+    # 4. Switch to Bulk Scope (only 2 scopes exist: project & bulk)
+    assert page.locator('[data-pd-setup-scope]').count() == 2
+    assert page.locator('[data-pd-setup-scope="employee"]').count() == 0
+    assert page.locator('#pdScopeEmployeeSelect').count() == 0
     with page.expect_response(lambda r: '/api/payroll/project-employees?' in r.url):
         page.locator('[data-pd-setup-scope="bulk"]').check()
 
@@ -1082,22 +1088,29 @@ def test_bulk_scope_employee_checklist_and_kpi_toggle_visibility(configured_setu
     assert page.locator('#pdProjectPolicyForm').is_hidden()
     assert page.locator('#payrollSetupCard').is_hidden()
 
-    # 5. Check first employee in bulk list
+    # 5. Check first employee in bulk list -> N=1 activates Personal Mode automatically
     first_cb = page.locator('.pd-employee-bulk-checkbox').first
-    first_cb.check()
+    with page.expect_response(lambda r: '/api/payroll/profile?' in r.url) as first_prof:
+        first_cb.check()
+    assert first_prof.value.status == 200
 
     # Ensure no JS runtime errors occurred (e.g. ReferenceError)
     assert not page_errors, f"Unexpected page errors: {page_errors}"
 
     # Verify badge and count updated to 1
     assert '1 dipilih' in page.locator('#pdEmployeeBulkCount').inner_text().lower()
-    assert '1 dipilih' in page.locator('#pdPolicyScopeBadge').inner_text().lower()
+    assert 'personal' in page.locator('#pdPolicyScopeBadge').inner_text().lower()
 
-    # Verify policy form and profile card become visible
+    # Verify policy form, attendance panel, and profile card become visible with personal fields enabled
     page.locator('#pdProjectPolicyForm').wait_for(state='visible')
     assert page.locator('#pdProjectPolicyForm').is_visible()
     assert page.locator('#payrollSetupCard').is_visible()
-    assert '1 dipilih' in page.locator('#payrollSetupBadge').inner_text().lower()
+    assert page.locator('#pdScopeAttendancePanel').is_visible()
+    assert 'override employee' in page.locator('#payrollSetupBadge').inner_text().lower()
+    assert page.locator('#pdTaxPtkp').is_enabled()
+    assert page.locator('[data-pph-field="ytd_gross"]').is_enabled()
+    assert page.locator('#payrollLoanOfficeEmployee').is_enabled()
+    assert page.locator('#payrollBaseCompensationEmployee').is_enabled()
 
     # 6. Uncheck employee: should hide policy and profile card again
     first_cb.uncheck()
@@ -1106,7 +1119,7 @@ def test_bulk_scope_employee_checklist_and_kpi_toggle_visibility(configured_setu
     assert page.locator('#pdProjectPolicyForm').is_hidden()
     assert page.locator('#payrollSetupCard').is_hidden()
 
-    # 7. Check Select All
+    # 7. Check Select All -> N=2 activates Bulk Mode: personal gap fields disabled & greyed out
     page.locator('#pdEmployeeBulkSelectAll').check()
     assert not page_errors, f"Unexpected page errors: {page_errors}"
     assert '2 dipilih' in page.locator('#pdEmployeeBulkCount').inner_text().lower()
@@ -1114,7 +1127,33 @@ def test_bulk_scope_employee_checklist_and_kpi_toggle_visibility(configured_setu
     page.locator('#pdProjectPolicyForm').wait_for(state='visible')
     assert page.locator('#pdProjectPolicyForm').is_visible()
     assert page.locator('#payrollSetupCard').is_visible()
+    assert page.locator('#pdScopeAttendancePanel').is_hidden()
     assert '2 dipilih' in page.locator('#payrollSetupBadge').inner_text().lower()
+
+    # Personal-only gap fields must be disabled and greyed out in N>1 Bulk mode
+    for sel in ('#pdTaxPtkp', '[data-pph-field="ytd_gross"]', '#payrollLoanOfficeEmployee', '#payrollLessSalaryEmployee', '#payrollBaseCompensationEmployee'):
+        loc = page.locator(sel)
+        assert loc.is_disabled(), f"{sel} should be disabled in Bulk mode"
+        assert 'pd-input-personal-disabled' in (loc.get_attribute('class') or ''), f"{sel} should have grey-out class"
+
+    # Shared fields remain enabled and bulk profile save hits /api/payroll/profile/bulk
+    assert page.locator('#salaryBase').is_enabled()
+    page.locator('#salaryBase').fill('5200000')
+    with page.expect_response(lambda r: '/api/payroll/profile/bulk?' in r.url and r.request.method == 'POST') as bulk_profile_res:
+        page.locator('#btnSavePayrollProfile').click()
+    assert bulk_profile_res.value.status == 200, bulk_profile_res.value.text()
+    assert bulk_profile_res.value.json()['data']['saved_count'] == 2
+
+    # 8. Clicking "Pilih Personal" on 1 row switches back to 1 employee & re-enables personal fields
+    with page.expect_response(lambda r: '/api/payroll/setup/policy?' in r.url and 'employee_id=50500' in r.url), \
+         page.expect_response(lambda r: '/api/payroll/profile?' in r.url and 'site_id=50300' in r.url):
+        page.locator('.pd-employee-bulk-personal-btn[data-employee-id="50500"]').click()
+    assert '1 dipilih' in page.locator('#pdEmployeeBulkCount').inner_text().lower()
+    page.locator('#pdTaxPtkp:enabled').wait_for()
+    assert page.locator('#pdTaxPtkp').is_enabled()
+    page.locator('#payrollLoanOfficeEmployee:enabled').wait_for()
+    assert page.locator('#payrollLoanOfficeEmployee').is_enabled()
+    assert 'pd-input-personal-disabled' not in (page.locator('#pdTaxPtkp').get_attribute('class') or '')
 
 
 
