@@ -8215,6 +8215,79 @@ def create_app() -> Flask:
             return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
         return jsonify(ok=True, data=payload), 201
 
+    @app.route("/api/overtime/policies/<int:policy_id>", methods=["PUT", "PATCH", "DELETE"])
+    def overtime_policy_item(policy_id: int):
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        conn = _db_connect()
+        row = conn.execute(
+            "SELECT * FROM overtime_policies WHERE id = ? AND tenant_id = ?",
+            (policy_id, user.tenant_id),
+        ).fetchone()
+        if not row:
+            return jsonify(ok=False, message="Overtime policy tidak ditemukan."), 404
+        if request.method == "DELETE":
+            used_cov = conn.execute(
+                "SELECT 1 FROM overtime_coverage_compensation_policies WHERE overtime_policy_id = ? LIMIT 1",
+                (policy_id,),
+            ).fetchone()
+            if used_cov:
+                return jsonify(ok=False, message="Policy tidak dapat dihapus karena masih digunakan oleh Policy Kompensasi Penggantian."), 409
+            conn.execute("DELETE FROM overtime_policies WHERE id = ? AND tenant_id = ?", (policy_id, user.tenant_id))
+            conn.commit()
+            return jsonify(ok=True, message="Overtime policy berhasil dihapus."), 200
+        data = project_work_time_adapter.request_data(sys.modules[__name__])
+        name = (data.get("name") or row["name"] or "").strip()
+        effective_from = (data.get("effective_from") or row["effective_from"] or "").strip()
+        if not name or not effective_from:
+            return jsonify(ok=False, message="Nama policy dan tanggal efektif wajib diisi."), 400
+        dup = conn.execute(
+            "SELECT 1 FROM overtime_coverage_compensation_policies WHERE tenant_id = ? AND COALESCE(site_id, 0) = COALESCE(?, 0) AND LOWER(TRIM(name)) = LOWER(?) AND id != ? LIMIT 1",
+            (user.tenant_id, row["site_id"], name, policy_id),
+        ).fetchone()
+        if dup:
+            return jsonify(ok=False, message="Nama Policy Kompensasi Penggantian sudah digunakan pada scope ini."), 409
+        dup = conn.execute(
+            "SELECT 1 FROM overtime_policies WHERE tenant_id = ? AND COALESCE(site_id, 0) = COALESCE(?, 0) AND LOWER(TRIM(name)) = LOWER(?) AND id != ? LIMIT 1",
+            (user.tenant_id, row["site_id"], name, policy_id),
+        ).fetchone()
+        if dup:
+            return jsonify(ok=False, message="Nama Overtime Policy sudah digunakan pada scope ini."), 409
+        calc_mode = (data.get("calculation_mode") or row["calculation_mode"] or "CUSTOM").strip()
+        pp35_basis = (data.get("pp35_salary_basis") or row["pp35_salary_basis"] or "base_salary_only").strip()
+        pp35_pattern = (data.get("pp35_work_pattern") or row["pp35_work_pattern"] or "5_days").strip()
+        conn.execute(
+            """
+            UPDATE overtime_policies
+            SET name = ?, effective_from = ?, calculation_mode = ?, pp35_salary_basis = ?, pp35_work_pattern = ?,
+                minimum_eligible_minutes = ?, rounding_minutes = ?, maximum_daily_minutes = ?,
+                weekday_multiplier = ?, holiday_multiplier = ?, rest_day_multiplier = ?, holiday_duty_multiplier = ?,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND tenant_id = ?
+            """,
+            (
+                name,
+                effective_from,
+                calc_mode,
+                pp35_basis,
+                pp35_pattern,
+                int(data.get("minimum_eligible_minutes", row["minimum_eligible_minutes"])),
+                int(data.get("rounding_minutes", row["rounding_minutes"])),
+                int(data.get("maximum_daily_minutes", row["maximum_daily_minutes"])),
+                float(data.get("weekday_multiplier", row["weekday_multiplier"])),
+                float(data.get("holiday_multiplier", row["holiday_multiplier"])),
+                float(data.get("rest_day_multiplier", row["rest_day_multiplier"])),
+                float(data.get("holiday_duty_multiplier", row["holiday_duty_multiplier"])),
+                policy_id,
+                user.tenant_id,
+            ),
+        )
+        conn.commit()
+        updated = conn.execute("SELECT * FROM overtime_policies WHERE id = ?", (policy_id,)).fetchone()
+        return jsonify(ok=True, data=dict(updated)), 200
+
     @app.route("/api/overtime/coverage-policies", methods=["GET", "POST"])
     def overtime_coverage_policy_collection():
         user = _current_user()
@@ -8234,6 +8307,83 @@ def create_app() -> Flask:
             reason = str(exc)
             return jsonify(ok=False, message=reason, reason=reason), 409
         return jsonify(ok=True, data=payload), 201
+
+    @app.route("/api/overtime/coverage-policies/<int:policy_id>", methods=["PUT", "PATCH", "DELETE"])
+    def overtime_coverage_policy_item(policy_id: int):
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        conn = _db_connect()
+        row = conn.execute(
+            "SELECT * FROM overtime_coverage_compensation_policies WHERE id = ? AND tenant_id = ?",
+            (policy_id, user.tenant_id),
+        ).fetchone()
+        if not row:
+            return jsonify(ok=False, message="Policy kompensasi penggantian tidak ditemukan."), 404
+        if request.method == "DELETE":
+            used_ev = conn.execute(
+                "SELECT 1 FROM overtime_coverage_evidence WHERE coverage_policy_id = ? LIMIT 1",
+                (policy_id,),
+            ).fetchone()
+            if used_ev:
+                return jsonify(ok=False, message="Policy tidak dapat dihapus karena sudah digunakan pada evidence penggantian."), 409
+            conn.execute(
+                "DELETE FROM overtime_coverage_compensation_policies WHERE id = ? AND tenant_id = ?",
+                (policy_id, user.tenant_id),
+            )
+            conn.commit()
+            return jsonify(ok=True, message="Policy kompensasi penggantian berhasil dihapus."), 200
+        data = project_work_time_adapter.request_data(sys.modules[__name__])
+        name = (data.get("name") or row["name"] or "").strip()
+        effective_from = (data.get("effective_from") or row["effective_from"] or "").strip()
+        if not name or not effective_from:
+            return jsonify(ok=False, message="Nama policy dan tanggal efektif wajib diisi."), 400
+        dup = conn.execute(
+            "SELECT 1 FROM overtime_coverage_compensation_policies WHERE tenant_id = ? AND COALESCE(site_id, 0) = COALESCE(?, 0) AND LOWER(TRIM(name)) = LOWER(?) AND id != ? LIMIT 1",
+            (user.tenant_id, row["site_id"], name, policy_id),
+        ).fetchone()
+        if dup:
+            return jsonify(ok=False, message="Nama Policy Kompensasi Penggantian sudah digunakan pada scope ini."), 409
+        dup = conn.execute(
+            "SELECT 1 FROM overtime_policies WHERE tenant_id = ? AND COALESCE(site_id, 0) = COALESCE(?, 0) AND LOWER(TRIM(name)) = LOWER(?) AND id != ? LIMIT 1",
+            (user.tenant_id, row["site_id"], name, policy_id),
+        ).fetchone()
+        if dup:
+            return jsonify(ok=False, message="Nama Overtime Policy sudah digunakan pada scope ini."), 409
+        rest_mode = (data.get("rest_enforcement_mode") or row["rest_enforcement_mode"] or "manual_optional").strip()
+        min_rest = data.get("minimum_rest_hours")
+        min_rest_val = int(min_rest) if min_rest not in (None, "") else None
+        if rest_mode == "enforced" and not min_rest_val:
+            return jsonify(ok=False, message="Minimum rest (jam) wajib diisi jika mode enforced."), 400
+        conn.execute(
+            """
+            UPDATE overtime_coverage_compensation_policies
+            SET overtime_policy_id = ?, name = ?, effective_from = ?, compensation_mode = ?,
+                maximum_work_minutes = ?, maximum_consecutive_work_days = ?,
+                rest_enforcement_mode = ?, minimum_rest_hours = ?,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND tenant_id = ?
+            """,
+            (
+                int(data.get("overtime_policy_id", row["overtime_policy_id"])),
+                name,
+                effective_from,
+                (data.get("compensation_mode") or row["compensation_mode"] or "FULL_SHIFT_OVERTIME").strip(),
+                int(data.get("maximum_work_minutes", row["maximum_work_minutes"])),
+                int(data.get("maximum_consecutive_work_days", row["maximum_consecutive_work_days"])),
+                rest_mode,
+                min_rest_val,
+                policy_id,
+                user.tenant_id,
+            ),
+        )
+        conn.commit()
+        updated = conn.execute(
+            "SELECT * FROM overtime_coverage_compensation_policies WHERE id = ?",
+            (policy_id,),
+        ).fetchone()
+        return jsonify(ok=True, data=dict(updated)), 200
 
     @app.route("/api/overtime/coverage-evidence", methods=["GET"])
     def overtime_coverage_evidence_list():
@@ -8371,6 +8521,8 @@ def create_app() -> Flask:
                 reason=data.get("reason"),
                 actor=user,
                 overtime_type=data.get("overtime_type") or "hours",
+                overtime_category=data.get("overtime_category"),
+                evidence_source=data.get("evidence_source"),
                 submit=bool(data.get("submit")),
             )
         except PermissionError:
@@ -46418,6 +46570,87 @@ def _ensure_timesheet_schema(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_timesheet_histories_sheet ON timesheet_histories(timesheet_id, created_at)")
 
 
+def _migrate_overtime_requests_unique_key(conn: sqlite3.Connection) -> None:
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'overtime_requests'"
+    ).fetchone()
+    if not row:
+        return
+    ddl = str(row["sql"] or "")
+    normalized = " ".join(ddl.lower().split())
+    if "unique(timesheet_id, work_date)" not in normalized or "unique(timesheet_id, work_date, overtime_type)" in normalized:
+        return
+    cols = [
+        str(col["name"])
+        for col in conn.execute("PRAGMA table_info(overtime_requests)").fetchall()
+    ]
+    if not cols:
+        return
+    col_list = ", ".join(cols)
+    fk_state = conn.execute("PRAGMA foreign_keys").fetchone()
+    fk_was_on = bool(fk_state[0]) if fk_state else False
+    if fk_was_on:
+        conn.execute("PRAGMA foreign_keys = OFF")
+    try:
+        conn.execute(
+            """
+            CREATE TABLE overtime_requests_migrated (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                request_key TEXT NOT NULL UNIQUE,
+                contract_version TEXT NOT NULL,
+                tenant_id INTEGER NOT NULL,
+                timesheet_id INTEGER NOT NULL,
+                timesheet_entry_id INTEGER NOT NULL,
+                employee_id INTEGER NOT NULL,
+                employee_user_id INTEGER,
+                employee_email TEXT,
+                assignment_id INTEGER,
+                client_id INTEGER,
+                site_id INTEGER,
+                work_date TEXT NOT NULL,
+                requested_minutes INTEGER NOT NULL,
+                overtime_type TEXT NOT NULL DEFAULT 'hours',
+                overtime_category TEXT NOT NULL DEFAULT 'shift_extension',
+                evidence_source TEXT NOT NULL DEFAULT 'attendance',
+                reason TEXT NOT NULL,
+                source_type TEXT NOT NULL DEFAULT 'standard'
+                    CHECK(source_type IN ('standard', 'duty_coverage_full_shift')),
+                coverage_evidence_id INTEGER,
+                status TEXT NOT NULL DEFAULT 'draft',
+                source_snapshot_json TEXT NOT NULL,
+                submitted_by_user_id INTEGER,
+                submitted_by_email TEXT,
+                submitted_at TEXT,
+                approved_by_user_id INTEGER,
+                approved_by_email TEXT,
+                approved_at TEXT,
+                rejected_by_user_id INTEGER,
+                rejected_by_email TEXT,
+                rejected_at TEXT,
+                rejection_reason TEXT,
+                locked_at TEXT,
+                created_by_user_id INTEGER,
+                created_by_email TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT,
+                approval_revision INTEGER NOT NULL DEFAULT 1,
+                UNIQUE(timesheet_id, work_date, overtime_type),
+                FOREIGN KEY (timesheet_id) REFERENCES timesheets(id) ON DELETE RESTRICT,
+                FOREIGN KEY (timesheet_entry_id) REFERENCES timesheet_entries(id) ON DELETE RESTRICT,
+                FOREIGN KEY (coverage_evidence_id) REFERENCES overtime_coverage_extra_duty_evidence(id) ON DELETE RESTRICT
+            )
+            """
+        )
+        conn.execute(
+            f"INSERT INTO overtime_requests_migrated ({col_list}) SELECT {col_list} FROM overtime_requests"
+        )
+        conn.execute("DROP TABLE overtime_requests")
+        conn.execute("ALTER TABLE overtime_requests_migrated RENAME TO overtime_requests")
+    finally:
+        if fk_was_on:
+            conn.execute("PRAGMA foreign_keys = ON")
+
+
 def _ensure_overtime_schema(conn: sqlite3.Connection) -> None:
     conn.execute(
         """
@@ -46437,6 +46670,9 @@ def _ensure_overtime_schema(conn: sqlite3.Connection) -> None:
             rest_day_multiplier REAL NOT NULL DEFAULT 2.0,
             holiday_multiplier REAL NOT NULL DEFAULT 2.0,
             holiday_duty_multiplier REAL NOT NULL DEFAULT 2.0,
+            calculation_mode TEXT NOT NULL DEFAULT 'CUSTOM',
+            pp35_salary_basis TEXT NOT NULL DEFAULT 'base_salary_only',
+            pp35_work_pattern TEXT NOT NULL DEFAULT '5_days',
             status TEXT NOT NULL DEFAULT 'active',
             created_by_user_id INTEGER,
             created_by_email TEXT,
@@ -46463,6 +46699,8 @@ def _ensure_overtime_schema(conn: sqlite3.Connection) -> None:
             work_date TEXT NOT NULL,
             requested_minutes INTEGER NOT NULL,
             overtime_type TEXT NOT NULL DEFAULT 'hours',
+            overtime_category TEXT NOT NULL DEFAULT 'shift_extension',
+            evidence_source TEXT NOT NULL DEFAULT 'attendance',
             reason TEXT NOT NULL,
             source_type TEXT NOT NULL DEFAULT 'standard'
                 CHECK(source_type IN ('standard', 'duty_coverage_full_shift')),
@@ -46484,7 +46722,7 @@ def _ensure_overtime_schema(conn: sqlite3.Connection) -> None:
             created_by_email TEXT,
             created_at TEXT NOT NULL,
             updated_at TEXT,
-            UNIQUE(timesheet_id, work_date),
+            UNIQUE(timesheet_id, work_date, overtime_type),
             FOREIGN KEY (timesheet_id) REFERENCES timesheets(id) ON DELETE RESTRICT,
             FOREIGN KEY (timesheet_entry_id) REFERENCES timesheet_entries(id) ON DELETE RESTRICT,
             FOREIGN KEY (coverage_evidence_id) REFERENCES overtime_coverage_extra_duty_evidence(id) ON DELETE RESTRICT
@@ -46602,6 +46840,24 @@ def _ensure_overtime_schema(conn: sqlite3.Connection) -> None:
     )
     _ensure_column(
         conn,
+        "overtime_policies",
+        "calculation_mode",
+        "calculation_mode TEXT NOT NULL DEFAULT 'CUSTOM'",
+    )
+    _ensure_column(
+        conn,
+        "overtime_policies",
+        "pp35_salary_basis",
+        "pp35_salary_basis TEXT NOT NULL DEFAULT 'base_salary_only'",
+    )
+    _ensure_column(
+        conn,
+        "overtime_policies",
+        "pp35_work_pattern",
+        "pp35_work_pattern TEXT NOT NULL DEFAULT '5_days'",
+    )
+    _ensure_column(
+        conn,
         "overtime_requests",
         "approval_revision",
         "approval_revision INTEGER NOT NULL DEFAULT 1",
@@ -46621,9 +46877,22 @@ def _ensure_overtime_schema(conn: sqlite3.Connection) -> None:
     _ensure_column(
         conn,
         "overtime_requests",
+        "overtime_category",
+        "overtime_category TEXT NOT NULL DEFAULT 'shift_extension'",
+    )
+    _ensure_column(
+        conn,
+        "overtime_requests",
+        "evidence_source",
+        "evidence_source TEXT NOT NULL DEFAULT 'attendance'",
+    )
+    _ensure_column(
+        conn,
+        "overtime_requests",
         "coverage_evidence_id",
         "coverage_evidence_id INTEGER",
     )
+    _migrate_overtime_requests_unique_key(conn)
     _ensure_column(
         conn,
         "overtime_calculations",
@@ -48815,8 +49084,9 @@ def _timesheet_data_quality_report(sample_limit: int = 25) -> dict:
         conn.close()
 
 
-def _overtime_request_key(timesheet_id: int, work_date: str) -> str:
-    basis = f"{OVERTIME_VERSION}|{timesheet_id}|{work_date}"
+def _overtime_request_key(timesheet_id: int, work_date: str, overtime_type: str = "hours") -> str:
+    ot_type = "duty" if str(overtime_type or "").strip().lower() == "duty" else "hours"
+    basis = f"{OVERTIME_VERSION}|{timesheet_id}|{work_date}|{ot_type}"
     return f"overtime_{hashlib.sha256(basis.encode('utf-8')).hexdigest()[:32]}"
 
 
@@ -49027,6 +49297,18 @@ def _create_overtime_coverage_compensation_policy(payload: dict, actor: User) ->
         raise ValueError("overtime_coverage_compensation_policy_guard_invalid")
     if (rest_mode == "enforced" and (rest is None or rest < 1)) or maximum_minutes < 1 or maximum_minutes > 1440 or consecutive_days < 1:
         raise ValueError("overtime_coverage_compensation_policy_guard_invalid")
+    cov_name = str(payload.get("name") or "").strip()
+    if cov_name:
+        _cov_conn = _db_connect()
+        try:
+            _ensure_overtime_schema(_cov_conn)
+            if _cov_conn.execute(
+                "SELECT 1 FROM overtime_coverage_compensation_policies WHERE tenant_id = ? AND COALESCE(site_id, 0) = COALESCE(?, 0) AND LOWER(TRIM(name)) = LOWER(?) LIMIT 1",
+                (tenant_id, site_id, cov_name),
+            ).fetchone():
+                raise ValueError("Nama Policy Kompensasi Penggantian sudah digunakan pada scope ini.")
+        finally:
+            _cov_conn.close()
     name = str(payload.get("name") or "").strip()
     if not name:
         raise ValueError("overtime_coverage_compensation_policy_name_required")
@@ -49460,6 +49742,18 @@ def _create_overtime_policy(payload: dict, actor: User) -> dict:
         raise PermissionError("overtime_policy_scope_denied")
     if site_id and not _tenant_scope_allows_site(actor, site_id):
         raise PermissionError("overtime_policy_scope_denied")
+    policy_name = str(payload.get("name") or "").strip()
+    if policy_name:
+        _pol_conn = _db_connect()
+        try:
+            _ensure_overtime_schema(_pol_conn)
+            if _pol_conn.execute(
+                "SELECT 1 FROM overtime_policies WHERE tenant_id = ? AND COALESCE(site_id, 0) = COALESCE(?, 0) AND LOWER(TRIM(name)) = LOWER(?) LIMIT 1",
+                (tenant_id, site_id, policy_name),
+            ).fetchone():
+                raise ValueError("Nama Overtime Policy sudah digunakan pada scope ini.")
+        finally:
+            _pol_conn.close()
     effective_from = _normalize_date_input(payload.get("effective_from"))
     effective_to = _normalize_date_input(payload.get("effective_to"))
     if not effective_from or (effective_to and effective_to < effective_from):
@@ -49474,6 +49768,15 @@ def _create_overtime_policy(payload: dict, actor: User) -> dict:
         holiday_duty_multiplier = float(payload.get("holiday_duty_multiplier") or payload.get("holiday_multiplier") or 2.0)
     except (TypeError, ValueError):
         raise ValueError("invalid_overtime_policy_values")
+    calculation_mode = str(payload.get("calculation_mode") or "CUSTOM").strip().upper()
+    if calculation_mode not in {"CUSTOM", "GOVERNMENT_PP35"}:
+        raise ValueError("invalid_overtime_calculation_mode")
+    pp35_salary_basis = str(payload.get("pp35_salary_basis") or "base_salary_only").strip().lower()
+    if pp35_salary_basis not in {"base_salary_only", "base_plus_fixed_allowances"}:
+        raise ValueError("invalid_overtime_pp35_salary_basis")
+    pp35_work_pattern = str(payload.get("pp35_work_pattern") or "5_days").strip().lower()
+    if pp35_work_pattern not in {"5_days", "6_days"}:
+        raise ValueError("invalid_overtime_pp35_work_pattern")
     if (
         minimum < 1
         or rounding < 1
@@ -49495,9 +49798,10 @@ def _create_overtime_policy(payload: dict, actor: User) -> dict:
                 tenant_id, client_id, site_id, name, policy_version,
                 effective_from, effective_to, minimum_eligible_minutes,
                 rounding_minutes, maximum_daily_minutes, weekday_multiplier,
-                rest_day_multiplier, holiday_multiplier, holiday_duty_multiplier, status,
+                rest_day_multiplier, holiday_multiplier, holiday_duty_multiplier,
+                calculation_mode, pp35_salary_basis, pp35_work_pattern, status,
                 created_by_user_id, created_by_email, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
             """,
             (
                 tenant_id,
@@ -49514,6 +49818,9 @@ def _create_overtime_policy(payload: dict, actor: User) -> dict:
                 rest_day_multiplier,
                 holiday_multiplier,
                 holiday_duty_multiplier,
+                calculation_mode,
+                pp35_salary_basis,
+                pp35_work_pattern,
                 actor.id,
                 actor.email,
                 now,
@@ -49528,6 +49835,62 @@ def _create_overtime_policy(payload: dict, actor: User) -> dict:
         raise
     finally:
         conn.close()
+
+
+def _payroll_fixed_allowances_total(rate_row: sqlite3.Row | dict | None) -> float:
+    if not rate_row:
+        return 0.0
+    total = max(0.0, float(_row_get(rate_row, "tunjangan") or 0))
+    raw_json = _row_get(rate_row, "default_allowance_json")
+    parsed = _safe_json_loads(raw_json, {}) if raw_json else {}
+    if isinstance(parsed, dict):
+        for value in parsed.values():
+            try:
+                total += max(0.0, float(value or 0))
+            except (TypeError, ValueError):
+                continue
+    elif isinstance(parsed, list):
+        for item in parsed:
+            if isinstance(item, dict):
+                try:
+                    total += max(0.0, float(item.get("amount") or item.get("value") or 0))
+                except (TypeError, ValueError):
+                    continue
+    return round(total, 2)
+
+
+def _pp35_overtime_calculation(
+    eligible_minutes: int,
+    normalized_day_type: str,
+    work_pattern: str,
+    hourly_wage: float,
+) -> tuple[float, float, list[dict]]:
+    total_hours = max(0.0, eligible_minutes / 60.0)
+    if total_hours <= 0 or hourly_wage <= 0:
+        return 0.0, 1.0, []
+    tiers: list[dict] = []
+    if normalized_day_type == "weekday":
+        first_hour = min(total_hours, 1.0)
+        next_hours = max(0.0, total_hours - 1.0)
+        if first_hour > 0:
+            tiers.append({"tier": "jam_1", "hours": round(first_hour, 4), "multiplier": 1.5, "weighted_hours": round(first_hour * 1.5, 4)})
+        if next_hours > 0:
+            tiers.append({"tier": "jam_2_dst", "hours": round(next_hours, 4), "multiplier": 2.0, "weighted_hours": round(next_hours * 2.0, 4)})
+    else:
+        tier1_limit = 7.0 if work_pattern == "6_days" else 8.0
+        tier1 = min(total_hours, tier1_limit)
+        tier2 = min(max(0.0, total_hours - tier1_limit), 1.0)
+        tier3 = max(0.0, total_hours - tier1_limit - 1.0)
+        if tier1 > 0:
+            tiers.append({"tier": f"libur_1_{int(tier1_limit)}", "hours": round(tier1, 4), "multiplier": 2.0, "weighted_hours": round(tier1 * 2.0, 4)})
+        if tier2 > 0:
+            tiers.append({"tier": f"libur_{int(tier1_limit) + 1}", "hours": round(tier2, 4), "multiplier": 3.0, "weighted_hours": round(tier2 * 3.0, 4)})
+        if tier3 > 0:
+            tiers.append({"tier": f"libur_{int(tier1_limit) + 2}_dst", "hours": round(tier3, 4), "multiplier": 4.0, "weighted_hours": round(tier3 * 4.0, 4)})
+    weighted_total = sum(float(t["weighted_hours"]) for t in tiers)
+    amount = round(weighted_total * hourly_wage, 2)
+    eff_multiplier = round(weighted_total / total_hours, 4) if total_hours > 0 else 1.0
+    return amount, eff_multiplier, tiers
 
 
 def _overtime_evidence_minutes(entry: sqlite3.Row | dict, snapshot: dict) -> int:
@@ -49843,6 +50206,14 @@ def _evaluate_overtime_request_with_conn(
 
     req_ot_type = str(request_row["overtime_type"] if "overtime_type" in request_row.keys() else "").lower()
     ot_type = "duty" if (source_type == "duty_coverage_full_shift" or req_ot_type == "duty") else "hours"
+    overtime_category = str(
+        _row_get(request_row, "overtime_category")
+        or ("duty_replacement" if source_type == "duty_coverage_full_shift" else ("duty_reinforcement" if ot_type == "duty" else "shift_extension"))
+    ).strip().lower()
+    evidence_source = str(
+        _row_get(request_row, "evidence_source")
+        or ("duty_coverage" if source_type == "duty_coverage_full_shift" else "attendance")
+    ).strip().lower()
 
     if ot_type == "duty":
         if normalized_day_type == "holiday":
@@ -49861,13 +50232,21 @@ def _evaluate_overtime_request_with_conn(
         else:
             multiplier = float(policy["weekday_multiplier"] or 1.5)
 
-    evidence_minutes = (
-        int(entry["net_work_minutes"] or 0)
-        if source_type == "duty_coverage_full_shift"
-        else _overtime_evidence_minutes(entry, snapshot)
-    )
     requested_minutes = max(0, int(request_row["requested_minutes"] or 0))
-    maximum_minutes = max(0, int(coverage_policy["maximum_work_minutes"] if coverage_policy else policy["maximum_daily_minutes"] or 0))
+    if source_type == "duty_coverage_full_shift":
+        evidence_minutes = int(entry["net_work_minutes"] or 0)
+    elif evidence_source == "admin_work_time":
+        raw_evidence = _overtime_evidence_minutes(entry, snapshot)
+        evidence_minutes = max(raw_evidence, requested_minutes)
+    else:
+        evidence_minutes = _overtime_evidence_minutes(entry, snapshot)
+
+    if coverage_policy:
+        maximum_minutes = max(0, int(coverage_policy["maximum_work_minutes"] or 0))
+    elif ot_type == "duty":
+        maximum_minutes = max(480, int(policy["maximum_daily_minutes"] or 0))
+    else:
+        maximum_minutes = max(0, int(policy["maximum_daily_minutes"] or 0))
     minimum_minutes = max(1, int(policy["minimum_eligible_minutes"] or 1))
     rounding_minutes = max(1, int(policy["rounding_minutes"] or 1))
     capped_minutes = min(requested_minutes, evidence_minutes, maximum_minutes)
@@ -49883,15 +50262,36 @@ def _evaluate_overtime_request_with_conn(
     rate_row = None
     if _table_exists(conn, "payroll_employee_profiles"):
         rate_row = conn.execute(
-            "SELECT overtime_rate, overtime_duty_rate FROM payroll_employee_profiles WHERE employee_id = ?",
+            "SELECT salary_base, tunjangan, default_allowance_json, overtime_rate, overtime_duty_rate FROM payroll_employee_profiles WHERE employee_id = ?",
             (request_row["employee_id"],),
         ).fetchone()
     hourly_rate = max(0.0, float(_row_get(rate_row, "overtime_rate") or 0))
     duty_rate = max(0.0, float(_row_get(rate_row, "overtime_duty_rate") or 0))
+    salary_base = max(0.0, float(_row_get(rate_row, "salary_base") or 0))
+    fixed_allowances = _payroll_fixed_allowances_total(rate_row)
+
+    calc_mode = str(_row_get(policy, "calculation_mode") or "CUSTOM").strip().upper()
+    salary_basis = str(_row_get(policy, "pp35_salary_basis") or "base_salary_only").strip().lower()
+    work_pattern = str(_row_get(policy, "pp35_work_pattern") or "5_days").strip().lower()
+    tier_breakdown: list[dict] = []
+    rate_source_used = "custom_overtime_rate"
 
     if ot_type == "duty" and duty_rate > 0:
         estimated_amount = round(duty_rate * multiplier, 2)
         rate_snapshot = duty_rate
+        rate_source_used = "overtime_duty_rate"
+    elif calc_mode == "GOVERNMENT_PP35" and salary_base > 0:
+        basis_upah = salary_base + (fixed_allowances if salary_basis == "base_plus_fixed_allowances" else 0.0)
+        pp35_hourly = round(basis_upah / 173.0, 2)
+        estimated_amount, eff_mult, tier_breakdown = _pp35_overtime_calculation(
+            eligible_minutes,
+            normalized_day_type,
+            work_pattern,
+            pp35_hourly,
+        )
+        multiplier = eff_mult
+        rate_snapshot = pp35_hourly
+        rate_source_used = f"pp35_{salary_basis}"
     else:
         estimated_amount = round((eligible_minutes / 60.0) * hourly_rate * multiplier, 2)
         rate_snapshot = hourly_rate
@@ -49923,6 +50323,13 @@ def _evaluate_overtime_request_with_conn(
         "is_holiday": is_holiday,
         "holiday_name": holiday_info["name"] if holiday_info else None,
         "overtime_type": ot_type,
+        "overtime_category": overtime_category,
+        "evidence_source": evidence_source,
+        "calculation_mode": calc_mode,
+        "pp35_salary_basis": salary_basis,
+        "pp35_work_pattern": work_pattern,
+        "rate_source_used": rate_source_used,
+        "tier_breakdown": tier_breakdown,
         "policy_version": policy["policy_version"],
         "source_type": source_type,
         "coverage_evidence_id": int(coverage_evidence["id"]) if coverage_evidence else None,
@@ -49992,11 +50399,31 @@ def _create_overtime_request(
     reason: str,
     actor: User,
     overtime_type: str = "hours",
+    overtime_category: str | None = None,
+    evidence_source: str | None = None,
     submit: bool = False,
 ) -> dict:
     date_key = _normalize_date_input(work_date)
     reason_value = str(reason or "").strip()
     ot_type = "duty" if str(overtime_type or "").strip().lower() == "duty" else "hours"
+    allowed_categories = {
+        "shift_extension",
+        "off_day_hours",
+        "holiday_hours",
+        "duty_replacement",
+        "duty_reinforcement",
+        "duty_holiday",
+    }
+    category_key = str(overtime_category or "").strip().lower()
+    if category_key not in allowed_categories:
+        category_key = "duty_reinforcement" if ot_type == "duty" else "shift_extension"
+    ev_source = str(evidence_source or "").strip().lower()
+    if ev_source not in {"attendance", "admin_work_time"}:
+        ev_source = (
+            "admin_work_time"
+            if category_key in {"off_day_hours", "holiday_hours", "duty_reinforcement", "duty_holiday"}
+            else "attendance"
+        )
     try:
         requested_value = int(requested_minutes)
     except (TypeError, ValueError):
@@ -50033,10 +50460,14 @@ def _create_overtime_request(
         ).fetchone()
         if not entry:
             raise ValueError("timesheet_entry_missing")
-        request_key = _overtime_request_key(timesheet_id, date_key)
+        request_key = _overtime_request_key(timesheet_id, date_key, ot_type)
         existing = conn.execute(
-            "SELECT * FROM overtime_requests WHERE request_key = ?",
-            (request_key,),
+            """
+            SELECT * FROM overtime_requests
+            WHERE request_key = ? OR (timesheet_id = ? AND work_date = ? AND overtime_type = ?)
+            LIMIT 1
+            """,
+            (request_key, timesheet_id, date_key, ot_type),
         ).fetchone()
         if existing:
             payload = _overtime_request_payload(conn, existing)
@@ -50051,6 +50482,8 @@ def _create_overtime_request(
             "attendance_calculation_id": entry["attendance_calculation_id"],
             "work_date": date_key,
             "overtime_type": ot_type,
+            "overtime_category": category_key,
+            "evidence_source": ev_source,
         }
         now = _now_ts()
         status = "submitted" if submit else "draft"
@@ -50060,10 +50493,11 @@ def _create_overtime_request(
                 request_key, contract_version, tenant_id, timesheet_id,
                 timesheet_entry_id, employee_id, employee_user_id,
                 employee_email, assignment_id, client_id, site_id, work_date,
-                requested_minutes, overtime_type, reason, status, source_snapshot_json,
+                requested_minutes, overtime_type, overtime_category, evidence_source,
+                reason, status, source_snapshot_json,
                 submitted_by_user_id, submitted_by_email, submitted_at,
                 created_by_user_id, created_by_email, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 request_key,
@@ -50080,6 +50514,8 @@ def _create_overtime_request(
                 date_key,
                 requested_value,
                 ot_type,
+                category_key,
+                ev_source,
                 reason_value,
                 status,
                 json.dumps(source_snapshot, ensure_ascii=True, sort_keys=True),
