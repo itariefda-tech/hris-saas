@@ -382,3 +382,232 @@ def test_ds4_four_overtime_variables_and_holiday_integration(tmp_path, monkeypat
     assert calc_res["duty_holiday"] == 1
     assert calc_res["amount"] == 550000
 
+
+def test_overtime_pp35_salary_basis_toggle(tmp_path, monkeypatch) -> None:
+    timesheet, actor = _prepare_ds4(tmp_path, monkeypatch, create_policy=False)
+    conn = presensi._db_connect()
+    try:
+        conn.execute(
+            "UPDATE payroll_employee_profiles SET salary_base = 5000000, tunjangan = 1000000 WHERE employee_id = 50500"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    presensi._create_overtime_policy(
+        {
+            "name": "PP35 Base Only",
+            "effective_from": "2026-07-01",
+            "minimum_eligible_minutes": 30,
+            "rounding_minutes": 30,
+            "maximum_daily_minutes": 240,
+            "weekday_multiplier": 1.5,
+            "rest_day_multiplier": 2.0,
+            "holiday_multiplier": 2.0,
+            "calculation_mode": "GOVERNMENT_PP35",
+            "pp35_salary_basis": "base_salary_only",
+            "pp35_work_pattern": "5_days",
+        },
+        actor,
+    )
+    req = presensi._create_overtime_request(
+        timesheet_id=timesheet["id"],
+        work_date="2026-07-18",
+        requested_minutes=90,
+        reason="PP35 base only test",
+        actor=actor,
+        overtime_type="hours",
+    )
+    calc_base = req["calculation"]
+    assert calc_base["eligible_minutes"] == 90
+    assert calc_base["hourly_rate_snapshot"] == round(5000000 / 173.0, 2)
+    assert calc_base["estimated_amount"] == round(2.5 * round(5000000 / 173.0, 2), 2)
+
+    presensi._create_overtime_policy(
+        {
+            "name": "PP35 Base + Fixed Allowances",
+            "effective_from": "2026-07-01",
+            "minimum_eligible_minutes": 30,
+            "rounding_minutes": 30,
+            "maximum_daily_minutes": 240,
+            "weekday_multiplier": 1.5,
+            "rest_day_multiplier": 2.0,
+            "holiday_multiplier": 2.0,
+            "calculation_mode": "GOVERNMENT_PP35",
+            "pp35_salary_basis": "base_plus_fixed_allowances",
+            "pp35_work_pattern": "5_days",
+        },
+        actor,
+    )
+    conn = presensi._db_connect()
+    try:
+        req_row = conn.execute("SELECT * FROM overtime_requests WHERE id = ?", (req["id"],)).fetchone()
+        calc_plus = presensi._evaluate_overtime_request_with_conn(conn, req_row, actor=actor)
+        conn.commit()
+    finally:
+        conn.close()
+    assert calc_plus["hourly_rate_snapshot"] == round(6000000 / 173.0, 2)
+    assert calc_plus["estimated_amount"] == round(2.5 * round(6000000 / 173.0, 2), 2)
+
+
+def test_overtime_admin_work_time_off_day_hours(tmp_path, monkeypatch) -> None:
+    timesheet, actor = _prepare_ds4(tmp_path, monkeypatch, create_policy=False)
+    presensi._create_overtime_policy(
+        {
+            "name": "PP35 Off Day",
+            "effective_from": "2026-07-01",
+            "minimum_eligible_minutes": 30,
+            "rounding_minutes": 30,
+            "maximum_daily_minutes": 480,
+            "weekday_multiplier": 1.5,
+            "rest_day_multiplier": 2.0,
+            "holiday_multiplier": 2.0,
+            "calculation_mode": "GOVERNMENT_PP35",
+            "pp35_salary_basis": "base_salary_only",
+            "pp35_work_pattern": "5_days",
+        },
+        actor,
+    )
+    conn = presensi._db_connect()
+    try:
+        conn.execute(
+            """
+            UPDATE timesheet_entries
+            SET attendance_status = 'off_day', net_work_minutes = 0,
+                scheduled_start = NULL, scheduled_end = NULL,
+                actual_checkin = NULL, actual_checkout = NULL,
+                source_snapshot_json = '{"day_type": "off_day"}'
+            WHERE timesheet_id = ? AND work_date = '2026-07-18'
+            """,
+            (timesheet["id"],),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    req = presensi._create_overtime_request(
+        timesheet_id=timesheet["id"],
+        work_date="2026-07-18",
+        requested_minutes=240,
+        reason="Instruksi lembur 4 jam saat off",
+        actor=actor,
+        overtime_type="hours",
+        overtime_category="off_day_hours",
+        evidence_source="admin_work_time",
+    )
+    assert req["overtime_category"] == "off_day_hours"
+    assert req["evidence_source"] == "admin_work_time"
+    assert req["calculation"]["eligibility_status"] == "eligible"
+    assert req["calculation"]["eligible_minutes"] == 240
+    assert req["calculation"]["day_type"] == "rest_day"
+    hourly = round(5000000 / 173.0, 2)
+    assert req["calculation"]["estimated_amount"] == round(4.0 * 2.0 * hourly, 2)
+
+
+def test_overtime_same_day_duty_plus_hours(tmp_path, monkeypatch) -> None:
+    timesheet, actor = _prepare_ds4(tmp_path, monkeypatch)
+    conn = presensi._db_connect()
+    try:
+        conn.execute(
+            "UPDATE payroll_employee_profiles SET overtime_duty_rate = 250000 WHERE employee_id = 50500"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    duty_req = presensi._create_overtime_request(
+        timesheet_id=timesheet["id"],
+        work_date="2026-07-18",
+        requested_minutes=480,
+        reason="Penebalan personil 1 shift",
+        actor=actor,
+        overtime_type="duty",
+        overtime_category="duty_reinforcement",
+        evidence_source="admin_work_time",
+        submit=True,
+    )
+    hours_req = presensi._create_overtime_request(
+        timesheet_id=timesheet["id"],
+        work_date="2026-07-18",
+        requested_minutes=120,
+        reason="Tambahan 2 jam setelah duty",
+        actor=actor,
+        overtime_type="hours",
+        overtime_category="shift_extension",
+        evidence_source="admin_work_time",
+        submit=True,
+    )
+    assert duty_req["id"] != hours_req["id"]
+    assert duty_req["calculation"]["eligible_minutes"] == 480
+    assert hours_req["calculation"]["eligible_minutes"] == 120
+
+    presensi._transition_overtime_request(duty_req["id"], action="APPROVE", actor=actor, note="OK")
+    presensi._transition_overtime_request(hours_req["id"], action="APPROVE", actor=actor, note="OK")
+    presensi._transition_overtime_period(timesheet["id"], action="LOCK", actor=actor, reason="Lock payroll")
+
+    summary = presensi._approved_overtime_for_timesheet(timesheet["id"], actor=actor)
+    assert summary["duty_days"] == 1
+    assert summary["hours"] == 2.0
+    assert summary["amount_duty"] == 500000.0
+    assert summary["amount_hours"] == 300000.0
+
+
+def test_overtime_legacy_unique_key_migration(tmp_path) -> None:
+    import sqlite3
+
+    db_path = tmp_path / "legacy_ot.db"
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    try:
+        conn.execute("CREATE TABLE timesheets (id INTEGER PRIMARY KEY)")
+        conn.execute("CREATE TABLE timesheet_entries (id INTEGER PRIMARY KEY)")
+        conn.execute("CREATE TABLE duty_coverage_cases (id INTEGER PRIMARY KEY)")
+        conn.execute("CREATE TABLE employee_rosters (id INTEGER PRIMARY KEY)")
+        conn.execute("CREATE TABLE attendance_calculations (id INTEGER PRIMARY KEY)")
+        conn.execute("INSERT INTO timesheets (id) VALUES (1)")
+        conn.execute("INSERT INTO timesheet_entries (id) VALUES (10)")
+        conn.execute(
+            """
+            CREATE TABLE overtime_requests (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                request_key TEXT NOT NULL UNIQUE,
+                contract_version TEXT NOT NULL,
+                tenant_id INTEGER NOT NULL,
+                timesheet_id INTEGER NOT NULL,
+                timesheet_entry_id INTEGER NOT NULL,
+                employee_id INTEGER NOT NULL,
+                work_date TEXT NOT NULL,
+                requested_minutes INTEGER NOT NULL,
+                overtime_type TEXT NOT NULL DEFAULT 'hours',
+                reason TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'draft',
+                source_snapshot_json TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                UNIQUE(timesheet_id, work_date)
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO overtime_requests (
+                request_key, contract_version, tenant_id, timesheet_id, timesheet_entry_id,
+                employee_id, work_date, requested_minutes, overtime_type, reason, status,
+                source_snapshot_json, created_at
+            ) VALUES ('k1', 'v1', 1, 1, 10, 5, '2026-07-18', 120, 'hours', 'Legacy', 'draft', '{}', '2026-07-18')
+            """
+        )
+        presensi._ensure_overtime_schema(conn)
+        conn.execute(
+            """
+            INSERT INTO overtime_requests (
+                request_key, contract_version, tenant_id, timesheet_id, timesheet_entry_id,
+                employee_id, work_date, requested_minutes, overtime_type, reason, status,
+                source_snapshot_json, created_at
+            ) VALUES ('k2', 'v1', 1, 1, 10, 5, '2026-07-18', 480, 'duty', 'New duty', 'draft', '{}', '2026-07-18')
+            """
+        )
+        count = conn.execute("SELECT COUNT(*) FROM overtime_requests").fetchone()[0]
+        assert count == 2
+    finally:
+        conn.close()
+

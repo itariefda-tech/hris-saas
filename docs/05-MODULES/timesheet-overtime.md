@@ -165,6 +165,13 @@ Employee identifiers return 400; an out-of-scope Employee never broadens the lis
 Timesheet/Overtime binder links retain this context. The parameter only filters the
 list, never authorizes generate or source mutation.
 
+## Mode Perhitungan Overtime, Admin-Entered Off/Holiday, dan Duty + Jam
+
+Detail diskusi dan rancangan terdokumentasi pada [Work Time & Overtime Enhancement](../06-EXECUTION/active-roadmaps/work-time-overtime-enhancement.md):
+- **`overtime_policies`** mendukung `calculation_mode` (`CUSTOM` | `GOVERNMENT_PP35`), `pp35_salary_basis` (`base_salary_only` | `base_plus_fixed_allowances`), dan `pp35_work_pattern` (`5_days` | `6_days`).
+- **`overtime_requests`** mendukung `overtime_category`, `evidence_source` (`attendance` | `admin_work_time` | `duty_coverage`), serta unique key `(timesheet_id, work_date, overtime_type)` sehingga 1 tanggal yang sama dapat memiliki kombinasi `duty` dan `hours`.
+- **Tukar Jaga (`shift_swap`)** tetap terpisah pada `employee_rosters` (`shift_swap`) dan tidak pernah menghasilkan candidate Overtime.
+
 ## Executive UI & Light Theme Harmonization
 
 Work Time workspace (`templates/dashboard/admin_timesheet_overtime.html`) telah

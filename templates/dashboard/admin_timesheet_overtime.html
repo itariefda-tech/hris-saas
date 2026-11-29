@@ -643,6 +643,9 @@
         <form class="tso-form-grid tso-overtime-policy-grid" data-tso-policy-form>
           <div class="tso-field"><label>Nama policy</label><input class="input" name="name" value="Standard Overtime" required /></div>
           <div class="tso-field"><label>Efektif mulai</label><input class="input" name="effective_from" type="date" required /></div>
+          <div class="tso-field"><label>Mode perhitungan</label><select class="input" name="calculation_mode" data-tso-calc-mode><option value="CUSTOM">Custom (Multiplier &amp; Rate)</option><option value="GOVERNMENT_PP35">Rumus Pemerintah (PP 35/2021 · 1/173)</option></select></div>
+          <div class="tso-field" data-tso-pp35-group style="display:none;"><label>Basis upah PP 35</label><select class="input" name="pp35_salary_basis"><option value="base_salary_only">Gaji Pokok Saja</option><option value="base_plus_fixed_allowances">Gaji Pokok + Tunjangan Tetap</option></select></div>
+          <div class="tso-field" data-tso-pp35-group style="display:none;"><label>Pola kerja PP 35</label><select class="input" name="pp35_work_pattern"><option value="5_days">5 Hari Kerja (8 jam tier 2x)</option><option value="6_days">6 Hari Kerja (7 jam tier 2x)</option></select></div>
           <div class="tso-field"><label>Minimum eligible (menit)</label><input class="input" name="minimum_eligible_minutes" type="number" min="0" value="30" required /></div>
           <div class="tso-field"><label>Pembulatan (menit)</label><input class="input" name="rounding_minutes" type="number" min="1" value="30" required /></div>
           <div class="tso-field"><label>Maksimum harian (menit)</label><input class="input" name="maximum_daily_minutes" type="number" min="1" value="240" required /></div>
@@ -650,13 +653,13 @@
           <div class="tso-field"><label>Multiplier holiday (jam)</label><input class="input" name="holiday_multiplier" type="number" min="0" step="0.1" value="2" required /></div>
           <div class="tso-field"><label>Multiplier rest day (duty)</label><input class="input" name="rest_day_multiplier" type="number" min="0" step="0.1" value="2" required /></div>
           <div class="tso-field"><label>Multiplier holiday (duty)</label><input class="input" name="holiday_duty_multiplier" type="number" min="0" step="0.1" value="2" required /></div>
-          <div class="tso-actions"><button class="btn primary" type="submit">Simpan Policy</button></div>
+          <div class="tso-actions"><button class="btn primary" type="submit" data-tso-policy-submit>Simpan Policy</button><button class="btn secondary" type="button" data-tso-policy-cancel hidden>Batal Edit</button></div>
         </form>
+        <div class="tso-coverage-list" data-tso-policy-list style="margin-top:16px;"><div class="muted">Memuat policy...</div></div>
       </section>
 
       <section class="tso-card project-form-card" data-tso-coverage-policy>
         <div class="tso-card-head"><div><h3>Policy Kompensasi Penggantian</h3><div class="muted">Owner tetap Overtime. {{ 'Parent policy hanya dari Project ini.' if project_context else 'Scope Client/Site mengikuti parent policy;' }} fallback maksimum 480 menit dan 24 hari.</div></div></div>
-        <div class="tso-coverage-list" data-tso-coverage-policy-list><div class="muted">Memuat policy...</div></div>
         <form class="tso-form-grid tso-overtime-policy-grid tso-form" data-tso-coverage-policy-form>
           <div class="tso-field"><label>Parent Overtime policy</label><select class="input" name="overtime_policy_id" required><option value="">Pilih policy aktif</option></select></div>
           <div class="tso-field"><label>Nama policy coverage</label><input class="input" name="name" value="Full Shift Duty Coverage" required /></div>
@@ -666,8 +669,9 @@
           <div class="tso-field"><label>Maksimum hari berturut-turut</label><input class="input" name="maximum_consecutive_work_days" type="number" min="1" value="24" required /></div>
           <div class="tso-field"><label>Rest/break</label><select class="input" name="rest_enforcement_mode"><option value="manual_optional">Manual / optional</option><option value="enforced">Enforced</option></select></div>
           <div class="tso-field"><label>Minimum rest (jam)</label><input class="input" name="minimum_rest_hours" type="number" min="1" placeholder="Wajib jika enforced" /></div>
-          <div class="tso-actions"><button class="btn primary" type="submit">Simpan Policy Coverage</button></div>
+          <div class="tso-actions"><button class="btn primary" type="submit" data-tso-coverage-policy-submit>Simpan Policy Coverage</button><button class="btn secondary" type="button" data-tso-coverage-policy-cancel hidden>Batal Edit</button></div>
         </form>
+        <div class="tso-coverage-list" data-tso-coverage-policy-list style="margin-top:16px;"><div class="muted">Memuat policy...</div></div>
       </section>
 
       <section class="tso-card project-table-card" data-tso-coverage-evidence>
@@ -680,6 +684,19 @@
 </div>
 
 {% if project_context %}</section>{% endif %}
+<dialog class="tso-dialog" data-tso-ot-guide-modal aria-labelledby="tsoOtGuideTitle">
+  <div class="tso-dialog-card">
+    <header><h3 id="tsoOtGuideTitle">Panduan Overtime Request</h3><button class="btn secondary" type="button" data-tso-ot-guide-close aria-label="Tutup panduan">Tutup</button></header>
+    <div style="display:grid; gap:10px; font-size:13px; line-height:1.5;">
+      <p style="margin:0;">Pilih <strong>Jenis Overtime</strong> terlebih dahulu sebelum menentukan <strong>Kategori Overtime</strong>. Pilihan kategori akan otomatis menyesuaikan jenis yang dipilih.</p>
+      <div><strong>1. Tambahan jam</strong><br><span class="muted">Untuk lembur berbasis jam. Kategori yang tersedia: <em>Tambahan Jam Shift (Hari Kerja)</em>, <em>Lembur Jam Hari Off (Input Admin)</em>, dan <em>Lembur Jam Tanggal Merah (Input Admin)</em>.</span></div>
+      <div><strong>2. Tambahan Hari</strong><br><span class="muted">Untuk lembur 1 shift penuh (default 480 menit). Kategori yang tersedia: <em>Penggantian / Penambahan Bertugas</em> dan <em>Saat Hari Libur Tanggal Merah</em>.</span></div>
+      <div class="muted">Catatan: Untuk kasus penggantian/backup shift dari Roster, gunakan panel <strong>Candidate Hari Tambahan dari Penggantian</strong> agar evidence dan audit trail tetap terhubung.</div>
+    </div>
+    <footer><button class="btn primary" type="button" data-tso-ot-guide-close>Mengerti</button></footer>
+  </div>
+</dialog>
+
 <dialog class="tso-dialog" data-tso-action-dialog aria-labelledby="tso-action-title">
   <form method="dialog" class="tso-dialog-card" data-tso-action-form>
     <header><h3 id="tso-action-title" data-tso-action-title>Konfirmasi aksi</h3><button class="btn secondary" type="button" data-tso-action-close aria-label="Tutup dialog">Tutup</button></header>
@@ -1255,18 +1272,24 @@
       const overtimePeriod = mode === 'overtime' ? await api(`/api/overtime/periods/${id}`) : null;
       const entries = item.entries || [];
       const overtimeRows = overtime || [];
-      const overtimePanel = mode === 'overtime' ? `<div class="tso-form"><h3>Overtime request</h3><div data-tso-ot-list>${overtimeRows.length ? overtimeRows.map((ot) => {
+      const overtimePanel = mode === 'overtime' ? `<div class="tso-form"><div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;"><h3 style="margin:0;">Overtime Request</h3><button class="btn secondary" type="button" data-tso-ot-guide-open title="Panduan Overtime Request" aria-label="Panduan Overtime Request" style="padding:2px 10px; font-weight:800; border-radius:999px; min-width:28px; height:28px;">!</button></div><div data-tso-ot-list>${overtimeRows.length ? overtimeRows.map((ot) => {
         const isDuty = ot.overtime_type === 'duty' || ot.source_type === 'duty_coverage_full_shift';
         const typeLabel = isDuty ? 'Tambahan Hari / Duty' : 'Tambahan Jam';
+        const catMap = { shift_extension: 'Jam Shift', off_day_hours: 'Jam Off', holiday_hours: 'Jam Libur', duty_replacement: 'Penggantian', duty_reinforcement: 'Penebalan', duty_holiday: 'Duty Libur' };
+        const catLabel = catMap[ot.overtime_category] || '';
         const isHol = ot.calculation?.day_type === 'holiday' || ot.calculation?.evidence_snapshot?.is_holiday;
         const holBadge = isHol ? '<span class="exec-badge-pill exec-badge-pill--purple" style="font-size:10px; margin-left:4px; padding:1px 6px;">Libur</span>' : '';
-        return `<article class="tso-entry"><strong>${esc(ot.work_date)} · ${typeLabel} · ${esc(ot.requested_minutes)} menit${holBadge}</strong>${statusBadge(ot.status)}<small>${esc(ot.reason || '-')}</small>${sourcePanel(ot)}<div class="tso-actions">${overtimeActions(ot)}</div></article>`;
+        const catBadge = catLabel ? `<span class="exec-badge-pill exec-badge-pill--blue" style="font-size:10px; margin-left:4px; padding:1px 6px;">${esc(catLabel)}</span>` : '';
+        const modeTag = ot.calculation?.evidence_snapshot?.calculation_mode === 'GOVERNMENT_PP35' ? 'PP35' : 'Custom';
+        const estText = ot.calculation ? ` · Rp ${Number(ot.calculation.estimated_amount || 0).toLocaleString('id-ID')} (${modeTag})` : '';
+        return `<article class="tso-entry"><strong>${esc(ot.work_date)} · ${typeLabel} · ${esc(ot.requested_minutes)} menit${catBadge}${holBadge}</strong>${statusBadge(ot.status)}<small>${esc(ot.reason || '-')}${estText}</small>${sourcePanel(ot)}<div class="tso-actions">${overtimeActions(ot)}</div></article>`;
       }).join('') : '<div class="muted">Belum ada request Overtime.</div>'}</div>
         <form data-tso-ot-form class="tso-form-grid"><input type="hidden" name="timesheet_id" value="${item.id}">
           <div class="tso-field"><label>Tanggal kerja</label><input class="input" type="date" name="work_date" min="${esc(item.period_start)}" max="${esc(item.period_end)}" required data-tso-ot-workdate><div data-tso-ot-holiday-indicator style="margin-top:4px; font-size:11px; display:none;"></div></div>
-          <div class="tso-field"><label>Jenis Overtime</label><select class="input" name="overtime_type" data-tso-ot-type><option value="hours">Tambahan Jam (Hourly)</option><option value="duty">Tambahan Hari / Duty (Shift Penuh)</option></select></div>
+          <div class="tso-field"><label>Jenis Overtime</label><select class="input" name="overtime_type" data-tso-ot-type><option value="hours">Tambahan jam</option><option value="duty">Tambahan Hari</option></select></div>
+          <div class="tso-field"><label>Kategori Overtime</label><select class="input" name="overtime_category" data-tso-ot-category><option value="shift_extension">Tambahan Jam Shift (Hari Kerja)</option><option value="off_day_hours">Lembur Jam Hari Off (Input Admin)</option><option value="holiday_hours">Lembur Jam Tanggal Merah (Input Admin)</option></select></div>
           <div class="tso-field"><label>Menit diminta</label><input class="input" type="number" name="requested_minutes" min="1" value="60" required data-tso-ot-mins><small class="muted" data-tso-ot-hint style="font-size:11px;">Jam lembur tambahan bertugas</small></div>
-          <div class="tso-field" style="grid-column:1/-1"><label>Alasan</label><input class="input" name="reason" placeholder="Kebutuhan operasional / instruksi lembur" required></div>
+          <label class="check" style="grid-column:1/-1"><input type="checkbox" name="evidence_source" value="admin_work_time" data-tso-ot-admin-ev> Input admin di Work Time (untuk lembur jam saat off/libur atau penebalan tanpa absen)</label>
           <label class="check"><input type="checkbox" name="submit" value="1" checked> Langsung submit</label><div><button class="btn primary" type="submit">Buat Overtime</button></div></form>
         <div class="tso-form"><h3>Status periode Overtime</h3><div data-tso-period-status>${statusBadge(overtimePeriod?.status || 'open')}<small>${overtimePeriod?.locked_at ? `Locked ${esc(overtimePeriod.locked_at)}` : 'Belum dikunci'}</small></div><div class="tso-actions">${overtimePeriod?.status === 'locked' ? `<button class="btn secondary" type="button" data-tso-period-action="reopen" data-id="${item.id}">Reopen periode</button>` : `<button class="btn primary" type="button" data-tso-period-action="lock" data-id="${item.id}">Lock periode Overtime</button>`}</div></div></div>` : '';
       if (detail) {
@@ -1276,13 +1299,25 @@
       }
     } catch (error) { if (detail) detail.innerHTML=`<div class="tso-detail-empty">${esc(error.message)}</div>`; }
   }
+  const iconEditSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+  const iconDeleteSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
+  function renderParentPolicies() {
+    const list = root.querySelector('[data-tso-policy-list]');
+    if (!list) return;
+    list.innerHTML = parentPolicies.length ? parentPolicies.map((item) => {
+      const isPp35 = item.calculation_mode === 'GOVERNMENT_PP35';
+      const modeText = isPp35 ? `PP 35/2021 (${esc(item.pp35_work_pattern || '5_days')})` : `Custom (${esc(item.weekday_multiplier)}x / ${esc(item.holiday_multiplier)}x / ${esc(item.rest_day_multiplier)}x)`;
+      return `<article class="tso-coverage-item" style="padding:10px 12px; gap:6px;"><div class="tso-coverage-head" style="align-items:center;"><div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;"><strong>${esc(item.name)}</strong><span class="muted" style="font-size:12px;">${esc(scopeLabel(item))}</span>${statusBadge(item.status)}</div><div class="tso-actions" style="gap:4px;"><button class="btn secondary" type="button" data-tso-policy-edit="${esc(item.id)}" title="Edit Policy" aria-label="Edit Policy" style="padding:4px 7px;">${iconEditSvg}</button><button class="btn danger" type="button" data-tso-policy-delete="${esc(item.id)}" title="Hapus Policy" aria-label="Hapus Policy" style="padding:4px 7px;">${iconDeleteSvg}</button></div></div><div class="tso-coverage-meta" style="font-size:12px;"><span>${esc(item.policy_version || '-')}</span><span>Efektif ${esc(item.effective_from)}</span><span>${modeText}</span><span>Min ${esc(item.minimum_eligible_minutes)}m · Bulat ${esc(item.rounding_minutes)}m · Maks ${esc(item.maximum_daily_minutes)}m</span></div></article>`;
+    }).join('') : '<div class="muted">Belum ada Overtime Policy pada scope ini.</div>';
+  }
   function renderCoveragePolicies() {
+    renderParentPolicies();
     const list = root.querySelector('[data-tso-coverage-policy-list]');
     const select = root.querySelector('[data-tso-coverage-policy-form] [name="overtime_policy_id"]');
     if (!list || !select) return;
     const activeParents = parentPolicies.filter((item) => item.status === 'active');
     select.innerHTML = '<option value="">Pilih policy aktif</option>' + activeParents.map((item) => `<option value="${item.id}">${esc(item.name)} · ${esc(scopeLabel(item))} · ${esc(item.policy_version)}</option>`).join('');
-    list.innerHTML = coveragePolicies.length ? coveragePolicies.map((item) => `<article class="tso-coverage-item"><div class="tso-coverage-head"><div><strong>${esc(item.name)}</strong><div class="muted">${esc(scopeLabel(item))}</div></div>${statusBadge(item.status)}</div><div class="tso-coverage-meta"><span>${esc(item.policy_version)}</span><span>Efektif ${esc(item.effective_from)}${item.effective_to ? ` — ${esc(item.effective_to)}` : ''}</span><span>Maks ${esc(item.maximum_work_minutes)} menit</span><span>Maks ${esc(item.maximum_consecutive_work_days)} hari</span><span>Rest ${esc(item.rest_enforcement_mode)}</span><span>Multiplier rest day ${esc(item.rest_day_multiplier)}</span></div></article>`).join('') : '<div class="muted">Belum ada policy kompensasi pada scope ini.</div>';
+    list.innerHTML = coveragePolicies.length ? coveragePolicies.map((item) => `<article class="tso-coverage-item" style="padding:10px 12px; gap:6px;"><div class="tso-coverage-head" style="align-items:center;"><div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;"><strong>${esc(item.name)}</strong><span class="muted" style="font-size:12px;">${esc(scopeLabel(item))}</span>${statusBadge(item.status)}</div><div class="tso-actions" style="gap:4px;"><button class="btn secondary" type="button" data-tso-cov-policy-edit="${esc(item.id)}" title="Edit Policy Coverage" aria-label="Edit Policy Coverage" style="padding:4px 7px;">${iconEditSvg}</button><button class="btn danger" type="button" data-tso-cov-policy-delete="${esc(item.id)}" title="Hapus Policy Coverage" aria-label="Hapus Policy Coverage" style="padding:4px 7px;">${iconDeleteSvg}</button></div></div><div class="tso-coverage-meta" style="font-size:12px;"><span>${esc(item.policy_version)}</span><span>Efektif ${esc(item.effective_from)}${item.effective_to ? ` — ${esc(item.effective_to)}` : ''}</span><span>Maks ${esc(item.maximum_work_minutes)}m</span><span>Maks ${esc(item.maximum_consecutive_work_days)} hari</span><span>Rest ${esc(item.rest_enforcement_mode)}</span><span>Multiplier ${esc(item.rest_day_multiplier)}x</span></div></article>`).join('') : '<div class="muted">Belum ada policy kompensasi pada scope ini.</div>';
   }
   function renderCoverageEvidence() {
     const list = root.querySelector('[data-tso-coverage-evidence-list]');
@@ -1324,11 +1359,39 @@
     const openRequest = event.target.closest('[data-tso-open-request]');
     if (openRequest) return loadDetail(openRequest.dataset.tsoOpenRequest);
   });
-  detail.addEventListener('submit', async (event) => { const form=event.target.closest('[data-tso-ot-form]'); if(!form)return; event.preventDefault(); const data=jsonForm(form); data.requested_minutes=Number(data.requested_minutes); data.timesheet_id=Number(data.timesheet_id); data.submit=data.submit==='1'; try { await api('/api/overtime/requests',{method:'POST',body:JSON.stringify(data)}); setStatus('Overtime request tersimpan.',true); await loadDetail(selectedId); } catch(error){setStatus(error.message,false);} });
+  detail.addEventListener('submit', async (event) => { const form=event.target.closest('[data-tso-ot-form]'); if(!form)return; event.preventDefault(); const data=jsonForm(form); data.requested_minutes=Number(data.requested_minutes); data.timesheet_id=Number(data.timesheet_id); data.submit=data.submit==='1'; data.evidence_source=form.querySelector('[data-tso-ot-admin-ev]')?.checked ? 'admin_work_time' : 'attendance'; try { await api('/api/overtime/requests',{method:'POST',body:JSON.stringify(data)}); setStatus('Overtime request tersimpan.',true); await loadDetail(selectedId); } catch(error){setStatus(error.message,false);} });
   detail.addEventListener('change', (event) => {
+    const catSelect = event.target.closest('[data-tso-ot-category]');
+    if (catSelect) {
+      const form = catSelect.closest('form');
+      const typeSelect = form?.querySelector('[data-tso-ot-type]');
+      const adminEv = form?.querySelector('[data-tso-ot-admin-ev]');
+      const minsInput = form?.querySelector('[data-tso-ot-mins]');
+      const hint = form?.querySelector('[data-tso-ot-hint]');
+      const val = catSelect.value;
+      const isDutyCat = val === 'duty_reinforcement' || val === 'duty_holiday';
+      if (typeSelect) typeSelect.value = isDutyCat ? 'duty' : 'hours';
+      if (adminEv) adminEv.checked = val !== 'shift_extension';
+      if (isDutyCat) {
+        if (minsInput) minsInput.value = '480';
+        if (hint) hint.textContent = '1 shift penuh penebalan / dinas (480 menit)';
+      } else {
+        if (minsInput && (minsInput.value === '480' || !minsInput.value)) minsInput.value = val === 'off_day_hours' || val === 'holiday_hours' ? '240' : '60';
+        if (hint) hint.textContent = val === 'shift_extension' ? 'Jam lembur tambahan bertugas' : 'Jam lembur di hari off / libur (diinput admin)';
+      }
+    }
     const typeSelect = event.target.closest('[data-tso-ot-type]');
     if (typeSelect) {
       const form = typeSelect.closest('form');
+      const catSelect = form?.querySelector('[data-tso-ot-category]');
+      if (catSelect) {
+        if (typeSelect.value === 'duty') {
+          catSelect.innerHTML = '<option value="duty_reinforcement">Penggantian / Penambahan Bertugas</option><option value="duty_holiday">Saat Hari Libur Tanggal Merah</option>';
+        } else {
+          catSelect.innerHTML = '<option value="shift_extension">Tambahan Jam Shift (Hari Kerja)</option><option value="off_day_hours">Lembur Jam Hari Off (Input Admin)</option><option value="holiday_hours">Lembur Jam Tanggal Merah (Input Admin)</option>';
+        }
+        catSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      }
       const minsInput = form?.querySelector('[data-tso-ot-mins]');
       const hint = form?.querySelector('[data-tso-ot-hint]');
       if (typeSelect.value === 'duty') {
@@ -1569,8 +1632,137 @@
     }
   });
 
-  root.querySelector('[data-tso-policy-form]')?.addEventListener('submit', async (event) => { event.preventDefault(); const data=jsonForm(event.currentTarget); ['minimum_eligible_minutes','rounding_minutes','maximum_daily_minutes','weekday_multiplier','rest_day_multiplier','holiday_multiplier'].forEach((key)=>data[key]=Number(data[key])); try { await api('/api/overtime/policies',{method:'POST',body:JSON.stringify(data)}); setStatus('Overtime Policy berhasil disimpan.',true); await loadCoverageWorkspace(); } catch(error){setStatus(error.message,false);} });
-  root.querySelector('[data-tso-coverage-policy-form]')?.addEventListener('submit', async (event) => { event.preventDefault(); const data=jsonForm(event.currentTarget); const parent=parentPolicies.find((item)=>Number(item.id)===Number(data.overtime_policy_id)); if(!parent){setStatus('Parent Overtime policy wajib dipilih.',false);return;} data.overtime_policy_id=Number(data.overtime_policy_id); data.client_id=parent.client_id || null; data.site_id=parent.site_id || null; data.maximum_work_minutes=Number(data.maximum_work_minutes); data.maximum_consecutive_work_days=Number(data.maximum_consecutive_work_days); if(data.minimum_rest_hours) data.minimum_rest_hours=Number(data.minimum_rest_hours); else delete data.minimum_rest_hours; try { await api('/api/overtime/coverage-policies',{method:'POST',body:JSON.stringify(data)}); setStatus('Policy kompensasi penggantian berhasil disimpan.',true); await loadCoverageWorkspace(); } catch(error){setStatus(error.message,false);} });
+  root.querySelector('[data-tso-calc-mode]')?.addEventListener('change', (event) => {
+    const isPp35 = event.target.value === 'GOVERNMENT_PP35';
+    root.querySelectorAll('[data-tso-pp35-group]').forEach((el) => { el.style.display = isPp35 ? '' : 'none'; });
+  });
+  let editingPolicyId = null;
+  let editingCoveragePolicyId = null;
+  const resetPolicyForm = () => {
+    editingPolicyId = null;
+    const form = root.querySelector('[data-tso-policy-form]');
+    if (!form) return;
+    form.reset();
+    const startVal = initialScope.get('period_start') || new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10);
+    if (form.elements.effective_from) form.elements.effective_from.value = startVal;
+    root.querySelectorAll('[data-tso-pp35-group]').forEach((el) => { el.style.display = 'none'; });
+    const submitBtn = root.querySelector('[data-tso-policy-submit]');
+    if (submitBtn) submitBtn.textContent = 'Simpan Policy';
+    const cancelBtn = root.querySelector('[data-tso-policy-cancel]');
+    if (cancelBtn) cancelBtn.hidden = true;
+  };
+  const resetCoveragePolicyForm = () => {
+    editingCoveragePolicyId = null;
+    const form = root.querySelector('[data-tso-coverage-policy-form]');
+    if (!form) return;
+    form.reset();
+    const startVal = initialScope.get('period_start') || new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10);
+    if (form.elements.effective_from) form.elements.effective_from.value = startVal;
+    const submitBtn = root.querySelector('[data-tso-coverage-policy-submit]');
+    if (submitBtn) submitBtn.textContent = 'Simpan Policy Coverage';
+    const cancelBtn = root.querySelector('[data-tso-coverage-policy-cancel]');
+    if (cancelBtn) cancelBtn.hidden = true;
+  };
+  document.querySelectorAll('[data-tso-ot-guide-close]').forEach((btn) => {
+    btn.addEventListener('click', () => document.querySelector('[data-tso-ot-guide-modal]')?.close());
+  });
+  root.querySelector('[data-tso-policy-cancel]')?.addEventListener('click', resetPolicyForm);
+  root.querySelector('[data-tso-coverage-policy-cancel]')?.addEventListener('click', resetCoveragePolicyForm);
+  root.addEventListener('click', async (event) => {
+    const editPolicyBtn = event.target.closest('[data-tso-policy-edit]');
+    if (editPolicyBtn) {
+      const item = parentPolicies.find((p) => Number(p.id) === Number(editPolicyBtn.dataset.tsoPolicyEdit));
+      const form = root.querySelector('[data-tso-policy-form]');
+      if (!item || !form) return;
+      editingPolicyId = item.id;
+      ['name', 'effective_from', 'calculation_mode', 'pp35_salary_basis', 'pp35_work_pattern', 'minimum_eligible_minutes', 'rounding_minutes', 'maximum_daily_minutes', 'weekday_multiplier', 'holiday_multiplier', 'rest_day_multiplier', 'holiday_duty_multiplier'].forEach((k) => {
+        if (form.elements[k] && item[k] !== undefined && item[k] !== null) form.elements[k].value = item[k];
+      });
+      const isPp35 = (item.calculation_mode || 'CUSTOM') === 'GOVERNMENT_PP35';
+      root.querySelectorAll('[data-tso-pp35-group]').forEach((el) => { el.style.display = isPp35 ? '' : 'none'; });
+      const submitBtn = root.querySelector('[data-tso-policy-submit]');
+      if (submitBtn) submitBtn.textContent = 'Update Policy';
+      const cancelBtn = root.querySelector('[data-tso-policy-cancel]');
+      if (cancelBtn) cancelBtn.hidden = false;
+      form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
+    if (event.target.closest('[data-tso-ot-guide-open]')) {
+      root.parentElement?.querySelector('[data-tso-ot-guide-modal]')?.showModal();
+      return;
+    }
+    const delPolicyBtn = event.target.closest('[data-tso-policy-delete]');
+    if (delPolicyBtn) {
+      if (!confirm('Hapus Overtime Policy ini?')) return;
+      try {
+        await api(`/api/overtime/policies/${encodeURIComponent(delPolicyBtn.dataset.tsoPolicyDelete)}`, { method: 'DELETE' });
+        if (Number(editingPolicyId) === Number(delPolicyBtn.dataset.tsoPolicyDelete)) resetPolicyForm();
+        setStatus('Overtime Policy berhasil dihapus.', true);
+        await loadCoverageWorkspace();
+      } catch (error) { setStatus(error.message, false); }
+      return;
+    }
+    const editCovBtn = event.target.closest('[data-tso-cov-policy-edit]');
+    if (editCovBtn) {
+      const item = coveragePolicies.find((p) => Number(p.id) === Number(editCovBtn.dataset.tsoCovPolicyEdit));
+      const form = root.querySelector('[data-tso-coverage-policy-form]');
+      if (!item || !form) return;
+      editingCoveragePolicyId = item.id;
+      ['overtime_policy_id', 'name', 'effective_from', 'compensation_mode', 'maximum_work_minutes', 'maximum_consecutive_work_days', 'rest_enforcement_mode', 'minimum_rest_hours'].forEach((k) => {
+        if (form.elements[k]) form.elements[k].value = item[k] ?? '';
+      });
+      const submitBtn = root.querySelector('[data-tso-coverage-policy-submit]');
+      if (submitBtn) submitBtn.textContent = 'Update Policy Coverage';
+      const cancelBtn = root.querySelector('[data-tso-coverage-policy-cancel]');
+      if (cancelBtn) cancelBtn.hidden = false;
+      form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
+    const delCovBtn = event.target.closest('[data-tso-cov-policy-delete]');
+    if (delCovBtn) {
+      if (!confirm('Hapus Policy Kompensasi Penggantian ini?')) return;
+      try {
+        await api(`/api/overtime/coverage-policies/${encodeURIComponent(delCovBtn.dataset.tsoCovPolicyDelete)}`, { method: 'DELETE' });
+        if (Number(editingCoveragePolicyId) === Number(delCovBtn.dataset.tsoCovPolicyDelete)) resetCoveragePolicyForm();
+        setStatus('Policy kompensasi penggantian berhasil dihapus.', true);
+        await loadCoverageWorkspace();
+      } catch (error) { setStatus(error.message, false); }
+      return;
+    }
+  });
+  root.querySelector('[data-tso-policy-form]')?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const data = jsonForm(event.currentTarget);
+    ['minimum_eligible_minutes', 'rounding_minutes', 'maximum_daily_minutes', 'weekday_multiplier', 'rest_day_multiplier', 'holiday_multiplier', 'holiday_duty_multiplier'].forEach((key) => data[key] = Number(data[key]));
+    try {
+      const url = editingPolicyId ? `/api/overtime/policies/${encodeURIComponent(editingPolicyId)}` : '/api/overtime/policies';
+      const method = editingPolicyId ? 'PUT' : 'POST';
+      await api(url, { method, body: JSON.stringify(data) });
+      setStatus(editingPolicyId ? 'Overtime Policy berhasil diperbarui.' : 'Overtime Policy berhasil disimpan.', true);
+      resetPolicyForm();
+      await loadCoverageWorkspace();
+    } catch (error) { setStatus(error.message, false); }
+  });
+  root.querySelector('[data-tso-coverage-policy-form]')?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const data = jsonForm(event.currentTarget);
+    const parent = parentPolicies.find((item) => Number(item.id) === Number(data.overtime_policy_id));
+    if (!parent) { setStatus('Parent Overtime policy wajib dipilih.', false); return; }
+    data.overtime_policy_id = Number(data.overtime_policy_id);
+    data.client_id = parent.client_id || null;
+    data.site_id = parent.site_id || null;
+    data.maximum_work_minutes = Number(data.maximum_work_minutes);
+    data.maximum_consecutive_work_days = Number(data.maximum_consecutive_work_days);
+    if (data.minimum_rest_hours) data.minimum_rest_hours = Number(data.minimum_rest_hours); else delete data.minimum_rest_hours;
+    try {
+      const url = editingCoveragePolicyId ? `/api/overtime/coverage-policies/${encodeURIComponent(editingCoveragePolicyId)}` : '/api/overtime/coverage-policies';
+      const method = editingCoveragePolicyId ? 'PUT' : 'POST';
+      await api(url, { method, body: JSON.stringify(data) });
+      setStatus(editingCoveragePolicyId ? 'Policy kompensasi penggantian berhasil diperbarui.' : 'Policy kompensasi penggantian berhasil disimpan.', true);
+      resetCoveragePolicyForm();
+      await loadCoverageWorkspace();
+    } catch (error) { setStatus(error.message, false); }
+  });
   root.querySelectorAll('[data-tso-refresh]').forEach((button) => button.addEventListener('click', loadTimesheets));
   root.querySelector('[data-tso-coverage-refresh]')?.addEventListener('click', loadCoverageWorkspace);
   root.querySelector('[data-tso-status-filter]').addEventListener('change', renderList);
