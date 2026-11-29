@@ -65,31 +65,23 @@
   const renderMatrixRows = (rows) => {
     if (!tbody) return;
     if (!Array.isArray(rows) || rows.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:18px;" class="muted">Belum ada karyawan pada Project dan periode terpilih.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:18px;" class="muted">Belum ada karyawan pada Project dan periode terpilih.</td></tr>';
       return;
     }
 
     tbody.innerHTML = rows.map((row, idx) => {
       const d = row.deductions || {};
-      const status = String(row.payroll_status || 'none').toLowerCase();
-      let statusBadge = '<span class="exec-badge-pill exec-badge-pill--blue">Profil</span>';
-      if (status === 'draft') {
-        statusBadge = '<span class="exec-badge-pill exec-badge-pill--amber">Draft + Profil</span>';
-      } else if (status === 'approved') {
-        statusBadge = '<span class="exec-badge-pill exec-badge-pill--green">Approved</span>';
-      }
       const empSub = row.employee_number ? `<div class="muted" style="font-size:11px;">${escapeHtml(row.employee_number)}</div>` : '';
       return `
         <tr>
-          <td style="text-align:center;">${idx + 1}</td>
+          <td style="text-align:center;white-space:nowrap;">${idx + 1}</td>
           <td><strong>${escapeHtml(row.name || row.email)}</strong>${empSub}</td>
           <td>${escapeHtml(row.position_name || '—')}</td>
-          <td style="text-align:right;font-variant-numeric:tabular-nums;">${moneyFmt(d.loan)}</td>
-          <td style="text-align:right;font-variant-numeric:tabular-nums;">${moneyFmt(d.loan_office)}</td>
-          <td style="text-align:right;font-variant-numeric:tabular-nums;">${moneyFmt(d.wagely)}</td>
-          <td style="text-align:right;font-variant-numeric:tabular-nums;">${moneyFmt(d.gajiku)}</td>
-          <td style="text-align:right;font-variant-numeric:tabular-nums;">${moneyFmt(d.potongan_lain)}</td>
-          <td style="text-align:center;">${statusBadge}</td>
+          <td style="text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;">${moneyFmt(d.loan)}</td>
+          <td style="text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;">${moneyFmt(d.loan_office)}</td>
+          <td style="text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;">${moneyFmt(d.wagely)}</td>
+          <td style="text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;">${moneyFmt(d.gajiku)}</td>
+          <td style="text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;">${moneyFmt(d.potongan_lain)}</td>
         </tr>
       `;
     }).join('');
@@ -106,7 +98,7 @@
     syncHeaderMeta('', period);
     setStatus('Memuat matrix karyawan Project…', 'info');
     if (tbody) {
-      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:18px;" class="muted">Memuat data…</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:18px;" class="muted">Memuat data…</td></tr>';
     }
     try {
       const url = new URL(modal.dataset.listEndpoint, location.origin);

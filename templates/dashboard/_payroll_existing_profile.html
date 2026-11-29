@@ -659,7 +659,7 @@
   </div>
 </div>
 
-<!-- Modal Import Potongan Massal Project (XLSX 5 Kolom + Matrix Employee) -->
+<!-- Modal Import Potongan Bulk Project (XLSX 5 Kolom + Matrix Employee) -->
 <div class="modal" id="projectDeductionImportModal" aria-hidden="true"
      data-list-endpoint="{{ url_for('payroll_project_deductions_list') }}"
      data-template-endpoint="{{ url_for('payroll_project_deductions_template') }}"
@@ -676,7 +676,7 @@
           </svg>
         </div>
         <div>
-          <span id="projectDeductionImportTitle" style="font-size:16px;font-weight:850;color:var(--text);display:block;line-height:1.2;">Import Potongan Massal Project (XLSX)</span>
+          <span id="projectDeductionImportTitle" style="font-size:16px;font-weight:850;color:var(--text);display:block;line-height:1.2;">Import Potongan Bulk Project (XLSX)</span>
           <span id="projectDeductionImportSubtitle" style="font-size:12px;color:var(--muted);font-weight:600;">5 Potongan: Koperasi, Pinjaman, Wagely, Gajiku, Lain-lain</span>
         </div>
       </div>
@@ -728,19 +728,18 @@
         <table class="table" style="width:100%;border-collapse:collapse;">
           <thead>
             <tr>
-              <th style="text-align:center;width:44px;">No</th>
-              <th>Karyawan</th>
-              <th>Jabatan</th>
-              <th style="text-align:right;">Koperasi</th>
-              <th style="text-align:right;">Pinjaman</th>
-              <th style="text-align:right;">Wagely</th>
-              <th style="text-align:right;">Gajiku</th>
-              <th style="text-align:right;">Lain-lain</th>
-              <th style="text-align:center;">Status</th>
+              <th style="text-align:center;width:52px;min-width:52px;white-space:nowrap;">No</th>
+              <th style="width:24%;min-width:190px;">Karyawan</th>
+              <th style="width:16%;min-width:130px;">Jabatan</th>
+              <th style="text-align:right;width:11%;min-width:96px;white-space:nowrap;">Koperasi</th>
+              <th style="text-align:right;width:11%;min-width:96px;white-space:nowrap;">Pinjaman</th>
+              <th style="text-align:right;width:11%;min-width:96px;white-space:nowrap;">Wagely</th>
+              <th style="text-align:right;width:11%;min-width:96px;white-space:nowrap;">Gajiku</th>
+              <th style="text-align:right;width:11%;min-width:96px;white-space:nowrap;">Lain-lain</th>
             </tr>
           </thead>
           <tbody id="projectDeductionMatrixBody">
-            <tr><td colspan="9" style="text-align:center;padding:18px;" class="muted">Memuat data…</td></tr>
+            <tr><td colspan="8" style="text-align:center;padding:18px;" class="muted">Memuat data…</td></tr>
           </tbody>
         </table>
       </div>
