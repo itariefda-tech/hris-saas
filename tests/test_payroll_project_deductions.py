@@ -248,6 +248,10 @@ def test_project_deduction_ui_wiring_present():
     assert 'data-project-component="DEDUCTION_IMPORT"' in profile_html
     assert 'id="btnOpenProjectDeductionImportModal"' in profile_html
     assert 'id="projectDeductionImportModal"' in profile_html
+    assert 'Import Potongan Bulk Project (XLSX)' in profile_html
+    assert 'Import Potongan Massal Project' not in profile_html
+    assert '>Status</th>' not in profile_html
+    assert 'colspan="8"' in profile_html
     assert 'data-payroll-deduction="loan"' in profile_html
     assert 'data-payroll-deduction="loan_office"' in profile_html
     assert 'data-payroll-deduction="wagely"' in profile_html
@@ -257,6 +261,8 @@ def test_project_deduction_ui_wiring_present():
     assert "classList.add('show')" in import_js
     assert "classList.remove('show')" in import_js
     assert "classList.add('open')" not in import_js
+    assert 'colspan="8"' in import_js
+    assert 'statusBadge' not in import_js
     assert 'id="editPotonganThr"' in admin_html
     assert 'id="editLessSalary"' in admin_html
     assert 'id="calcPotonganThr"' in admin_html
