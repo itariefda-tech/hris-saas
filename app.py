@@ -90329,7 +90329,7 @@ def mobile_api_bp() -> Blueprint:
 
     @bp.get("/client/dashboard")
     def mobile_client_dashboard():
-        identity, denied = _mobile_bearer_identity()
+        identity, _context, denied = _mobile_bearer_identity()
         if denied:
             return denied
         user, _emp, tenant_id = identity
@@ -90383,6 +90383,8 @@ def mobile_api_bp() -> Blueprint:
         total_count = len(employees)
         present_count = int(present_today or 0)
         on_time_rate = int(round((present_count / total_count) * 100)) if total_count > 0 else 0
+        client_users = _client_users_for_site(client_id, site_id)
+        active_contract = _get_active_client_contract(client_id)
         cap_effective = _employee_capability_effective_for_context(
             user,
             tenant_id=int(tenant_id),
@@ -90448,6 +90450,22 @@ def mobile_api_bp() -> Blueprint:
                 for e in employees
             ],
             "attendance_records": attendance_records,
+            "client_users": [
+                {
+                    "id": int(cu.get("id") or 0),
+                    "name": cu.get("name") or "-",
+                    "email": cu.get("email") or "",
+                    "role": cu.get("role") or "",
+                    "is_active": bool(int(cu.get("is_active") or 0)),
+                }
+                for cu in client_users
+            ],
+            "contract": {
+                "contract_no": active_contract.get("contract_no") if active_contract else None,
+                "start_date": active_contract.get("start_date") if active_contract else None,
+                "end_date": active_contract.get("end_date") if active_contract else None,
+                "sla_summary": active_contract.get("sla_summary") if active_contract else None,
+            } if active_contract else None,
             "capability_catalog": cap_catalog,
             "capability_effective": {
                 "revision": cap_effective.get("revision"),
@@ -90457,7 +90475,7 @@ def mobile_api_bp() -> Blueprint:
 
     @bp.post("/client/site/update")
     def mobile_client_site_update():
-        identity, denied = _mobile_bearer_identity()
+        identity, _context, denied = _mobile_bearer_identity()
         if denied:
             return denied
         user, _emp, _tenant_id = identity
@@ -90497,7 +90515,7 @@ def mobile_api_bp() -> Blueprint:
 
     @bp.post("/client/capabilities")
     def mobile_client_capabilities_save():
-        identity, denied = _mobile_bearer_identity()
+        identity, _context, denied = _mobile_bearer_identity()
         if denied:
             return denied
         user, _emp, _tenant_id = identity
@@ -90532,7 +90550,7 @@ def mobile_api_bp() -> Blueprint:
 
     @bp.get("/client/attendance/range")
     def mobile_client_attendance_range():
-        identity, denied = _mobile_bearer_identity()
+        identity, _context, denied = _mobile_bearer_identity()
         if denied:
             return denied
         user, _emp, _tenant_id = identity
@@ -90553,7 +90571,7 @@ def mobile_api_bp() -> Blueprint:
 
     @bp.post("/client/employees/create")
     def mobile_client_employees_create():
-        identity, denied = _mobile_bearer_identity()
+        identity, _context, denied = _mobile_bearer_identity()
         if denied:
             return denied
         user, _emp, _tenant_id = identity
@@ -90613,7 +90631,7 @@ def mobile_api_bp() -> Blueprint:
 
     @bp.post("/client/password/change")
     def mobile_client_password_change():
-        identity, denied = _mobile_bearer_identity()
+        identity, _context, denied = _mobile_bearer_identity()
         if denied:
             return denied
         user, _emp, _tenant_id = identity
@@ -90629,6 +90647,69 @@ def mobile_api_bp() -> Blueprint:
             return _mobile_error("INVALID_CREDENTIALS", "Password saat ini tidak sesuai.", 400)
         _update_user_password(user.id, new_pw, 0)
         return _mobile_success({"message": "Password berhasil diperbarui."})
+
+    @bp.post("/client/users/create")
+    def mobile_client_users_create():
+        identity, _context, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, _emp, _tenant_id = identity
+        if user.role != "client_admin":
+            return _mobile_error("FORBIDDEN", "Hanya Client Admin yang dapat menambah user client.", 403)
+        payload = request.get_json(silent=True) or {}
+        req_site_id = int(payload.get("site_id") or 0) or None
+        scope_data, scope_err = _mobile_client_site_scope(user, req_site_id)
+        if scope_err:
+            return scope_err
+        client_id, site_id, _site, _client, _avail = scope_data
+        name = str(payload.get("name") or "").strip()
+        email = str(payload.get("email") or "").strip().lower()
+        role = str(payload.get("role") or "client_assistant").strip()
+        password = str(payload.get("password") or "").strip()
+        if not name or not _looks_like_email(email) or len(password) < 6:
+            return _mobile_error("VALIDATION_FAILED", "Nama, email valid, dan password minimal 6 karakter wajib diisi.", 422)
+        if role not in {"client_assistant", "client_supervisor", "client_operational"}:
+            return _mobile_error("VALIDATION_FAILED", "Role client tidak valid.", 422)
+        if _get_user_by_email(email):
+            return _mobile_error("CONFLICT", "Email sudah terdaftar.", 409)
+        created_id = _create_user(
+            name=name,
+            email=email,
+            role=role,
+            password=password,
+            client_id=client_id,
+            site_id=site_id,
+            tenant_id=_resolve_tenant_id_for_client(client_id),
+            must_change_password=1,
+        )
+        _set_client_user_sites(created_id, client_id, [site_id])
+        return _mobile_success({"message": "User client berhasil ditambahkan."}, 201)
+
+    @bp.post("/client/users/<int:target_user_id>/toggle")
+    def mobile_client_users_toggle(target_user_id: int):
+        identity, _context, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, _emp, _tenant_id = identity
+        if user.role != "client_admin":
+            return _mobile_error("FORBIDDEN", "Hanya Client Admin yang dapat mengubah status user client.", 403)
+        payload = request.get_json(silent=True) or {}
+        req_site_id = int(payload.get("site_id") or 0) or None
+        scope_data, scope_err = _mobile_client_site_scope(user, req_site_id)
+        if scope_err:
+            return scope_err
+        client_id, site_id, _site, _client, _avail = scope_data
+        target = _get_user_by_id(target_user_id)
+        if (
+            not target
+            or target["role"] not in CLIENT_ROLES
+            or int(_row_get(target, "client_id") or 0) != client_id
+            or site_id not in _client_user_site_ids(int(target["id"]), client_id)
+        ):
+            return _mobile_error("NOT_FOUND", "User client tidak ditemukan pada site ini.", 404)
+        new_active = 0 if int(target["is_active"] or 0) == 1 else 1
+        _update_user_basic(user_id=target_user_id, name=target["name"] or "", role=target["role"], is_active=new_active)
+        return _mobile_success({"message": "Status user diperbarui.", "is_active": bool(new_active)})
 
     @bp.post("/auth/logout")
     def mobile_logout():
