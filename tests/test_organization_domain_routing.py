@@ -488,3 +488,305 @@ def test_internal_ho_site_coordinates_persist_with_existing_hr_coordinator(
     conn.close()
     assert site == {"latitude":-6.251234,"longitude":106.612345,"radius_meters":100}
     assert role == "hr_superadmin"
+
+
+def test_client_pic_created_with_default_password_can_login_to_client_dashboard(
+    organization_client_optional_db,
+):
+    db_path, tenant_id = organization_client_optional_db
+    client_id = presensi._create_client(
+        name="PMR Test",
+        legal_name=None,
+        address="",
+        office_email="",
+        office_phone="",
+        pic_name="",
+        pic_title="",
+        pic_phone="",
+        notes=None,
+        tenant_id=tenant_id,
+    )
+    site_id = presensi._create_site(
+        client_id=client_id,
+        name="PMR Bitung",
+        latitude=-6.2,
+        longitude=106.8,
+        radius_meters=100,
+        notes=None,
+        timezone="Asia/Jakarta",
+        work_mode=None,
+        tenant_id=tenant_id,
+    )
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        _login_client_form_admin(client, tenant_id)
+        created = client.post(
+            f"/admin/organization/clients/{client_id}/contacts/create",
+            data={
+                "csrf_token": "csrf-client-form-optional",
+                "contact_type": "OPERATIONAL",
+                "name": "Andi Rahman",
+                "email": "pic.bitung@example.test",
+                "site_ids": [str(site_id)],
+            },
+        )
+        assert created.status_code == 302
+        assert "tab=contacts" in (created.headers.get("Location") or "")
+
+    with flask_app.test_client() as pic_client:
+        login_resp = pic_client.post(
+            "/api/auth/login",
+            json={"identifier": "pic.bitung@example.test", "password": presensi.CLIENT_PIC_DEFAULT_PASSWORD},
+        )
+        assert login_resp.status_code == 200
+        payload = login_resp.get_json()
+        assert payload["ok"] is True
+        assert payload["next_url"] == "/dashboard/client"
+        dash = pic_client.get("/dashboard/client")
+        assert dash.status_code == 200
+        assert "PMR Bitung" in dash.get_data(as_text=True)
+
+
+def test_client_pic_reset_password_sets_default_and_clears_rate_limit(
+    organization_client_optional_db,
+):
+    db_path, tenant_id = organization_client_optional_db
+    client_id = presensi._create_client(
+        name="PMR Reset",
+        legal_name=None,
+        address="",
+        office_email="",
+        office_phone="",
+        pic_name="",
+        pic_title="",
+        pic_phone="",
+        notes=None,
+        tenant_id=tenant_id,
+    )
+    site_id = presensi._create_site(
+        client_id=client_id,
+        name="PMR Bitung Reset",
+        latitude=-6.2,
+        longitude=106.8,
+        radius_meters=100,
+        notes=None,
+        timezone="Asia/Jakarta",
+        work_mode=None,
+        tenant_id=tenant_id,
+    )
+    existing_user_id = presensi._create_user(
+        name="PIC Lama",
+        email="pic.reset@example.test",
+        role="client_admin",
+        password="old-unknown-password",
+        client_id=client_id,
+        site_id=site_id,
+        tenant_id=tenant_id,
+        must_change_password=1,
+    )
+    presensi._set_client_user_sites(existing_user_id, client_id, [site_id])
+    contact_id = presensi._create_client_contact(
+        client_id=client_id,
+        contact_type="OPERATIONAL",
+        name="PIC Lama",
+        title=None,
+        phone=None,
+        email="pic.reset@example.test",
+        is_primary=1,
+        notes=None,
+        user_id=existing_user_id,
+    )
+    conn = sqlite3.connect(db_path)
+    for _ in range(presensi.LOGIN_RATE_LIMIT_MAX):
+        conn.execute(
+            "INSERT INTO login_attempts(identifier, ip_address, success, created_at) VALUES (?, '127.0.0.1', 0, CURRENT_TIMESTAMP)",
+            ("pic.reset@example.test",),
+        )
+    conn.commit()
+    conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as admin_client:
+        _login_client_form_admin(admin_client, tenant_id)
+        reset_resp = admin_client.post(
+            f"/admin/organization/clients/contacts/{contact_id}/reset-password",
+            data={"csrf_token": "csrf-client-form-optional"},
+        )
+        assert reset_resp.status_code == 302
+        assert "tab=contacts" in (reset_resp.headers.get("Location") or "")
+
+    with flask_app.test_client() as pic_client:
+        login_resp = pic_client.post(
+            "/api/auth/login",
+            json={"identifier": "pic.reset@example.test", "password": presensi.CLIENT_PIC_DEFAULT_PASSWORD},
+        )
+        assert login_resp.status_code == 200
+        assert login_resp.get_json()["next_url"] == "/dashboard/client"
+        dash = pic_client.get("/dashboard/client")
+        assert dash.status_code == 200
+        assert "PMR Bitung Reset" in dash.get_data(as_text=True)
+
+
+def test_client_dashboard_policy_toggles_and_employee_capability_multi_entrypoint(
+    organization_client_optional_db,
+):
+    db_path, tenant_id = organization_client_optional_db
+    client_id = presensi._create_client(
+        name="PMR Policy",
+        legal_name=None,
+        address="",
+        office_email="",
+        office_phone="",
+        pic_name="",
+        pic_title="",
+        pic_phone="",
+        notes=None,
+        tenant_id=tenant_id,
+    )
+    site_id = presensi._create_site(
+        client_id=client_id,
+        name="PMR Bitung Policy",
+        latitude=-6.2,
+        longitude=106.8,
+        radius_meters=100,
+        notes=None,
+        timezone="Asia/Jakarta",
+        work_mode=None,
+        tenant_id=tenant_id,
+    )
+    pic_user_id = presensi._create_user(
+        name="PIC Policy",
+        email="pic.policy@example.test",
+        role="client_admin",
+        password=presensi.CLIENT_PIC_DEFAULT_PASSWORD,
+        client_id=client_id,
+        site_id=site_id,
+        tenant_id=tenant_id,
+        must_change_password=0,
+    )
+    presensi._set_client_user_sites(pic_user_id, client_id, [site_id])
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    # 1. HR Superadmin saves custom Dashboard Client policy (even trying to omit report_kehadiran)
+    with flask_app.test_client() as admin_client:
+        _login_client_form_admin(admin_client, tenant_id)
+        saved = admin_client.post(
+            f"/admin/organization/clients/{client_id}/dashboard-policy/save",
+            data={
+                "csrf_token": "csrf-client-form-optional",
+                "edit_site": "1",
+                "edit_policy": "1",
+                "izin_kehadiran": "1",
+                "izin_overtime": "1",
+                # report_kehadiran omitted intentionally -> must remain True
+                "patrol_ops": "1",
+                "guard_tour": "1",
+                "payroll": "1",
+            },
+        )
+        assert saved.status_code == 302
+        assert "tab=dashboard-policy" in (saved.headers.get("Location") or "")
+
+    policy = presensi._get_client_dashboard_policy(client_id)
+    assert policy["report_kehadiran"] is True
+    assert policy["izin_overtime"] is True
+    assert policy["patrol_ops"] is True
+    assert policy["guard_tour"] is True
+    assert policy["payroll"] is True
+
+    # 2. Client Admin sees enabled panels, no legacy client_policies_* form, and can update site + capability
+    with flask_app.test_client() as pic_client:
+        login_resp = pic_client.post(
+            "/api/auth/login",
+            json={"identifier": "pic.policy@example.test", "password": presensi.CLIENT_PIC_DEFAULT_PASSWORD},
+        )
+        assert login_resp.status_code == 200
+        dash_html = pic_client.get("/dashboard/client").get_data(as_text=True)
+        with pic_client.session_transaction() as sess:
+            pic_csrf = sess.get("csrf_token") or "csrf-pic-test"
+            sess["csrf_token"] = pic_csrf
+        assert "client_policies_update" not in dash_html
+        assert "client_policies_create" not in dash_html
+        assert 'id="clientCapabilityForm"' in dash_html
+        assert 'id="overtime"' in dash_html
+        assert 'id="patrol-ops-report"' in dash_html
+        assert 'id="patrol-setup"' in dash_html
+        assert 'id="payroll"' in dash_html
+        assert 'data-modal-open="siteModal"' in dash_html
+
+        # Multi-entrypoint Edit Site
+        site_update = pic_client.post(
+            "/client/site/update",
+            data={
+                "csrf_token": pic_csrf,
+                "name": "PMR Bitung Updated",
+                "timezone": "Asia/Makassar",
+                "latitude": "1.4451",
+                "longitude": "125.1892",
+                "radius_meters": "150",
+                "notes": "Updated via Client Dashboard",
+            },
+        )
+        assert site_update.status_code == 302
+        updated_site = presensi._get_site_by_id(site_id)
+        assert updated_site["name"] == "PMR Bitung Updated"
+        assert int(updated_site["radius_meters"]) == 150
+
+        # Multi-entrypoint Employee Capability save
+        cap_save = pic_client.post(
+            "/api/admin/employee-capabilities/settings",
+            headers={"X-CSRF-Token": pic_csrf},
+            json={
+                "scope_type": "SITE",
+                "site_id": site_id,
+                "effective_from": presensi._today_key(),
+                "status": "active",
+                "capabilities": {"attendance.gps": True, "attendance.qr": False},
+            },
+        )
+        assert cap_save.status_code == 200
+        assert cap_save.get_json()["ok"] is True
+
+    # 3. Turn off optional toggles -> Report Kehadiran stays visible, optional panels hidden, edit_site blocked
+    with flask_app.test_client() as admin_client:
+        _login_client_form_admin(admin_client, tenant_id)
+        admin_client.post(
+            f"/admin/organization/clients/{client_id}/dashboard-policy/save",
+            data={"csrf_token": "csrf-client-form-optional"},
+        )
+
+    with flask_app.test_client() as pic_client:
+        pic_client.post(
+            "/api/auth/login",
+            json={"identifier": "pic.policy@example.test", "password": presensi.CLIENT_PIC_DEFAULT_PASSWORD},
+        )
+        dash_html = pic_client.get("/dashboard/client").get_data(as_text=True)
+        assert 'id="attendance-report"' in dash_html
+        assert 'id="clientCapabilityForm"' not in dash_html
+        assert 'id="overtime"' not in dash_html
+        assert 'id="leave"' not in dash_html
+        assert 'id="patrol-ops-report"' not in dash_html
+        assert 'id="patrol-setup"' not in dash_html
+        assert 'id="payroll"' not in dash_html
+        assert 'data-modal-open="siteModal"' not in dash_html
+
+        with pic_client.session_transaction() as sess:
+            pic_csrf = sess.get("csrf_token") or "csrf-pic-test"
+            sess["csrf_token"] = pic_csrf
+        blocked_site = pic_client.post(
+            "/client/site/update",
+            data={
+                "csrf_token": pic_csrf,
+                "name": "Should Not Update",
+                "latitude": "1.0",
+                "longitude": "100.0",
+                "radius_meters": "50",
+            },
+        )
+        assert blocked_site.status_code == 302
+        assert presensi._get_site_by_id(site_id)["name"] == "PMR Bitung Updated"

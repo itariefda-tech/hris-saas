@@ -41,10 +41,13 @@
   }
 
   function go(index){
-    const max = 6;
-    swipeIndex = Math.max(0, Math.min(max, index));
+    const panes = swipeTrack ? Array.from(swipeTrack.children) : [];
+    const targetPane = panes.find((pane) => parseInt(pane.dataset.pane || "", 10) === index) || panes[0];
+    const resolvedTab = targetPane ? parseInt(targetPane.dataset.pane || "0", 10) : 0;
+    const domIndex = targetPane ? panes.indexOf(targetPane) : 0;
+    swipeIndex = resolvedTab;
     if (swipeTrack) {
-      swipeTrack.style.transform = `translateX(-${swipeIndex * 100}%)`;
+      swipeTrack.style.transform = `translateX(-${Math.max(0, domIndex) * 100}%)`;
     }
     navButtons.forEach((btn) => {
       const tab = parseInt(btn.dataset.tab || "", 10);
@@ -2545,6 +2548,56 @@
     initAttendanceRangeReport();
     initPatrolDashboard();
     initPayrollDashboard();
+    const clientCapabilityForm = document.getElementById("clientCapabilityForm");
+    if (clientCapabilityForm) {
+      clientCapabilityForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const msgEl = document.getElementById("clientCapabilityMessage");
+        const saveBtn = document.getElementById("clientCapabilitySaveBtn");
+        const siteId = Number(clientCapabilityForm.dataset.siteId || "0");
+        const effectiveFrom = clientCapabilityForm.dataset.effectiveFrom || "";
+        const revisionRaw = clientCapabilityForm.dataset.revision || "";
+        const capabilities = {};
+        clientCapabilityForm.querySelectorAll("[data-client-cap-toggle]").forEach((input) => {
+          if (input.name) {
+            capabilities[input.name] = Boolean(input.checked);
+          }
+        });
+        if (saveBtn) saveBtn.disabled = true;
+        if (msgEl) msgEl.textContent = "Menyimpan Employee Capability...";
+        try {
+          const res = await fetch("/api/admin/employee-capabilities/settings", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-CSRF-Token": csrfToken,
+            },
+            body: JSON.stringify({
+              scope_type: "SITE",
+              site_id: siteId,
+              effective_from: effectiveFrom,
+              status: "active",
+              capabilities,
+              expected_revision: revisionRaw ? Number(revisionRaw) : null,
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) {
+            if (msgEl) msgEl.textContent = data.message || "Gagal menyimpan Employee Capability.";
+            return;
+          }
+          const newRevision = data.data?.revision;
+          if (newRevision !== undefined && newRevision !== null) {
+            clientCapabilityForm.dataset.revision = String(newRevision);
+          }
+          if (msgEl) msgEl.textContent = data.message || "Employee Capability site berhasil diperbarui.";
+        } catch (_err) {
+          if (msgEl) msgEl.textContent = "Terjadi kesalahan jaringan saat menyimpan Employee Capability.";
+        } finally {
+          if (saveBtn) saveBtn.disabled = false;
+        }
+      });
+    }
     try {
       localStorage.removeItem(tabStorageKey);
     } catch (e) {}
