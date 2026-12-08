@@ -89853,12 +89853,14 @@ def _mobile_user_identity(user_id: int, expected: dict, conn: sqlite3.Connection
         service.revoke_session(int(expected["user_id"]), str(expected["session_key"]), reason="USER_DISABLED")
         return None, _mobile_error("ACCOUNT_DISABLED", "Akun tidak aktif. Silakan login ulang.", 401)
     user = _user_row_to_user(row, "light")
-    tenant_id = _resolve_tenant_id_for_user(user)
+    tenant_id = _resolve_tenant_id_for_user(user) or (
+        _resolve_tenant_id_for_client(user.client_id) if user.role in CLIENT_ROLES and user.client_id else None
+    )
     if not tenant_id or int(tenant_id) != int(expected["tenant_id"]):
         service.revoke_session(user.id, str(expected["session_key"]), reason="TENANT_MISMATCH")
         return None, _mobile_error("IDENTITY_SCOPE_CHANGED", "Scope akun berubah. Silakan login ulang.", 401)
     employee = _employee_for_user(user, only_active=False)
-    allowed_roles = {"employee", "supervisor", "hr_superadmin", "manager_operational", "admin_asistent"}
+    allowed_roles = {"employee", "supervisor", "hr_superadmin", "manager_operational", "admin_asistent"} | CLIENT_ROLES
     if user.role not in allowed_roles:
         service.revoke_session(user.id, str(expected["session_key"]), reason="EMPLOYEE_IDENTITY_INVALID")
         return None, _mobile_error("EMPLOYEE_IDENTITY_INVALID", "Relasi Employee tidak aktif atau tidak valid.", 403)
@@ -90198,9 +90200,11 @@ def mobile_api_bp() -> Blueprint:
             } if assisted and not denial else None
             return _mobile_error("ONBOARDING_REQUIRED", denial or "Aktivasi foto profil dan penggantian kata sandi diperlukan.", 403, extra=extra)
         user = _user_row_to_user(row, "light")
-        tenant_id = _resolve_tenant_id_for_user(user)
+        tenant_id = _resolve_tenant_id_for_user(user) or (
+            _resolve_tenant_id_for_client(user.client_id) if user.role in CLIENT_ROLES and user.client_id else None
+        )
         employee = _employee_for_user(user, only_active=False)
-        allowed_roles = {"employee", "supervisor", "hr_superadmin", "manager_operational", "admin_asistent"}
+        allowed_roles = {"employee", "supervisor", "hr_superadmin", "manager_operational", "admin_asistent"} | CLIENT_ROLES
         if user.role not in allowed_roles or not tenant_id:
             _record_login_attempt(email, ip_address, False)
             return _mobile_error("EMPLOYEE_IDENTITY_INVALID", "Relasi Employee tidak aktif atau tidak valid.", 403)
@@ -90268,6 +90272,203 @@ def mobile_api_bp() -> Blueprint:
             "access_expires_at": pair.access_expires_at, "refresh_idle_expires_at": pair.refresh_idle_expires_at,
             "refresh_absolute_expires_at": pair.refresh_absolute_expires_at, "device_session_id": pair.session_id,
         })
+
+    def _mobile_client_site_scope(user: User, requested_site_id: int | None = None):
+        if user.role not in CLIENT_ROLES:
+            return None, _mobile_error("CLIENT_ROLE_REQUIRED", "Akses khusus akun Dashboard Client.", 403)
+        client_id = _client_user_client_id(user)
+        if not client_id:
+            return None, _mobile_error("CLIENT_SCOPE_MISSING", "Client akun tidak ditemukan.", 403)
+        allowed_site_ids = [
+            mapped_site_id
+            for mapped_site_id in _client_user_site_ids(user.id, client_id)
+            if (
+                (mapped_site := _get_site_by_id(mapped_site_id))
+                and int(_row_get(mapped_site, "client_id") or 0) == client_id
+                and int(_row_get(mapped_site, "is_active") or 0) == 1
+            )
+        ]
+        if not allowed_site_ids:
+            return None, _mobile_error("CLIENT_SITE_MISSING", "Tidak ada site aktif untuk akun PIC ini.", 403)
+        legacy_site_id = _client_user_site_id(user)
+        site_id = next(
+            (
+                candidate
+                for candidate in (requested_site_id, legacy_site_id, allowed_site_ids[0])
+                if candidate and int(candidate) in allowed_site_ids
+            ),
+            allowed_site_ids[0],
+        )
+        site_row = _get_site_by_id(site_id)
+        client_row = _get_client_by_id(client_id)
+        available_sites = [
+            {
+                "id": int(s["id"]),
+                "name": str(s.get("name") or "-"),
+                "timezone": str(s.get("timezone") or "Asia/Jakarta"),
+                "latitude": s.get("latitude"),
+                "longitude": s.get("longitude"),
+                "radius_meters": int(s.get("radius_meters") or 100),
+                "notes": s.get("notes") or "",
+            }
+            for s in _list_sites_by_client(client_id)
+            if int(s.get("id") or 0) in allowed_site_ids and int(s.get("is_active") or 0) == 1
+        ]
+        return (client_id, int(site_id), dict(site_row) if site_row else {}, dict(client_row) if client_row else {}, available_sites), None
+
+    @bp.get("/client/dashboard")
+    def mobile_client_dashboard():
+        identity, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, _emp, tenant_id = identity
+        req_site_raw = (request.args.get("site_id") or "").strip()
+        req_site_id = int(req_site_raw) if req_site_raw.isdigit() else None
+        scope_data, scope_err = _mobile_client_site_scope(user, req_site_id)
+        if scope_err:
+            return scope_err
+        client_id, site_id, site, client, available_sites = scope_data
+        today = _today_key()
+        dashboard_policy = _get_client_dashboard_policy(client_id)
+        employees = _list_employees_by_site(site_id)
+        employee_emails = {(row.get("email") or "").lower() for row in employees if row.get("email")}
+        present_today = _attendance_today_count_for_emails(today, employee_emails)
+        site_summary = _site_operational_summary(today, site_id)
+        leave_breakdown = _client_leave_breakdown(today, employee_emails)
+        leave_pending = _leave_pending_count_for_emails(employee_emails)
+        attendance_records = _attendance_live(limit=20, allowed_emails=employee_emails)
+        cap_effective = _employee_capability_effective_for_context(
+            user,
+            tenant_id=int(tenant_id),
+            scope_type="SITE",
+            client_id=client_id,
+            site_id=site_id,
+            position_id=None,
+            employee_id=None,
+            date_key=today,
+        )
+        cap_catalog = [
+            {"key": key, "label": label, "domain": domain, "default_enabled": bool(default_enabled)}
+            for key, label, domain, _cm, _tc, default_enabled, _ro in EMPLOYEE_CAPABILITY_CATALOG
+        ]
+        return _mobile_success({
+            "today": today,
+            "client": {"id": client_id, "name": client.get("name") or "Client"},
+            "site": {
+                "id": site_id,
+                "name": site.get("name") or "-",
+                "timezone": site.get("timezone") or "Asia/Jakarta",
+                "latitude": site.get("latitude"),
+                "longitude": site.get("longitude"),
+                "radius_meters": int(site.get("radius_meters") or 100),
+                "notes": site.get("notes") or "",
+            },
+            "available_sites": available_sites,
+            "dashboard_policy": dashboard_policy,
+            "can_manage_site": user.role == "client_admin" and bool(dashboard_policy.get("edit_site")),
+            "can_manage_policies": user.role == "client_admin" and bool(dashboard_policy.get("edit_policy")),
+            "can_add_employees": user.role == "client_admin" and bool(dashboard_policy.get("tambah_pegawai")),
+            "kpis": {
+                "total_employees": len(employees),
+                "present_today": int(present_today or 0),
+                "late_today": int(site_summary.get("late_count") or 0),
+                "absent_today": int(site_summary.get("absent_count") or 0),
+                "leave_sakit": int(leave_breakdown.get("sakit") or 0),
+                "leave_izin": int(leave_breakdown.get("izin") or 0),
+                "leave_pending": int(leave_pending or 0),
+            },
+            "employees": [
+                {
+                    "id": int(e.get("id") or 0),
+                    "name": e.get("name") or "-",
+                    "email": e.get("email") or "",
+                    "employee_number": e.get("employee_number") or "",
+                    "is_active": str(e.get("is_active", 1)).strip().lower() not in {"0", "false"},
+                }
+                for e in employees
+            ],
+            "attendance_records": attendance_records,
+            "capability_catalog": cap_catalog,
+            "capability_effective": {
+                "revision": cap_effective.get("revision"),
+                "capabilities": cap_effective.get("capabilities") or {},
+            },
+        })
+
+    @bp.post("/client/site/update")
+    def mobile_client_site_update():
+        identity, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, _emp, _tenant_id = identity
+        if user.role != "client_admin":
+            return _mobile_error("FORBIDDEN", "Hanya Client Admin yang dapat mengubah data site.", 403)
+        payload = request.get_json(silent=True) or {}
+        req_site_id = int(payload.get("site_id") or 0) or None
+        scope_data, scope_err = _mobile_client_site_scope(user, req_site_id)
+        if scope_err:
+            return scope_err
+        client_id, site_id, site, _client, _avail = scope_data
+        if not _get_client_dashboard_policy(client_id).get("edit_site"):
+            return _mobile_error("POLICY_DISABLED", "Fitur Edit Site dinonaktifkan pada policy Dashboard Client.", 403)
+        name = str(payload.get("name") or "").strip()
+        if not name:
+            return _mobile_error("VALIDATION_FAILED", "Nama site wajib diisi.", 422)
+        try:
+            latitude, longitude, radius_meters = _parse_site_geofence(
+                payload.get("latitude"), payload.get("longitude"), payload.get("radius_meters")
+            )
+        except ValueError as exc:
+            return _mobile_error("VALIDATION_FAILED", str(exc), 422)
+        _update_site(
+            site_id=site_id,
+            client_id=client_id,
+            name=name,
+            latitude=latitude,
+            longitude=longitude,
+            radius_meters=radius_meters,
+            notes=str(payload.get("notes") or "").strip(),
+            timezone=str(payload.get("timezone") or "").strip() or site.get("timezone") or "Asia/Jakarta",
+            work_mode=None,
+            shift_mode="2",
+            shift_data=None,
+        )
+        return _mobile_success({"message": "Site berhasil diperbarui.", "site_id": site_id})
+
+    @bp.post("/client/capabilities")
+    def mobile_client_capabilities_save():
+        identity, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, _emp, _tenant_id = identity
+        if user.role != "client_admin":
+            return _mobile_error("FORBIDDEN", "Hanya Client Admin yang dapat mengubah Employee Capability.", 403)
+        payload = request.get_json(silent=True) or {}
+        req_site_id = int(payload.get("site_id") or 0) or None
+        scope_data, scope_err = _mobile_client_site_scope(user, req_site_id)
+        if scope_err:
+            return scope_err
+        client_id, site_id, _site, _client, _avail = scope_data
+        if not _get_client_dashboard_policy(client_id).get("edit_policy"):
+            return _mobile_error("POLICY_DISABLED", "Fitur Employee Capability dinonaktifkan pada policy Dashboard Client.", 403)
+        try:
+            scope = _employee_capability_scope_for_actor(user, {"scope_type": "SITE", "site_id": site_id})
+            expected_rev = payload.get("expected_revision")
+            result = _write_employee_capability_setting(
+                **scope,
+                effective_from=str(payload.get("effective_from") or _today_key()),
+                effective_to=None,
+                status="active",
+                capabilities=payload.get("capabilities") or {},
+                actor=user,
+                setting_id=None,
+                expected_revision=int(expected_rev) if expected_rev not in (None, "") else None,
+            )
+        except EmployeeCapabilityRevisionConflict as exc:
+            return _mobile_error("CAPABILITY_STALE_REVISION", str(exc), 409)
+        except (PermissionError, LookupError, ValueError) as exc:
+            return _mobile_error("CAPABILITY_INVALID", str(exc), 422)
+        return _mobile_success({"message": "Employee Capability site berhasil diperbarui.", "revision": result.get("revision")})
 
     @bp.post("/auth/logout")
     def mobile_logout():
