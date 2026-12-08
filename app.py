@@ -32278,19 +32278,22 @@ def _update_user_password(user_id: int, password: str, must_change_password: int
                     )
             else:
                 user_row = conn.execute(
-                    "SELECT id, tenant_id, email FROM users WHERE id = ?",
+                    "SELECT id, tenant_id, email, role FROM users WHERE id = ?",
                     (user_id,),
                 ).fetchone()
-                if user_row and user_row["tenant_id"]:
+                if (
+                    user_row
+                    and user_row["tenant_id"]
+                    and str(user_row["role"] or "") in EMPLOYEE_ROLES
+                ):
                     emp = conn.execute(
                         """
                         SELECT id FROM employees
                         WHERE tenant_id = ? AND deleted_at IS NULL
-                          AND (id = ? OR lower(trim(email)) = lower(trim(?)))
-                        ORDER BY (CASE WHEN id = ? THEN 0 ELSE 1 END)
+                          AND lower(trim(email)) = lower(trim(?))
                         LIMIT 1
                         """,
-                        (user_row["tenant_id"], user_id, user_row["email"], user_id),
+                        (user_row["tenant_id"], user_row["email"]),
                     ).fetchone()
                     if emp:
                         conn.execute(
@@ -32300,6 +32303,14 @@ def _update_user_password(user_id: int, password: str, must_change_password: int
                                 credential_issued_at, credential_expires_at,
                                 created_by_user_id, updated_by_user_id, created_at, updated_at
                             ) VALUES (?, ?, ?, 'SETUP_PENDING', 1, ?, ?, ?, ?, ?, ?)
+                            ON CONFLICT(employee_id) DO UPDATE SET
+                                user_id = excluded.user_id,
+                                status = 'SETUP_PENDING',
+                                credential_version = COALESCE(employee_account_provisionings.credential_version, 0) + 1,
+                                credential_issued_at = excluded.credential_issued_at,
+                                credential_expires_at = excluded.credential_expires_at,
+                                updated_by_user_id = excluded.updated_by_user_id,
+                                updated_at = excluded.updated_at
                             """,
                             (
                                 user_row["tenant_id"], emp["id"], user_id,
