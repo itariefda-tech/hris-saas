@@ -277,18 +277,23 @@
             </div>
             {% if can_manage_site %}
             <button class="btn ghost site-edit-btn" type="button" data-modal-open="siteModal" data-i18n="client.edit_site">Edit Site</button>
+            {% elif not dashboard_policy.edit_site %}
+            <div class="panel-sub">Edit Site dinonaktifkan oleh Policy Dashboard Client.</div>
             {% else %}
             <div class="panel-sub">Hanya Client Admin yang dapat mengubah data site.</div>
             {% endif %}
           </article>
         </section>
 
-        <section class="swipe-pane" data-pane="1" aria-label="Perizinan">
+        {% set show_pane_1 = dashboard_policy.izin_kehadiran or dashboard_policy.izin_overtime or dashboard_policy.edit_policy %}
+        {% if show_pane_1 %}
+        <section class="swipe-pane" data-pane="1" aria-label="Informasi Kehadiran">
           <div class="policy-pane">
+            {% if dashboard_policy.izin_kehadiran %}
             <article class="panel" id="leave">
               <div class="panel-head">
                 <div>
-                  <h3>Perizinan Tidak Masuk</h3>
+                  <h3>Informasi Kehadiran</h3>
                   <div class="panel-sub">Sakit & izin yang aktif hari ini.</div>
                 </div>
                 <span class="panel-badge">Live</span>
@@ -311,232 +316,62 @@
                 </div>
               </div>
             </article>
-            {% if not employee_capability_cutover_active %}
-            {% set current_policy = policies[0] if policies else None %}
-            <article class="panel policy-card policy-card-main panel-collapsible is-collapsed" id="policy">
-              <div class="panel-head policy-head">
+            {% endif %}
+
+            {% if dashboard_policy.izin_overtime %}
+            <article class="panel" id="overtime">
+              <div class="panel-head">
                 <div>
-                  <h3>Policy Aktif</h3>
-                  <div class="panel-sub">Informasi dan pengaturan policy untuk site ini.</div>
+                  <h3>Izin Overtime &amp; Report Overtime</h3>
+                  <div class="panel-sub">Paket pengajuan lembur dan laporan lembur untuk site {{ site.name or '-' }}.</div>
                 </div>
-                {% if current_policy %}
-                <span class="policy-pill {% if current_policy.effective_to and current_policy.effective_to < today %}muted{% else %}ok{% endif %}">
-                  {% if current_policy.effective_to and current_policy.effective_to < today %}Expired{% else %}Aktif{% endif %}
-                </span>
-                {% endif %}
+                <span class="panel-badge muted">Segera Hadir</span>
               </div>
-              {% if current_policy %}
-              <div class="policy-tags">
-                <span>{{ current_policy.scope_type }} • {{ current_policy.effective_from|ddmmyyyy }}</span>
-                <span>Sampai {{ current_policy.effective_to|ddmmyyyy or "-" }}</span>
-                <span>GPS {{ "On" if current_policy.allow_gps else "Off" }}</span>
-                <span>QR {{ "On" if current_policy.allow_qr else "Off" }}</span>
-                <span>Selfie {{ "On" if current_policy.require_selfie else "Off" }}</span>
-                <span>Payroll {{ "Full Monthly" if current_policy.payroll_scheme == "FULL_MONTHLY_DEDUCTION" else "Prorated" }}</span>
-                <span>Schedule {{ "Tengah Bulan" if current_policy.payroll_schedule == "MID_MONTH" else "Akhir Bulan" }}</span>
-              </div>
-              {% else %}
-              <div class="empty-state">Belum ada policy untuk site ini.</div>
-              {% endif %}
+              <div class="empty-state">Modul Izin Overtime &amp; Report Overtime sedang dirancang dan sudah diaktifkan pada Policy Dashboard Client.</div>
+            </article>
+            {% endif %}
+
+            {% if dashboard_policy.edit_policy %}
+            {% set cap_values = capability_effective.get('capabilities', {}) if capability_effective else {} %}
+            <article class="panel policy-card policy-card-main panel-collapsible is-collapsed" id="employee-capability">
               <div class="panel-head panel-head-collapsible">
                 <div>
-                  <div class="policy-title">Edit Policy</div>
-                  <div class="policy-meta">Perbarui policy untuk site ini.</div>
+                  <h3>Employee Capability (Site Policy)</h3>
+                  <div class="panel-sub">Multi-entrypoint pengaturan fasilitas Employee untuk site {{ site.name or '-' }}.</div>
                 </div>
-                <button class="mini-btn collapse-toggle" type="button" data-collapse-toggle="policy" aria-expanded="false" aria-controls="policy-edit-body" aria-label="Toggle edit policy">
+                <button class="mini-btn collapse-toggle" type="button" data-collapse-toggle="employee-capability" aria-expanded="false" aria-controls="employee-capability-body" aria-label="Toggle Employee Capability">
                   <span class="icon-burger" aria-hidden="true"><span></span><span></span><span></span></span>
                   <span class="icon-minus" aria-hidden="true"></span>
                 </button>
               </div>
-              <div class="panel-body-collapsible" id="policy-edit-body">
-                {% if not legacy_employee_policy_writes_enabled %}
-                <p class="muted" role="status">Pengaturan Policies dan Leave Policy dibekukan selama UAT. Hubungi HR untuk mengatur fasilitas melalui Employee Capability.</p>
-                {% elif can_manage_policies and current_policy %}
-                <form class="site-form" method="post" action="{{ url_for('client_policies_update', policy_id=current_policy.id) }}">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <div class="panel-body-collapsible" id="employee-capability-body">
+                <form class="site-form" id="clientCapabilityForm" data-site-id="{{ site.id if site else '' }}" data-effective-from="{{ today }}" data-revision="{{ capability_effective.get('revision') if capability_effective and capability_effective.get('revision') is not none else '' }}">
                   <div class="form-grid">
-                    <div class="form-row">
-                      <label class="label">Tanggal mulai</label>
-                      <input class="input" name="effective_from" type="text" value="{{ current_policy.effective_from|ddmmyyyy }}" placeholder="DD-MM-YYYY" required />
-                    </div>
-                    <div class="form-row">
-                      <label class="label">Tanggal selesai</label>
-                      <input class="input" name="effective_to" type="text" value="{{ current_policy.effective_to|ddmmyyyy or '' }}" placeholder="DD-MM-YYYY" />
-                    </div>
+                    {% for cap in capability_catalog %}
+                    {% set is_checked = cap_values.get(cap.key, cap.default_enabled) %}
                     <div class="form-row">
                       <label class="toggle-line">
-                        <input type="checkbox" name="allow_gps" value="1" {% if current_policy.allow_gps %}checked{% endif %} />
-                        Izinkan GPS
+                        <input type="checkbox" data-client-cap-toggle value="1" name="{{ cap.key }}" {% if is_checked %}checked{% endif %} {% if not can_manage_policies %}disabled{% endif %} />
+                        <span>{{ cap.label }} <span class="muted" style="font-size:11px;">({{ cap.domain }})</span></span>
                       </label>
                     </div>
-                    <div class="form-row">
-                      <label class="toggle-line">
-                        <input type="checkbox" name="allow_qr" value="1" {% if current_policy.allow_qr %}checked{% endif %} />
-                        Izinkan QR
-                      </label>
-                    </div>
-                    <div class="form-row">
-                      <label class="toggle-line">
-                        <input type="checkbox" name="require_selfie" value="1" {% if current_policy.require_selfie %}checked{% endif %} />
-                        Wajib selfie
-                      </label>
-                    </div>
-                    <div class="form-row">
-                      <label class="label">Selfie policy</label>
-                      <select class="input" name="selfie_capture_policy">
-                        <option value="file_allowed_with_risk" {% if (current_policy.selfie_capture_policy or "file_allowed_with_risk") == "file_allowed_with_risk" %}selected{% endif %}>File allowed with risk</option>
-                        <option value="live_required" {% if current_policy.selfie_capture_policy == "live_required" %}selected{% endif %}>Live required</option>
-                        <option value="optional" {% if current_policy.selfie_capture_policy == "optional" %}selected{% endif %}>Optional</option>
-                      </select>
-                    </div>
-                    <div class="form-row">
-                      <label class="label">High risk behavior</label>
-                      <select class="input" name="high_risk_behavior">
-                        <option value="allow_with_flag" {% if (current_policy.high_risk_behavior or "allow_with_flag") == "allow_with_flag" %}selected{% endif %}>Allow with flag</option>
-                        <option value="require_review" {% if current_policy.high_risk_behavior == "require_review" %}selected{% endif %}>Require review</option>
-                        <option value="reject" {% if current_policy.high_risk_behavior == "reject" %}selected{% endif %}>Reject</option>
-                      </select>
-                    </div>
-                    <div class="form-row">
-                      <label class="label">New device policy</label>
-                      <select class="input" name="new_device_policy">
-                        <option value="allow_with_flag" {% if (current_policy.new_device_policy or "allow_with_flag") == "allow_with_flag" %}selected{% endif %}>Allow with flag</option>
-                        <option value="require_review" {% if current_policy.new_device_policy == "require_review" %}selected{% endif %}>Require review</option>
-                        <option value="reject" {% if current_policy.new_device_policy == "reject" %}selected{% endif %}>Reject</option>
-                      </select>
-                    </div>
-                    <div class="form-row">
-                      <label class="label">GPS warning meter</label>
-                      <input class="input" name="gps_accuracy_warning_m" type="number" value="{{ current_policy.gps_accuracy_warning_m or 100 }}" />
-                    </div>
-                    <div class="form-row">
-                      <label class="label">GPS high risk meter</label>
-                      <input class="input" name="gps_accuracy_high_risk_m" type="number" value="{{ current_policy.gps_accuracy_high_risk_m or 250 }}" />
-                    </div>
-                    <input type="hidden" name="strict_proof_required" value="1" />
-                    <div class="form-row">
-                      <label class="label">Guard Tour</label>
-                      <select class="input" name="guard_tour_enabled">
-                        <option value="1" {% if current_policy.guard_tour_enabled %}selected{% endif %}>Aktif</option>
-                        <option value="0" {% if not current_policy.guard_tour_enabled %}selected{% endif %}>Tidak</option>
-                      </select>
-                    </div>
-                    <div class="form-row">
-                      <label class="label">Patroli Ops</label>
-                      <select class="input" name="patrol_ops_enabled">
-                        <option value="1" {% if current_policy.patrol_ops_enabled %}selected{% endif %}>Aktif</option>
-                        <option value="0" {% if not current_policy.patrol_ops_enabled %}selected{% endif %}>Tidak</option>
-                      </select>
-                    </div>
-                    <div class="form-row toggle-divider">
-                      <label class="toggle-line">
-                        <input type="checkbox" name="auto_checkout" value="1" {% if current_policy.auto_checkout %}checked{% endif %} />
-                        Checkout otomatis
-                      </label>
-                    </div>
-                    <div class="toggle-note">Toggle ini hanya penanda bahwa checkout otomatis tersedia; tidak memicu jalur/logic lain di klien.</div>
+                    {% endfor %}
                   </div>
+                  {% if can_manage_policies %}
                   <div class="form-actions">
-                    <button class="btn primary" type="submit">Simpan</button>
+                    <button class="btn primary" type="submit" id="clientCapabilitySaveBtn">Simpan Employee Capability</button>
                   </div>
+                  {% else %}
+                  <div class="panel-sub">Pengaturan Employee Capability hanya untuk Client Admin.</div>
+                  {% endif %}
+                  <div class="form-message" id="clientCapabilityMessage" role="status" aria-live="polite"></div>
                 </form>
-                {% elif can_manage_policies %}
-                <form class="site-form" method="post" action="{{ url_for('client_policies_create') }}">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                  <div class="form-grid">
-                    <div class="form-row">
-                      <label class="label" for="policy-start">Mulai</label>
-                      <input class="input" id="policy-start" name="effective_from" type="text" placeholder="DD-MM-YYYY" required />
-                    </div>
-                    <div class="form-row">
-                      <label class="label" for="policy-end">Selesai</label>
-                      <input class="input" id="policy-end" name="effective_to" type="text" placeholder="DD-MM-YYYY" />
-                    </div>
-                    <div class="form-row">
-                      <label class="toggle-line">
-                        <input type="checkbox" name="allow_gps" value="1" checked />
-                        Izinkan GPS
-                      </label>
-                    </div>
-                    <div class="form-row">
-                      <label class="toggle-line">
-                        <input type="checkbox" name="allow_qr" value="1" checked />
-                        Izinkan QR
-                      </label>
-                    </div>
-                    <div class="form-row">
-                      <label class="toggle-line">
-                        <input type="checkbox" name="require_selfie" value="1" />
-                        Wajib selfie
-                      </label>
-                    </div>
-                    <div class="form-row">
-                      <label class="label" for="policy-selfie-capture">Selfie policy</label>
-                      <select class="input" id="policy-selfie-capture" name="selfie_capture_policy">
-                        <option value="file_allowed_with_risk" selected>File allowed with risk</option>
-                        <option value="live_required">Live required</option>
-                        <option value="optional">Optional</option>
-                      </select>
-                    </div>
-                    <div class="form-row">
-                      <label class="label" for="policy-high-risk">High risk behavior</label>
-                      <select class="input" id="policy-high-risk" name="high_risk_behavior">
-                        <option value="allow_with_flag" selected>Allow with flag</option>
-                        <option value="require_review">Require review</option>
-                        <option value="reject">Reject</option>
-                      </select>
-                    </div>
-                    <div class="form-row">
-                      <label class="label" for="policy-new-device">New device policy</label>
-                      <select class="input" id="policy-new-device" name="new_device_policy">
-                        <option value="allow_with_flag" selected>Allow with flag</option>
-                        <option value="require_review">Require review</option>
-                        <option value="reject">Reject</option>
-                      </select>
-                    </div>
-                    <div class="form-row">
-                      <label class="label" for="policy-gps-warning">GPS warning meter</label>
-                      <input class="input" id="policy-gps-warning" name="gps_accuracy_warning_m" type="number" value="100" />
-                    </div>
-                    <div class="form-row">
-                      <label class="label" for="policy-gps-high">GPS high risk meter</label>
-                      <input class="input" id="policy-gps-high" name="gps_accuracy_high_risk_m" type="number" value="250" />
-                    </div>
-                    <input type="hidden" name="strict_proof_required" value="1" />
-                    <div class="form-row">
-                      <label class="label" for="policy-guard-tour">Guard Tour</label>
-                      <select class="input" id="policy-guard-tour" name="guard_tour_enabled">
-                        <option value="1">Aktif</option>
-                        <option value="0" selected>Tidak</option>
-                      </select>
-                    </div>
-                    <div class="form-row">
-                      <label class="label" for="policy-patrol-ops">Patroli Ops</label>
-                      <select class="input" id="policy-patrol-ops" name="patrol_ops_enabled">
-                        <option value="1">Aktif</option>
-                        <option value="0" selected>Tidak</option>
-                      </select>
-                    </div>
-                    <div class="form-row toggle-divider">
-                      <label class="toggle-line">
-                        <input type="checkbox" name="auto_checkout" value="1" />
-                        Checkout otomatis
-                      </label>
-                    </div>
-                    <div class="toggle-note">Toggle ini hanya penanda bahwa checkout otomatis tersedia; tidak memicu jalur/logic lain di klien.</div>
-                  </div>
-                  <div class="form-actions">
-                    <button class="btn primary" type="submit">Simpan</button>
-                  </div>
-                </form>
-                {% else %}
-                <div class="panel-sub">Pengaturan policy hanya untuk Client Admin.</div>
-                {% endif %}
               </div>
             </article>
             {% endif %}
           </div>
         </section>
+        {% endif %}
 
         <section class="swipe-pane" data-pane="2" aria-label="Pegawai">
           <article class="panel" id="employees">
@@ -665,8 +500,9 @@
             </div>
           </article>
 
+          {% if dashboard_policy.tambah_pegawai %}
           <article class="panel panel-collapsible is-collapsed" id="employee-add">
-            {% if can_manage_employees %}
+            {% if can_add_employees %}
             <div class="panel-head panel-head-collapsible">
               <div>
                 <h3>Tambah Pegawai</h3>
@@ -754,6 +590,7 @@
             <div class="panel-sub">Tambah pegawai hanya untuk Client Admin.</div>
             {% endif %}
           </article>
+          {% endif %}
         </section>
 
         <section class="swipe-pane" data-pane="3" aria-label="Attendance & Patroli">
@@ -958,12 +795,15 @@
 
         </section>
 
+        {% set show_pane_4 = dashboard_policy.guard_tour or dashboard_policy.patrol_ops %}
+        {% if show_pane_4 %}
         <section class="swipe-pane" data-pane="4" aria-label="Patroli">
           <section
             class="patrol-admin-pane"
             id="patrolAdminPane"
             data-can-manage="{{ 1 if can_manage_patrol else 0 }}"
           >
+            {% if dashboard_policy.guard_tour %}
             <article class="panel patrol-hero-panel">
               <div class="panel-head patrol-hero-head">
                 <div>
@@ -1128,6 +968,8 @@
               <div class="empty-state patrol-empty-state" id="patrolMonitoringEmpty">Belum ada sesi patroli aktif untuk hari ini.</div>
             </article>
 
+            {% endif %}
+            {% if dashboard_policy.patrol_ops %}
             <article class="panel patrol-ops-panel" id="patrol-ops-report">
               <div class="panel-head">
                 <div>
@@ -1182,6 +1024,9 @@
               <div class="empty-state patrol-empty-state" id="clientPatrolOpsEmpty">Belum ada aktivitas Patroli Ops untuk filter ini.</div>
             </article>
 
+            </article>
+            {% endif %}
+            {% if dashboard_policy.guard_tour %}
             <article class="panel patrol-recap-panel" id="patrol-recap">
               <div class="panel-head">
                 <div>
@@ -1209,8 +1054,10 @@
               </div>
               <pre class="patrol-structure-preview" id="patrolStructurePreview">{}</pre>
             </article>
+            {% endif %}
           </section>
         </section>
+        {% endif %}
 
         {% if payroll_enabled %}
         <section class="swipe-pane" data-pane="5" aria-label="Payroll">
@@ -1501,7 +1348,8 @@
         </svg>
       </span>
     </button>
-    <button class="nav-btn" data-tab="1" type="button" aria-label="Perizinan" data-i18n-aria-label="nav.leave">
+    {% if dashboard_policy.izin_kehadiran or dashboard_policy.izin_overtime or dashboard_policy.edit_policy %}
+    <button class="nav-btn" data-tab="1" type="button" aria-label="Informasi Kehadiran">
       <span class="nav-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none">
           <path d="M5 7h14M5 12h10M5 17h7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
@@ -1509,6 +1357,7 @@
         </svg>
       </span>
     </button>
+    {% endif %}
     <button class="nav-btn" data-tab="2" type="button" aria-label="Pegawai" data-i18n-aria-label="nav.employee">
       <span class="nav-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none">
@@ -1525,6 +1374,7 @@
         </svg>
       </span>
     </button>
+    {% if dashboard_policy.guard_tour or dashboard_policy.patrol_ops %}
     <button class="nav-btn" data-tab="4" type="button" aria-label="Patroli" data-i18n-aria-label="nav.patrol">
       <span class="nav-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none">
@@ -1533,6 +1383,7 @@
         </svg>
       </span>
     </button>
+    {% endif %}
     {% if payroll_enabled %}
     <button class="nav-btn" data-tab="5" type="button" aria-label="Payroll" data-i18n-aria-label="nav.payroll">
       <span class="nav-icon" aria-hidden="true">
@@ -1546,6 +1397,7 @@
     {% endif %}
   </div>
 
+  {% if can_manage_site %}
   <div class="modal" id="siteModal" aria-hidden="true">
     <div class="modal-backdrop" data-modal-close="siteModal"></div>
     <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="siteModalTitle">
@@ -1593,6 +1445,7 @@
     </div>
   </div>
   </div>
+  {% endif %}
   <div class="modal" id="employeeProfileModal" aria-hidden="true">
     <div class="modal-backdrop" data-modal-close="employeeProfileModal"></div>
     <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="employeeProfileModalLabel">

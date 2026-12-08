@@ -4252,18 +4252,56 @@ def create_app() -> Flask:
         policies = _policies_for_site(client_id, site_id)
         client_users = _client_users_for_site(client_id, site_id)
         client_communication_config = _communication_site_config(site_id, client_id)
-        payroll_enabled = _payroll_enabled(user, client_id)
+        dashboard_policy = _get_client_dashboard_policy(client_id)
+        payroll_enabled = bool(dashboard_policy.get("payroll"))
         if not payroll_enabled and initial_pane == 5:
             initial_pane = 6
+        if not (
+            dashboard_policy.get("izin_kehadiran")
+            or dashboard_policy.get("izin_overtime")
+            or dashboard_policy.get("edit_policy")
+        ) and initial_pane == 1:
+            initial_pane = 0
+        if not (dashboard_policy.get("guard_tour") or dashboard_policy.get("patrol_ops")) and initial_pane == 4:
+            initial_pane = 0
+        tenant_id_for_cap = _resolve_tenant_id_for_user(user) or _resolve_tenant_id_for_client(client_id)
+        capability_catalog = [
+            {
+                "key": key,
+                "label": label,
+                "domain": domain,
+                "commercial_mode": commercial_mode,
+                "tenant_control": tenant_control,
+                "default_enabled": bool(default_enabled),
+                "regulation_owner": regulation_owner,
+            }
+            for key, label, domain, commercial_mode, tenant_control, default_enabled, regulation_owner
+            in EMPLOYEE_CAPABILITY_CATALOG
+        ]
+        capability_effective = (
+            _employee_capability_effective_for_context(
+                user,
+                tenant_id=int(tenant_id_for_cap),
+                scope_type="SITE",
+                client_id=client_id,
+                site_id=site_id,
+                position_id=None,
+                employee_id=None,
+                date_key=today,
+            )
+            if tenant_id_for_cap and site_id
+            else {"capabilities": {}, "revision": None, "sources": {}}
+        )
         client_access_features = [
-            {"label": "Guard Tour", "enabled": _client_feature_enabled(user, ADDON_PATROL, client_id)},
-            {"label": "Patroli Ops", "enabled": _client_feature_enabled(user, ADDON_PATROL_OPS, client_id)},
-            {"label": "Calendar", "enabled": _client_feature_enabled(user, ADDON_CALENDAR, client_id)},
-            {"label": "Reporting Adv", "enabled": _advanced_reporting_enabled(user, client_id)},
-            {"label": "Payroll", "enabled": payroll_enabled},
-            {"label": "AI Analysis", "enabled": _client_feature_enabled(user, ADDON_AI, client_id)},
-            {"label": "Billing + Contract", "enabled": _phase15_global_enabled(ADDON_BILLING_ENGINE)},
-            {"label": "SLA Tracking", "enabled": _phase15_global_enabled(ADDON_SLA_TRACKING)},
+            {"label": "Edit Site", "enabled": bool(dashboard_policy.get("edit_site"))},
+            {"label": "Tambah Pegawai", "enabled": bool(dashboard_policy.get("tambah_pegawai"))},
+            {"label": "Employee Capability", "enabled": bool(dashboard_policy.get("edit_policy"))},
+            {"label": "Izin Kehadiran", "enabled": bool(dashboard_policy.get("izin_kehadiran"))},
+            {"label": "Izin & Report Overtime", "enabled": bool(dashboard_policy.get("izin_overtime"))},
+            {"label": "Report Kehadiran", "enabled": True},
+            {"label": "Patroli Ops", "enabled": bool(dashboard_policy.get("patrol_ops"))},
+            {"label": "Guard Tour", "enabled": bool(dashboard_policy.get("guard_tour"))},
+            {"label": "Payroll (Mock)", "enabled": payroll_enabled},
         ]
         return render_template(
             "dashboard/client.html",
@@ -4281,6 +4319,9 @@ def create_app() -> Flask:
             client_users=client_users,
             client_communication_config=client_communication_config,
             client_access_features=client_access_features,
+            dashboard_policy=dashboard_policy,
+            capability_catalog=capability_catalog,
+            capability_effective=capability_effective,
             total_employees=len(employees),
             present_today=present_today,
             late_today=int(site_summary.get("late_count") or 0),
@@ -4288,11 +4329,12 @@ def create_app() -> Flask:
             leave_pending=int(leave_pending or 0),
             leave_sakit=int(leave_breakdown.get("sakit") or 0),
             leave_izin=int(leave_breakdown.get("izin") or 0),
-            can_manage_site=user.role == "client_admin",
+            can_manage_site=user.role == "client_admin" and bool(dashboard_policy.get("edit_site")),
             can_manage_employees=user.role == "client_admin",
-            can_manage_policies=user.role == "client_admin",
+            can_add_employees=user.role == "client_admin" and bool(dashboard_policy.get("tambah_pegawai")),
+            can_manage_policies=user.role == "client_admin" and bool(dashboard_policy.get("edit_policy")),
             employee_capability_cutover_active=_employee_capability_cutover_active(_resolve_tenant_id_for_user(user)),
-            can_manage_patrol=user.role == "client_admin",
+            can_manage_patrol=user.role == "client_admin" and bool(dashboard_policy.get("guard_tour")),
             payroll_enabled=payroll_enabled,
             can_manage_payroll=user.role == "client_admin" and payroll_enabled,
             can_manage_users=user.role == "client_admin",
@@ -4304,6 +4346,10 @@ def create_app() -> Flask:
         user = _current_user()
         _require_client_admin(user)
         client_id, site_id, site, _client = _client_site_context(user)
+        dashboard_policy = _get_client_dashboard_policy(client_id)
+        if not dashboard_policy.get("edit_site"):
+            flash("Fitur Edit Site dinonaktifkan pada policy Dashboard Client.")
+            return redirect(url_for("dashboard_client", _anchor="site"))
         name = (request.form.get("name") or "").strip()
         timezone = (request.form.get("timezone") or "").strip()
         latitude_raw = (request.form.get("latitude") or "").strip()
@@ -4314,14 +4360,11 @@ def create_app() -> Flask:
             flash("Nama site wajib diisi.")
             return redirect(url_for("dashboard_client", _anchor="site"))
         try:
-            latitude = float(latitude_raw)
-            longitude = float(longitude_raw)
-            radius_meters = int(radius_raw)
-        except ValueError:
-            flash("Latitude, longitude, dan radius wajib angka.")
-            return redirect(url_for("dashboard_client", _anchor="site"))
-        if radius_meters <= 0:
-            flash("Radius harus lebih besar dari 0.")
+            latitude, longitude, radius_meters = _parse_site_geofence(
+                latitude_raw, longitude_raw, radius_raw
+            )
+        except ValueError as exc:
+            flash(str(exc))
             return redirect(url_for("dashboard_client", _anchor="site"))
         _update_site(
             site_id=site_id,
@@ -4331,7 +4374,7 @@ def create_app() -> Flask:
             longitude=longitude,
             radius_meters=radius_meters,
             notes=notes,
-            timezone=timezone or None,
+            timezone=timezone or _row_get(site, "timezone") or "Asia/Jakarta",
             work_mode=None,
             shift_mode="2",
             shift_data=None,
@@ -4344,6 +4387,9 @@ def create_app() -> Flask:
         user = _current_user()
         _require_client_admin(user)
         _client_id, site_id, _site, _client = _client_site_context(user)
+        if not _get_client_dashboard_policy(_client_id).get("tambah_pegawai"):
+            flash("Fitur Tambah Pegawai dinonaktifkan pada policy Dashboard Client.")
+            return redirect(url_for("dashboard_client", _anchor="employees"))
         denied = _require_enterprise_route_guard(
             user,
             allowed_roles={"client_admin"},
@@ -4475,6 +4521,9 @@ def create_app() -> Flask:
         user = _current_user()
         _require_client_admin(user)
         _client_id, site_id, _site, _client = _client_site_context(user)
+        if not _get_client_dashboard_policy(_client_id).get("tambah_pegawai"):
+            flash("Fitur Tambah Pegawai dinonaktifkan pada policy Dashboard Client.")
+            return redirect(url_for("dashboard_client", _anchor="employees"))
         denied = _require_enterprise_route_guard(
             user,
             allowed_roles={"client_admin"},
@@ -4590,6 +4639,9 @@ def create_app() -> Flask:
         user = _current_user()
         _require_client_admin(user)
         _client_id, site_id, _site, _client = _client_site_context(user)
+        if not _get_client_dashboard_policy(_client_id).get("tambah_pegawai"):
+            flash("Fitur Tambah Pegawai dinonaktifkan pada policy Dashboard Client.")
+            return redirect(url_for("dashboard_client", _anchor="employees"))
         denied = _require_enterprise_route_guard(
             user,
             allowed_roles={"client_admin"},
@@ -5596,6 +5648,9 @@ def create_app() -> Flask:
         _require_client_admin(user)
         _require_legacy_employee_policy_writes()
         _client_id, site_id, _site, _client = _client_site_context(user)
+        if not _get_client_dashboard_policy(_client_id).get("tambah_pegawai"):
+            flash("Fitur Tambah Pegawai dinonaktifkan pada policy Dashboard Client.")
+            return redirect(url_for("dashboard_client", _anchor="employees"))
         effective_from_raw = (request.form.get("effective_from") or "").strip()
         effective_to_raw = (request.form.get("effective_to") or "").strip()
         allow_gps = 1 if request.form.get("allow_gps") == "1" else 0
@@ -5651,6 +5706,9 @@ def create_app() -> Flask:
         _require_client_admin(user)
         _require_legacy_employee_policy_writes()
         _client_id, site_id, _site, _client = _client_site_context(user)
+        if not _get_client_dashboard_policy(_client_id).get("tambah_pegawai"):
+            flash("Fitur Tambah Pegawai dinonaktifkan pada policy Dashboard Client.")
+            return redirect(url_for("dashboard_client", _anchor="employees"))
         before = _get_policy_by_id(policy_id)
         if not before or int(before.get("site_id") or 0) != site_id:
             flash("Policy tidak ditemukan.")
@@ -5714,6 +5772,9 @@ def create_app() -> Flask:
         _require_client_admin(user)
         _require_legacy_employee_policy_writes()
         _client_id, site_id, _site, _client = _client_site_context(user)
+        if not _get_client_dashboard_policy(_client_id).get("tambah_pegawai"):
+            flash("Fitur Tambah Pegawai dinonaktifkan pada policy Dashboard Client.")
+            return redirect(url_for("dashboard_client", _anchor="employees"))
         before = _get_policy_by_id(policy_id)
         if not before or int(before.get("site_id") or 0) != site_id:
             flash("Policy tidak ditemukan.")
@@ -17455,9 +17516,11 @@ _ORGANIZATION_ADMIN_ENDPOINT_ALIASES = {
     "organization.clients_delete": "admin.clients_delete",
     "organization.client_contract_save": "admin.client_contract_save",
     "organization.client_billing_save": "admin.client_billing_save",
+    "organization.client_dashboard_policy_save": "admin.client_dashboard_policy_save",
     "organization.client_contacts_create": "admin.client_contacts_create",
     "organization.client_contacts_primary": "admin.client_contacts_primary",
     "organization.client_contacts_sites": "admin.client_contacts_sites",
+    "organization.client_contacts_reset_password": "admin.client_contacts_reset_password",
     "organization.client_contacts_delete": "admin.client_contacts_delete",
     "organization.locations": "admin.sites",
     "organization.locations_create": "admin.settings_sites_create",
@@ -17517,10 +17580,12 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.clients_create": "manage_clients_add",
         "admin.clients_update": "manage_clients_actions",
         "admin.clients_delete": "manage_clients_actions",
+        "admin.client_dashboard_policy_save": "manage_clients_actions",
         "admin.client_contacts_create": "manage_clients_actions",
         "admin.client_contacts_update": "manage_clients_actions",
         "admin.client_contacts_primary": "manage_clients_actions",
         "admin.client_contacts_sites": "manage_clients_actions",
+        "admin.client_contacts_reset_password": "manage_clients_actions",
         "admin.client_contacts_delete": "manage_clients_actions",
         "admin.sites": "manage_site",
         "admin.settings_sites_create": "manage_site",
@@ -20481,10 +20546,12 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.clients_delete": "clients",
         "admin.client_contract_save": "clients",
         "admin.client_billing_save": "clients",
+        "admin.client_dashboard_policy_save": "clients",
         "admin.client_contacts_create": "clients",
         "admin.client_contacts_update": "clients",
         "admin.client_contacts_primary": "clients",
         "admin.client_contacts_sites": "clients",
+        "admin.client_contacts_reset_password": "clients",
         "admin.client_contacts_delete": "clients",
         "admin.sites": "sites",
         "admin.settings_sites_create": "sites",
@@ -23258,6 +23325,9 @@ def _communication_site_id_for_user(user: User | None) -> int | None:
         if isinstance(user.client_id, int) and user.client_id > 0:
             return None
         _client_id, site_id, _site, _client = _client_site_context(user)
+        if not _get_client_dashboard_policy(_client_id).get("tambah_pegawai"):
+            flash("Fitur Tambah Pegawai dinonaktifkan pada policy Dashboard Client.")
+            return redirect(url_for("dashboard_client", _anchor="employees"))
         return site_id or None
     site_ids = sorted(_get_supervisor_site_ids(user.id))
     return site_ids[0] if site_ids else None
@@ -35060,46 +35130,212 @@ def _set_client_user_sites(user_id: int, client_id: int, site_ids: list[int]) ->
         conn.close()
 
 
+CLIENT_PIC_DEFAULT_PASSWORD = os.environ.get("CLIENT_PIC_DEFAULT_PASSWORD", "client12345")
+
+CLIENT_DASHBOARD_POLICY_ITEMS = [
+    {
+        "key": "edit_site",
+        "label": "Edit Site",
+        "description": "Izinkan Client Admin mengubah profil dan geofence site aktif sebagai multi-entrypoint ke Master Site.",
+        "default": True,
+        "mandatory": False,
+        "status_note": "Aktif (Multi-entrypoint Site)",
+    },
+    {
+        "key": "tambah_pegawai",
+        "label": "Tambah Pegawai",
+        "description": "Izinkan Client Admin menambah pegawai baru beserta assignment langsung dari Dashboard Client.",
+        "default": True,
+        "mandatory": False,
+        "status_note": "Aktif",
+    },
+    {
+        "key": "edit_policy",
+        "label": "Edit Policy (Employee Capability)",
+        "description": "Hubungkan Dashboard Client ke Employee Capability site sebagai multi-entrypoint pengaturan fasilitas.",
+        "default": True,
+        "mandatory": False,
+        "status_note": "Aktif (Multi-entrypoint Employee Capability)",
+    },
+    {
+        "key": "izin_kehadiran",
+        "label": "Izin Kehadiran",
+        "description": "Tampilkan ringkasan perizinan tidak masuk (sakit, izin, pending) di Dashboard Client.",
+        "default": True,
+        "mandatory": False,
+        "status_note": "Aktif",
+    },
+    {
+        "key": "izin_overtime",
+        "label": "Izin Overtime & Report Overtime",
+        "description": "Aktifkan paket modul Izin Overtime beserta Report Overtime di Dashboard Client.",
+        "default": False,
+        "mandatory": False,
+        "status_note": "Dalam perancangan (toggle siap)",
+    },
+    {
+        "key": "report_kehadiran",
+        "label": "Report Kehadiran",
+        "description": "Laporan kehadiran harian, rentang tanggal, dan ekspor CSV.",
+        "default": True,
+        "mandatory": True,
+        "status_note": "Mandatory (Default selalu aktif)",
+    },
+    {
+        "key": "patrol_ops",
+        "label": "Patrol Ops",
+        "description": "Tampilkan panel Patroli Ops Notes & Report di Dashboard Client.",
+        "default": False,
+        "mandatory": False,
+        "status_note": "Preview / Belum tuntas",
+    },
+    {
+        "key": "guard_tour",
+        "label": "Guard Tour Patrol",
+        "description": "Tampilkan panel Guard Tour Control Center, setup rute/checkpoint, dan rekap patroli.",
+        "default": False,
+        "mandatory": False,
+        "status_note": "Preview / Belum tuntas",
+    },
+    {
+        "key": "payroll",
+        "label": "Payroll",
+        "description": "Tampilkan tab Payroll di Dashboard Client (mode mock/preview).",
+        "default": False,
+        "mandatory": False,
+        "status_note": "Mock (Belum disambungkan)",
+    },
+]
+
+
+def _default_client_dashboard_policy() -> dict[str, bool]:
+    return {item["key"]: bool(item["default"]) for item in CLIENT_DASHBOARD_POLICY_ITEMS}
+
+
+def _normalize_client_dashboard_policy(raw: object) -> dict[str, bool]:
+    policy = _default_client_dashboard_policy()
+    if isinstance(raw, str) and raw.strip():
+        try:
+            raw = json.loads(raw)
+        except Exception:
+            raw = {}
+    if isinstance(raw, dict):
+        for item in CLIENT_DASHBOARD_POLICY_ITEMS:
+            key = item["key"]
+            if key in raw:
+                val = raw[key]
+                if isinstance(val, str):
+                    policy[key] = val.strip().lower() in {"1", "true", "yes", "on"}
+                else:
+                    policy[key] = bool(val)
+    policy["report_kehadiran"] = True
+    return policy
+
+
+def _ensure_client_dashboard_policy_column(conn: sqlite3.Connection) -> None:
+    if _table_exists(conn, "clients"):
+        _ensure_column(conn, "clients", "dashboard_policy_json", "dashboard_policy_json TEXT")
+
+
+def _get_client_dashboard_policy(client_id: int | None) -> dict[str, bool]:
+    if not client_id:
+        return _default_client_dashboard_policy()
+    conn = _db_connect()
+    try:
+        _ensure_client_dashboard_policy_column(conn)
+        row = conn.execute(
+            "SELECT dashboard_policy_json FROM clients WHERE id = ?",
+            (int(client_id),),
+        ).fetchone()
+        return _normalize_client_dashboard_policy(_row_get(row, "dashboard_policy_json") if row else None)
+    finally:
+        conn.close()
+
+
+def _save_client_dashboard_policy(client_id: int, raw_payload: dict) -> dict[str, bool]:
+    normalized = _normalize_client_dashboard_policy(raw_payload)
+    conn = _db_connect()
+    try:
+        _ensure_client_dashboard_policy_column(conn)
+        conn.execute(
+            "UPDATE clients SET dashboard_policy_json = ?, updated_at = ? WHERE id = ?",
+            (json.dumps(normalized), _now_ts(), int(client_id)),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return normalized
+
+
+def _clear_login_attempts_for_identifier(identifier: str) -> None:
+    normalized = (identifier or "").strip().lower()
+    if not normalized:
+        return
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "login_attempts"):
+            return
+        conn.execute(
+            "DELETE FROM login_attempts WHERE lower(identifier) = ?",
+            (normalized,),
+        )
+    finally:
+        conn.commit()
+        conn.close()
+
+
 def _ensure_client_pic_user(
     email: str,
     name: str,
     client_id: int,
     site_ids: list[int],
+    *,
+    reset_password: bool = False,
 ) -> tuple[int | None, str | None]:
     if not _looks_like_email(email):
         return None, "Email PIC wajib valid untuk akses Dashboard Client."
     normalized_email = email.strip().lower()
     existing = _get_user_by_email(normalized_email)
     if existing:
-        if str(_row_get(existing, "role") or "") != "client_admin":
+        if str(_row_get(existing, "role") or "") not in CLIENT_ROLES:
             return None, "Email PIC sudah digunakan oleh role lain."
         if int(_row_get(existing, "client_id") or 0) != int(client_id):
             return None, "Email PIC sudah terikat Client lain."
         user_id = int(existing["id"])
+        existing_role = str(_row_get(existing, "role") or "client_admin")
         _update_user_basic(
             user_id=user_id,
             name=name,
-            role="client_admin",
+            role=existing_role,
             is_active=1,
         )
-        message = "Akses Dashboard Client PIC diperbarui."
+        if reset_password:
+            _update_user_password(user_id, CLIENT_PIC_DEFAULT_PASSWORD, 1)
+            _clear_login_attempts_for_identifier(normalized_email)
+            message = (
+                f"Password Dashboard Client untuk {normalized_email} direset ke default: "
+                f"{CLIENT_PIC_DEFAULT_PASSWORD} — wajib segera diganti saat login."
+            )
+        else:
+            message = (
+                f"Akses Dashboard Client PIC ({normalized_email}) diperbarui. "
+                "Gunakan Reset Password bila membutuhkan password default."
+            )
     else:
-        from services.account_provisioning import AccountProvisioningService
-
-        temporary_password = AccountProvisioningService.generate_temporary_credential()
         user_id = _create_user(
             name=name,
             email=normalized_email,
             role="client_admin",
-            password=temporary_password,
+            password=CLIENT_PIC_DEFAULT_PASSWORD,
             client_id=client_id,
             site_id=site_ids[0] if site_ids else None,
             tenant_id=_resolve_tenant_id_for_client(client_id),
             must_change_password=1,
         )
+        _clear_login_attempts_for_identifier(normalized_email)
         message = (
-            "Akun Dashboard Client PIC dibuat. Password sementara satu kali: "
-            f"{temporary_password} — wajib segera diganti."
+            f"Akun Dashboard Client PIC dibuat. Username: {normalized_email}, "
+            f"Password default: {CLIENT_PIC_DEFAULT_PASSWORD} — wajib segera diganti saat login."
         )
     _set_client_user_sites(user_id, client_id, site_ids)
     return user_id, message
@@ -58228,6 +58464,7 @@ def _init_db() -> None:
             _ensure_column(conn, "clients", "communication_tier", "communication_tier TEXT DEFAULT 'pro'")
             _ensure_column(conn, "clients", "communication_message_limit_per_day", "communication_message_limit_per_day INTEGER DEFAULT 300")
             _ensure_column(conn, "clients", "communication_attachment_limit_mb", "communication_attachment_limit_mb INTEGER DEFAULT 5")
+            _ensure_column(conn, "clients", "dashboard_policy_json", "dashboard_policy_json TEXT")
             _ensure_column(conn, "clients", "scope_type", "scope_type TEXT DEFAULT 'customer'")
             _ensure_column(conn, "clients", "is_internal", "is_internal INTEGER DEFAULT 0")
             _ensure_column(conn, "clients", "is_default", "is_default INTEGER DEFAULT 0")
@@ -92465,7 +92702,27 @@ def admin_bp() -> Blueprint:
             billing_summary=billing_summary,
             company_profile_readiness=_company_profile_readiness_status(_resolve_tenant_id_for_user(user)),
             billing_type_options=[BILLING_TYPE_PER_HEAD, BILLING_TYPE_PER_SITE, BILLING_TYPE_PER_SHIFT],
+            dashboard_policy=_get_client_dashboard_policy(client_id),
+            dashboard_policy_items=CLIENT_DASHBOARD_POLICY_ITEMS,
         )
+
+    @bp.route("/clients/<int:client_id>/dashboard-policy/save", methods=["POST"])
+    def client_dashboard_policy_save(client_id: int):
+        user = _current_user()
+        _require_hr_superadmin(user)
+        if not _get_client_by_id(client_id):
+            flash("Client tidak ditemukan.")
+            return redirect(url_for("organization.clients"))
+        if user and user.role not in OWNER_ROLES and not _tenant_scope_allows_client(user, client_id):
+            flash("Client tidak berada dalam tenant Anda.")
+            return redirect(url_for("organization.clients"))
+        payload = {
+            item["key"]: (request.form.get(item["key"]) == "1")
+            for item in CLIENT_DASHBOARD_POLICY_ITEMS
+        }
+        _save_client_dashboard_policy(client_id, payload)
+        flash("Policy Dashboard Client tersimpan.")
+        return redirect(url_for("organization.client_profile", client_id=client_id, tab="dashboard-policy"))
 
     @bp.route("/clients/<int:client_id>/contract/save", methods=["POST"])
     def client_contract_save(client_id: int):
@@ -92610,7 +92867,7 @@ def admin_bp() -> Blueprint:
         if access_message:
             flash(access_message)
         flash("Kontak client ditambahkan.")
-        return redirect(url_for("organization.client_profile", client_id=client_id))
+        return redirect(url_for("organization.client_profile", client_id=client_id, tab="contacts"))
 
     @bp.route("/clients/contacts/<int:contact_id>/sites", methods=["POST"])
     def client_contacts_sites(contact_id: int):
@@ -92660,7 +92917,53 @@ def admin_bp() -> Blueprint:
         finally:
             conn.close()
         flash(message or "Akses Site PIC diperbarui.")
-        return redirect(url_for("organization.client_profile", client_id=client_id))
+        return redirect(url_for("organization.client_profile", client_id=client_id, tab="contacts"))
+
+    @bp.route("/clients/contacts/<int:contact_id>/reset-password", methods=["POST"])
+    def client_contacts_reset_password(contact_id: int):
+        user = _current_user()
+        contact = _get_client_contact_by_id(contact_id)
+        if not contact:
+            flash("Kontak tidak ditemukan.")
+            return redirect(url_for("organization.clients"))
+        client_id = int(contact["client_id"])
+        _require_hr_superadmin(user)
+        if user and user.role not in OWNER_ROLES and not _tenant_scope_allows_client(user, client_id):
+            flash("Client tidak berada dalam tenant Anda.")
+            return redirect(url_for("organization.clients"))
+        contact_email = str(contact.get("email") or "").strip().lower()
+        if not _looks_like_email(contact_email):
+            flash("Email PIC wajib valid sebelum mereset password Dashboard Client.")
+            return redirect(url_for("organization.client_profile", client_id=client_id, tab="contacts"))
+        current_site_ids = (
+            _client_user_site_ids(int(contact["user_id"]), client_id)
+            if contact.get("user_id")
+            else []
+        )
+        if not current_site_ids:
+            flash("PIC belum memiliki akses Site Dashboard Client. Pilih akses Site lalu simpan terlebih dahulu.")
+            return redirect(url_for("organization.client_profile", client_id=client_id, tab="contacts"))
+        user_id, message = _ensure_client_pic_user(
+            email=contact_email,
+            name=str(contact.get("name") or contact_email),
+            client_id=client_id,
+            site_ids=current_site_ids,
+            reset_password=True,
+        )
+        if not user_id:
+            flash(message or "Reset password Dashboard Client gagal.")
+            return redirect(url_for("organization.client_profile", client_id=client_id, tab="contacts"))
+        conn = _db_connect()
+        try:
+            conn.execute(
+                "UPDATE client_contacts SET user_id = ?, updated_at = ? WHERE id = ?",
+                (user_id, _now_ts(), contact_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        flash(message or "Password Dashboard Client PIC direset.")
+        return redirect(url_for("organization.client_profile", client_id=client_id, tab="contacts"))
 
     @bp.route("/clients/contacts/<int:contact_id>/primary", methods=["POST"])
     def client_contacts_primary(contact_id: int):
@@ -92678,7 +92981,7 @@ def admin_bp() -> Blueprint:
             return redirect(url_for("organization.clients"))
         _set_primary_client_contact(contact_id)
         flash("Primary PIC diperbarui.")
-        return redirect(url_for("organization.client_profile", client_id=contact["client_id"]))
+        return redirect(url_for("organization.client_profile", client_id=contact["client_id"], tab="contacts"))
 
     @bp.route("/clients/contacts/<int:contact_id>/delete", methods=["POST"])
     def client_contacts_delete(contact_id: int):
@@ -92699,7 +93002,7 @@ def admin_bp() -> Blueprint:
             return redirect(url_for("organization.client_profile", client_id=contact["client_id"]))
         _delete_client_contact(contact_id)
         flash("Kontak client dihapus.")
-        return redirect(url_for("organization.client_profile", client_id=contact["client_id"]))
+        return redirect(url_for("organization.client_profile", client_id=contact["client_id"], tab="contacts"))
 
     @bp.route("/sites", methods=["GET"])
     def sites():

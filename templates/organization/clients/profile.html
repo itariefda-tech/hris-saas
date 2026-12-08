@@ -72,6 +72,14 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
         <span>Contacts (PIC)</span>
       </button>
+
+      {% if user.role == "hr_superadmin" %}
+      <button class="org-nav-btn org-nav-btn--company tab-btn client-profile-tab-btn" data-tab="dashboard-policy" type="button" style="--accent:#2563eb;">
+        <span class="org-nav-btn__badge">06</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        <span>Dashboard Client</span>
+      </button>
+      {% endif %}
     </nav>
   </div>
 
@@ -415,7 +423,7 @@
                 <span class="muted" style="font-size:12.5px;">Belum ada Site aktif. PIC tetap dapat disimpan sebagai kontak tanpa akses dashboard.</span>
                 {% endfor %}
               </div>
-              <div class="muted" style="margin-top:8px; font-size:11.5px;">Pilih satu atau beberapa Site. Email wajib diisi bila PIC diberi akses dashboard.</div>
+              <div class="muted" style="margin-top:8px; font-size:11.5px;">Pilih satu atau beberapa Site. Email PIC menjadi username Dashboard Client dengan password default <code>client12345</code> (wajib diganti saat login).</div>
             </div>
             {% endif %}
 
@@ -501,7 +509,13 @@
                     {% endif %}
                   </td>
                   <td style="text-align:right;">
-                    <div style="display:inline-flex; gap:6px;">
+                    <div style="display:inline-flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
+                      {% if user.role == 'hr_superadmin' and c.user_id and c.dashboard_site_names %}
+                      <form method="post" action="{{ url_for('organization.client_contacts_reset_password', contact_id=c.id) }}" style="display:inline;" onsubmit="return confirm('Reset password Dashboard Client untuk {{ c.email }} ke default (client12345)?');">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                        <button class="btn secondary btn-compact" type="submit">Reset Password</button>
+                      </form>
+                      {% endif %}
                       {% if not c.is_primary %}
                       <form method="post" action="{{ url_for('organization.client_contacts_primary', contact_id=c.id) }}" style="display:inline;">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
@@ -523,6 +537,65 @@
       </article>
     </div>
   </section>
+
+  {% if user.role == "hr_superadmin" %}
+  {# 8. Sub-halaman: Tab Policy Dashboard Client #}
+  <section class="tab-panel" id="tab-dashboard-policy" style="display:none;">
+    <div class="org-shell">
+      <article class="org-card">
+        <header class="org-card__header org-card__header--blue">
+          <div class="org-card__title-wrap">
+            <span class="org-card__icon org-card__icon--blue">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            </span>
+            <div>
+              <h3 class="org-card__title">Policy / Pengatur Dashboard Client</h3>
+              <p class="org-card__subtitle">Atur toggle on/off fasilitas yang tampil pada Dashboard Client ({{ client.name }})</p>
+            </div>
+          </div>
+          <span class="org-badge org-badge--blue">{{ dashboard_policy_items|length }} Fasilitas</span>
+        </header>
+        <div class="org-card__body">
+          <form method="post" action="{{ url_for('organization.client_dashboard_policy_save', client_id=client.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:12px;">
+              {% for item in dashboard_policy_items %}
+              {% set enabled = dashboard_policy.get(item.key, item.default) %}
+              <label style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:14px; border:1px solid var(--border); border-radius:12px; background:color-mix(in srgb, var(--panel) 50%, var(--surface)); cursor:{% if item.mandatory %}default{% else %}pointer{% endif %};">
+                <div style="display:grid; gap:4px;">
+                  <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <strong style="font-size:13.5px;">{{ item.label }}</strong>
+                    {% if item.mandatory %}
+                    <span class="org-badge org-badge--green">Mandatory</span>
+                    {% elif enabled %}
+                    <span class="org-badge org-badge--blue">ON</span>
+                    {% else %}
+                    <span class="org-badge org-badge--amber">OFF</span>
+                    {% endif %}
+                  </div>
+                  <span class="muted" style="font-size:12px; line-height:1.4;">{{ item.description }}</span>
+                  <span class="muted" style="font-size:11px; font-weight:700;">{{ item.status_note }}</span>
+                </div>
+                <div style="padding-top:2px;">
+                  {% if item.mandatory %}
+                  <input type="hidden" name="{{ item.key }}" value="1" />
+                  <input type="checkbox" checked disabled aria-label="{{ item.label }}" />
+                  {% else %}
+                  <input type="checkbox" name="{{ item.key }}" value="1" {% if enabled %}checked{% endif %} aria-label="{{ item.label }}" />
+                  {% endif %}
+                </div>
+              </label>
+              {% endfor %}
+            </div>
+            <div style="display:flex; justify-content:flex-end; margin-top:16px;">
+              <button class="btn primary" type="submit">Simpan Policy Dashboard Client</button>
+            </div>
+          </form>
+        </div>
+      </article>
+    </div>
+  </section>
+  {% endif %}
 </div>
 
 <script>
@@ -530,6 +603,7 @@
     const tabButtons = Array.from(document.querySelectorAll(".client-profile-tab-btn"));
     const tabPanels = Array.from(document.querySelectorAll(".tab-panel"));
     function setActiveTab(name){
+      if (!name || !tabPanels.some((panel) => panel.id === `tab-${name}`)) return;
       tabButtons.forEach((btn) => btn.classList.toggle("active", btn.dataset.tab === name));
       tabPanels.forEach((panel) => {
         const isMatch = panel.id === `tab-${name}`;
@@ -540,6 +614,11 @@
     tabButtons.forEach((btn) => {
       btn.addEventListener("click", () => setActiveTab(btn.dataset.tab));
     });
+    const params = new URLSearchParams(window.location.search);
+    const requestedTab = params.get("tab") || (window.location.hash ? window.location.hash.slice(1) : "");
+    if (requestedTab) {
+      setActiveTab(requestedTab);
+    }
   })();
 </script>
 {% endblock %}
