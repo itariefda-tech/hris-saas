@@ -90343,11 +90343,46 @@ def mobile_api_bp() -> Blueprint:
         dashboard_policy = _get_client_dashboard_policy(client_id)
         employees = _list_employees_by_site(site_id)
         employee_emails = {(row.get("email") or "").lower() for row in employees if row.get("email")}
+        active_employees = [
+            row
+            for row in employees
+            if str(row.get("is_active", 1)).strip().lower() not in {"0", "false"}
+        ]
+        email_to_user_id = {
+            (row.get("email") or "").lower(): int(row["id"])
+            for row in employees
+            if row.get("email") and row.get("id")
+        }
+        checkins = _attendance_checkins_for_date(today, email_to_user_id)
+        checked_in_ids = {int(uid) for uid in checkins.keys() if uid}
+        leave_status_map = _leave_status_by_email_for_date(today, employee_emails)
+        absent_employees = []
+        for row in active_employees:
+            uid = row.get("id")
+            if uid and int(uid) in checked_in_ids:
+                continue
+            emp_email = (row.get("email") or "").lower()
+            leave_info = leave_status_map.get(emp_email)
+            if leave_info and leave_info.get("status") == "pending":
+                note = "Approval pending"
+            elif leave_info and leave_info.get("status") == "approved":
+                ltype = leave_info.get("type")
+                note = ltype if ltype in {"izin", "sakit"} else "tidak ada info"
+            else:
+                note = "tidak ada info"
+            absent_employees.append(
+                {"employee": row.get("name") or row.get("email") or "-", "note": note}
+            )
         present_today = _attendance_today_count_for_emails(today, employee_emails)
         site_summary = _site_operational_summary(today, site_id)
         leave_breakdown = _client_leave_breakdown(today, employee_emails)
         leave_pending = _leave_pending_count_for_emails(employee_emails)
         attendance_records = _attendance_live(limit=20, allowed_emails=employee_emails)
+        tenant_row = _get_tenant_by_id(int(tenant_id)) if tenant_id else None
+        tenant_name = str(_row_get(tenant_row, "name") or "PT. Group Mitra Indonesia")
+        total_count = len(employees)
+        present_count = int(present_today or 0)
+        on_time_rate = int(round((present_count / total_count) * 100)) if total_count > 0 else 0
         cap_effective = _employee_capability_effective_for_context(
             user,
             tenant_id=int(tenant_id),
@@ -90364,7 +90399,14 @@ def mobile_api_bp() -> Blueprint:
         ]
         return _mobile_success({
             "today": today,
-            "client": {"id": client_id, "name": client.get("name") or "Client"},
+            "tenant_name": tenant_name,
+            "must_change_password": bool(user.must_change_password),
+            "client": {
+                "id": client_id,
+                "name": client.get("name") or "Client",
+                "legal_name": client.get("legal_name") or "",
+                "address": client.get("address") or "",
+            },
             "site": {
                 "id": site_id,
                 "name": site.get("name") or "-",
@@ -90380,20 +90422,27 @@ def mobile_api_bp() -> Blueprint:
             "can_manage_policies": user.role == "client_admin" and bool(dashboard_policy.get("edit_policy")),
             "can_add_employees": user.role == "client_admin" and bool(dashboard_policy.get("tambah_pegawai")),
             "kpis": {
-                "total_employees": len(employees),
-                "present_today": int(present_today or 0),
+                "total_employees": total_count,
+                "present_today": present_count,
                 "late_today": int(site_summary.get("late_count") or 0),
                 "absent_today": int(site_summary.get("absent_count") or 0),
                 "leave_sakit": int(leave_breakdown.get("sakit") or 0),
                 "leave_izin": int(leave_breakdown.get("izin") or 0),
                 "leave_pending": int(leave_pending or 0),
+                "on_time_rate": on_time_rate,
             },
+            "absent_employees": absent_employees,
             "employees": [
                 {
                     "id": int(e.get("id") or 0),
                     "name": e.get("name") or "-",
                     "email": e.get("email") or "",
                     "employee_number": e.get("employee_number") or "",
+                    "no_hp": e.get("no_hp") or "",
+                    "address": e.get("address") or "",
+                    "gender": e.get("gender") or "",
+                    "status_nikah": e.get("status_nikah") or "",
+                    "notes": e.get("notes") or "",
                     "is_active": str(e.get("is_active", 1)).strip().lower() not in {"0", "false"},
                 }
                 for e in employees
@@ -90480,6 +90529,106 @@ def mobile_api_bp() -> Blueprint:
         except (PermissionError, LookupError, ValueError) as exc:
             return _mobile_error("CAPABILITY_INVALID", str(exc), 422)
         return _mobile_success({"message": "Employee Capability site berhasil diperbarui.", "revision": result.get("revision")})
+
+    @bp.get("/client/attendance/range")
+    def mobile_client_attendance_range():
+        identity, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, _emp, _tenant_id = identity
+        req_site_raw = (request.args.get("site_id") or "").strip()
+        req_site_id = int(req_site_raw) if req_site_raw.isdigit() else None
+        scope_data, scope_err = _mobile_client_site_scope(user, req_site_id)
+        if scope_err:
+            return scope_err
+        _client_id, site_id, _site, _client, _avail = scope_data
+        date_from = _normalize_date_input(request.args.get("from")) or _today_key()
+        date_to = _normalize_date_input(request.args.get("to")) or date_from
+        if date_from > date_to:
+            date_from, date_to = date_to, date_from
+        employees = _list_employees_by_site(site_id)
+        allowed_emails = {(row.get("email") or "").strip().lower() for row in employees if row.get("email")}
+        rows = _attendance_rows_for_emails(allowed_emails, date_from=date_from, date_to=date_to)
+        return _mobile_success({"from": date_from, "to": date_to, "items": rows[:100]})
+
+    @bp.post("/client/employees/create")
+    def mobile_client_employees_create():
+        identity, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, _emp, _tenant_id = identity
+        if user.role != "client_admin":
+            return _mobile_error("FORBIDDEN", "Hanya Client Admin yang dapat menambah pegawai.", 403)
+        payload = request.get_json(silent=True) or {}
+        req_site_id = int(payload.get("site_id") or 0) or None
+        scope_data, scope_err = _mobile_client_site_scope(user, req_site_id)
+        if scope_err:
+            return scope_err
+        client_id, site_id, site, _client, _avail = scope_data
+        if not _get_client_dashboard_policy(client_id).get("tambah_pegawai"):
+            return _mobile_error("POLICY_DISABLED", "Fitur Tambah Pegawai dinonaktifkan pada policy Dashboard Client.", 403)
+        form_data = {k: str(v or "") for k, v in payload.items()}
+        emp_payload, error = _parse_employee_form(form_data)
+        if error:
+            return _mobile_error("VALIDATION_FAILED", error, 422)
+        target_tenant_id = _resolve_tenant_id_for_site(site_id)
+        conflict = _employee_conflict(
+            emp_payload["email"], emp_payload["employee_number"], emp_payload["no_hp"],
+            tenant_id=target_tenant_id,
+        )
+        if conflict:
+            return _mobile_error("CONFLICT", conflict, 409)
+        assignment_payload, assignment_error = _parse_assignment_payload(form_data)
+        if assignment_error:
+            return _mobile_error("VALIDATION_FAILED", assignment_error, 422)
+        _create_employee(
+            employee_number=emp_payload["employee_number"],
+            name=emp_payload["name"],
+            email=emp_payload["email"],
+            no_hp=emp_payload["no_hp"],
+            address=emp_payload["address"],
+            gender=emp_payload["gender"],
+            status_nikah=emp_payload["status_nikah"],
+            notes=emp_payload["notes"],
+            is_active=1,
+            site_id=site_id,
+            client_id=client_id,
+            tenant_id=target_tenant_id,
+        )
+        user_row = _get_user_by_email(emp_payload["email"])
+        if user_row and int(_row_get(user_row, "id") or 0):
+            try:
+                _create_assignment_with_log(
+                    actor=user,
+                    employee_id=int(user_row["id"]),
+                    site_id=site_id,
+                    job_title=assignment_payload["job_title"],
+                    start_date=assignment_payload["start_date"],
+                    end_date=assignment_payload["end_date"],
+                    status=assignment_payload["status"],
+                )
+            except ValueError as exc:
+                return _mobile_error("VALIDATION_FAILED", str(exc), 422)
+        return _mobile_success({"message": "Pegawai berhasil ditambahkan."}, 201)
+
+    @bp.post("/client/password/change")
+    def mobile_client_password_change():
+        identity, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, _emp, _tenant_id = identity
+        if user.role not in CLIENT_ROLES:
+            return _mobile_error("FORBIDDEN", "Akses khusus akun Dashboard Client.", 403)
+        payload = request.get_json(silent=True) or {}
+        current_pw = str(payload.get("current_password") or "")
+        new_pw = str(payload.get("new_password") or "")
+        if not current_pw or len(new_pw) < 6:
+            return _mobile_error("VALIDATION_FAILED", "Password baru minimal 6 karakter.", 422)
+        user_row = _get_user_by_id(user.id)
+        if not user_row or not check_password_hash(str(user_row["password_hash"]), current_pw):
+            return _mobile_error("INVALID_CREDENTIALS", "Password saat ini tidak sesuai.", 400)
+        _update_user_password(user.id, new_pw, 0)
+        return _mobile_success({"message": "Password berhasil diperbarui."})
 
     @bp.post("/auth/logout")
     def mobile_logout():
