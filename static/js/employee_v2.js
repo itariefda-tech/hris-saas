@@ -25,6 +25,8 @@
           status: response.status,
           message: payload.message || (response.ok ? "Berhasil." : "Permintaan gagal."),
           data: payload.data || payload,
+          summary: payload.summary || null,
+          readiness: payload.readiness || null,
         };
       } catch (err) {
         return { ok: false, status: 0, message: "Koneksi bermasalah.", data: null };

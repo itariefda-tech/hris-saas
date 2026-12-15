@@ -4930,6 +4930,23 @@ def create_app() -> Flask:
         direction = (data.get("direction") or "").strip().lower()
         vehicle_plate = (data.get("vehicle_plate") or "").strip().upper()
         vehicle_type = (data.get("vehicle_type") or "").strip()
+        area_condition = (data.get("area_condition") or "").strip()[:240]
+        pending_issue = (data.get("pending_issue") or "").strip()[:240]
+        visitor_name = (data.get("visitor_name") or "").strip()[:160]
+        location = (data.get("location") or "").strip()[:240]
+        structured_parts = []
+        if category == "handover":
+            if area_condition:
+                structured_parts.append(f"Kondisi area: {area_condition}")
+            if pending_issue:
+                structured_parts.append(f"Pending issue: {pending_issue}")
+        elif category == "gate" and visitor_name:
+            structured_parts.append(f"Visitor/Driver: {visitor_name}")
+        elif category == "incident" and location:
+            structured_parts.append(f"Lokasi: {location}")
+        if structured_parts:
+            prefix = " | ".join(structured_parts)
+            note = f"{prefix} — {note}" if note else prefix
         severity = _normalize_patrol_ops_severity(data.get("severity"), category)
         if is_emergency:
             severity = "critical"
@@ -4948,7 +4965,12 @@ def create_app() -> Flask:
             try:
                 photo_file = request.files["photo"]
                 photo_sha256 = _upload_sha256(photo_file)
-                photo_path = _save_upload(photo_file, "uploads/patrol_ops", 10 * 1024 * 1024)
+                photo_path = _save_upload(
+                    photo_file,
+                    "uploads/patrol_ops",
+                    10 * 1024 * 1024,
+                    allow_evidence=(event_type.strip().lower() == "evidence"),
+                )
             except ValueError as err:
                 return jsonify(ok=False, message=str(err)), 400
 
@@ -4959,7 +4981,7 @@ def create_app() -> Flask:
         if category == "gate":
             if direction not in {"in", "out"}:
                 return jsonify(ok=False, message="Gate log wajib memilih masuk atau keluar."), 400
-            if not vehicle_plate:
+            if not vehicle_plate and not (event_type.strip().lower() in {"visitor", "goods"} and visitor_name):
                 return jsonify(ok=False, message="Plat nomor wajib diisi."), 400
         if category == "incident" and not note:
             return jsonify(ok=False, message="Deskripsi insiden wajib diisi."), 400
@@ -5045,7 +5067,18 @@ def create_app() -> Flask:
             date_to=date_value,
             limit=80,
         )
-        return jsonify(ok=True, data=[_patrol_ops_event_payload(row) for row in rows]), 200
+        assignment = _get_active_assignment(user.id)
+        site_id = int(_row_get(assignment, "site_id") or 0) or None
+        site_rows = (
+            _patrol_ops_events(site_id=site_id, date_from=date_value, date_to=date_value, limit=100)
+            if site_id
+            else rows
+        )
+        return jsonify(
+            ok=True,
+            data=[_patrol_ops_event_payload(row) for row in rows],
+            summary=_patrol_ops_summary(site_rows),
+        ), 200
 
     @app.route("/api/admin/patrol_ops/events", methods=["GET"])
     def api_admin_patrol_ops_events():
@@ -5301,33 +5334,71 @@ def create_app() -> Flask:
             ),
         )
         strict_mode_flag = _client_patrol_flag(data.get("strict_mode"), default=0)
-        require_selfie_flag = _client_patrol_flag(data.get("require_selfie"), default=0)
-        if scan_mode == PATROL_SCAN_MODE_QR:
-            require_selfie_flag = 1
+        require_selfie_flag = _client_patrol_flag(
+            data.get("require_selfie"),
+            default=1 if _row_get(current_route, "require_selfie", 0) else 0,
+        )
         require_gps_flag = _client_patrol_flag(data.get("require_gps"), default=0)
-        interval_raw = str(data.get("min_scan_interval_seconds") or "").strip()
+        raw_interval_input = data.get("min_scan_interval_seconds")
+        interval_raw = str(raw_interval_input if raw_interval_input is not None else "").strip()
         if interval_raw:
             try:
                 min_interval_seconds = int(interval_raw)
             except ValueError:
                 return jsonify(ok=False, message="Interval minimal scan wajib angka."), 400
         else:
-            min_interval_seconds = PATROL_MIN_SCAN_INTERVAL_SECONDS
-        if min_interval_seconds < 0:
-            min_interval_seconds = 0
-        if min_interval_seconds > 3600:
-            min_interval_seconds = 3600
+            existing_interval = _row_get(current_route, "min_scan_interval_seconds") if current_route else None
+            min_interval_seconds = int(
+                existing_interval if existing_interval is not None else PATROL_MIN_SCAN_INTERVAL_SECONDS
+            )
+        min_interval_seconds = max(0, min(3600, min_interval_seconds))
+        raw_rounds_input = data.get("rounds_per_shift")
+        rounds_raw = str(raw_rounds_input if raw_rounds_input is not None else "").strip()
+        if rounds_raw:
+            try:
+                rounds_per_shift = int(rounds_raw)
+            except ValueError:
+                return jsonify(ok=False, message="Jumlah ronde per shift wajib angka."), 400
+        else:
+            rounds_per_shift = int(_row_get(current_route, "rounds_per_shift", 1) or 1)
+        rounds_per_shift = max(1, min(24, rounds_per_shift))
+        raw_round_interval_input = data.get("round_interval_minutes")
+        round_interval_raw = str(raw_round_interval_input if raw_round_interval_input is not None else "").strip()
+        if round_interval_raw:
+            try:
+                round_interval_minutes = int(round_interval_raw)
+            except ValueError:
+                return jsonify(ok=False, message="Jeda antar ronde (menit) wajib angka."), 400
+        else:
+            round_interval_minutes = int(_row_get(current_route, "round_interval_minutes", 0) or 0)
+        round_interval_minutes = max(0, min(720, round_interval_minutes))
+        raw_sla_input = data.get("sla_window_minutes")
+        sla_raw = str(raw_sla_input if raw_sla_input is not None else "").strip()
+        if sla_raw:
+            try:
+                sla_window_minutes = int(sla_raw)
+            except ValueError:
+                return jsonify(ok=False, message="Batas waktu SLA (menit) wajib angka."), 400
+        else:
+            sla_window_minutes = int(_row_get(current_route, "sla_window_minutes", 0) or 0)
+        sla_window_minutes = max(0, min(720, sla_window_minutes))
+        shift_id_raw = str(data.get("shift_id") or "").strip()
+        shift_id_val = int(shift_id_raw) if shift_id_raw.isdigit() else (_row_get(current_route, "shift_id") if not force_create else None)
         route = _client_patrol_ensure_route(
             site_id=site_id,
             client_id=client_id,
             route_id=route_id,
             force_create=force_create,
             name=route_name,
+            shift_id=shift_id_val,
             scan_mode=scan_mode,
             strict_mode=strict_mode_flag,
             require_selfie=require_selfie_flag,
             require_gps=require_gps_flag,
             min_scan_interval_seconds=min_interval_seconds,
+            rounds_per_shift=rounds_per_shift,
+            round_interval_minutes=round_interval_minutes,
+            sla_window_minutes=sla_window_minutes,
         )
         route_id = int(_row_get(route, "id") or 0)
         if route_id and not require_gps_flag:
@@ -9747,24 +9818,55 @@ def create_app() -> Flask:
             data.get("require_selfie"),
             default=1 if _row_get(current_route, "require_selfie", 0) else 0,
         )
-        if scan_mode == PATROL_SCAN_MODE_QR:
-            require_selfie_flag = 1
         require_gps_flag = _client_patrol_flag(
             data.get("require_gps"),
             default=1 if _row_get(current_route, "require_gps", 0) else 0,
         )
-        interval_raw = str(data.get("min_scan_interval_seconds") or "").strip()
+        raw_interval_input = data.get("min_scan_interval_seconds")
+        interval_raw = str(raw_interval_input if raw_interval_input is not None else "").strip()
         if interval_raw:
             try:
                 min_interval_seconds = int(interval_raw)
             except ValueError:
                 return jsonify(ok=False, message="Interval minimal scan wajib angka."), 400
         else:
+            existing_interval = _row_get(current_route, "min_scan_interval_seconds") if current_route else None
             min_interval_seconds = int(
-                _row_get(current_route, "min_scan_interval_seconds", PATROL_MIN_SCAN_INTERVAL_SECONDS)
-                or PATROL_MIN_SCAN_INTERVAL_SECONDS
+                existing_interval if existing_interval is not None else PATROL_MIN_SCAN_INTERVAL_SECONDS
             )
         min_interval_seconds = max(0, min(3600, min_interval_seconds))
+        raw_rounds_input = data.get("rounds_per_shift")
+        rounds_raw = str(raw_rounds_input if raw_rounds_input is not None else "").strip()
+        if rounds_raw:
+            try:
+                rounds_per_shift = int(rounds_raw)
+            except ValueError:
+                return jsonify(ok=False, message="Jumlah ronde per shift wajib angka."), 400
+        else:
+            rounds_per_shift = int(_row_get(current_route, "rounds_per_shift", 1) or 1)
+        rounds_per_shift = max(1, min(24, rounds_per_shift))
+        raw_round_interval_input = data.get("round_interval_minutes")
+        round_interval_raw = str(raw_round_interval_input if raw_round_interval_input is not None else "").strip()
+        if round_interval_raw:
+            try:
+                round_interval_minutes = int(round_interval_raw)
+            except ValueError:
+                return jsonify(ok=False, message="Jeda antar ronde (menit) wajib angka."), 400
+        else:
+            round_interval_minutes = int(_row_get(current_route, "round_interval_minutes", 0) or 0)
+        round_interval_minutes = max(0, min(720, round_interval_minutes))
+        raw_sla_input = data.get("sla_window_minutes")
+        sla_raw = str(raw_sla_input if raw_sla_input is not None else "").strip()
+        if sla_raw:
+            try:
+                sla_window_minutes = int(sla_raw)
+            except ValueError:
+                return jsonify(ok=False, message="Batas waktu SLA (menit) wajib angka."), 400
+        else:
+            sla_window_minutes = int(_row_get(current_route, "sla_window_minutes", 0) or 0)
+        sla_window_minutes = max(0, min(720, sla_window_minutes))
+        shift_id_raw = str(data.get("shift_id") or "").strip()
+        shift_id_val = int(shift_id_raw) if shift_id_raw.isdigit() else (_row_get(current_route, "shift_id") if not force_create else None)
 
         is_new_route = force_create or not current_route
         initial_checkpoint_name = (
@@ -9780,11 +9882,15 @@ def create_app() -> Flask:
             route_id=route_id,
             force_create=force_create,
             name=route_name,
+            shift_id=shift_id_val,
             scan_mode=scan_mode,
             strict_mode=strict_mode_flag,
             require_selfie=require_selfie_flag,
             require_gps=require_gps_flag,
             min_scan_interval_seconds=min_interval_seconds,
+            rounds_per_shift=rounds_per_shift,
+            round_interval_minutes=round_interval_minutes,
+            sla_window_minutes=sla_window_minutes,
         )
         route_id = int(_row_get(route, "id") or 0)
         if route_id and not require_gps_flag:
@@ -14564,91 +14670,18 @@ def create_app() -> Flask:
         addon_block = _require_client_addon(user, ADDON_PATROL, "Guard Tour")
         if addon_block:
             return addon_block
-        employee = _employee_for_user(user, only_active=False)
-        if not employee:
-            return jsonify(ok=False, message="Lengkapi data master pegawai terlebih dahulu."), 400
-        assignment = _get_active_assignment(user.id)
-        if not assignment:
-            return jsonify(ok=False, message="Belum ada penempatan aktif. Hubungi admin."), 400
-        today = _today_key()
-        if not _attendance_action_exists(user.email, today, "checkin"):
-            return jsonify(ok=False, message="Guard Tour hanya bisa dimulai setelah check-in."), 400
-        if _attendance_action_exists(user.email, today, "checkout"):
-            return jsonify(ok=False, message="Shift sudah check-out. Guard Tour ditutup."), 400
-
-        available_routes = _patrol_routes_for_assignment(
-            _row_get(assignment, "site_id"),
-            _canonical_employee_shift_id(user.id, today),
-        )
         try:
             requested_route_id = int((request.form or {}).get("route_id") or 0)
         except (TypeError, ValueError):
             requested_route_id = 0
-        route = None
-        if requested_route_id:
-            route = next((item for item in available_routes if int(_row_get(item, "id", 0) or 0) == requested_route_id), None)
-        if not route:
-            route = available_routes[0] if available_routes else None
-        if not route:
-            return jsonify(ok=False, message="Belum ada rute guard tour aktif untuk shift ini."), 400
-        checkpoints_full = _patrol_checkpoints(_row_get(route, "id"))
-        if not checkpoints_full:
-            return jsonify(ok=False, message="Rute guard tour belum memiliki checkpoint."), 400
-        if len(checkpoints_full) > PATROL_MAX_CHECKPOINTS:
-            return jsonify(
-                ok=False,
-                message="Rute melebihi 30 checkpoint. Upgrade ke PRO+ untuk mengaktifkan rute ini.",
-            ), 400
-        route_flags = _patrol_security_flags(route)
-        scan_mode = _normalize_patrol_scan_mode(route_flags.get("scan_mode"), PATROL_SCAN_MODE_QR)
-        marker_field = "qr_code" if scan_mode == PATROL_SCAN_MODE_QR else "nfc_tag"
-        marker_label = "QR / Barcode ID" if scan_mode == PATROL_SCAN_MODE_QR else "NFC Tag"
-        for idx, cp in enumerate(checkpoints_full[:PATROL_MAX_CHECKPOINTS], start=1):
-            cp_seq = int(_row_get(cp, "sequence_no", idx) or idx)
-            marker_value = _row_get(cp, marker_field, "")
-            if not str(marker_value or "").strip():
-                return jsonify(
-                    ok=False,
-                    message=f"Checkpoint #{cp_seq} belum memiliki {marker_label} untuk mode scan aktif.",
-                ), 400
-
-        latest = _patrol_latest_tour_for_today(user.email, today, _row_get(route, "id"))
-        if latest:
-            latest_status = (_row_get(latest, "status", "") or "").lower()
-            if latest_status == PATROL_STATUS_ONGOING:
-                return jsonify(
-                    ok=True,
-                    message="Guard Tour sedang berjalan.",
-                    data=_patrol_status_payload(user),
-                ), 200
-            if latest_status == PATROL_STATUS_COMPLETED:
-                return jsonify(ok=False, message="Guard Tour sudah selesai untuk shift ini."), 400
-            return jsonify(ok=False, message="Guard Tour shift ini sudah ditutup dan tidak dapat diulang."), 400
-
-        tour = _create_patrol_tour(
-            route=route,
-            assignment=assignment,
-            employee=employee,
-            user=user,
-            total_checkpoints=len(checkpoints_full),
+        ok, status_code, _err_code, message, payload = _guard_tour_start_for_user(
+            user,
+            requested_route_id=requested_route_id,
         )
-        _log_audit_event(
-            entity_type="patrol_tour",
-            entity_id=_row_get(tour, "id"),
-            action="PATROL_START",
-            actor=user,
-            summary="Guard tour dimulai.",
-            details={
-                "route_id": _row_get(route, "id"),
-                "route_name": _row_get(route, "name"),
-                "checkpoints": len(checkpoints_full),
-            },
-        )
-        return jsonify(
-            ok=True,
-            message="Guard Tour dimulai.",
-            data=_patrol_status_payload(user),
-        ), 200
+        body = {"ok": ok, "message": message}
+        if payload is not None:
+            body["data"] = payload
+        return jsonify(body), status_code
 
     @app.route("/api/patrol/scan", methods=["POST"])
     def patrol_scan():
@@ -14659,400 +14692,30 @@ def create_app() -> Flask:
         addon_block = _require_client_addon(user, ADDON_PATROL, "Guard Tour")
         if addon_block:
             return addon_block
-        employee = _employee_for_user(user, only_active=False)
-        if not employee:
-            return jsonify(ok=False, message="Lengkapi data master pegawai terlebih dahulu."), 400
-        assignment = _get_active_assignment(user.id)
-        if not assignment:
-            return jsonify(ok=False, message="Belum ada penempatan aktif. Hubungi admin."), 400
-
-        today = _today_key()
-        if not _attendance_action_exists(user.email, today, "checkin"):
-            return jsonify(ok=False, message="Guard Tour hanya bisa dijalankan setelah check-in."), 400
-        if _attendance_action_exists(user.email, today, "checkout"):
-            return jsonify(ok=False, message="Shift sudah check-out. Guard Tour tidak dapat dilanjutkan."), 400
-
         data = request.form or {}
-        method = (data.get("method") or "qr").strip().lower()
-        scan_payload = (data.get("scan_data") or data.get("scan_payload") or "").strip()
-        tour_raw = (data.get("tour_id") or "").strip()
-        lat_raw = (data.get("lat") or "").strip()
-        lng_raw = (data.get("lng") or data.get("lon") or "").strip()
-        accuracy_raw = (data.get("accuracy") or "").strip()[:40]
-        device_time_raw = (data.get("device_time") or "").strip()[:80]
-        client_request_id = _normalize_patrol_ops_client_request_id(data.get("client_request_id"))
-        scan_proof = (data.get("scan_proof") or "").strip()
-        selfie_file = request.files.get("selfie")
-        if method not in PATROL_SCAN_METHODS:
-            return jsonify(ok=False, message="Metode scan tidak valid."), 400
-        if not scan_payload:
-            return jsonify(ok=False, message="Data scan wajib diisi dari scanner."), 400
-        if not client_request_id:
-            return jsonify(ok=False, message="ID request scan tidak valid. Refresh halaman lalu coba lagi."), 400
-        try:
-            tour_id = int(tour_raw)
-        except (TypeError, ValueError):
-            return jsonify(ok=False, message="ID guard tour tidak valid."), 400
-
-        tour = _patrol_tour_by_id(tour_id)
-        if not tour:
-            return jsonify(ok=False, message="Data guard tour tidak ditemukan."), 404
-        if (_row_get(tour, "employee_email", "") or "").lower() != user.email.lower():
-            return _json_forbidden()
-        if int(_row_get(tour, "assignment_id") or 0) != int(_row_get(assignment, "id") or 0):
-            return jsonify(ok=False, message="Guard tour tidak sesuai Assignment aktif."), 403
-        if _row_get(tour, "date") != today:
-            return jsonify(ok=False, message="Guard tour ini bukan untuk shift hari ini."), 400
-        existing_request = _patrol_scan_by_client_request_id(tour_id, client_request_id)
-        if existing_request:
-            existing_status = (_row_get(existing_request, "validation_status", "") or "").lower()
-            existing_ok = existing_status == PATROL_SCAN_VALID
-            _log_audit_event(
-                entity_type="patrol_scan",
-                entity_id=int(_row_get(existing_request, "id", 0) or 0),
-                action="PATROL_SCAN_RETRY",
-                actor=user,
-                summary="Retry scan checkpoint memakai request id yang sama.",
-                details={
-                    "tour_id": tour_id,
-                    "route_id": _row_get(tour, "route_id"),
-                    "client_id": _row_get(tour, "client_id"),
-                    "site_id": _row_get(tour, "site_id"),
-                    "client_request_id": client_request_id,
-                    "validation_status": existing_status,
-                },
-            )
-            return jsonify(
-                ok=existing_ok,
-                message=(
-                    _row_get(existing_request, "validation_note")
-                    or ("Checkpoint sudah tersimpan." if existing_ok else "Scan sebelumnya sudah diproses.")
-                ),
-                data=_patrol_status_payload(user),
-            ), 200 if existing_ok else 400
-        if (_row_get(tour, "status", "") or "").lower() != PATROL_STATUS_ONGOING:
-            return jsonify(ok=False, message="Guard tour tidak dalam status ongoing."), 400
-
-        route = _patrol_route_by_id(_row_get(tour, "route_id"))
-        if not route:
-            return jsonify(ok=False, message="Rute guard tour tidak ditemukan."), 404
-        if int(_row_get(route, "id") or 0) != int(_row_get(tour, "route_id") or 0):
-            return jsonify(ok=False, message="Rute guard tour tidak sesuai sesi."), 400
-        if int(_row_get(route, "site_id") or 0) != int(_row_get(tour, "site_id") or 0):
-            return jsonify(ok=False, message="Rute guard tour tidak sesuai site sesi."), 400
-        if int(_row_get(tour, "site_id") or 0) != int(_row_get(assignment, "site_id") or 0):
-            return jsonify(ok=False, message="Guard tour tidak sesuai Site aktif."), 403
-        route_client_id = int(_row_get(route, "client_id") or 0)
-        tour_client_id = int(_row_get(tour, "client_id") or 0)
-        assignment_client_id = int(_row_get(assignment, "client_id") or 0)
-        if route_client_id and tour_client_id and route_client_id != tour_client_id:
-            return jsonify(ok=False, message="Rute guard tour tidak sesuai client sesi."), 400
-        if assignment_client_id and tour_client_id and assignment_client_id != tour_client_id:
-            return jsonify(ok=False, message="Guard tour tidak sesuai Client aktif."), 403
-        checkpoints_full = _patrol_checkpoints(_row_get(route, "id"))
-        if not checkpoints_full:
-            return jsonify(ok=False, message="Checkpoint route tidak tersedia."), 400
-        if len(checkpoints_full) > PATROL_MAX_CHECKPOINTS:
-            return jsonify(
-                ok=False,
-                message="Rute melebihi 30 checkpoint. Upgrade ke PRO+ untuk melanjutkan scan.",
-            ), 400
-        checkpoints = checkpoints_full[:PATROL_MAX_CHECKPOINTS]
-
-        valid_scans = _patrol_valid_scans(tour_id)
-        done_sequences = _patrol_done_sequences(valid_scans)
-        completed_count = len(done_sequences)
-        expected_sequence = _patrol_next_pending_sequence(checkpoints, done_sequences)
-        if expected_sequence is None:
-            _update_patrol_tour_state(
-                tour_id,
-                status=PATROL_STATUS_COMPLETED,
-                completed_checkpoints=len(checkpoints),
-                ended_at=_now_ts(),
-            )
-            return jsonify(ok=False, message="Guard tour sudah selesai."), 400
-
-        flags = _patrol_effective_flags(route=route, tour=tour)
-        scan_mode = _normalize_patrol_scan_mode(flags.get("scan_mode"), PATROL_SCAN_MODE_QR)
-        strict_mode = bool(flags["strict_mode"])
-        method_allowed = method == scan_mode
-        matched_checkpoint = _patrol_checkpoint_match(checkpoints, method, scan_payload)
-        checkpoint_id = int(_row_get(matched_checkpoint, "id", 0) or 0) if matched_checkpoint else None
-        checkpoint_sequence = (
-            int(_row_get(matched_checkpoint, "sequence_no", 0) or 0) if matched_checkpoint else None
+        ok, status_code, _err_code, message, payload = _guard_tour_scan_for_user(
+            user,
+            method=(data.get("method") or "qr").strip().lower(),
+            scan_payload=(data.get("scan_data") or data.get("scan_payload") or "").strip(),
+            tour_id_raw=(data.get("tour_id") or "").strip(),
+            lat_raw=(data.get("lat") or "").strip(),
+            lng_raw=(data.get("lng") or data.get("lon") or "").strip(),
+            accuracy_raw=(data.get("accuracy") or "").strip()[:40],
+            device_time_raw=(data.get("device_time") or "").strip()[:80],
+            scan_note=(data.get("note") or data.get("scan_note") or "").strip()[:500],
+            area_checks=_parse_patrol_ops_checklist(data.get("area_checks") or data.get("checklist")),
+            client_request_id=(data.get("client_request_id") or "").strip(),
+            scan_proof=(data.get("scan_proof") or "").strip(),
+            selfie_file=request.files.get("selfie"),
+            skip_scan_proof=False,
+            allow_offline_timestamp=False,
+            offline_captured=False,
+            is_mock_location=_parse_patrol_ops_bool(data.get("mock_location") or data.get("is_mock_location")),
         )
-        already_scanned = bool(checkpoint_sequence and checkpoint_sequence in done_sequences)
-        is_expected_sequence = bool(matched_checkpoint and checkpoint_sequence == expected_sequence)
-        scan_ts = _now_ts()
-
-        proof_ok, proof_message = _validate_patrol_scan_proof(
-            scan_proof,
-            tour_id=tour_id,
-            route_id=int(_row_get(route, "id", 0) or 0),
-            checkpoint_sequence=int(expected_sequence or 0),
-            employee_email=user.email,
-        )
-        if not proof_ok:
-            return jsonify(ok=False, message=proof_message, data=_patrol_status_payload(user)), 400
-
-        lat_value = None
-        lng_value = None
-        gps_distance_m = None
-        gps_valid = not flags["require_gps"]
-        gps_reason = ""
-        if flags["require_gps"]:
-            if not lat_raw or not lng_raw:
-                gps_valid = False
-                gps_reason = "Lokasi GPS wajib aktif pada saat scan checkpoint."
-            else:
-                try:
-                    lat_value = float(lat_raw)
-                    lng_value = float(lng_raw)
-                except ValueError:
-                    gps_valid = False
-                    gps_reason = "Format GPS tidak valid."
-                else:
-                    if matched_checkpoint:
-                        cp_lat = _row_get(matched_checkpoint, "latitude")
-                        cp_lng = _row_get(matched_checkpoint, "longitude")
-                        if cp_lat is None or cp_lng is None:
-                            gps_valid = False
-                            gps_reason = "Koordinat checkpoint belum diatur oleh admin."
-                        else:
-                            try:
-                                cp_lat_f = float(cp_lat)
-                                cp_lng_f = float(cp_lng)
-                            except (TypeError, ValueError):
-                                gps_valid = False
-                                gps_reason = "Koordinat checkpoint tidak valid."
-                            else:
-                                gps_distance_m = _distance_meters(lat_value, lng_value, cp_lat_f, cp_lng_f)
-                                cp_radius = int(
-                                    _row_get(
-                                        matched_checkpoint,
-                                        "radius_meters",
-                                        PATROL_DEFAULT_CHECKPOINT_RADIUS_METERS,
-                                    )
-                                    or PATROL_DEFAULT_CHECKPOINT_RADIUS_METERS
-                                )
-                                gps_valid = gps_distance_m <= cp_radius
-                                if not gps_valid:
-                                    gps_reason = "GPS di luar radius checkpoint."
-                    else:
-                        gps_valid = False
-                        gps_reason = "Checkpoint tidak dikenali untuk validasi GPS."
-
-        selfie_required = flags["require_selfie"]
-        selfie_path = None
-        selfie_sha256 = ""
-        # Selfie is audit evidence for patrol reports. Route setup can request it,
-        # but a missing selfie should not block checkpoint validation.
-        selfie_valid = True
-        if selfie_file and selfie_file.filename:
-            try:
-                selfie_sha256 = _upload_sha256(selfie_file)
-                selfie_path = _save_upload(selfie_file, "uploads/patrol", 10 * 1024 * 1024)
-            except ValueError as err:
-                return jsonify(ok=False, message=str(err)), 400
-
-        last_valid_scan = _patrol_last_valid_scan(tour_id)
-        interval_seconds = None
-        too_fast = False
-        impossible_jump = False
-        if last_valid_scan:
-            previous_ts = _parse_db_timestamp(_row_get(last_valid_scan, "timestamp"))
-            current_ts = _parse_db_timestamp(scan_ts)
-            if previous_ts and current_ts:
-                interval_seconds = int((current_ts - previous_ts).total_seconds())
-                too_fast = interval_seconds < flags["min_scan_interval_seconds"]
-                prev_lat = _row_get(last_valid_scan, "lat")
-                prev_lng = _row_get(last_valid_scan, "lng")
-                if interval_seconds > 0 and prev_lat is not None and prev_lng is not None and lat_value is not None and lng_value is not None:
-                    try:
-                        jump_meters = _distance_meters(float(prev_lat), float(prev_lng), lat_value, lng_value)
-                        impossible_jump = (jump_meters / max(interval_seconds, 1)) > PATROL_IMPOSSIBLE_JUMP_MPS
-                    except (TypeError, ValueError):
-                        impossible_jump = False
-
-        validation_status = PATROL_SCAN_VALID
-        validation_note = "Checkpoint tervalidasi."
-        failure_reason = ""
-        if not method_allowed:
-            validation_status = "wrong_scan_mode"
-            validation_note = (
-                "Mode scan tidak sesuai route. Gunakan Barcode."
-                if scan_mode == PATROL_SCAN_MODE_QR
-                else "Mode scan tidak sesuai route. Gunakan NFC."
-            )
-            failure_reason = "wrong_scan_mode"
-        elif not matched_checkpoint:
-            validation_status = "checkpoint_not_found"
-            validation_note = "Marker checkpoint tidak dikenal."
-            failure_reason = "checkpoint_not_found"
-        elif not is_expected_sequence:
-            validation_status = "wrong_sequence"
-            validation_note = (
-                f"Urutan checkpoint salah. Lanjutkan ke checkpoint #{expected_sequence}."
-                if expected_sequence
-                else "Urutan checkpoint salah."
-            )
-            failure_reason = "wrong_sequence"
-        elif already_scanned:
-            validation_status = "checkpoint_already_scanned"
-            validation_note = "Checkpoint ini sudah tervalidasi sebelumnya."
-            failure_reason = "checkpoint_already_scanned"
-        elif too_fast:
-            validation_status = "scan_too_fast"
-            validation_note = "Scan terlalu cepat dari checkpoint sebelumnya."
-            failure_reason = "scan_too_fast"
-        elif impossible_jump:
-            validation_status = "impossible_jump"
-            validation_note = "Perpindahan antar checkpoint tidak wajar."
-            failure_reason = "impossible_jump"
-        elif not gps_valid:
-            validation_status = "gps_invalid"
-            validation_note = gps_reason or "GPS tidak valid."
-            failure_reason = "gps_invalid"
-        elif not selfie_valid:
-            validation_status = "selfie_missing"
-            validation_note = "Selfie wajib pada mode keamanan saat ini."
-            failure_reason = "selfie_missing"
-
-        try:
-            scan_id = _insert_patrol_scan(
-                tour_id=tour_id,
-                route_id=int(_row_get(route, "id", 0) or 0),
-                employee_email=user.email,
-                checkpoint_id=checkpoint_id,
-                checkpoint_sequence=checkpoint_sequence,
-                expected_sequence=expected_sequence,
-                is_expected_sequence=is_expected_sequence,
-                method=method,
-                scan_payload=scan_payload,
-                timestamp_value=scan_ts,
-                lat=lat_value,
-                lng=lng_value,
-                gps_distance_m=gps_distance_m,
-                gps_valid=gps_valid,
-                gps_accuracy=accuracy_raw,
-                device_time=device_time_raw,
-                selfie_path=selfie_path,
-                selfie_sha256=selfie_sha256,
-                selfie_required=selfie_required,
-                selfie_valid=selfie_valid,
-                interval_seconds=interval_seconds,
-                validation_status=validation_status,
-                validation_note=validation_note,
-                client_request_id=client_request_id,
-            )
-        except sqlite3.IntegrityError:
-            return jsonify(ok=False, message="Checkpoint sudah diproses."), 409
-
-        if failure_reason:
-            fatal_failure = failure_reason in PATROL_FATAL_SCAN_FAILURES
-            if fatal_failure:
-                _update_patrol_tour_state(
-                    tour_id,
-                    status=PATROL_STATUS_INVALID,
-                    ended_at=scan_ts,
-                    append_reason=failure_reason,
-                )
-            _log_audit_event(
-                entity_type="patrol_tour",
-                entity_id=tour_id,
-                action="PATROL_INVALID" if fatal_failure else "PATROL_SCAN_REJECTED",
-                actor=user,
-                summary="Guard tour tidak valid." if fatal_failure else "Scan checkpoint ditolak.",
-                details={
-                    "scan_id": scan_id,
-                    "tour_id": tour_id,
-                    "route_id": int(_row_get(route, "id", 0) or 0),
-                    "client_id": tour_client_id,
-                    "site_id": _row_get(tour, "site_id"),
-                    "reason": failure_reason,
-                    "checkpoint_id": checkpoint_id,
-                    "checkpoint_sequence": checkpoint_sequence,
-                    "expected_sequence": expected_sequence,
-                    "method": method,
-                    "fatal": fatal_failure,
-                    "client_request_id": client_request_id,
-                    "gps_accuracy": accuracy_raw,
-                    "device_time": device_time_raw,
-                    "selfie_sha256": selfie_sha256,
-                },
-            )
-            return jsonify(
-                ok=False,
-                message=validation_note,
-                data=_patrol_status_payload(user),
-            ), 400
-
-        done_sequences_after = set(done_sequences)
-        if checkpoint_sequence and checkpoint_sequence > 0:
-            done_sequences_after.add(checkpoint_sequence)
-        completed_count = len(done_sequences_after)
-        _log_audit_event(
-            entity_type="patrol_scan",
-            entity_id=scan_id,
-            action="PATROL_SCAN_VALID",
-            actor=user,
-            summary="Checkpoint guard tour tervalidasi.",
-            details={
-                "tour_id": tour_id,
-                "route_id": int(_row_get(route, "id", 0) or 0),
-                "client_id": tour_client_id,
-                "site_id": _row_get(tour, "site_id"),
-                "checkpoint_id": checkpoint_id,
-                "checkpoint_sequence": checkpoint_sequence,
-                "expected_sequence": expected_sequence,
-                "method": method,
-                "client_request_id": client_request_id,
-                "gps_distance_m": gps_distance_m,
-                "gps_accuracy": accuracy_raw,
-                "gps_valid": gps_valid,
-                "device_time": device_time_raw,
-                "selfie_required": selfie_required,
-                "selfie_valid": selfie_valid,
-                "selfie_sha256": selfie_sha256,
-            },
-        )
-        if completed_count >= len(checkpoints):
-            _update_patrol_tour_state(
-                tour_id,
-                status=PATROL_STATUS_COMPLETED,
-                completed_checkpoints=len(checkpoints),
-                ended_at=scan_ts,
-            )
-            _log_audit_event(
-                entity_type="patrol_tour",
-                entity_id=tour_id,
-                action="PATROL_COMPLETED",
-                actor=user,
-                summary="Guard tour selesai.",
-                details={
-                    "route_id": _row_get(route, "id"),
-                    "client_id": tour_client_id,
-                    "site_id": _row_get(tour, "site_id"),
-                    "checkpoints": len(checkpoints),
-                    "last_scan_id": scan_id,
-                },
-            )
-            return jsonify(
-                ok=True,
-                message="Semua checkpoint selesai. Guard tour completed.",
-                data=_patrol_status_payload(user),
-            ), 200
-
-        _update_patrol_tour_state(
-            tour_id,
-            status=PATROL_STATUS_ONGOING,
-            completed_checkpoints=completed_count,
-        )
-        return jsonify(
-            ok=True,
-            message=f"Checkpoint tervalidasi ({completed_count}/{len(checkpoints)}).",
-            data=_patrol_status_payload(user),
-        ), 200
+        body = {"ok": ok, "message": message}
+        if payload is not None:
+            body["data"] = payload
+        return jsonify(body), status_code
 
     @app.route("/api/leave/create", methods=["POST"])
     @app.route("/api/leave/request", methods=["POST"])
@@ -22075,11 +21738,24 @@ def _require_tenant_console_access(
     return tenant_id, None
 
 
-def _validate_upload(file_obj, max_size: int) -> None:
+def _validate_upload(file_obj, max_size: int, *, allow_evidence: bool = False) -> None:
     if not file_obj or not file_obj.filename:
         raise ValueError("File wajib diunggah.")
     mime = (file_obj.mimetype or "").lower()
-    if not mime.startswith("image/"):
+    ext = os.path.splitext(file_obj.filename or "")[1].lower()
+    if allow_evidence:
+        evidence_valid = (
+            mime.startswith("image/")
+            or mime.startswith("video/")
+            or mime == "application/pdf"
+            or (
+                mime in {"", "application/octet-stream"}
+                and ext in {".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v", ".pdf"}
+            )
+        )
+        if not evidence_valid:
+            raise ValueError("File evidence harus berupa gambar, video, atau PDF.")
+    elif not mime.startswith("image/"):
         raise ValueError("File harus berupa gambar.")
     try:
         file_obj.stream.seek(0, os.SEEK_END)
@@ -22135,8 +21811,8 @@ def _upload_sha256(file_obj) -> str:
         return ""
 
 
-def _save_upload(file_obj, subdir: str, max_size: int) -> str:
-    _validate_upload(file_obj, max_size)
+def _save_upload(file_obj, subdir: str, max_size: int, *, allow_evidence: bool = False) -> str:
+    _validate_upload(file_obj, max_size, allow_evidence=allow_evidence)
     safe_name = secure_filename(file_obj.filename) or "upload.jpg"
     ts = datetime.now().strftime("%Y%m%d%H%M%S%f")
     filename = f"{ts}_{safe_name}"
@@ -45682,11 +45358,11 @@ def _employee_capability_effective_for_context(
         "attendance.break_time": bool(attendance_policy.get("break_type") not in {None, "", "none"}),
         "patrol.guard_tour": bool(
             int(attendance_policy.get("guard_tour_enabled", 0) or 0)
-            and _client_feature_enabled(actor, ADDON_PATROL, client_id)
+            and _employee_vertical_addon_enabled(actor, ADDON_PATROL, client_id)
         ),
         "patrol.ops": bool(
             int(attendance_policy.get("patrol_ops_enabled", 0) or 0)
-            and _client_feature_enabled(actor, ADDON_PATROL_OPS, client_id)
+            and _employee_vertical_addon_enabled(actor, ADDON_PATROL_OPS, client_id)
         ),
         "leave.request": bool(int(leave_policy.get("enable_leave_request", 1) or 0)),
         "leave.annual": bool(int(leave_policy.get("annual_enabled", 1) or 0)),
@@ -59359,6 +59035,9 @@ def _init_db() -> None:
                 require_selfie INTEGER DEFAULT 0,
                 require_gps INTEGER DEFAULT 0,
                 min_scan_interval_seconds INTEGER DEFAULT 45,
+                rounds_per_shift INTEGER DEFAULT 1,
+                round_interval_minutes INTEGER DEFAULT 0,
+                sla_window_minutes INTEGER DEFAULT 0,
                 is_active INTEGER DEFAULT 1,
                 created_at TEXT,
                 updated_at TEXT,
@@ -59416,6 +59095,9 @@ def _init_db() -> None:
                 require_gps INTEGER DEFAULT 0,
                 min_scan_interval_seconds INTEGER DEFAULT 45,
                 invalid_reasons_json TEXT,
+                round_no INTEGER DEFAULT 1,
+                due_at TEXT,
+                missed_alerted_at TEXT,
                 created_at TEXT NOT NULL,
                 updated_at TEXT,
                 FOREIGN KEY (route_id) REFERENCES patrol_routes(id) ON DELETE RESTRICT,
@@ -59456,6 +59138,10 @@ def _init_db() -> None:
                 client_request_id TEXT,
                 validation_status TEXT NOT NULL,
                 validation_note TEXT,
+                note TEXT,
+                checklist_json TEXT,
+                is_mock_location INTEGER DEFAULT 0,
+                offline_captured INTEGER DEFAULT 0,
                 created_at TEXT NOT NULL,
                 FOREIGN KEY (tour_id) REFERENCES patrol_tours(id) ON DELETE CASCADE,
                 FOREIGN KEY (route_id) REFERENCES patrol_routes(id) ON DELETE CASCADE,
@@ -60140,6 +59826,9 @@ def _init_db() -> None:
                 "min_scan_interval_seconds",
                 "min_scan_interval_seconds INTEGER DEFAULT 45",
             )
+            _ensure_column(conn, "patrol_routes", "rounds_per_shift", "rounds_per_shift INTEGER DEFAULT 1")
+            _ensure_column(conn, "patrol_routes", "round_interval_minutes", "round_interval_minutes INTEGER DEFAULT 0")
+            _ensure_column(conn, "patrol_routes", "sla_window_minutes", "sla_window_minutes INTEGER DEFAULT 0")
             _ensure_column(conn, "patrol_routes", "is_active", "is_active INTEGER DEFAULT 1")
             _ensure_column(conn, "patrol_routes", "created_at", "created_at TEXT")
             _ensure_column(conn, "patrol_routes", "updated_at", "updated_at TEXT")
@@ -60223,6 +59912,9 @@ def _init_db() -> None:
                 "min_scan_interval_seconds INTEGER DEFAULT 45",
             )
             _ensure_column(conn, "patrol_tours", "invalid_reasons_json", "invalid_reasons_json TEXT")
+            _ensure_column(conn, "patrol_tours", "round_no", "round_no INTEGER DEFAULT 1")
+            _ensure_column(conn, "patrol_tours", "due_at", "due_at TEXT")
+            _ensure_column(conn, "patrol_tours", "missed_alerted_at", "missed_alerted_at TEXT")
             _ensure_column(conn, "patrol_tours", "created_at", "created_at TEXT")
             _ensure_column(conn, "patrol_tours", "updated_at", "updated_at TEXT")
             conn.execute(
@@ -60295,6 +59987,11 @@ def _init_db() -> None:
                 )
             except sqlite3.IntegrityError:
                 pass
+        if _table_exists(conn, "patrol_scans"):
+            _ensure_column(conn, "patrol_scans", "note", "note TEXT")
+            _ensure_column(conn, "patrol_scans", "checklist_json", "checklist_json TEXT")
+            _ensure_column(conn, "patrol_scans", "is_mock_location", "is_mock_location INTEGER DEFAULT 0")
+            _ensure_column(conn, "patrol_scans", "offline_captured", "offline_captured INTEGER DEFAULT 0")
         if _table_exists(conn, "patrol_operational_events"):
             _ensure_column(conn, "patrol_operational_events", "client_id", "client_id INTEGER")
             _ensure_column(conn, "patrol_operational_events", "site_id", "site_id INTEGER")
@@ -63684,29 +63381,51 @@ def _employee_legacy_vertical_access(
     }
 
 
+def _employee_capability_decision_is_authoritative(shadow: dict | None, key: str) -> bool:
+    if not isinstance(shadow, dict):
+        return False
+    if shadow.get("cutover_active"):
+        return True
+    decision = (shadow.get("capabilities") or {}).get(key)
+    return bool(
+        isinstance(decision, dict)
+        and decision.get("setting_id") is not None
+        and not decision.get("setting_source_type")
+    )
+
+
 def _employee_v2_vertical_access(user: User | None, **context) -> dict[str, object]:
     """Use the same effective facilities for navigation and direct-entry guards."""
     legacy = _employee_legacy_vertical_access(user, **context)
-    if not user or not _employee_capability_cutover_active(_resolve_tenant_id_for_user(user)):
+    if not user:
         return legacy
     employee = _employee_for_user(user, only_active=False)
     assignment = _get_active_assignment(user.id)
     site, client = _employee_site_client_context(user, employee, assignment)
+    tenant_id = _resolve_tenant_id_for_user(user)
     shadow = _employee_capability_shadow_for_user(
-        user, tenant_id=_resolve_tenant_id_for_user(user),
+        user,
+        tenant_id=tenant_id,
         client_id=context.get("client_id") or int(_row_get(client, "id") or 0) or None,
         site_id=context.get("site_id") or int(_row_get(site, "id") or 0) or None,
         employee_id=int(_row_get(employee, "id") or 0) or None,
-        date_key=_today_key(), attendance_policy=legacy.get("policy"),
+        date_key=_today_key(),
+        attendance_policy=legacy.get("policy"),
         vertical_access=legacy,
     )
-    if not shadow.get("cutover_active"):
+    guard_authoritative = _employee_capability_decision_is_authoritative(shadow, "patrol.guard_tour")
+    ops_authoritative = _employee_capability_decision_is_authoritative(shadow, "patrol.ops")
+    if not (guard_authoritative or ops_authoritative):
         return legacy
+    legacy_source = legacy.get("source")
+    caps = shadow.get("capabilities") or {}
     return {
         **legacy,
-        "guard_tour": bool(shadow["capabilities"]["patrol.guard_tour"]["enabled"]),
-        "patrol_ops": bool(shadow["capabilities"]["patrol.ops"]["enabled"]),
+        "guard_tour": bool((caps.get("patrol.guard_tour") or {}).get("enabled")) if guard_authoritative else bool(legacy.get("guard_tour")),
+        "patrol_ops": bool((caps.get("patrol.ops") or {}).get("enabled")) if ops_authoritative else bool(legacy.get("patrol_ops")),
         "source": "employee_capability",
+        "guard_tour_source": "employee_capability" if guard_authoritative else legacy_source,
+        "patrol_ops_source": "employee_capability" if ops_authoritative else legacy_source,
     }
 
 
@@ -64296,14 +64015,15 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
         attendance_policy=attendance_policy,
         vertical_access=vertical_access,
     )
-    if capability_shadow.get("cutover_active"):
+    guard_authoritative = _employee_capability_decision_is_authoritative(capability_shadow, "patrol.guard_tour")
+    ops_authoritative = _employee_capability_decision_is_authoritative(capability_shadow, "patrol.ops")
+    if guard_authoritative or ops_authoritative:
         vertical_access = dict(vertical_access)
-        vertical_access["guard_tour"] = bool(
-            capability_shadow["capabilities"]["patrol.guard_tour"]["enabled"]
-        )
-        vertical_access["patrol_ops"] = bool(
-            capability_shadow["capabilities"]["patrol.ops"]["enabled"]
-        )
+        caps = capability_shadow.get("capabilities") or {}
+        if guard_authoritative:
+            vertical_access["guard_tour"] = bool((caps.get("patrol.guard_tour") or {}).get("enabled"))
+        if ops_authoritative:
+            vertical_access["patrol_ops"] = bool((caps.get("patrol.ops") or {}).get("enabled"))
         vertical_access["source"] = "employee_capability"
 
     capabilities = {
@@ -64350,7 +64070,6 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
         limit=100,
     ) if capabilities["patrol_ops"] and needs_ops_today else []
     today_ops_summary = _patrol_ops_summary(today_ops_rows)
-    today_ops_summary["photo_count"] = _employee_dashboard_v2_photo_count(today_ops_rows)
     month_start = today[:7] + "-01"
     month_ops_summary = _patrol_ops_summary_from_db(
         site_id=site_id,
@@ -65167,10 +64886,14 @@ def _require_client_addon(
         return _json_forbidden()
     if user.role in EMPLOYEE_ROLES and feature in {ADDON_PATROL, ADDON_PATROL_OPS}:
         access = _employee_v2_vertical_access(user, client_id=client_id)
-        if access.get("source") == "employee_capability":
+        key = "guard_tour" if feature == ADDON_PATROL else "patrol_ops"
+        source_key = f"{key}_source"
+        cap_owned = access.get(source_key) == "employee_capability" or (
+            source_key not in access and access.get("source") == "employee_capability"
+        )
+        if cap_owned:
             if not _employee_vertical_addon_enabled(user, feature, client_id):
                 return _addon_required_response(feature_label)
-            key = "guard_tour" if feature == ADDON_PATROL else "patrol_ops"
             if not access[key]:
                 return jsonify(
                     ok=False, code="CAPABILITY_DISABLED",
@@ -86281,21 +86004,25 @@ def _patrol_security_flags(route: dict | sqlite3.Row | None) -> dict:
         PATROL_SCAN_MODE_QR,
     )
     require_selfie = int(_row_get(route, "require_selfie", 0) or 0) == 1
-    if scan_mode == PATROL_SCAN_MODE_QR:
-        require_selfie = True
     require_gps = int(_row_get(route, "require_gps", 0) or 0) == 1
+    raw_interval = _row_get(route, "min_scan_interval_seconds")
     min_interval = int(
-        _row_get(route, "min_scan_interval_seconds", PATROL_MIN_SCAN_INTERVAL_SECONDS)
-        or PATROL_MIN_SCAN_INTERVAL_SECONDS
+        raw_interval if raw_interval is not None and raw_interval != "" else PATROL_MIN_SCAN_INTERVAL_SECONDS
     )
     if min_interval < 0:
         min_interval = 0
+    rounds_per_shift = max(1, min(24, int(_row_get(route, "rounds_per_shift", 1) or 1)))
+    round_interval_minutes = max(0, min(720, int(_row_get(route, "round_interval_minutes", 0) or 0)))
+    sla_window_minutes = max(0, min(720, int(_row_get(route, "sla_window_minutes", 0) or 0)))
     return {
         "scan_mode": scan_mode,
         "strict_mode": strict_mode,
         "require_selfie": require_selfie,
         "require_gps": require_gps,
         "min_scan_interval_seconds": min_interval,
+        "rounds_per_shift": rounds_per_shift,
+        "round_interval_minutes": round_interval_minutes,
+        "sla_window_minutes": sla_window_minutes,
     }
 
 
@@ -86317,18 +86044,14 @@ def _patrol_effective_flags(
     require_selfie = int(
         _row_get(tour, "require_selfie", 1 if route_flags["require_selfie"] else 0) or 0
     ) == 1
-    if scan_mode == PATROL_SCAN_MODE_QR:
-        require_selfie = True
     require_gps = int(
         _row_get(tour, "require_gps", 1 if route_flags["require_gps"] else 0) or 0
     ) == 1
+    raw_tour_interval = _row_get(tour, "min_scan_interval_seconds")
     min_interval = int(
-        _row_get(
-            tour,
-            "min_scan_interval_seconds",
-            route_flags["min_scan_interval_seconds"],
-        )
-        or route_flags["min_scan_interval_seconds"]
+        raw_tour_interval
+        if raw_tour_interval is not None and raw_tour_interval != ""
+        else route_flags["min_scan_interval_seconds"]
     )
     if min_interval < 0:
         min_interval = 0
@@ -86338,6 +86061,9 @@ def _patrol_effective_flags(
         "require_selfie": require_selfie,
         "require_gps": require_gps,
         "min_scan_interval_seconds": min_interval,
+        "rounds_per_shift": route_flags["rounds_per_shift"],
+        "round_interval_minutes": route_flags["round_interval_minutes"],
+        "sla_window_minutes": route_flags["sla_window_minutes"],
     }
 
 
@@ -87426,10 +87152,22 @@ def _patrol_ops_summary_from_db(
                     THEN (julianday(resolved_at) - julianday(created_at)) * 1440.0
                 END) AS average_resolution_minutes,
                 SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open,
+                SUM(CASE WHEN status = 'acknowledged' THEN 1 ELSE 0 END) AS acknowledged,
                 SUM(CASE WHEN status = 'reviewed' THEN 1 ELSE 0 END) AS reviewed,
+                SUM(CASE WHEN status IN ('acknowledged', 'reviewed') THEN 1 ELSE 0 END) AS in_progress,
                 SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) AS resolved,
                 SUM(CASE WHEN category = 'gate' THEN 1 ELSE 0 END) AS gate,
-                SUM(CASE WHEN category = 'incident' THEN 1 ELSE 0 END) AS incident
+                SUM(CASE WHEN category = 'gate' AND lower(COALESCE(direction, '')) = 'in' THEN 1 ELSE 0 END) AS gate_in,
+                SUM(CASE WHEN category = 'gate' AND lower(COALESCE(direction, '')) = 'out' THEN 1 ELSE 0 END) AS gate_out,
+                SUM(CASE WHEN category = 'gate' AND (COALESCE(photo_path, '') != '' OR (lat IS NOT NULL AND lng IS NOT NULL)) THEN 1 ELSE 0 END) AS gate_verified,
+                SUM(CASE WHEN category = 'incident' THEN 1 ELSE 0 END) AS incident,
+                SUM(CASE WHEN category = 'incident' AND status IN ('acknowledged', 'reviewed') THEN 1 ELSE 0 END) AS incident_progress,
+                SUM(CASE WHEN COALESCE(photo_path, '') != '' AND (lower(photo_path) GLOB '*.mp4' OR lower(photo_path) GLOB '*.mov' OR lower(photo_path) GLOB '*.webm' OR lower(photo_path) GLOB '*.mkv' OR lower(photo_path) GLOB '*.avi' OR lower(photo_path) GLOB '*.m4v') THEN 1 ELSE 0 END) AS video_count,
+                SUM(CASE WHEN COALESCE(photo_path, '') != '' AND (lower(photo_path) GLOB '*.pdf' OR lower(photo_path) GLOB '*.doc' OR lower(photo_path) GLOB '*.docx' OR lower(photo_path) GLOB '*.xls' OR lower(photo_path) GLOB '*.xlsx' OR lower(photo_path) GLOB '*.csv' OR lower(photo_path) GLOB '*.txt') THEN 1 ELSE 0 END) AS document_count,
+                SUM(CASE WHEN COALESCE(photo_path, '') != '' AND NOT (
+                    lower(photo_path) GLOB '*.mp4' OR lower(photo_path) GLOB '*.mov' OR lower(photo_path) GLOB '*.webm' OR lower(photo_path) GLOB '*.mkv' OR lower(photo_path) GLOB '*.avi' OR lower(photo_path) GLOB '*.m4v'
+                    OR lower(photo_path) GLOB '*.pdf' OR lower(photo_path) GLOB '*.doc' OR lower(photo_path) GLOB '*.docx' OR lower(photo_path) GLOB '*.xls' OR lower(photo_path) GLOB '*.xlsx' OR lower(photo_path) GLOB '*.csv' OR lower(photo_path) GLOB '*.txt'
+                ) THEN 1 ELSE 0 END) AS photo_count
             FROM patrol_operational_events e
             {where_sql}
             """,
@@ -87524,10 +87262,19 @@ def _patrol_ops_summary_from_db(
             "average_response_minutes": round(float(_row_get(total_row, "average_response_minutes", 0) or 0), 2),
             "average_resolution_minutes": round(float(_row_get(total_row, "average_resolution_minutes", 0) or 0), 2),
             "open": int(_row_get(total_row, "open", 0) or 0),
+            "acknowledged": int(_row_get(total_row, "acknowledged", 0) or 0),
             "reviewed": int(_row_get(total_row, "reviewed", 0) or 0),
+            "in_progress": int(_row_get(total_row, "in_progress", 0) or 0),
             "resolved": int(_row_get(total_row, "resolved", 0) or 0),
             "gate": int(_row_get(total_row, "gate", 0) or 0),
+            "gate_in": int(_row_get(total_row, "gate_in", 0) or 0),
+            "gate_out": int(_row_get(total_row, "gate_out", 0) or 0),
+            "gate_verified": int(_row_get(total_row, "gate_verified", 0) or 0),
             "incident": int(_row_get(total_row, "incident", 0) or 0),
+            "incident_progress": int(_row_get(total_row, "incident_progress", 0) or 0),
+            "photo_count": int(_row_get(total_row, "photo_count", 0) or 0),
+            "video_count": int(_row_get(total_row, "video_count", 0) or 0),
+            "document_count": int(_row_get(total_row, "document_count", 0) or 0),
             "latest_critical_id": int(_row_get(latest_critical_row, "id") or 0) if latest_critical_row else 0,
             "unacknowledged_critical_count": int(_row_get(unacknowledged_critical_row, "total", 0) or 0),
             "category_counts": category_counts,
@@ -87878,13 +87625,44 @@ def _patrol_ops_summary(rows: list[dict]) -> dict:
         "average_response_minutes": round(sum(response_minutes) / len(response_minutes), 2) if response_minutes else 0,
         "average_resolution_minutes": round(sum(resolution_minutes) / len(resolution_minutes), 2) if resolution_minutes else 0,
         "open": len([row for row in rows if row.get("status") == "open"]),
+        "acknowledged": len([row for row in rows if row.get("status") == "acknowledged"]),
         "reviewed": len([row for row in rows if row.get("status") == "reviewed"]),
+        "in_progress": len([row for row in rows if row.get("status") in {"acknowledged", "reviewed"}]),
         "resolved": len([row for row in rows if row.get("status") == "resolved"]),
         "gate": len([row for row in rows if row.get("category") == "gate"]),
+        "gate_in": len([row for row in rows if row.get("category") == "gate" and str(row.get("direction") or "").lower() == "in"]),
+        "gate_out": len([row for row in rows if row.get("category") == "gate" and str(row.get("direction") or "").lower() == "out"]),
+        "gate_verified": len([row for row in rows if row.get("category") == "gate" and (_row_get(row, "photo_path") or (row.get("lat") is not None and row.get("lng") is not None))]),
         "incident": len([row for row in rows if row.get("category") == "incident"]),
+        "incident_progress": len([row for row in rows if row.get("category") == "incident" and row.get("status") in {"acknowledged", "reviewed"}]),
+        **_patrol_ops_media_counts(rows),
         "category_counts": category_counts,
         "performance": performance[:10],
         "daily": daily_rows[:14],
+    }
+
+
+def _patrol_ops_media_counts(rows: list[dict]) -> dict[str, int]:
+    video_exts = {".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v"}
+    doc_exts = {".pdf", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".txt"}
+    photo_count = 0
+    video_count = 0
+    document_count = 0
+    for row in rows:
+        path = str(_row_get(row, "photo_path") or "").strip().lower()
+        if not path:
+            continue
+        ext = os.path.splitext(path)[1]
+        if ext in video_exts:
+            video_count += 1
+        elif ext in doc_exts:
+            document_count += 1
+        else:
+            photo_count += 1
+    return {
+        "photo_count": photo_count,
+        "video_count": video_count,
+        "document_count": document_count,
     }
 
 
@@ -87905,6 +87683,39 @@ def _patrol_next_pending_sequence(checkpoints: list[dict], done_sequences: set[i
         if seq not in done_sequences:
             return seq
     return None
+
+
+def _patrol_tours_for_date(
+    employee_email: str,
+    date_value: str,
+    route_id: int | None = None,
+) -> list[dict]:
+    email = (employee_email or "").strip().lower()
+    if not email or not date_value:
+        return []
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "patrol_tours"):
+            return []
+        params: list = [email, date_value]
+        clause = ""
+        if route_id:
+            clause = " AND route_id = ?"
+            params.append(route_id)
+        cur = conn.execute(
+            f"""
+            SELECT *
+            FROM patrol_tours
+            WHERE lower(employee_email) = ?
+              AND date = ?
+              {clause}
+            ORDER BY id ASC
+            """,
+            tuple(params),
+        )
+        return [dict(row) for row in cur.fetchall()]
+    finally:
+        conn.close()
 
 
 def _patrol_latest_tour_for_today(
@@ -88042,6 +87853,103 @@ def _recent_patrol_tours(employee_email: str, limit: int = 6) -> list[dict]:
         conn.close()
 
 
+def _guard_tour_business_date(
+    user: User | None,
+    *,
+    site: dict | sqlite3.Row | None = None,
+    calendar_date: str | None = None,
+) -> str:
+    tz_name = _row_get(site, "timezone") if site else None
+    local_now = _attendance_local_now(tz_name)
+    cal_date = _normalize_date_input(calendar_date) or (
+        local_now.strftime("%Y-%m-%d") if tz_name else _today_key()
+    )
+    if not user:
+        return cal_date
+    open_date, snapshot = _attendance_open_business_date(
+        user.email,
+        calendar_date=cal_date,
+        event_time=local_now.strftime("%H:%M") if tz_name else None,
+    )
+    if snapshot:
+        return open_date
+    # Safety net for night-shift guards who checked in before midnight and have an
+    # open ongoing patrol tour from yesterday without a scheduled overnight roster flag.
+    if open_date == cal_date and not _attendance_action_exists(user.email, cal_date, "checkin"):
+        try:
+            prev_date = (datetime.strptime(cal_date, "%Y-%m-%d").date() - timedelta(days=1)).isoformat()
+        except ValueError:
+            prev_date = ""
+        if (
+            prev_date
+            and _attendance_action_exists(user.email, prev_date, "checkin")
+            and not _attendance_action_exists(user.email, prev_date, "checkout")
+        ):
+            prev_tour = _patrol_latest_tour_for_today(user.email, prev_date)
+            if prev_tour and (_row_get(prev_tour, "status") or "").lower() == PATROL_STATUS_ONGOING:
+                return prev_date
+    return cal_date
+
+
+def _guard_tour_resolve_scan_timestamp(
+    device_time_raw: str | None,
+    now_ts: str,
+    *,
+    allow_offline: bool = False,
+    tour_started_at: str | None = None,
+    site_timezone: str | None = None,
+) -> tuple[str | None, str | None]:
+    raw = str(device_time_raw or "").strip()
+    if not allow_offline or not raw:
+        return now_ts, None
+    now_dt = _parse_db_timestamp(now_ts) or datetime.now()
+    parsed = None
+    iso_candidate = raw[:-1] + "+00:00" if raw.endswith("Z") else raw
+    try:
+        parsed = datetime.fromisoformat(iso_candidate)
+    except ValueError:
+        parsed = _parse_db_timestamp(raw)
+    if parsed is None:
+        return None, "Format waktu perangkat scan tidak valid."
+    if parsed.tzinfo is not None:
+        target_tz = _attendance_local_now(site_timezone).tzinfo
+        parsed = parsed.astimezone(target_tz).replace(tzinfo=None)
+    skew_seconds = (parsed - now_dt).total_seconds()
+    if skew_seconds > 300:
+        return None, "Waktu perangkat melebihi batas toleransi server (+5 menit)."
+    age_seconds = (now_dt - parsed).total_seconds()
+    if age_seconds > 86400:
+        return None, "Waktu scan offline melebihi batas sinkronisasi 24 jam."
+    start_dt = _parse_db_timestamp(tour_started_at)
+    if start_dt and (start_dt - parsed).total_seconds() > 120:
+        return None, "Waktu scan mendahului waktu mulai Guard Tour."
+    return parsed.strftime("%Y-%m-%d %H:%M:%S"), None
+
+
+def _save_mobile_base64_selfie(selfie_base64: str, *, subdir: str = "uploads/patrol") -> tuple[str, str]:
+    import base64
+    from io import BytesIO
+    from PIL import Image
+
+    raw_b64 = str(selfie_base64 or "").split(",", 1)[-1].strip()
+    img_bytes = base64.b64decode(raw_b64, validate=True)
+    if not img_bytes or len(img_bytes) > 2 * 1024 * 1024:
+        raise ValueError("Selfie tidak valid atau melebihi 2 MB.")
+    with Image.open(BytesIO(img_bytes)) as image:
+        image.verify()
+    sha256_hex = hashlib.sha256(img_bytes).hexdigest()
+    normalized_subdir = str(subdir or "uploads/patrol").strip().replace("\\", "/").strip("/")
+    if normalized_subdir == "uploads" or normalized_subdir.startswith("uploads/"):
+        folder = os.path.join(_upload_storage_root(), normalized_subdir[8:].strip("/"))
+    else:
+        folder = os.path.join(_static_root(), normalized_subdir)
+    os.makedirs(folder, exist_ok=True)
+    filename = f"mobile_patrol_{uuid.uuid4().hex[:12]}.jpg"
+    with open(os.path.join(folder, filename), "wb") as handle:
+        handle.write(img_bytes)
+    return f"{normalized_subdir}/{filename}", sha256_hex
+
+
 def _create_patrol_tour(
     *,
     route: dict,
@@ -88049,9 +87957,20 @@ def _create_patrol_tour(
     employee: dict | None,
     user: User,
     total_checkpoints: int,
+    business_date: str | None = None,
+    started_at: str | None = None,
+    round_no: int = 1,
 ) -> dict:
     now_ts = _now_ts()
+    date_value = business_date or _today_key()
+    start_ts = started_at or now_ts
     flags = _patrol_security_flags(route)
+    sla_minutes = int(flags.get("sla_window_minutes") or 0)
+    due_at = None
+    if sla_minutes > 0:
+        start_dt = _parse_db_timestamp(start_ts) or _parse_db_timestamp(now_ts) or datetime.now()
+        due_at = (start_dt + timedelta(minutes=sla_minutes)).strftime("%Y-%m-%d %H:%M:%S")
+    round_num = max(1, int(round_no or 1))
     conn = _db_connect()
     try:
         cur = conn.execute(
@@ -88061,8 +87980,8 @@ def _create_patrol_tour(
                 site_id, client_id, shift_id, date, started_at, ended_at, status,
                 total_checkpoints, completed_checkpoints,
                 scan_mode, strict_mode, require_selfie, require_gps, min_scan_interval_seconds,
-                invalid_reasons_json, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                invalid_reasons_json, round_no, due_at, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 _row_get(route, "id"),
@@ -88072,9 +87991,9 @@ def _create_patrol_tour(
                 user.email,
                 _row_get(assignment, "site_id"),
                 _row_get(route, "client_id"),
-                _canonical_employee_shift_id(user.id),
-                _today_key(),
-                now_ts,
+                _canonical_employee_shift_id(user.id, date_value),
+                date_value,
+                start_ts,
                 None,
                 PATROL_STATUS_ONGOING,
                 total_checkpoints,
@@ -88085,6 +88004,8 @@ def _create_patrol_tour(
                 1 if flags["require_gps"] else 0,
                 flags["min_scan_interval_seconds"],
                 None,
+                round_num,
+                due_at,
                 now_ts,
                 now_ts,
             ),
@@ -88257,12 +88178,18 @@ def _insert_patrol_scan(
     interval_seconds: int | None = None,
     validation_status: str = PATROL_SCAN_VALID,
     validation_note: str | None = None,
+    note: str = "",
+    checklist: list[str] | None = None,
+    is_mock_location: bool = False,
+    offline_captured: bool = False,
     client_request_id: str = "",
 ) -> int:
     client_request_id = _normalize_patrol_ops_client_request_id(client_request_id)
     gps_accuracy = str(gps_accuracy or "").strip()[:40]
     device_time = str(device_time or "").strip()[:80]
     selfie_sha256 = str(selfie_sha256 or "").strip()[:128]
+    note_clean = str(note or "").strip()[:500]
+    checklist_json = json.dumps(checklist or [], ensure_ascii=True)
     conn = _db_connect()
     scan_id = 0
     try:
@@ -88278,8 +88205,8 @@ def _insert_patrol_scan(
                 gps_accuracy, device_time,
                 selfie_path, selfie_sha256, selfie_required, selfie_valid,
                 interval_seconds, client_request_id, validation_status, validation_note,
-                created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                note, checklist_json, is_mock_location, offline_captured, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 tour_id,
@@ -88306,6 +88233,10 @@ def _insert_patrol_scan(
                 client_request_id,
                 validation_status,
                 validation_note,
+                note_clean,
+                checklist_json,
+                1 if is_mock_location else 0,
+                1 if offline_captured else 0,
                 _now_ts(),
             ),
         )
@@ -88359,19 +88290,276 @@ def _insert_patrol_log_from_scan(
         conn.close()
 
 
+def _patrol_supervisor_target_user_ids(site_id: int | None, client_id: int | None = None) -> list[int]:
+    target_site_id = int(site_id or 0)
+    target_client_id = int(client_id or 0)
+    targets: list[int] = []
+    for row in _list_users():
+        if str(row.get("is_active", 1)).strip().lower() in {"0", "false"}:
+            continue
+        uid = int(row.get("id") or 0)
+        if uid <= 0:
+            continue
+        role = (row.get("role") or "").strip().lower()
+        if role == "hr_superadmin":
+            targets.append(uid)
+            continue
+        if role in {"manager_operational", "supervisor", "admin_asistent"}:
+            user_site_id = int(row.get("site_id") or 0)
+            user_client_id = int(row.get("client_id") or 0)
+            sup_sites = _get_supervisor_site_ids(uid)
+            if not target_site_id:
+                targets.append(uid)
+            elif user_site_id == target_site_id or target_site_id in sup_sites:
+                targets.append(uid)
+            elif not user_site_id and not sup_sites:
+                if not target_client_id or not user_client_id or user_client_id == target_client_id:
+                    targets.append(uid)
+    return sorted(set(targets))
+
+
+def _notify_guard_tour_missed_alert(
+    tour_row: dict | sqlite3.Row | None,
+    *,
+    reason: str = "missed_checkpoints",
+    actor: User | None = None,
+) -> bool:
+    if not tour_row:
+        return False
+    tour_id = int(_row_get(tour_row, "id") or 0)
+    if tour_id <= 0:
+        return False
+    total_cp = int(_row_get(tour_row, "total_checkpoints") or 0)
+    done_cp = int(_row_get(tour_row, "completed_checkpoints") or 0)
+    missed_cp = max(0, total_cp - done_cp)
+    if missed_cp <= 0:
+        return False
+    now_ts = _now_ts()
+    conn = _db_connect()
+    claimed = False
+    try:
+        if not _table_exists(conn, "patrol_tours"):
+            return False
+        cur = conn.execute(
+            """
+            UPDATE patrol_tours
+            SET missed_alerted_at = ?, updated_at = ?
+            WHERE id = ?
+              AND (missed_alerted_at IS NULL OR missed_alerted_at = '')
+            """,
+            (now_ts, now_ts, tour_id),
+        )
+        claimed = cur.rowcount == 1
+        conn.commit()
+    finally:
+        conn.close()
+    if not claimed:
+        return False
+
+    site_id = int(_row_get(tour_row, "site_id") or 0)
+    client_id = int(_row_get(tour_row, "client_id") or 0)
+    site = _get_site_by_id(site_id) if site_id else None
+    site_name = (_row_get(site, "name") if site else "") or "site"
+    round_no = max(1, int(_row_get(tour_row, "round_no") or 1))
+    emp_email = (_row_get(tour_row, "employee_email") or "-").strip()
+    reason_label = {
+        "sla_window_expired": "melewati batas waktu SLA ronde",
+        "abandoned_shift_expired": "ronde ditinggalkan / melewati pergantian shift",
+        "checkout_before_tour_complete": "checkout sebelum semua checkpoint selesai",
+    }.get(reason, "checkpoint patroli terlewat")
+    title = "Guard Tour Missed Checkpoint"
+    message = (
+        f"{emp_email} (Ronde #{round_no}) di {site_name} melewatkan "
+        f"{missed_cp}/{total_cp} checkpoint ({reason_label})."
+    )
+    targets = _patrol_supervisor_target_user_ids(site_id or None, client_id or None)
+    for target_id in targets:
+        _send_notification(target_id, title, message, "warning")
+    emp_uid = int(_row_get(tour_row, "employee_user_id") or 0)
+    audit_actor = actor or (_current_user() if has_request_context() else None)
+    if not audit_actor:
+        emp_user_row = _get_user_by_id(emp_uid) if emp_uid > 0 else None
+        site_tenant_id = _row_get(site, "tenant_id") if site else None
+        user_tenant_id = _row_get(emp_user_row, "tenant_id") if emp_user_row else None
+        resolved_tenant = int(user_tenant_id or site_tenant_id or 0) or None
+        audit_actor = User(
+            id=emp_uid,
+            email=emp_email or "system@guard-tour.local",
+            role="employee",
+            client_id=client_id or None,
+            site_id=site_id or None,
+            tenant_id=resolved_tenant,
+        )
+    _log_audit_event(
+        entity_type="patrol_tour",
+        entity_id=tour_id,
+        action="PATROL_MISSED_CHECKPOINT_ALERT",
+        actor=audit_actor,
+        summary="Alert checkpoint guard tour terlewat dikirim ke supervisor.",
+        details={
+            "tour_id": tour_id,
+            "route_id": _row_get(tour_row, "route_id"),
+            "round_no": round_no,
+            "site_id": site_id or None,
+            "client_id": client_id or None,
+            "tenant_id": getattr(audit_actor, "tenant_id", None),
+            "employee_email": emp_email,
+            "completed_checkpoints": done_cp,
+            "total_checkpoints": total_cp,
+            "missed_checkpoints": missed_cp,
+            "reason": reason,
+            "target_count": len(targets),
+        },
+    )
+    return True
+
+
+def _sweep_overdue_and_missed_patrol_tours(
+    *,
+    employee_email: str | None = None,
+    site_id: int | None = None,
+    actor: User | None = None,
+) -> int:
+    now_ts = _now_ts()
+    now_dt = _parse_db_timestamp(now_ts) or datetime.now()
+    today_date = now_dt.date()
+    email_filter = (employee_email or "").strip().lower()
+    site_filter = int(site_id or 0)
+    pending_alerts: list[tuple[dict, str]] = []
+    closed_count = 0
+
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "patrol_tours"):
+            return 0
+        where = ["status = ?"]
+        params: list = [PATROL_STATUS_ONGOING]
+        if email_filter:
+            where.append("lower(employee_email) = ?")
+            params.append(email_filter)
+        if site_filter > 0:
+            where.append("site_id = ?")
+            params.append(site_filter)
+        ongoing_rows = [
+            dict(r)
+            for r in conn.execute(
+                f"SELECT * FROM patrol_tours WHERE {' AND '.join(where)} ORDER BY id ASC",
+                tuple(params),
+            ).fetchall()
+        ]
+
+        for row in ongoing_rows:
+            row_id = int(row.get("id") or 0)
+            row_email = (row.get("employee_email") or "").strip().lower()
+            tour_date = (row.get("date") or "").strip()
+            total_cp = int(row.get("total_checkpoints") or 0)
+            done_cp = int(row.get("completed_checkpoints") or 0)
+            due_dt = _parse_db_timestamp(row.get("due_at"))
+            close_reason = ""
+            if due_dt and now_dt > due_dt:
+                close_reason = "sla_window_expired"
+            elif row_email and tour_date:
+                if _attendance_action_exists(row_email, tour_date, "checkout"):
+                    close_reason = "checkout_before_tour_complete"
+                else:
+                    newer_checkin = conn.execute(
+                        """
+                        SELECT 1 FROM attendance
+                        WHERE lower(employee_email) = ?
+                          AND lower(action) = 'checkin'
+                          AND date > ?
+                        LIMIT 1
+                        """,
+                        (row_email, tour_date),
+                    ).fetchone()
+                    if newer_checkin:
+                        close_reason = "abandoned_shift_expired"
+                    else:
+                        try:
+                            tour_dt_date = datetime.strptime(tour_date, "%Y-%m-%d").date()
+                            if (today_date - tour_dt_date).days >= 2:
+                                close_reason = "abandoned_shift_expired"
+                        except ValueError:
+                            pass
+            if not close_reason:
+                continue
+
+            is_completed = total_cp > 0 and done_cp >= total_cp
+            if is_completed:
+                conn.execute(
+                    """
+                    UPDATE patrol_tours
+                    SET status = ?, ended_at = ?, updated_at = ?
+                    WHERE id = ? AND status = ?
+                    """,
+                    (PATROL_STATUS_COMPLETED, now_ts, now_ts, row_id, PATROL_STATUS_ONGOING),
+                )
+            else:
+                merged = _append_patrol_invalid_reason(row.get("invalid_reasons_json"), close_reason)
+                cur = conn.execute(
+                    """
+                    UPDATE patrol_tours
+                    SET status = ?, ended_at = ?, invalid_reasons_json = ?, updated_at = ?
+                    WHERE id = ? AND status = ?
+                    """,
+                    (PATROL_STATUS_INCOMPLETE, now_ts, merged, now_ts, row_id, PATROL_STATUS_ONGOING),
+                )
+                if cur.rowcount == 1:
+                    pending_alerts.append((row, close_reason))
+            closed_count += 1
+
+        alert_where = [
+            "status = ?",
+            "(missed_alerted_at IS NULL OR missed_alerted_at = '')",
+            "COALESCE(total_checkpoints, 0) > COALESCE(completed_checkpoints, 0)",
+        ]
+        alert_params: list = [PATROL_STATUS_INCOMPLETE]
+        if email_filter:
+            alert_where.append("lower(employee_email) = ?")
+            alert_params.append(email_filter)
+        if site_filter > 0:
+            alert_where.append("site_id = ?")
+            alert_params.append(site_filter)
+        unalerted_rows = [
+            dict(r)
+            for r in conn.execute(
+                f"SELECT * FROM patrol_tours WHERE {' AND '.join(alert_where)} ORDER BY id ASC LIMIT 50",
+                tuple(alert_params),
+            ).fetchall()
+        ]
+        conn.commit()
+    finally:
+        conn.close()
+
+    alerted_ids: set[int] = set()
+    for row, reason in pending_alerts:
+        rid = int(row.get("id") or 0)
+        _sync_patrol_session_from_tour(rid)
+        if _notify_guard_tour_missed_alert(row, reason=reason, actor=actor):
+            alerted_ids.add(rid)
+    for row in unalerted_rows:
+        rid = int(row.get("id") or 0)
+        if rid in alerted_ids:
+            continue
+        _notify_guard_tour_missed_alert(row, reason="missed_checkpoints", actor=actor)
+    return closed_count
+
+
 def _close_open_patrol_tours_on_checkout(employee_email: str, date_value: str) -> int:
     email = (employee_email or "").strip().lower()
     if not email:
         return 0
     now_ts = _now_ts()
     closed_count = 0
+    incomplete_rows: list[dict] = []
+    completed_ids: list[int] = []
     conn = _db_connect()
     try:
         if not _table_exists(conn, "patrol_tours"):
             return 0
         rows = conn.execute(
             """
-            SELECT id, total_checkpoints, completed_checkpoints
+            SELECT *
             FROM patrol_tours
             WHERE lower(employee_email) = ?
               AND date = ?
@@ -88379,9 +88567,10 @@ def _close_open_patrol_tours_on_checkout(employee_email: str, date_value: str) -
             """,
             (email, date_value, PATROL_STATUS_ONGOING),
         ).fetchall()
-        for row in rows:
-            total_cp = int(row["total_checkpoints"] or 0)
-            done_cp = int(row["completed_checkpoints"] or 0)
+        for raw_row in rows:
+            row = dict(raw_row)
+            total_cp = int(row.get("total_checkpoints") or 0)
+            done_cp = int(row.get("completed_checkpoints") or 0)
             is_completed = total_cp > 0 and done_cp >= total_cp
             if is_completed:
                 conn.execute(
@@ -88392,9 +88581,10 @@ def _close_open_patrol_tours_on_checkout(employee_email: str, date_value: str) -
                     """,
                     (PATROL_STATUS_COMPLETED, now_ts, now_ts, row["id"]),
                 )
+                completed_ids.append(int(row["id"]))
             else:
                 merged = _append_patrol_invalid_reason(
-                    None,
+                    row.get("invalid_reasons_json"),
                     "checkout_before_tour_complete",
                 )
                 conn.execute(
@@ -88405,18 +88595,30 @@ def _close_open_patrol_tours_on_checkout(employee_email: str, date_value: str) -
                     """,
                     (PATROL_STATUS_INCOMPLETE, now_ts, merged, now_ts, row["id"]),
                 )
+                incomplete_rows.append(row)
             closed_count += 1
-        return closed_count
-    finally:
         conn.commit()
+    finally:
         conn.close()
+    for tour_id in completed_ids:
+        _sync_patrol_session_from_tour(tour_id)
+    for row in incomplete_rows:
+        _sync_patrol_session_from_tour(int(row["id"]))
+        _notify_guard_tour_missed_alert(row, reason="checkout_before_tour_complete")
+    return closed_count
 
 
-def _patrol_status_payload(user: User, preferred_route_id: int | None = None) -> dict:
-    today = _today_key()
+def _patrol_status_payload(
+    user: User,
+    preferred_route_id: int | None = None,
+    *,
+    include_offline_manifest: bool = False,
+) -> dict:
+    _sweep_overdue_and_missed_patrol_tours(employee_email=user.email, actor=user)
     employee = _employee_for_user(user, only_active=False)
     assignment = _get_active_assignment(user.id)
     site = _get_site_by_id(_row_get(assignment, "site_id")) if assignment else None
+    today = _guard_tour_business_date(user, site=site)
     route_options = _patrol_routes_for_assignment(
         _row_get(assignment, "site_id"),
         _canonical_employee_shift_id(user.id, today),
@@ -88439,7 +88641,8 @@ def _patrol_status_payload(user: User, preferred_route_id: int | None = None) ->
     overflow_count = max(0, len(checkpoints_full) - PATROL_MAX_CHECKPOINTS)
     checkpoints = checkpoints_full[:PATROL_MAX_CHECKPOINTS]
 
-    tour = _patrol_latest_tour_for_today(user.email, today, _row_get(route, "id")) if route else None
+    route_tours = _patrol_tours_for_date(user.email, today, _row_get(route, "id")) if route else []
+    tour = route_tours[-1] if route_tours else None
     valid_scans = _patrol_valid_scans(int(_row_get(tour, "id", 0) or 0)) if tour else []
     done_sequences = _patrol_done_sequences(valid_scans)
     done_meta: dict[int, dict] = {}
@@ -88487,6 +88690,7 @@ def _patrol_status_payload(user: User, preferred_route_id: int | None = None) ->
             else _row_get(cp, "nfc_tag", "")
         )
         marker_value = (str(marker_token).strip() if marker_token is not None else "")
+        done_row = done_meta.get(sequence_no)
         cp_payload = {
             "id": int(_row_get(cp, "id", 0) or 0),
             "sequence_no": sequence_no,
@@ -88499,7 +88703,9 @@ def _patrol_status_payload(user: User, preferred_route_id: int | None = None) ->
             "marker_type": "barcode" if flags["scan_mode"] == PATROL_SCAN_MODE_QR else "nfc",
             "marker_value": marker_value,
             "marker_ready": bool(marker_value),
-            "scanned_at": _row_get(done_meta.get(sequence_no), "timestamp"),
+            "scanned_at": _row_get(done_row, "timestamp"),
+            "note": _row_get(done_row, "note") or "",
+            "checklist": _parse_patrol_ops_checklist(_row_get(done_row, "checklist_json")),
         }
         checkpoint_rows.append(cp_payload)
 
@@ -88509,6 +88715,40 @@ def _patrol_status_payload(user: User, preferred_route_id: int | None = None) ->
     elif checkin_exists and checkout_exists:
         tour_status = PATROL_STATUS_INCOMPLETE
 
+    rounds_target = int(flags.get("rounds_per_shift") or 1)
+    round_interval_minutes = int(flags.get("round_interval_minutes") or 0)
+    sla_window_minutes = int(flags.get("sla_window_minutes") or 0)
+    rounds_completed = len(
+        [item for item in route_tours if (_row_get(item, "status") or "").strip().lower() == PATROL_STATUS_COMPLETED]
+    )
+    cooldown_remaining_seconds = 0
+    if (
+        tour
+        and tour_status == PATROL_STATUS_COMPLETED
+        and len(route_tours) < rounds_target
+        and round_interval_minutes > 0
+    ):
+        ended_dt = _parse_db_timestamp(_row_get(tour, "ended_at"))
+        now_dt = _parse_db_timestamp(_now_ts()) or datetime.now()
+        if ended_dt:
+            elapsed = (now_dt - ended_dt).total_seconds()
+            cooldown_remaining_seconds = max(0, int((round_interval_minutes * 60) - elapsed))
+
+    can_start_next_round = bool(
+        (not tour)
+        or (
+            tour_status in {PATROL_STATUS_COMPLETED, PATROL_STATUS_INCOMPLETE}
+            and len(route_tours) < rounds_target
+            and cooldown_remaining_seconds <= 0
+        )
+    )
+    current_round_no = int(_row_get(tour, "round_no") or len(route_tours) or 1) if tour else 1
+    next_round_no = (
+        current_round_no
+        if (tour and tour_status == PATROL_STATUS_ONGOING)
+        else (len(route_tours) + 1 if len(route_tours) < rounds_target else rounds_target)
+    )
+
     can_start = bool(
         employee
         and assignment
@@ -88517,7 +88757,7 @@ def _patrol_status_payload(user: User, preferred_route_id: int | None = None) ->
         and overflow_count == 0
         and checkin_exists
         and not checkout_exists
-        and not tour
+        and can_start_next_round
     )
     can_scan = bool(
         tour
@@ -88556,23 +88796,53 @@ def _patrol_status_payload(user: User, preferred_route_id: int | None = None) ->
             "require_selfie": flags["require_selfie"],
             "require_gps": flags["require_gps"],
             "min_scan_interval_seconds": flags["min_scan_interval_seconds"],
+            "rounds_per_shift": rounds_target,
+            "round_interval_minutes": round_interval_minutes,
+            "sla_window_minutes": sla_window_minutes,
             "max_checkpoints": PATROL_MAX_CHECKPOINTS,
         }
     route_option_payload = []
     for item in route_options:
+        item_id = int(_row_get(item, "id", 0) or 0)
         flags_for_route = _patrol_security_flags(item)
-        route_option_payload.append({
-            "id": int(_row_get(item, "id", 0) or 0),
+        item_checkpoints = _patrol_checkpoints(item_id) if include_offline_manifest else []
+        option_row = {
+            "id": item_id,
             "name": _row_get(item, "name", "Guard Tour Route") or "Guard Tour Route",
             "description": _row_get(item, "description", "") or "",
             "scan_mode": flags_for_route["scan_mode"],
             "strict_mode": flags_for_route["strict_mode"],
             "require_selfie": flags_for_route["require_selfie"],
             "require_gps": flags_for_route["require_gps"],
-            "checkpoint_count": len(_client_patrol_checkpoint_rows(int(_row_get(item, "id", 0) or 0))),
+            "min_scan_interval_seconds": flags_for_route["min_scan_interval_seconds"],
+            "rounds_per_shift": flags_for_route["rounds_per_shift"],
+            "round_interval_minutes": flags_for_route["round_interval_minutes"],
+            "sla_window_minutes": flags_for_route["sla_window_minutes"],
+            "checkpoint_count": len(item_checkpoints) if include_offline_manifest else len(_client_patrol_checkpoint_rows(item_id)),
             "shift_id": _row_get(item, "shift_id"),
             "is_active": bool(_row_get(item, "is_active", 1)),
-        })
+        }
+        if include_offline_manifest:
+            marker_key = "qr_code" if flags_for_route["scan_mode"] == PATROL_SCAN_MODE_QR else "nfc_tag"
+            option_row["checkpoints"] = [
+                {
+                    "id": int(_row_get(cp, "id", 0) or 0),
+                    "sequence_no": int(_row_get(cp, "sequence_no", idx) or idx),
+                    "name": _row_get(cp, "name", f"Checkpoint {idx}") or f"Checkpoint {idx}",
+                    "marker_type": "barcode" if flags_for_route["scan_mode"] == PATROL_SCAN_MODE_QR else "nfc",
+                    "marker_value": str(_row_get(cp, marker_key, "") or "").strip(),
+                    "qr_code": str(_row_get(cp, "qr_code", "") or "").strip(),
+                    "nfc_tag": str(_row_get(cp, "nfc_tag", "") or "").strip(),
+                    "latitude": _row_get(cp, "latitude"),
+                    "longitude": _row_get(cp, "longitude"),
+                    "radius_meters": int(
+                        _row_get(cp, "radius_meters", PATROL_DEFAULT_CHECKPOINT_RADIUS_METERS)
+                        or PATROL_DEFAULT_CHECKPOINT_RADIUS_METERS
+                    ),
+                }
+                for idx, cp in enumerate(item_checkpoints[:PATROL_MAX_CHECKPOINTS], start=1)
+            ]
+        route_option_payload.append(option_row)
 
     recent_rows = _recent_patrol_tours(user.email, limit=5)
     history = [
@@ -88581,8 +88851,10 @@ def _patrol_status_payload(user: User, preferred_route_id: int | None = None) ->
             "route_id": _row_get(row, "route_id"),
             "date": _row_get(row, "date"),
             "status": (_row_get(row, "status", "") or "").lower(),
+            "round_no": max(1, int(_row_get(row, "round_no", 1) or 1)),
             "started_at": _row_get(row, "started_at"),
             "ended_at": _row_get(row, "ended_at"),
+            "due_at": _row_get(row, "due_at"),
             "completed_checkpoints": int(_row_get(row, "completed_checkpoints", 0) or 0),
             "total_checkpoints": int(_row_get(row, "total_checkpoints", 0) or 0),
         }
@@ -88600,8 +88872,10 @@ def _patrol_status_payload(user: User, preferred_route_id: int | None = None) ->
 
     return {
         "status": tour_status,
+        "business_date": today,
         "checkin_exists": checkin_exists,
         "checkout_exists": checkout_exists,
+        "site_id": _row_get(site, "id"),
         "site_name": _row_get(site, "name"),
         "assignment_id": _row_get(assignment, "id"),
         "route": route_payload,
@@ -88609,13 +88883,33 @@ def _patrol_status_payload(user: User, preferred_route_id: int | None = None) ->
         "tour": {
             "id": int(_row_get(tour, "id", 0) or 0) if tour else None,
             "status": tour_status,
+            "round_no": current_round_no if tour else 0,
             "started_at": _row_get(tour, "started_at") if tour else None,
             "ended_at": _row_get(tour, "ended_at") if tour else None,
+            "due_at": _row_get(tour, "due_at") if tour else None,
+            "missed_alerted_at": _row_get(tour, "missed_alerted_at") if tour else None,
             "invalid_reasons": invalid_reasons,
+        },
+        "rounds": {
+            "current": current_round_no,
+            "next_round": next_round_no,
+            "completed": rounds_completed,
+            "attempted": len(route_tours),
+            "target": rounds_target,
+            "remaining": max(0, rounds_target - len(route_tours)),
+            "interval_minutes": round_interval_minutes,
+            "cooldown_remaining_seconds": cooldown_remaining_seconds,
+            "sla_window_minutes": sla_window_minutes,
+            "due_at": _row_get(tour, "due_at") if tour else None,
+            "can_start_next": can_start,
         },
         "progress": {
             "completed": completed_count,
             "total": total_checkpoint_count,
+            "pending": max(0, total_checkpoint_count - completed_count),
+            "missed": max(0, total_checkpoint_count - completed_count)
+            if (tour and (tour_status in {PATROL_STATUS_INCOMPLETE, PATROL_STATUS_INVALID} or checkout_exists))
+            else 0,
             "percent": progress_percent,
             "label": f"{completed_count}/{total_checkpoint_count}",
             "next_sequence": next_sequence if total_checkpoint_count > 0 else None,
@@ -88634,6 +88928,9 @@ def _patrol_status_payload(user: User, preferred_route_id: int | None = None) ->
             "require_selfie": flags["require_selfie"],
             "require_gps": flags["require_gps"],
             "min_scan_interval_seconds": flags["min_scan_interval_seconds"],
+            "rounds_per_shift": rounds_target,
+            "round_interval_minutes": round_interval_minutes,
+            "sla_window_minutes": sla_window_minutes,
         },
         "allowed": {
             "can_start": can_start,
@@ -88644,6 +88941,642 @@ def _patrol_status_payload(user: User, preferred_route_id: int | None = None) ->
         "checkpoints": checkpoint_rows,
         "history": history,
     }
+
+
+def _guard_tour_start_for_user(
+    user: User,
+    *,
+    requested_route_id: int = 0,
+    tour_started_at: str | None = None,
+    include_offline_manifest: bool = False,
+) -> tuple[bool, int, str, str, dict | None]:
+    employee = _employee_for_user(user, only_active=False)
+    if not employee:
+        return False, 400, "EMPLOYEE_MISSING", "Lengkapi data master pegawai terlebih dahulu.", None
+    assignment = _get_active_assignment(user.id)
+    if not assignment:
+        return False, 400, "NO_ACTIVE_ASSIGNMENT", "Belum ada penempatan aktif. Hubungi admin.", None
+    site = _get_site_by_id(_row_get(assignment, "site_id"))
+    _sweep_overdue_and_missed_patrol_tours(employee_email=user.email, actor=user)
+    business_date = _guard_tour_business_date(user, site=site)
+    if not _attendance_action_exists(user.email, business_date, "checkin"):
+        return False, 400, "NOT_CHECKED_IN", "Guard Tour hanya bisa dimulai setelah check-in.", None
+    if _attendance_action_exists(user.email, business_date, "checkout"):
+        return False, 400, "SHIFT_CHECKED_OUT", "Shift sudah check-out. Guard Tour ditutup.", None
+
+    available_routes = _patrol_routes_for_assignment(
+        _row_get(assignment, "site_id"),
+        _canonical_employee_shift_id(user.id, business_date),
+    )
+    route = None
+    if requested_route_id:
+        route = next(
+            (item for item in available_routes if int(_row_get(item, "id", 0) or 0) == requested_route_id),
+            None,
+        )
+    if not route:
+        route = available_routes[0] if available_routes else None
+    if not route:
+        return False, 400, "ROUTE_NOT_AVAILABLE", "Belum ada rute guard tour aktif untuk shift ini.", None
+    checkpoints_full = _patrol_checkpoints(_row_get(route, "id"))
+    if not checkpoints_full:
+        return False, 400, "CHECKPOINTS_EMPTY", "Rute guard tour belum memiliki checkpoint.", None
+    if len(checkpoints_full) > PATROL_MAX_CHECKPOINTS:
+        return (
+            False,
+            400,
+            "CHECKPOINT_LIMIT_EXCEEDED",
+            "Rute melebihi 30 checkpoint. Upgrade ke PRO+ untuk mengaktifkan rute ini.",
+            None,
+        )
+    route_flags = _patrol_security_flags(route)
+    scan_mode = _normalize_patrol_scan_mode(route_flags.get("scan_mode"), PATROL_SCAN_MODE_QR)
+    marker_field = "qr_code" if scan_mode == PATROL_SCAN_MODE_QR else "nfc_tag"
+    marker_label = "QR / Barcode ID" if scan_mode == PATROL_SCAN_MODE_QR else "NFC Tag"
+    for idx, cp in enumerate(checkpoints_full[:PATROL_MAX_CHECKPOINTS], start=1):
+        cp_seq = int(_row_get(cp, "sequence_no", idx) or idx)
+        marker_value = _row_get(cp, marker_field, "")
+        if not str(marker_value or "").strip():
+            return (
+                False,
+                400,
+                "CHECKPOINT_MARKER_MISSING",
+                f"Checkpoint #{cp_seq} belum memiliki {marker_label} untuk mode scan aktif.",
+                None,
+            )
+
+    route_id = int(_row_get(route, "id") or 0)
+    tours_today = _patrol_tours_for_date(user.email, business_date, route_id)
+    latest = tours_today[-1] if tours_today else None
+    rounds_target = int(route_flags.get("rounds_per_shift") or 1)
+    round_interval_minutes = int(route_flags.get("round_interval_minutes") or 0)
+    started_override = None
+    if tour_started_at:
+        resolved_start, start_err = _guard_tour_resolve_scan_timestamp(
+            tour_started_at,
+            _now_ts(),
+            allow_offline=True,
+            site_timezone=_row_get(site, "timezone") if site else None,
+        )
+        if start_err:
+            return False, 422, "INVALID_DEVICE_TIME", start_err, None
+        started_override = resolved_start
+
+    if latest:
+        latest_status = (_row_get(latest, "status", "") or "").lower()
+        if latest_status == PATROL_STATUS_ONGOING:
+            return (
+                True,
+                200,
+                "",
+                "Guard Tour sedang berjalan.",
+                _patrol_status_payload(
+                    user,
+                    preferred_route_id=route_id,
+                    include_offline_manifest=include_offline_manifest,
+                ),
+            )
+        if latest_status == PATROL_STATUS_INVALID:
+            return False, 400, "TOUR_CLOSED", "Guard Tour shift ini sudah ditutup karena pelanggaran.", None
+        if len(tours_today) >= rounds_target:
+            if latest_status == PATROL_STATUS_COMPLETED:
+                code = "TOUR_ALREADY_COMPLETED" if rounds_target <= 1 else "ALL_ROUNDS_COMPLETED"
+                msg = (
+                    "Guard Tour sudah selesai untuk shift ini."
+                    if rounds_target <= 1
+                    else f"Semua {rounds_target} ronde Guard Tour shift ini sudah selesai."
+                )
+                return False, 400, code, msg, None
+            return False, 400, "TOUR_CLOSED", "Guard Tour shift ini sudah ditutup dan tidak dapat diulang.", None
+        if latest_status == PATROL_STATUS_COMPLETED and round_interval_minutes > 0:
+            ended_dt = _parse_db_timestamp(_row_get(latest, "ended_at"))
+            ref_dt = _parse_db_timestamp(started_override or _now_ts()) or datetime.now()
+            if ended_dt:
+                elapsed_seconds = (ref_dt - ended_dt).total_seconds()
+                if elapsed_seconds < round_interval_minutes * 60:
+                    wait_min = max(1, int((round_interval_minutes * 60 - elapsed_seconds + 59) // 60))
+                    return (
+                        False,
+                        400,
+                        "ROUND_COOLDOWN",
+                        f"Jeda antar ronde belum terpenuhi. Tunggu {wait_min} menit sebelum memulai ronde berikutnya.",
+                        _patrol_status_payload(
+                            user,
+                            preferred_route_id=route_id,
+                            include_offline_manifest=include_offline_manifest,
+                        ),
+                    )
+
+    next_round_no = len(tours_today) + 1
+    tour = _create_patrol_tour(
+        route=route,
+        assignment=assignment,
+        employee=employee,
+        user=user,
+        total_checkpoints=len(checkpoints_full),
+        business_date=business_date,
+        started_at=started_override,
+        round_no=next_round_no,
+    )
+    _log_audit_event(
+        entity_type="patrol_tour",
+        entity_id=_row_get(tour, "id"),
+        action="PATROL_START",
+        actor=user,
+        summary=f"Guard tour ronde #{next_round_no} dimulai.",
+        details={
+            "route_id": route_id,
+            "route_name": _row_get(route, "name"),
+            "round_no": next_round_no,
+            "rounds_per_shift": rounds_target,
+            "due_at": _row_get(tour, "due_at"),
+            "checkpoints": len(checkpoints_full),
+            "business_date": business_date,
+        },
+    )
+    return (
+        True,
+        200,
+        "",
+        "Guard Tour dimulai.",
+        _patrol_status_payload(
+            user,
+            preferred_route_id=route_id,
+            include_offline_manifest=include_offline_manifest,
+        ),
+    )
+
+
+def _guard_tour_scan_for_user(
+    user: User,
+    *,
+    method: str,
+    scan_payload: str,
+    tour_id_raw: str | int,
+    lat_raw: str = "",
+    lng_raw: str = "",
+    accuracy_raw: str = "",
+    device_time_raw: str = "",
+    scan_note: str = "",
+    area_checks: list[str] | None = None,
+    client_request_id: str = "",
+    scan_proof: str = "",
+    selfie_file=None,
+    selfie_base64: str = "",
+    skip_scan_proof: bool = False,
+    allow_offline_timestamp: bool = False,
+    offline_captured: bool = False,
+    is_mock_location: bool = False,
+    include_offline_manifest: bool = False,
+) -> tuple[bool, int, str, str, dict | None]:
+    employee = _employee_for_user(user, only_active=False)
+    if not employee:
+        return False, 400, "EMPLOYEE_MISSING", "Lengkapi data master pegawai terlebih dahulu.", None
+    assignment = _get_active_assignment(user.id)
+    if not assignment:
+        return False, 400, "NO_ACTIVE_ASSIGNMENT", "Belum ada penempatan aktif. Hubungi admin.", None
+    site = _get_site_by_id(_row_get(assignment, "site_id"))
+    _sweep_overdue_and_missed_patrol_tours(employee_email=user.email, actor=user)
+    business_date = _guard_tour_business_date(user, site=site)
+    if not _attendance_action_exists(user.email, business_date, "checkin"):
+        return False, 400, "NOT_CHECKED_IN", "Guard Tour hanya bisa dijalankan setelah check-in.", None
+    if _attendance_action_exists(user.email, business_date, "checkout"):
+        return False, 400, "SHIFT_CHECKED_OUT", "Shift sudah check-out. Guard Tour tidak dapat dilanjutkan.", None
+
+    method_norm = (method or "qr").strip().lower()
+    payload_clean = (scan_payload or "").strip()
+    accuracy_clean = str(accuracy_raw or "").strip()[:40]
+    device_time_clean = str(device_time_raw or "").strip()[:80]
+    note_clean = str(scan_note or "").strip()[:500]
+    req_id_clean = _normalize_patrol_ops_client_request_id(client_request_id)
+    if method_norm not in PATROL_SCAN_METHODS:
+        return False, 400, "INVALID_SCAN_METHOD", "Metode scan tidak valid.", None
+    if not payload_clean:
+        return False, 400, "SCAN_DATA_REQUIRED", "Data scan wajib diisi dari scanner.", None
+    if not req_id_clean:
+        return False, 400, "CLIENT_REQUEST_ID_REQUIRED", "ID request scan tidak valid. Refresh halaman lalu coba lagi.", None
+    try:
+        tour_id = int(str(tour_id_raw).strip())
+    except (TypeError, ValueError):
+        return False, 400, "INVALID_TOUR_ID", "ID guard tour tidak valid.", None
+
+    tour = _patrol_tour_by_id(tour_id)
+    if not tour:
+        return False, 404, "TOUR_NOT_FOUND", "Data guard tour tidak ditemukan.", None
+    if (_row_get(tour, "employee_email", "") or "").lower() != user.email.lower():
+        return False, 403, "FORBIDDEN", "Akses ditolak.", None
+    if int(_row_get(tour, "assignment_id") or 0) != int(_row_get(assignment, "id") or 0):
+        return False, 403, "ASSIGNMENT_MISMATCH", "Guard tour tidak sesuai Assignment aktif.", None
+    if _row_get(tour, "date") != business_date:
+        return False, 400, "TOUR_DATE_MISMATCH", "Guard tour ini bukan untuk shift hari ini.", None
+
+    tour_route_id = int(_row_get(tour, "route_id") or 0) or None
+    existing_request = _patrol_scan_by_client_request_id(tour_id, req_id_clean)
+    if existing_request:
+        existing_status = (_row_get(existing_request, "validation_status", "") or "").lower()
+        existing_ok = existing_status == PATROL_SCAN_VALID
+        _log_audit_event(
+            entity_type="patrol_scan",
+            entity_id=int(_row_get(existing_request, "id", 0) or 0),
+            action="PATROL_SCAN_RETRY",
+            actor=user,
+            summary="Retry scan checkpoint memakai request id yang sama.",
+            details={
+                "tour_id": tour_id,
+                "route_id": _row_get(tour, "route_id"),
+                "client_id": _row_get(tour, "client_id"),
+                "site_id": _row_get(tour, "site_id"),
+                "client_request_id": req_id_clean,
+                "validation_status": existing_status,
+            },
+        )
+        return (
+            existing_ok,
+            200 if existing_ok else 400,
+            "" if existing_ok else "PATROL_SCAN_REJECTED",
+            _row_get(existing_request, "validation_note")
+            or ("Checkpoint sudah tersimpan." if existing_ok else "Scan sebelumnya sudah diproses."),
+            _patrol_status_payload(user, preferred_route_id=tour_route_id, include_offline_manifest=include_offline_manifest),
+        )
+    if (_row_get(tour, "status", "") or "").lower() != PATROL_STATUS_ONGOING:
+        return False, 400, "TOUR_NOT_ONGOING", "Guard tour tidak dalam status ongoing.", None
+
+    route = _patrol_route_by_id(_row_get(tour, "route_id"))
+    if not route:
+        return False, 404, "ROUTE_NOT_FOUND", "Rute guard tour tidak ditemukan.", None
+    if int(_row_get(route, "id") or 0) != int(_row_get(tour, "route_id") or 0):
+        return False, 400, "ROUTE_MISMATCH", "Rute guard tour tidak sesuai sesi.", None
+    if int(_row_get(route, "site_id") or 0) != int(_row_get(tour, "site_id") or 0):
+        return False, 400, "SITE_MISMATCH", "Rute guard tour tidak sesuai site sesi.", None
+    if int(_row_get(tour, "site_id") or 0) != int(_row_get(assignment, "site_id") or 0):
+        return False, 403, "SITE_MISMATCH", "Guard tour tidak sesuai Site aktif.", None
+    route_client_id = int(_row_get(route, "client_id") or 0)
+    tour_client_id = int(_row_get(tour, "client_id") or 0)
+    assignment_client_id = int(_row_get(assignment, "client_id") or 0)
+    if route_client_id and tour_client_id and route_client_id != tour_client_id:
+        return False, 400, "CLIENT_MISMATCH", "Rute guard tour tidak sesuai client sesi.", None
+    if assignment_client_id and tour_client_id and assignment_client_id != tour_client_id:
+        return False, 403, "CLIENT_MISMATCH", "Guard tour tidak sesuai Client aktif.", None
+    checkpoints_full = _patrol_checkpoints(_row_get(route, "id"))
+    if not checkpoints_full:
+        return False, 400, "CHECKPOINTS_EMPTY", "Checkpoint route tidak tersedia.", None
+    if len(checkpoints_full) > PATROL_MAX_CHECKPOINTS:
+        return False, 400, "CHECKPOINT_LIMIT_EXCEEDED", "Rute melebihi 30 checkpoint. Upgrade ke PRO+ untuk melanjutkan scan.", None
+    checkpoints = checkpoints_full[:PATROL_MAX_CHECKPOINTS]
+
+    valid_scans = _patrol_valid_scans(tour_id)
+    done_sequences = _patrol_done_sequences(valid_scans)
+    expected_sequence = _patrol_next_pending_sequence(checkpoints, done_sequences)
+    if expected_sequence is None:
+        _update_patrol_tour_state(
+            tour_id,
+            status=PATROL_STATUS_COMPLETED,
+            completed_checkpoints=len(checkpoints),
+            ended_at=_now_ts(),
+        )
+        return False, 400, "TOUR_ALREADY_COMPLETED", "Guard tour sudah selesai.", None
+
+    flags = _patrol_effective_flags(route=route, tour=tour)
+    scan_mode = _normalize_patrol_scan_mode(flags.get("scan_mode"), PATROL_SCAN_MODE_QR)
+    method_allowed = method_norm == scan_mode
+    matched_checkpoint = _patrol_checkpoint_match(checkpoints, method_norm, payload_clean)
+    checkpoint_id = int(_row_get(matched_checkpoint, "id", 0) or 0) if matched_checkpoint else None
+    checkpoint_sequence = int(_row_get(matched_checkpoint, "sequence_no", 0) or 0) if matched_checkpoint else None
+    already_scanned = bool(checkpoint_sequence and checkpoint_sequence in done_sequences)
+    is_expected_sequence = bool(matched_checkpoint and checkpoint_sequence == expected_sequence)
+    now_ts = _now_ts()
+    scan_ts, ts_err = _guard_tour_resolve_scan_timestamp(
+        device_time_clean,
+        now_ts,
+        allow_offline=allow_offline_timestamp,
+        tour_started_at=_row_get(tour, "started_at"),
+        site_timezone=_row_get(site, "timezone") if site else None,
+    )
+    if ts_err or not scan_ts:
+        return (
+            False,
+            422,
+            "INVALID_DEVICE_TIME",
+            ts_err or "Waktu scan tidak valid.",
+            _patrol_status_payload(user, preferred_route_id=tour_route_id, include_offline_manifest=include_offline_manifest),
+        )
+
+    due_dt = _parse_db_timestamp(_row_get(tour, "due_at"))
+    scan_dt = _parse_db_timestamp(scan_ts)
+    if due_dt and scan_dt and scan_dt > due_dt:
+        _update_patrol_tour_state(
+            tour_id,
+            status=PATROL_STATUS_INCOMPLETE,
+            ended_at=scan_ts,
+            append_reason="sla_window_expired",
+        )
+        _notify_guard_tour_missed_alert(tour, reason="sla_window_expired", actor=user)
+        return (
+            False,
+            400,
+            "SLA_WINDOW_EXPIRED",
+            "Batas waktu SLA ronde sudah lewat. Ronde ditutup sebagai incomplete.",
+            _patrol_status_payload(user, preferred_route_id=tour_route_id, include_offline_manifest=include_offline_manifest),
+        )
+
+    if not skip_scan_proof:
+        proof_ok, proof_message = _validate_patrol_scan_proof(
+            scan_proof,
+            tour_id=tour_id,
+            route_id=int(_row_get(route, "id", 0) or 0),
+            checkpoint_sequence=int(expected_sequence or 0),
+            employee_email=user.email,
+        )
+        if not proof_ok:
+            return (
+                False,
+                400,
+                "SCAN_PROOF_INVALID",
+                proof_message,
+                _patrol_status_payload(user, preferred_route_id=tour_route_id, include_offline_manifest=include_offline_manifest),
+            )
+
+    lat_value = None
+    lng_value = None
+    gps_distance_m = None
+    gps_valid = not flags["require_gps"]
+    gps_reason = ""
+    if is_mock_location and (flags["require_gps"] or flags["strict_mode"]):
+        gps_valid = False
+        gps_reason = "Mock location / Fake GPS terdeteksi pada perangkat."
+    elif flags["require_gps"]:
+        if not str(lat_raw or "").strip() or not str(lng_raw or "").strip():
+            gps_valid = False
+            gps_reason = "Lokasi GPS wajib aktif pada saat scan checkpoint."
+        else:
+            try:
+                lat_value = float(str(lat_raw).strip())
+                lng_value = float(str(lng_raw).strip())
+            except ValueError:
+                gps_valid = False
+                gps_reason = "Format GPS tidak valid."
+            else:
+                if matched_checkpoint:
+                    cp_lat = _row_get(matched_checkpoint, "latitude")
+                    cp_lng = _row_get(matched_checkpoint, "longitude")
+                    if cp_lat is None or cp_lng is None:
+                        gps_valid = False
+                        gps_reason = "Koordinat checkpoint belum diatur oleh admin."
+                    else:
+                        try:
+                            cp_lat_f = float(cp_lat)
+                            cp_lng_f = float(cp_lng)
+                        except (TypeError, ValueError):
+                            gps_valid = False
+                            gps_reason = "Koordinat checkpoint tidak valid."
+                        else:
+                            gps_distance_m = _distance_meters(lat_value, lng_value, cp_lat_f, cp_lng_f)
+                            cp_radius = int(
+                                _row_get(
+                                    matched_checkpoint,
+                                    "radius_meters",
+                                    PATROL_DEFAULT_CHECKPOINT_RADIUS_METERS,
+                                )
+                                or PATROL_DEFAULT_CHECKPOINT_RADIUS_METERS
+                            )
+                            gps_valid = gps_distance_m <= cp_radius
+                            if not gps_valid:
+                                gps_reason = "GPS di luar radius checkpoint."
+                else:
+                    gps_valid = False
+                    gps_reason = "Checkpoint tidak dikenali untuk validasi GPS."
+    elif str(lat_raw or "").strip() and str(lng_raw or "").strip():
+        try:
+            lat_value = float(str(lat_raw).strip())
+            lng_value = float(str(lng_raw).strip())
+        except ValueError:
+            lat_value = None
+            lng_value = None
+
+    selfie_required = flags["require_selfie"]
+    selfie_path = None
+    selfie_sha256 = ""
+    if selfie_file and getattr(selfie_file, "filename", None):
+        try:
+            selfie_sha256 = _upload_sha256(selfie_file)
+            selfie_path = _save_upload(selfie_file, "uploads/patrol", 10 * 1024 * 1024)
+        except ValueError as err:
+            return False, 400, "SELFIE_INVALID", str(err), None
+    elif str(selfie_base64 or "").strip():
+        try:
+            selfie_path, selfie_sha256 = _save_mobile_base64_selfie(selfie_base64, subdir="uploads/patrol")
+        except Exception:
+            return False, 422, "SELFIE_INVALID", "Selfie tidak valid atau melebihi 2 MB.", None
+    selfie_valid = (not selfie_required) or bool(selfie_path)
+
+    last_valid_scan = _patrol_last_valid_scan(tour_id)
+    interval_seconds = None
+    too_fast = False
+    impossible_jump = False
+    if last_valid_scan:
+        previous_ts = _parse_db_timestamp(_row_get(last_valid_scan, "timestamp"))
+        current_ts = _parse_db_timestamp(scan_ts)
+        if previous_ts and current_ts:
+            interval_seconds = int((current_ts - previous_ts).total_seconds())
+            too_fast = interval_seconds < flags["min_scan_interval_seconds"]
+            prev_lat = _row_get(last_valid_scan, "lat")
+            prev_lng = _row_get(last_valid_scan, "lng")
+            if interval_seconds > 0 and prev_lat is not None and prev_lng is not None and lat_value is not None and lng_value is not None:
+                try:
+                    jump_meters = _distance_meters(float(prev_lat), float(prev_lng), lat_value, lng_value)
+                    impossible_jump = (jump_meters / max(interval_seconds, 1)) > PATROL_IMPOSSIBLE_JUMP_MPS
+                except (TypeError, ValueError):
+                    impossible_jump = False
+
+    validation_status = PATROL_SCAN_VALID
+    validation_note = "Checkpoint tervalidasi."
+    failure_reason = ""
+    if not method_allowed:
+        validation_status = "wrong_scan_mode"
+        validation_note = (
+            "Mode scan tidak sesuai route. Gunakan Barcode."
+            if scan_mode == PATROL_SCAN_MODE_QR
+            else "Mode scan tidak sesuai route. Gunakan NFC."
+        )
+        failure_reason = "wrong_scan_mode"
+    elif not matched_checkpoint:
+        validation_status = "checkpoint_not_found"
+        validation_note = "Marker checkpoint tidak dikenal."
+        failure_reason = "checkpoint_not_found"
+    elif not is_expected_sequence:
+        validation_status = "wrong_sequence"
+        validation_note = (
+            f"Urutan checkpoint salah. Lanjutkan ke checkpoint #{expected_sequence}."
+            if expected_sequence
+            else "Urutan checkpoint salah."
+        )
+        failure_reason = "wrong_sequence"
+    elif already_scanned:
+        validation_status = "checkpoint_already_scanned"
+        validation_note = "Checkpoint ini sudah tervalidasi sebelumnya."
+        failure_reason = "checkpoint_already_scanned"
+    elif too_fast:
+        validation_status = "scan_too_fast"
+        validation_note = "Scan terlalu cepat dari checkpoint sebelumnya."
+        failure_reason = "scan_too_fast"
+    elif impossible_jump:
+        validation_status = "impossible_jump"
+        validation_note = "Perpindahan antar checkpoint tidak wajar."
+        failure_reason = "impossible_jump"
+    elif not gps_valid:
+        validation_status = "gps_mock_detected" if is_mock_location else "gps_invalid"
+        validation_note = gps_reason or "GPS tidak valid."
+        failure_reason = validation_status
+    elif not selfie_valid:
+        validation_status = "selfie_missing"
+        validation_note = "Selfie wajib pada mode keamanan saat ini."
+        failure_reason = "selfie_missing"
+
+    try:
+        scan_id = _insert_patrol_scan(
+            tour_id=tour_id,
+            route_id=int(_row_get(route, "id", 0) or 0),
+            employee_email=user.email,
+            checkpoint_id=checkpoint_id,
+            checkpoint_sequence=checkpoint_sequence,
+            expected_sequence=expected_sequence,
+            is_expected_sequence=is_expected_sequence,
+            method=method_norm,
+            scan_payload=payload_clean,
+            timestamp_value=scan_ts,
+            lat=lat_value,
+            lng=lng_value,
+            gps_distance_m=gps_distance_m,
+            gps_valid=gps_valid,
+            gps_accuracy=accuracy_clean,
+            device_time=device_time_clean,
+            selfie_path=selfie_path,
+            selfie_sha256=selfie_sha256,
+            selfie_required=selfie_required,
+            selfie_valid=selfie_valid,
+            interval_seconds=interval_seconds,
+            validation_status=validation_status,
+            validation_note=validation_note,
+            note=note_clean,
+            checklist=area_checks,
+            is_mock_location=is_mock_location,
+            offline_captured=offline_captured,
+            client_request_id=req_id_clean,
+        )
+    except sqlite3.IntegrityError:
+        return False, 409, "SCAN_DUPLICATE", "Checkpoint sudah diproses.", None
+
+    if failure_reason:
+        fatal_failure = failure_reason in PATROL_FATAL_SCAN_FAILURES
+        if fatal_failure:
+            _update_patrol_tour_state(
+                tour_id,
+                status=PATROL_STATUS_INVALID,
+                ended_at=scan_ts,
+                append_reason=failure_reason,
+            )
+        _log_audit_event(
+            entity_type="patrol_tour",
+            entity_id=tour_id,
+            action="PATROL_INVALID" if fatal_failure else "PATROL_SCAN_REJECTED",
+            actor=user,
+            summary="Guard tour tidak valid." if fatal_failure else "Scan checkpoint ditolak.",
+            details={
+                "scan_id": scan_id,
+                "tour_id": tour_id,
+                "route_id": int(_row_get(route, "id", 0) or 0),
+                "client_id": tour_client_id,
+                "site_id": _row_get(tour, "site_id"),
+                "reason": failure_reason,
+                "checkpoint_id": checkpoint_id,
+                "checkpoint_sequence": checkpoint_sequence,
+                "expected_sequence": expected_sequence,
+                "method": method_norm,
+                "fatal": fatal_failure,
+                "client_request_id": req_id_clean,
+                "gps_accuracy": accuracy_clean,
+                "device_time": device_time_clean,
+                "is_mock_location": bool(is_mock_location),
+                "offline_captured": bool(offline_captured),
+                "selfie_sha256": selfie_sha256,
+                "note": note_clean,
+                "area_checks": area_checks or [],
+            },
+        )
+        return (
+            False,
+            400,
+            failure_reason.upper(),
+            validation_note,
+            _patrol_status_payload(user, preferred_route_id=tour_route_id, include_offline_manifest=include_offline_manifest),
+        )
+
+    done_sequences_after = set(done_sequences)
+    if checkpoint_sequence and checkpoint_sequence > 0:
+        done_sequences_after.add(checkpoint_sequence)
+    completed_count = len(done_sequences_after)
+    _log_audit_event(
+        entity_type="patrol_scan",
+        entity_id=scan_id,
+        action="PATROL_SCAN_VALID",
+        actor=user,
+        summary="Checkpoint guard tour tervalidasi.",
+        details={
+            "tour_id": tour_id,
+            "route_id": int(_row_get(route, "id", 0) or 0),
+            "client_id": tour_client_id,
+            "site_id": _row_get(tour, "site_id"),
+            "checkpoint_id": checkpoint_id,
+            "checkpoint_sequence": checkpoint_sequence,
+            "expected_sequence": expected_sequence,
+            "method": method_norm,
+            "client_request_id": req_id_clean,
+            "gps_distance_m": gps_distance_m,
+            "gps_accuracy": accuracy_clean,
+            "gps_valid": gps_valid,
+            "device_time": device_time_clean,
+            "is_mock_location": bool(is_mock_location),
+            "offline_captured": bool(offline_captured),
+            "selfie_required": selfie_required,
+            "selfie_valid": selfie_valid,
+            "selfie_sha256": selfie_sha256,
+            "note": note_clean,
+            "area_checks": area_checks or [],
+        },
+    )
+    if completed_count >= len(checkpoints):
+        _update_patrol_tour_state(
+            tour_id,
+            status=PATROL_STATUS_COMPLETED,
+            completed_checkpoints=len(checkpoints),
+            ended_at=scan_ts,
+        )
+        _log_audit_event(
+            entity_type="patrol_tour",
+            entity_id=tour_id,
+            action="PATROL_COMPLETED",
+            actor=user,
+            summary="Guard tour selesai.",
+            details={
+                "route_id": _row_get(route, "id"),
+                "client_id": tour_client_id,
+                "site_id": _row_get(tour, "site_id"),
+                "checkpoints": len(checkpoints),
+                "last_scan_id": scan_id,
+            },
+        )
+        payload = _patrol_status_payload(user, preferred_route_id=tour_route_id, include_offline_manifest=include_offline_manifest)
+        payload["scan_id"] = scan_id
+        return True, 200, "", "Semua checkpoint selesai. Guard tour completed.", payload
+
+    _update_patrol_tour_state(
+        tour_id,
+        status=PATROL_STATUS_ONGOING,
+        completed_checkpoints=completed_count,
+    )
+    payload = _patrol_status_payload(user, preferred_route_id=tour_route_id, include_offline_manifest=include_offline_manifest)
+    payload["scan_id"] = scan_id
+    return True, 200, "", f"Checkpoint tervalidasi ({completed_count}/{len(checkpoints)}).", payload
 
 
 def _client_patrol_route_for_site(site_id: int, client_id: int, route_id: int | None = None) -> dict | None:
@@ -88692,11 +89625,15 @@ def _client_patrol_ensure_route(
     route_id: int | None = None,
     force_create: bool = False,
     name: str | None = None,
+    shift_id: int | None = None,
     scan_mode: str | None = None,
     strict_mode: int | None = None,
     require_selfie: int | None = None,
     require_gps: int | None = None,
     min_scan_interval_seconds: int | None = None,
+    rounds_per_shift: int | None = None,
+    round_interval_minutes: int | None = None,
+    sla_window_minutes: int | None = None,
 ) -> dict:
     now_ts = _now_ts()
     route = None if force_create else _client_patrol_route_for_site(site_id, client_id, route_id=route_id)
@@ -88707,29 +89644,59 @@ def _client_patrol_ensure_route(
     )
     strict_val = 1 if int(strict_mode or 0) == 1 else 0
     require_selfie_val = 1 if int(require_selfie or 0) == 1 else 0
-    if scan_mode_val == PATROL_SCAN_MODE_QR:
-        require_selfie_val = 1
     require_gps_val = 1 if int(require_gps if require_gps is not None else 0) == 1 else 0
-    interval_val = int(min_scan_interval_seconds or PATROL_MIN_SCAN_INTERVAL_SECONDS)
+    existing_interval = _row_get(route, "min_scan_interval_seconds") if route else None
+    interval_val = int(
+        min_scan_interval_seconds
+        if min_scan_interval_seconds is not None
+        else (existing_interval if existing_interval is not None else PATROL_MIN_SCAN_INTERVAL_SECONDS)
+    )
     if interval_val < 0:
         interval_val = 0
+    shift_val = int(shift_id) if shift_id else (_row_get(route, "shift_id") if route else None)
+    rounds_val = max(
+        1,
+        min(
+            24,
+            int(rounds_per_shift if rounds_per_shift is not None else (_row_get(route, "rounds_per_shift", 1) or 1)),
+        ),
+    )
+    round_interval_val = max(
+        0,
+        min(
+            720,
+            int(round_interval_minutes if round_interval_minutes is not None else (_row_get(route, "round_interval_minutes", 0) or 0)),
+        ),
+    )
+    sla_window_val = max(
+        0,
+        min(
+            720,
+            int(sla_window_minutes if sla_window_minutes is not None else (_row_get(route, "sla_window_minutes", 0) or 0)),
+        ),
+    )
     conn = _db_connect()
     try:
         if route:
             conn.execute(
                 """
                 UPDATE patrol_routes
-                SET name = ?, scan_mode = ?, strict_mode = ?, require_selfie = ?, require_gps = ?,
-                    min_scan_interval_seconds = ?, is_active = 1, updated_at = ?
+                SET name = ?, shift_id = ?, scan_mode = ?, strict_mode = ?, require_selfie = ?, require_gps = ?,
+                    min_scan_interval_seconds = ?, rounds_per_shift = ?, round_interval_minutes = ?,
+                    sla_window_minutes = ?, is_active = 1, updated_at = ?
                 WHERE id = ?
                 """,
                 (
                     route_name,
+                    shift_val,
                     scan_mode_val,
                     strict_val,
                     require_selfie_val,
                     require_gps_val,
                     interval_val,
+                    rounds_val,
+                    round_interval_val,
+                    sla_window_val,
                     now_ts,
                     route["id"],
                 ),
@@ -88741,12 +89708,14 @@ def _client_patrol_ensure_route(
                 INSERT INTO patrol_routes (
                     client_id, site_id, shift_id, name, description,
                     scan_mode, strict_mode, require_selfie, require_gps, min_scan_interval_seconds,
+                    rounds_per_shift, round_interval_minutes, sla_window_minutes,
                     is_active, created_at, updated_at
-                ) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
                 """,
                 (
                     client_id,
                     site_id,
+                    shift_val,
                     route_name,
                     "Route patroli aktif untuk client site.",
                     scan_mode_val,
@@ -88754,6 +89723,9 @@ def _client_patrol_ensure_route(
                     require_selfie_val,
                     require_gps_val,
                     interval_val,
+                    rounds_val,
+                    round_interval_val,
+                    sla_window_val,
                     now_ts,
                     now_ts,
                 ),
@@ -89158,13 +90130,25 @@ def _apply_guard_tour_setup_request(record: dict | sqlite3.Row | None, approver:
     if not checkpoint_name:
         return False, "Nama checkpoint pada request setup wajib lengkap."
     scan_mode = _normalize_patrol_scan_mode(payload.get("scan_mode"), PATROL_SCAN_MODE_QR)
-    require_selfie = 1 if scan_mode == PATROL_SCAN_MODE_QR else _client_patrol_flag(payload.get("require_selfie"), default=0)
+    require_selfie = _client_patrol_flag(payload.get("require_selfie"), default=0)
     require_gps = _client_patrol_flag(payload.get("require_gps"), default=0)
     strict_mode = _client_patrol_flag(payload.get("strict_mode"), default=0)
     try:
         min_interval = int(payload.get("min_scan_interval_seconds") or PATROL_MIN_SCAN_INTERVAL_SECONDS)
     except (TypeError, ValueError):
         min_interval = PATROL_MIN_SCAN_INTERVAL_SECONDS
+    try:
+        rounds_per_shift = max(1, min(24, int(payload.get("rounds_per_shift") or 1)))
+    except (TypeError, ValueError):
+        rounds_per_shift = 1
+    try:
+        round_interval_minutes = max(0, min(720, int(payload.get("round_interval_minutes") or 0)))
+    except (TypeError, ValueError):
+        round_interval_minutes = 0
+    try:
+        sla_window_minutes = max(0, min(720, int(payload.get("sla_window_minutes") or 0)))
+    except (TypeError, ValueError):
+        sla_window_minutes = 0
     if setup_action == "checkpoint":
         try:
             requested_route_id = int(payload.get("route_id") or 0)
@@ -89184,6 +90168,9 @@ def _apply_guard_tour_setup_request(record: dict | sqlite3.Row | None, approver:
             require_selfie=require_selfie,
             require_gps=require_gps,
             min_scan_interval_seconds=max(0, min(3600, min_interval)),
+            rounds_per_shift=rounds_per_shift,
+            round_interval_minutes=round_interval_minutes,
+            sla_window_minutes=sla_window_minutes,
         )
     route_id = int(_row_get(route, "id") or 0)
     try:
@@ -89280,7 +90267,8 @@ def _client_patrol_monitoring_rows(
             f"""
             SELECT
                 id, employee_user_id, employee_id, employee_email, date,
-                started_at, ended_at, status, total_checkpoints, completed_checkpoints
+                started_at, ended_at, status, total_checkpoints, completed_checkpoints,
+                round_no, due_at, missed_alerted_at
             FROM patrol_tours
             WHERE {' AND '.join(where)}
             ORDER BY id DESC
@@ -89325,6 +90313,9 @@ def _client_patrol_monitoring_rows(
                 "progress_done": done_cp,
                 "progress_total": total_cp,
                 "progress_label": f"{done_cp}/{total_cp}",
+                "round_no": max(1, int(row.get("round_no") or 1)),
+                "due_at": row.get("due_at"),
+                "missed_alerted_at": row.get("missed_alerted_at"),
                 "started_at": row.get("started_at"),
                 "ended_at": row.get("ended_at"),
             }
@@ -89358,7 +90349,8 @@ def _client_patrol_recap_rows(
             f"""
             SELECT
                 id, employee_user_id, employee_id, employee_email, date,
-                started_at, ended_at, status, total_checkpoints, completed_checkpoints
+                started_at, ended_at, status, total_checkpoints, completed_checkpoints,
+                round_no, due_at, missed_alerted_at
             FROM patrol_tours
             WHERE {' AND '.join(where)}
             ORDER BY id DESC
@@ -89389,6 +90381,9 @@ def _client_patrol_recap_rows(
                 "tanggal_patroli": row.get("date"),
                 "checkpoint_tercapai": done_cp,
                 "checkpoint_terlewat": missed_cp,
+                "round_no": max(1, int(row.get("round_no") or 1)),
+                "due_at": row.get("due_at"),
+                "missed_alerted_at": row.get("missed_alerted_at"),
                 "waktu_mulai": row.get("started_at"),
                 "waktu_selesai": row.get("ended_at"),
                 "status": (row.get("status") or "").lower(),
@@ -89462,6 +90457,7 @@ def _client_patrol_dashboard_payload(
     date_from: str | None = None,
     date_to: str | None = None,
 ) -> dict:
+    _sweep_overdue_and_missed_patrol_tours(site_id=site_id)
     site_row = _get_site_by_id(site_id)
     site = dict(site_row) if site_row else {}
     route_options = _patrol_routes_for_assignment(site_id, None)
@@ -89506,7 +90502,15 @@ def _client_patrol_dashboard_payload(
                 "require_selfie": bool(int(item.get("require_selfie") or 0)),
                 "strict_mode": bool(int(item.get("strict_mode") or 0)),
                 "is_active": bool(int(item.get("is_active", 1) or 0)),
-                "min_scan_interval_seconds": int(item_flags.get("min_scan_interval_seconds") or PATROL_MIN_SCAN_INTERVAL_SECONDS),
+                "min_scan_interval_seconds": int(
+                    item_flags.get("min_scan_interval_seconds")
+                    if item_flags.get("min_scan_interval_seconds") is not None
+                    else PATROL_MIN_SCAN_INTERVAL_SECONDS
+                ),
+                "rounds_per_shift": int(item_flags.get("rounds_per_shift") or 1),
+                "round_interval_minutes": int(item_flags.get("round_interval_minutes") or 0),
+                "sla_window_minutes": int(item_flags.get("sla_window_minutes") or 0),
+                "shift_id": item.get("shift_id"),
                 "checkpoint_count": len(item_checkpoints),
             }
         )
@@ -89518,11 +90522,19 @@ def _client_patrol_dashboard_payload(
             "route": {
                 "id": int(route["id"]) if route else None,
                 "name": (route.get("name") if route else "") or "",
+                "shift_id": route.get("shift_id") if route else None,
                 "scan_mode": scan_mode,
                 "strict_mode": bool(route_flags.get("strict_mode")),
                 "require_selfie": bool(route_flags.get("require_selfie")),
                 "require_gps": gps_required,
-                "min_scan_interval_seconds": int(route_flags.get("min_scan_interval_seconds") or PATROL_MIN_SCAN_INTERVAL_SECONDS),
+                "min_scan_interval_seconds": int(
+                    route_flags.get("min_scan_interval_seconds")
+                    if route_flags.get("min_scan_interval_seconds") is not None
+                    else PATROL_MIN_SCAN_INTERVAL_SECONDS
+                ),
+                "rounds_per_shift": int(route_flags.get("rounds_per_shift") or 1),
+                "round_interval_minutes": int(route_flags.get("round_interval_minutes") or 0),
+                "sla_window_minutes": int(route_flags.get("sla_window_minutes") or 0),
                 "site_name": site.get("name") or "-",
             },
             "routes": route_summaries,
@@ -90045,6 +91057,26 @@ def _mobile_bootstrap_payload(user: User, employee: dict, tenant_id: int) -> dic
     bulk_reg_decision = (leave_shadow.get("capabilities") or {}).get("attendance.bulk_regularization") or {}
     bulk_reg_enabled = bool(attendance_enabled and bulk_reg_decision.get("enabled"))
     bulk_reg_reason = None if bulk_reg_enabled else (bulk_reg_decision.get("reason") or "BULK_REGULARIZATION_DISABLED")
+    vertical_access = _employee_v2_vertical_access(
+        user,
+        client_id=int(client_id or 0) or None,
+        site_id=int(_row_get(site, "id") or 0) or None,
+    )
+    guard_tour_decision = (leave_shadow.get("capabilities") or {}).get("patrol.guard_tour") or {}
+    guard_tour_enabled = bool(attendance_enabled and vertical_access.get("guard_tour"))
+    guard_tour_reason = None if guard_tour_enabled else (
+        "ROLE_NOT_EMPLOYEE"
+        if not attendance_enabled
+        else (guard_tour_decision.get("reason") or "PATROL_GUARD_TOUR_DISABLED")
+    )
+    patrol_ops_decision = (leave_shadow.get("capabilities") or {}).get("patrol.ops") or {}
+    patrol_ops_enabled = bool(attendance_enabled and vertical_access.get("patrol_ops"))
+    patrol_ops_reason = None if patrol_ops_enabled else (
+        "ROLE_NOT_EMPLOYEE"
+        if not attendance_enabled
+        else (patrol_ops_decision.get("reason") or "PATROL_OPS_DISABLED")
+    )
+    cap_revision = int(leave_shadow.get("revision") or 1)
     capabilities = {
         "attendance": {"enabled": attendance_enabled, "reason": None if attendance_enabled else "ROLE_NOT_EMPLOYEE", "version": 1},
         "supervisor_approvals": {"enabled": supervisor_enabled, "reason": None if supervisor_enabled else "NO_ASSIGNED_APPROVAL_CAPABILITY", "version": 1},
@@ -90082,6 +91114,26 @@ def _mobile_bootstrap_payload(user: User, employee: dict, tenant_id: int) -> dic
             "enabled": bulk_reg_enabled,
             "reason": bulk_reg_reason,
             "version": int(leave_shadow.get("revision") or 1),
+        },
+        "patrol.guard_tour": {
+            "enabled": guard_tour_enabled,
+            "reason": guard_tour_reason,
+            "version": cap_revision,
+        },
+        "patrol_guard_tour": {
+            "enabled": guard_tour_enabled,
+            "reason": guard_tour_reason,
+            "version": cap_revision,
+        },
+        "patrol.ops": {
+            "enabled": patrol_ops_enabled,
+            "reason": patrol_ops_reason,
+            "version": cap_revision,
+        },
+        "patrol_ops": {
+            "enabled": patrol_ops_enabled,
+            "reason": patrol_ops_reason,
+            "version": cap_revision,
         },
         "payslips": {"enabled": bool(attendance_enabled and _payroll_enabled(user)), "reason": None if attendance_enabled and _payroll_enabled(user) else "PAYROLL_NOT_AVAILABLE", "version": 1},
     }
@@ -91861,10 +92913,12 @@ def mobile_api_bp() -> Blueprint:
     from services.mobile_employee import register_employee_routes
     from services.mobile_supervisor import register_supervisor_routes
     from services.mobile_payroll import register_payroll_routes
+    from services.mobile_guard_tour import register_guard_tour_routes
     import sys
     register_employee_routes(bp, sys.modules[__name__])
     register_supervisor_routes(bp, sys.modules[__name__])
     register_payroll_routes(bp, sys.modules[__name__])
+    register_guard_tour_routes(bp, sys.modules[__name__])
 
     return bp
 
@@ -105786,7 +106840,24 @@ def admin_bp() -> Blueprint:
                 message="Aktifkan add-on Guard Tour untuk tenant ini.",
                 current_suite=_owner_suite_mode(),
             )
-        return render_template("dashboard/admin_guard_tour.html", user=user)
+        client_scope = _client_admin_client_id(user)
+        sites = _list_sites_for_user_scope(user, client_scope)
+        site_id_raw = (request.args.get("site_id") or "").strip()
+        selected_site = None
+        if site_id_raw.isdigit():
+            target_id = int(site_id_raw)
+            selected_site = next(
+                (s for s in sites if int(s.get("id") or 0) == target_id),
+                None,
+            )
+        elif "site_id" not in request.args:
+            selected_site = _attendance_default_project(sites)
+        return render_template(
+            "dashboard/admin_guard_tour.html",
+            user=user,
+            sites=sites,
+            selected_site=selected_site,
+        )
 
     @bp.route("/patroli-ops", methods=["GET"])
     def patroli_ops():
@@ -105805,7 +106876,27 @@ def admin_bp() -> Blueprint:
                 feature="Patroli Notes & Report",
                 message="Aktifkan add-on Patrol Ops untuk tenant ini.",
             )
-        return render_template("dashboard/admin_patroli_ops.html", user=user)
+        client_scope = _client_admin_client_id(user)
+        sites = _list_sites_for_user_scope(user, client_scope)
+        allowed_site_ids = _patrol_ops_allowed_site_ids(user)
+        if allowed_site_ids is not None:
+            sites = [s for s in sites if int(s.get("id") or 0) in allowed_site_ids]
+        site_id_raw = (request.args.get("site_id") or "").strip()
+        selected_site = None
+        if site_id_raw.isdigit():
+            target_id = int(site_id_raw)
+            selected_site = next(
+                (s for s in sites if int(s.get("id") or 0) == target_id),
+                None,
+            )
+        elif "site_id" not in request.args:
+            selected_site = _attendance_default_project(sites)
+        return render_template(
+            "dashboard/admin_patroli_ops.html",
+            user=user,
+            sites=sites,
+            selected_site=selected_site,
+        )
 
     @bp.route("/payroll", methods=["GET"])
     def payroll():

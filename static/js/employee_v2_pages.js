@@ -53,8 +53,28 @@ function init(){
     return window.EmployeeV2GroupShell?.qsa?.(selector) || Array.from(document.querySelectorAll(selector));
   }
 
-  const { initDatePickers, syncDatePickerForm, displayToIsoDate, initAttendanceAnnouncements } =
-    window.EmployeeV2PageWidgets({ qs, qsa, data, safeFetch, csrfToken, lifecycle });
+  const {
+    initDatePickers,
+    syncDatePickerForm,
+    displayToIsoDate,
+    initAttendanceAnnouncements,
+  } = window.EmployeeV2PageWidgets({ qs, qsa, data, safeFetch, csrfToken, lifecycle });
+  const {
+    submitOps = async () => {},
+    submitHandoverChecklist = async () => {},
+    loadOpsTimeline = async () => {},
+  } = window.EmployeeV2PatrolOpsWidgets?.({
+    qs,
+    qsa,
+    safeFetch,
+    appendCsrf,
+    requestId,
+    capturePosition,
+    getLastPosition: () => lastPosition,
+    setStatus,
+    escapeHtml,
+    pageKey,
+  }) || {};
   initDatePickers();
 
   function setText(selector, value){
@@ -677,37 +697,6 @@ function init(){
     });
   }
 
-  async function submitOps(form){
-    const status = form.querySelector("[data-v2-ops-status]") || qs("[data-v2-ops-status]");
-    const formData = new FormData(form);
-    appendCsrf(formData);
-    formData.append("client_request_id", requestId("ops"));
-    if (pageKey === "emergency") {
-      formData.set("category", "incident");
-    }
-    const severity = String(formData.get("severity") || "").toLowerCase();
-    if (severity === "critical" || pageKey === "emergency") {
-      const position = lastPosition?.lat != null ? lastPosition : await capturePosition();
-      if (position.lat != null && position.lng != null) {
-        formData.set("lat", String(position.lat));
-        formData.set("lng", String(position.lng));
-        formData.set("gps_accuracy", String(Math.round(position.accuracy || 0)));
-      } else {
-        formData.set("gps_unavailable_reason", position.unavailable || "gps_unavailable");
-      }
-    }
-    if (!formData.get("event_type")) {
-      formData.set("event_type", String(formData.get("category") || "activity"));
-    }
-    setStatus(status, "Mengirim aktivitas...", null);
-    const result = await safeFetch("/api/patrol_ops/create", { method: "POST", body: formData });
-    setStatus(status, result.message, result.ok);
-    if (result.ok) {
-      form.reset();
-      await loadOpsTimeline();
-    }
-  }
-
   async function submitLeave(form){
     const status = qs("[data-v2-leave-status]");
     initDatePickers();
@@ -920,28 +909,6 @@ function init(){
     }
   }
 
-  async function loadOpsTimeline(){
-    const list = qs("[data-v2-ops-timeline]");
-    if (!list) return;
-    const result = api.patrolOps?.timeline ? await api.patrolOps.timeline() : await safeFetch("/api/patrol_ops/timeline");
-    list.innerHTML = "";
-    if (!result.ok) {
-      list.innerHTML = `<div class="muted-line">${escapeHtml(result.message)}</div>`;
-      return;
-    }
-    const rows = Array.isArray(result.data) ? result.data : [];
-    if (!rows.length) {
-      list.innerHTML = '<div class="muted-line">Belum ada aktivitas hari ini.</div>';
-      return;
-    }
-    rows.slice(0, 30).forEach((row) => {
-      const item = document.createElement("div");
-      item.className = "timeline-item";
-      item.innerHTML = `<strong>${escapeHtml(row.category || "activity")} / ${escapeHtml(row.status || "open")}</strong><span>${escapeHtml(row.created_at || "-")} - ${escapeHtml(row.note || row.event_type || "-")}</span>`;
-      list.appendChild(item);
-    });
-  }
-
   async function loadPatrolStatus(){
     const routeId = selectedPatrolRouteId();
     const statusUrl = routeId ? `/api/patrol/status?route_id=${encodeURIComponent(routeId)}` : "/api/patrol/status";
@@ -960,6 +927,9 @@ function init(){
     setText("[data-v2-patrol-route]", result.data?.route?.name || "Rute belum aktif");
     setText("[data-v2-patrol-progress]", result.data?.progress?.label || "0/0");
     setText("[data-v2-patrol-progress-percent]", `${Number(result.data?.progress?.percent || 0)}%`);
+    const r = result.data?.rounds || {};
+    setText("[data-v2-patrol-round]", `${Number(r.current || 1)}/${Number(r.target || 1)}`);
+    setText("[data-v2-patrol-round-meta]", r.due_at ? `Batas SLA: ${r.due_at}` : (r.sla_window_minutes ? `SLA ${r.sla_window_minutes} mnt/ronde` : `Target ${Number(r.target || 1)} ronde/shift`));
     renderPatrolReport(result.data);
     renderPatrolMap(result.data);
     syncPatrolScanner();
@@ -1115,10 +1085,17 @@ function init(){
     }
     const formData = new FormData(form);
     appendCsrf(formData);
-    formData.set("method", method);
+    formData.set("method", method === "gps" ? "qr" : method);
     formData.set("tour_id", String(tourId));
     formData.set("scan_data", scanValue);
     formData.set("client_request_id", requestId("patrol-scan"));
+    const areaChecks = qsa("[data-v2-patrol-area-check]")
+      .filter((input) => input.checked)
+      .map((input) => String(input.value || input.name || "").trim())
+      .filter(Boolean);
+    if (areaChecks.length) formData.set("area_checks", JSON.stringify(areaChecks));
+    const scanNote = (qs("[data-v2-patrol-scan-note]")?.value || "").trim();
+    if (scanNote) formData.set("note", scanNote);
     if (patrol.scan_proof?.value) formData.set("scan_proof", patrol.scan_proof.value);
     position = position?.lat != null ? position : await capturePosition();
     if (position.lat != null && position.lng != null) {
@@ -1132,6 +1109,8 @@ function init(){
     setStatus(status, result.message, result.ok);
     if (result.ok) {
       form.reset();
+      const noteInput = qs("[data-v2-patrol-scan-note]");
+      if (noteInput) noteInput.value = "";
       syncPatrolScanner();
       await loadPatrolStatus();
     }
@@ -1925,8 +1904,9 @@ function init(){
     event.preventDefault();
     submitProfilePhoto(event.currentTarget);
   });
-  if (O) qs("[data-v2-load-ops]")?.addEventListener("click", loadOpsTimeline);
-  if (O) qs("[data-v2-patrol-start]")?.addEventListener("click", startPatrol);
+  if (O) qs("[data-v2-load-ops]")?.addEventListener("click", () => loadOpsTimeline({ force: true }));
+  if (O) qs("[data-v2-handover-checklist-submit]")?.addEventListener("click", submitHandoverChecklist);
+  if (G) qs("[data-v2-patrol-start]")?.addEventListener("click", startPatrol);
   if (G) qs("[data-v2-patrol-scan-form]")?.addEventListener("submit", (event) => {
     event.preventDefault();
     submitPatrolScan(event.currentTarget);

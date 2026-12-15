@@ -4,179 +4,269 @@
 {% set subtitle = "Catatan operasional lapangan terpisah dari Guard Tour" %}
 
 {% block body %}
-<section class="admin-patrol-ops-pane">
+<section class="admin-patrol-ops-pane exec-workspace" id="patrolOpsWorkspace">
+  {% from "dashboard/components/_project_scope_filter.html" import project_scope_filter %}
+  {% set selected_site_id = selected_site.id if selected_site else (request.args.get('site_id') or '') %}
+  {{ project_scope_filter(
+      sites=sites or [],
+      selected_site=selected_site or selected_site_id,
+      title="Lokasi Operasional / Project Scope",
+      subtitle="Pilih lokasi project untuk memuat KPI, live activity, dan analitik Patroli Operasional",
+      card_class="exec-card attendance-scope-card",
+      card_aria_label="Filter Project Patroli Operasional",
+      form_action=url_for('admin.patroli_ops'),
+      form_id="patrolOpsProjectFilterForm",
+      form_class="attendance-scope-form attendance-project-filter-grid",
+      form_attrs='data-patrol-ops-project-filter',
+      select_id="patrolOpsProjectFilter",
+      select_name="site_id",
+      select_attrs='data-project-filter',
+      select_aria_label="Pilih Project",
+      empty_label="Pilih Project Operasional",
+      badge_html='<div class="exec-badge-pill exec-badge-pill--blue"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> Patrol Ops Scope</div>',
+      show_active_badge=(selected_site is not none),
+      preserve_request_args=true,
+      exclude_args=['site_id'],
+      onchange="this.form.submit()"
+  ) }}
+
   {% set patrol_ops_parent_tab = request.args.get('patroli_ops_section', 'overview') %}
   {% if patrol_ops_parent_tab not in ['overview', 'live', 'analytics'] %}
     {% set patrol_ops_parent_tab = 'overview' %}
   {% endif %}
-  <div class="card hr-binder patrol-ops-parent-binder" data-patrol-ops-parent-binder data-active-tab="{{ patrol_ops_parent_tab }}">
-    <nav class="tabs hr-binder-tabs" role="tablist" aria-label="Patroli Ops Sections">
-      <button class="tab-btn hr-binder-tab{% if patrol_ops_parent_tab == 'overview' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if patrol_ops_parent_tab == 'overview' else 'false' }}" aria-controls="patrol-ops-parent-panel-overview" data-patrol-ops-parent-tab="overview">
-        <span class="hr-binder-tab__index">01</span>
-        <span class="hr-binder-tab__label">Patroli Operasional</span>
+  <div class="exec-cockpit-shell patrol-ops-parent-binder" data-patrol-ops-parent-binder data-active-tab="{{ patrol_ops_parent_tab }}">
+    <nav class="exec-cockpit-nav" role="tablist" aria-label="Patroli Ops Sections">
+      <button class="exec-nav-btn{% if patrol_ops_parent_tab == 'overview' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if patrol_ops_parent_tab == 'overview' else 'false' }}" aria-controls="patrol-ops-parent-panel-overview" data-patrol-ops-parent-tab="overview">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span>Patroli Operasional</span>
       </button>
-      <button class="tab-btn hr-binder-tab{% if patrol_ops_parent_tab == 'live' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if patrol_ops_parent_tab == 'live' else 'false' }}" aria-controls="patrol-ops-parent-panel-live" data-patrol-ops-parent-tab="live">
-        <span class="hr-binder-tab__index">02</span>
-        <span class="hr-binder-tab__label">Live Activity</span>
+      <button class="exec-nav-btn{% if patrol_ops_parent_tab == 'live' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if patrol_ops_parent_tab == 'live' else 'false' }}" aria-controls="patrol-ops-parent-panel-live" data-patrol-ops-parent-tab="live">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+        <span>Live Activity</span>
       </button>
-      <button class="tab-btn hr-binder-tab{% if patrol_ops_parent_tab == 'analytics' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if patrol_ops_parent_tab == 'analytics' else 'false' }}" aria-controls="patrol-ops-parent-panel-analytics" data-patrol-ops-parent-tab="analytics">
-        <span class="hr-binder-tab__index">03</span>
-        <span class="hr-binder-tab__label">Report &amp; Analytics</span>
+      <button class="exec-nav-btn{% if patrol_ops_parent_tab == 'analytics' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if patrol_ops_parent_tab == 'analytics' else 'false' }}" aria-controls="patrol-ops-parent-panel-analytics" data-patrol-ops-parent-tab="analytics">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+        <span>Report &amp; Analytics</span>
       </button>
     </nav>
-    <div class="hr-binder-panel patrol-ops-parent-binder__panel">
+
+    <div class="patrol-ops-parent-binder__panel">
   <section class="patrol-ops-parent-panel" id="patrol-ops-parent-panel-overview" role="tabpanel" data-patrol-ops-parent-panel="overview"{% if patrol_ops_parent_tab != 'overview' %} hidden{% endif %}>
-    <div class="card-header-actions">
-      <div class="header-actions">
-        <select id="patrolOpsSite" class="input" required aria-label="Site">
-          <option value="">Pilih Site</option>
-        </select>
-        <input type="date" id="patrolOpsStart" class="input" aria-label="Tanggal mulai" />
-        <input type="date" id="patrolOpsEnd" class="input" aria-label="Tanggal selesai" />
-        <select id="patrolOpsCategory" class="input" aria-label="Kategori">
-          <option value="">Semua aktivitas</option>
-          <option value="activity">Catatan</option>
-          <option value="gate">Gate Log</option>
-          <option value="incident">Insiden</option>
-          <option value="handover">Handover</option>
-        </select>
-        <select id="patrolOpsScope" class="input" aria-label="Scope insiden">
-          <option value="">Semua scope</option>
-          <option value="incident_only">Incident only</option>
-          <option value="emergency_only">Emergency only</option>
-        </select>
-        <button class="btn primary" type="button" id="patrolOpsApply">Apply</button>
-        <button class="btn secondary" type="button" id="patrolOpsExport">Export CSV</button>
+    <div class="exec-card">
+      <div class="exec-card__header exec-card__header--blue">
+        <div class="exec-card__title-wrap">
+          <div class="exec-card__icon exec-card__icon--blue" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+          </div>
+          <div>
+            <h3 class="exec-card__title">Filter Patroli Operasional</h3>
+            <p class="exec-card__subtitle">Atur rentang tanggal, kategori aktivitas, dan scope insiden untuk project terpilih</p>
+          </div>
+        </div>
+        <span class="exec-badge-pill exec-badge-pill--blue">Patrol Ops Console</span>
+      </div>
+      <div class="exec-card__body">
+        <div class="exec-filter-bar patrol-ops-filter-bar">
+          <div class="form-row">
+            <label for="patrolOpsStart">Tanggal Mulai</label>
+            <input type="date" id="patrolOpsStart" class="input" aria-label="Tanggal mulai" />
+          </div>
+          <div class="form-row">
+            <label for="patrolOpsEnd">Tanggal Selesai</label>
+            <input type="date" id="patrolOpsEnd" class="input" aria-label="Tanggal selesai" />
+          </div>
+          <div class="form-row">
+            <label for="patrolOpsCategory">Kategori</label>
+            <select id="patrolOpsCategory" class="input" aria-label="Kategori">
+              <option value="">Semua aktivitas</option>
+              <option value="activity">Catatan</option>
+              <option value="gate">Gate Log</option>
+              <option value="incident">Insiden</option>
+              <option value="handover">Handover</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label for="patrolOpsScope">Scope Insiden</label>
+            <select id="patrolOpsScope" class="input" aria-label="Scope insiden">
+              <option value="">Semua scope</option>
+              <option value="incident_only">Incident only</option>
+              <option value="emergency_only">Emergency only</option>
+            </select>
+          </div>
+          <div class="exec-filter-actions">
+            <button class="btn primary exec-btn-primary" type="button" id="patrolOpsApply">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <span>Terapkan</span>
+            </button>
+            <button class="btn secondary exec-btn-secondary" type="button" id="patrolOpsExport">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Export CSV</span>
+            </button>
+          </div>
+        </div>
+        <div class="alert info patrol-ops-inline-alert" id="patrolOpsAlert" style="display:none;" data-floating-feedback></div>
       </div>
     </div>
-    <div class="alert info" id="patrolOpsAlert" style="display:none;" data-floating-feedback></div>
 
   <div class="patrol-ops-kpis">
-    <article class="card patrol-ops-kpi">
-      <div class="patrol-ops-kpi-body">
-        <div class="patrol-ops-kpi-icon" aria-hidden="true">
+    <article class="exec-kpi-card exec-kpi-card--blue">
+      <div class="exec-kpi-card__top">
+        <span class="exec-kpi-card__label">Total</span>
+        <div class="exec-kpi-card__icon exec-kpi-card__icon--blue" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none"><path d="M5 6h14M5 12h14M5 18h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </div>
-        <div class="patrol-ops-kpi-copy">
-          <span>Total</span>
-          <strong id="patrolOpsTotal">0</strong>
-        </div>
       </div>
-      <small class="patrol-ops-kpi-note">Semua catatan patroli dalam periode aktif.</small>
+      <strong class="exec-kpi-card__val" id="patrolOpsTotal">0</strong>
+      <small class="exec-kpi-card__sub">Semua catatan patroli dalam periode aktif.</small>
     </article>
-    <article class="card patrol-ops-kpi">
-      <div class="patrol-ops-kpi-body">
-        <div class="patrol-ops-kpi-icon" aria-hidden="true">
+    <article class="exec-kpi-card exec-kpi-card--rose">
+      <div class="exec-kpi-card__top">
+        <span class="exec-kpi-card__label">Critical</span>
+        <div class="exec-kpi-card__icon exec-kpi-card__icon--rose" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none"><path d="M12 4 21 20H3L12 4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 9v5M12 17h.01" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
         </div>
-        <div class="patrol-ops-kpi-copy">
-          <span>Critical</span>
-          <strong id="patrolOpsCritical">0</strong>
-        </div>
       </div>
-      <small class="patrol-ops-kpi-note">Insiden prioritas tinggi yang perlu perhatian cepat.</small>
+      <strong class="exec-kpi-card__val" id="patrolOpsCritical">0</strong>
+      <small class="exec-kpi-card__sub">Insiden prioritas tinggi yang perlu perhatian cepat.</small>
     </article>
-    <article class="card patrol-ops-kpi">
-      <div class="patrol-ops-kpi-body">
-        <div class="patrol-ops-kpi-icon" aria-hidden="true">
+    <article class="exec-kpi-card exec-kpi-card--amber">
+      <div class="exec-kpi-card__top">
+        <span class="exec-kpi-card__label">Open</span>
+        <div class="exec-kpi-card__icon exec-kpi-card__icon--amber" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.7"/><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </div>
-        <div class="patrol-ops-kpi-copy">
-          <span>Open</span>
-          <strong id="patrolOpsOpen">0</strong>
-        </div>
       </div>
-      <small class="patrol-ops-kpi-note">Aktivitas yang masih terbuka dan belum ditutup.</small>
+      <strong class="exec-kpi-card__val" id="patrolOpsOpen">0</strong>
+      <small class="exec-kpi-card__sub">Aktivitas yang masih terbuka dan belum ditutup.</small>
     </article>
-    <article class="card patrol-ops-kpi">
-      <div class="patrol-ops-kpi-body">
-        <div class="patrol-ops-kpi-icon" aria-hidden="true">
+    <article class="exec-kpi-card exec-kpi-card--green">
+      <div class="exec-kpi-card__top">
+        <span class="exec-kpi-card__label">Resolved</span>
+        <div class="exec-kpi-card__icon exec-kpi-card__icon--green" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.7"/><path d="m8.5 12.2 2.2 2.2 4.8-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </div>
-        <div class="patrol-ops-kpi-copy">
-          <span>Resolved</span>
-          <strong id="patrolOpsResolved">0</strong>
-        </div>
       </div>
-      <small class="patrol-ops-kpi-note">Laporan yang sudah selesai ditindaklanjuti.</small>
+      <strong class="exec-kpi-card__val" id="patrolOpsResolved">0</strong>
+      <small class="exec-kpi-card__sub">Laporan yang sudah selesai ditindaklanjuti.</small>
     </article>
-    <article class="card patrol-ops-kpi">
-      <div class="patrol-ops-kpi-body">
-        <div class="patrol-ops-kpi-icon" aria-hidden="true">
+    <article class="exec-kpi-card exec-kpi-card--rose">
+      <div class="exec-kpi-card__top">
+        <span class="exec-kpi-card__label">Emergency</span>
+        <div class="exec-kpi-card__icon exec-kpi-card__icon--rose" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none"><path d="M12 3v10M8 7l4-4 4 4M5 14a7 7 0 0 0 14 0" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </div>
-        <div class="patrol-ops-kpi-copy">
-          <span>Emergency</span>
-          <strong id="patrolOpsEmergency">0</strong>
-        </div>
       </div>
-      <small class="patrol-ops-kpi-note">Panic action yang masuk sebagai emergency eksplisit.</small>
+      <strong class="exec-kpi-card__val" id="patrolOpsEmergency">0</strong>
+      <small class="exec-kpi-card__sub">Panic action yang masuk sebagai emergency eksplisit.</small>
     </article>
-    <article class="card patrol-ops-kpi">
-      <div class="patrol-ops-kpi-body">
-        <div class="patrol-ops-kpi-icon" aria-hidden="true">
+    <article class="exec-kpi-card exec-kpi-card--amber">
+      <div class="exec-kpi-card__top">
+        <span class="exec-kpi-card__label">Critical Open</span>
+        <div class="exec-kpi-card__icon exec-kpi-card__icon--amber" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none"><path d="M12 6v6l4 2M4 12a8 8 0 1 0 16 0 8 8 0 0 0-16 0Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </div>
-        <div class="patrol-ops-kpi-copy">
-          <span>Critical Open</span>
-          <strong id="patrolOpsCriticalOpen">0</strong>
-        </div>
       </div>
-      <small class="patrol-ops-kpi-note">Critical incident yang masih butuh tindak lanjut.</small>
+      <strong class="exec-kpi-card__val" id="patrolOpsCriticalOpen">0</strong>
+      <small class="exec-kpi-card__sub">Critical incident yang masih butuh tindak lanjut.</small>
     </article>
-    <article class="card patrol-ops-kpi">
-      <div class="patrol-ops-kpi-body">
-        <div class="patrol-ops-kpi-icon" aria-hidden="true">
+    <article class="exec-kpi-card exec-kpi-card--purple">
+      <div class="exec-kpi-card__top">
+        <span class="exec-kpi-card__label">Avg Response</span>
+        <div class="exec-kpi-card__icon exec-kpi-card__icon--purple" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none"><path d="M4 19V5M4 19h16M8 15l3-3 3 2 5-7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </div>
-        <div class="patrol-ops-kpi-copy">
-          <span>Avg Response</span>
-          <strong id="patrolOpsAvgResponse">0</strong>
-        </div>
       </div>
-      <small class="patrol-ops-kpi-note">Rata-rata menit sampai acknowledgement.</small>
+      <strong class="exec-kpi-card__val" id="patrolOpsAvgResponse">0</strong>
+      <small class="exec-kpi-card__sub">Rata-rata menit sampai acknowledgement.</small>
     </article>
-    <article class="card patrol-ops-kpi">
-      <div class="patrol-ops-kpi-body">
-        <div class="patrol-ops-kpi-icon" aria-hidden="true">
+    <article class="exec-kpi-card exec-kpi-card--teal">
+      <div class="exec-kpi-card__top">
+        <span class="exec-kpi-card__label">Late SLA</span>
+        <div class="exec-kpi-card__icon exec-kpi-card__icon--teal" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none"><path d="M12 8v4M12 16h.01M4 20h16L12 4 4 20Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </div>
-        <div class="patrol-ops-kpi-copy">
-          <span>Late SLA</span>
-          <strong id="patrolOpsLateSla">0</strong>
-        </div>
       </div>
-      <small class="patrol-ops-kpi-note">Critical incident yang melewati SLA response.</small>
+      <strong class="exec-kpi-card__val" id="patrolOpsLateSla">0</strong>
+      <small class="exec-kpi-card__sub">Critical incident yang melewati SLA response.</small>
     </article>
   </div>
   </section>
 
   <section class="patrol-ops-parent-panel" id="patrol-ops-parent-panel-live" role="tabpanel" data-patrol-ops-parent-panel="live"{% if patrol_ops_parent_tab != 'live' %} hidden{% endif %}>
-    <div class="panel-head">
-      <div class="patrol-ops-live-tools">
-        <span class="panel-badge muted" id="patrolOpsLiveState"><span class="patrol-ops-live-dot"></span>Manual</span>
-        <span class="panel-badge muted" id="patrolOpsUnackCritical">0 unack critical</span>
-        <button class="btn secondary patrol-ops-alert-toggle" type="button" id="patrolOpsMuteAlert" aria-pressed="false">Alert ON</button>
-        <span class="panel-badge muted" id="patrolOpsCount">0 aktivitas</span>
+    <div class="exec-card">
+      <div class="exec-card__header exec-card__header--teal">
+        <div class="exec-card__title-wrap">
+          <div class="exec-card__icon exec-card__icon--teal" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          </div>
+          <div>
+            <h3 class="exec-card__title">Live Activity Feed</h3>
+            <p class="exec-card__subtitle">Pantau catatan lapangan, gate log, handover, dan eskalasi insiden secara real-time</p>
+          </div>
+        </div>
+        <div class="patrol-ops-live-tools">
+          <span class="exec-badge-pill exec-badge-pill--blue" id="patrolOpsLiveState"><span class="patrol-ops-live-dot"></span>Manual</span>
+          <span class="exec-badge-pill exec-badge-pill--amber" id="patrolOpsUnackCritical">0 unack critical</span>
+          <button class="btn secondary exec-btn-secondary patrol-ops-alert-toggle" type="button" id="patrolOpsMuteAlert" aria-pressed="false">Alert ON</button>
+          <span class="exec-badge-pill exec-badge-pill--green" id="patrolOpsCount">0 aktivitas</span>
+        </div>
+      </div>
+      <div class="exec-card__body">
+        <div class="patrol-ops-list" id="patrolOpsList"></div>
+        <div class="empty-state patrol-empty-state" id="patrolOpsEmpty">Pilih project pada filter di atas untuk menampilkan aktivitas patroli.</div>
       </div>
     </div>
-    <div class="patrol-ops-list" id="patrolOpsList"></div>
-    <div class="empty-state patrol-empty-state" id="patrolOpsEmpty">Pilih site untuk menampilkan aktivitas patroli.</div>
   </section>
 
   <section class="patrol-ops-parent-panel" id="patrol-ops-parent-panel-analytics" role="tabpanel" data-patrol-ops-parent-panel="analytics"{% if patrol_ops_parent_tab != 'analytics' %} hidden{% endif %}>
     <div class="patrol-ops-report-grid">
-      <section>
-        <h4>Per Kategori</h4>
-        <div class="patrol-ops-mini-list" id="patrolOpsCategoryReport"></div>
+      <section class="exec-card">
+        <div class="exec-card__header exec-card__header--blue">
+          <div class="exec-card__title-wrap">
+            <div class="exec-card__icon exec-card__icon--blue" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+            </div>
+            <div>
+              <h4 class="exec-card__title">Per Kategori</h4>
+              <p class="exec-card__subtitle">Distribusi catatan lapangan</p>
+            </div>
+          </div>
+        </div>
+        <div class="exec-card__body">
+          <div class="patrol-ops-mini-list" id="patrolOpsCategoryReport"></div>
+        </div>
       </section>
-      <section>
-        <h4>Performance Pegawai</h4>
-        <div class="patrol-ops-mini-list" id="patrolOpsPerformanceReport"></div>
+      <section class="exec-card">
+        <div class="exec-card__header exec-card__header--green">
+          <div class="exec-card__title-wrap">
+            <div class="exec-card__icon exec-card__icon--green" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </div>
+            <div>
+              <h4 class="exec-card__title">Performance Pegawai</h4>
+              <p class="exec-card__subtitle">Skor aktivitas &amp; resolusi</p>
+            </div>
+          </div>
+        </div>
+        <div class="exec-card__body">
+          <div class="patrol-ops-mini-list" id="patrolOpsPerformanceReport"></div>
+        </div>
       </section>
-      <section>
-        <h4>Tren Harian</h4>
-        <div class="patrol-ops-mini-list" id="patrolOpsDailyReport"></div>
+      <section class="exec-card">
+        <div class="exec-card__header exec-card__header--purple">
+          <div class="exec-card__title-wrap">
+            <div class="exec-card__icon exec-card__icon--purple" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+            </div>
+            <div>
+              <h4 class="exec-card__title">Tren Harian</h4>
+              <p class="exec-card__subtitle">Volume kejadian per tanggal</p>
+            </div>
+          </div>
+        </div>
+        <div class="exec-card__body">
+          <div class="patrol-ops-mini-list" id="patrolOpsDailyReport"></div>
+        </div>
       </section>
     </div>
   </section>
@@ -185,271 +275,673 @@
 </section>
 
 <style>
-.admin-patrol-ops-pane,
-.patrol-ops-list {
+/* ==========================================================================
+   PATROL OPS — EXECUTIVE COCKPIT THEME (AGENTS.md & Project Workspace Std)
+   ========================================================================== */
+.admin-patrol-ops-pane.exec-workspace {
   display: grid;
-  gap: 1rem;
+  gap: 16px;
 }
-.patrol-ops-parent-binder.card {
-  padding: 0;
-  overflow: hidden;
+
+#patrolOpsWorkspace > .project-scope-card {
+  margin-bottom: 0 !important;
 }
+
+.patrol-ops-parent-binder {
+  display: grid;
+  gap: 16px;
+}
+
 .patrol-ops-parent-binder__panel,
 .patrol-ops-parent-panel {
   min-width: 0;
 }
+
 .patrol-ops-parent-panel {
   display: grid;
-  gap: 1rem;
+  gap: 16px;
 }
+
 .patrol-ops-parent-panel[hidden] {
   display: none;
 }
-.patrol-ops-parent-panel > .card-header-actions,
-.patrol-ops-parent-panel > .panel-head {
-  justify-content: flex-end;
+
+/* ── Floating Cockpit Navigation ── */
+.exec-cockpit-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
+  background: color-mix(in srgb, var(--panel) 94%, var(--accent) 3%);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.05);
 }
+
+html[data-theme="light"] .exec-cockpit-nav {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+  border-color: rgba(226, 232, 240, 0.95);
+  box-shadow: 0 4px 16px rgba(148, 163, 184, 0.12);
+}
+
+.exec-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 8px 18px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 750;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  white-space: nowrap;
+}
+
+.exec-nav-btn:hover {
+  background: color-mix(in srgb, var(--panel) 75%, var(--border));
+  color: var(--text);
+}
+
+html[data-theme="light"] .exec-nav-btn {
+  color: #64748b;
+}
+
+html[data-theme="light"] .exec-nav-btn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.exec-nav-btn.active,
+.exec-nav-btn[aria-selected="true"],
+html[data-theme="light"] .exec-nav-btn.active,
+html[data-theme="light"] .exec-nav-btn[aria-selected="true"] {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  color: #ffffff;
+  border-color: #2563eb;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+}
+
+/* ── Executive Card Architecture ── */
+.exec-card {
+  position: relative;
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
+  border-radius: 16px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+  overflow: hidden;
+  min-width: 0;
+}
+
+html[data-theme="light"] .exec-card {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+  border-color: rgba(226, 232, 240, 0.95);
+  box-shadow: 0 3px 12px rgba(148, 163, 184, 0.08), 0 1px 2px rgba(148, 163, 184, 0.05);
+}
+
+.exec-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 13px 18px;
+  border-bottom: 1.5px solid rgba(37, 99, 235, 0.28);
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.24) 100%);
+}
+
+html[data-theme="light"] .exec-card__header {
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+  border-bottom-color: #bfdbfe;
+}
+
+.exec-card__header--teal {
+  border-bottom-color: rgba(13, 148, 136, 0.35);
+  background: linear-gradient(135deg, rgba(13, 148, 136, 0.20) 0%, rgba(20, 184, 166, 0.25) 100%);
+}
+
+html[data-theme="light"] .exec-card__header--teal {
+  background: linear-gradient(135deg, #f0fdfa 0%, #ccfbf1 100%);
+  border-bottom-color: #99f6e4;
+}
+
+.exec-card__header--green {
+  border-bottom-color: rgba(16, 185, 129, 0.35);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.18) 0%, rgba(5, 150, 105, 0.24) 100%);
+}
+
+html[data-theme="light"] .exec-card__header--green {
+  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+  border-bottom-color: #a7f3d0;
+}
+
+.exec-card__header--purple {
+  border-bottom-color: rgba(139, 92, 246, 0.35);
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.20) 0%, rgba(124, 58, 237, 0.25) 100%);
+}
+
+html[data-theme="light"] .exec-card__header--purple {
+  background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%);
+  border-bottom-color: #e9d5ff;
+}
+
+.exec-card__title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.exec-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  flex-shrink: 0;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+}
+
+.exec-card__icon--blue   { background: linear-gradient(135deg, #2563eb, #1d4ed8); }
+.exec-card__icon--teal   { background: linear-gradient(135deg, #0d9488, #0f766e); }
+.exec-card__icon--green  { background: linear-gradient(135deg, #10b981, #059669); }
+.exec-card__icon--purple { background: linear-gradient(135deg, #8b5cf6, #7c3aed); }
+
+.exec-card__title {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 850;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+html[data-theme="light"] .exec-card__title {
+  color: #0f172a;
+}
+
+.exec-card__subtitle {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+html[data-theme="light"] .exec-card__subtitle {
+  color: #64748b;
+}
+
+.exec-card__body {
+  padding: 16px 18px;
+  background: var(--panel);
+}
+
+html[data-theme="light"] .exec-card__body {
+  background: #ffffff;
+}
+
+/* ── Executive Badge Pills ── */
+.exec-badge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.exec-badge-pill--blue {
+  background: rgba(37, 99, 235, 0.15);
+  color: #60a5fa;
+  border: 1px solid rgba(37, 99, 235, 0.35);
+}
+
+html[data-theme="light"] .exec-badge-pill--blue {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+}
+
+.exec-badge-pill--green {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+html[data-theme="light"] .exec-badge-pill--green {
+  background: #ecfdf5;
+  color: #059669;
+  border-color: #a7f3d0;
+}
+
+.exec-badge-pill--amber {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+html[data-theme="light"] .exec-badge-pill--amber {
+  background: #fffbeb;
+  color: #d97706;
+  border-color: #fde68a;
+}
+
+/* ── Filter Toolbar ── */
+.exec-filter-bar.patrol-ops-filter-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(140px, 1fr)) auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.exec-filter-bar .form-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+
+.exec-filter-bar .form-row label {
+  font-size: 11px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.exec-filter-bar .input {
+  height: 40px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  font-size: 13.5px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.exec-filter-bar .input:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.exec-filter-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.exec-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 10px;
+  font-weight: 750;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  border-color: #2563eb;
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.exec-btn-primary:hover {
+  background: linear-gradient(135deg, #1d4ed8, #1e40af);
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+}
+
+.exec-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+html[data-theme="light"] .exec-btn-secondary {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #1e293b;
+}
+
+.patrol-ops-inline-alert {
+  margin-top: 12px;
+}
+
+/* ── Canonical 4-Column KPI Grid with 3px Top Accent Strips ── */
+.patrol-ops-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.exec-kpi-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 112px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+html[data-theme="light"] .exec-kpi-card {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+  border-color: rgba(226, 232, 240, 0.95);
+  box-shadow: 0 3px 12px rgba(148, 163, 184, 0.1), 0 1px 2px rgba(148, 163, 184, 0.05);
+}
+
+.exec-kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+}
+
+.exec-kpi-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+}
+
+.exec-kpi-card--blue::before   { background: linear-gradient(90deg, #3b82f6, #60a5fa); }
+.exec-kpi-card--green::before  { background: linear-gradient(90deg, #10b981, #34d399); }
+.exec-kpi-card--amber::before  { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+.exec-kpi-card--purple::before { background: linear-gradient(90deg, #8b5cf6, #a78bfa); }
+.exec-kpi-card--rose::before   { background: linear-gradient(90deg, #ef4444, #f87171); }
+.exec-kpi-card--teal::before   { background: linear-gradient(90deg, #14b8a6, #2dd4bf); }
+
+.exec-kpi-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.exec-kpi-card__label {
+  font-size: 11px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.exec-kpi-card__icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.exec-kpi-card__icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.exec-kpi-card__icon--blue   { background: rgba(59, 130, 246, 0.14); color: #3b82f6; }
+.exec-kpi-card__icon--green  { background: rgba(16, 185, 129, 0.14); color: #10b981; }
+.exec-kpi-card__icon--amber  { background: rgba(245, 158, 11, 0.14); color: #f59e0b; }
+.exec-kpi-card__icon--purple { background: rgba(139, 92, 246, 0.14); color: #8b5cf6; }
+.exec-kpi-card__icon--rose   { background: rgba(239, 68, 68, 0.14);  color: #ef4444; }
+.exec-kpi-card__icon--teal   { background: rgba(20, 184, 166, 0.14); color: #14b8a6; }
+
+.exec-kpi-card__val {
+  display: block;
+  font-size: 26px;
+  font-weight: 850;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  margin: 8px 0 4px;
+}
+
+html[data-theme="light"] .exec-kpi-card__val {
+  color: #0f172a;
+}
+
+.exec-kpi-card__sub {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+/* ── Live Activity & Analytics Sub-panels ── */
 .patrol-ops-live-tools {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.5rem;
+  gap: 8px;
   flex-wrap: wrap;
 }
+
 .patrol-ops-live-dot {
   width: 8px;
   height: 8px;
   border-radius: 999px;
   background: currentColor;
-  box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.28);
+  box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.35);
 }
-.panel-badge.is-live .patrol-ops-live-dot {
-  color: #16a34a;
+
+.exec-badge-pill.is-live .patrol-ops-live-dot {
+  color: #10b981;
   animation: patrolOpsLivePulse 1.8s ease-out infinite;
 }
+
+.patrol-ops-alert-toggle {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 11.5px;
+  border-radius: 999px;
+}
+
 .patrol-ops-alert-toggle[aria-pressed="true"] {
   opacity: 0.72;
 }
-.card-header-actions,
-.header-actions,
-.panel-head,
+
+.patrol-ops-list {
+  display: grid;
+  gap: 12px;
+}
+
 .patrol-ops-top,
 .patrol-ops-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 10px;
   flex-wrap: wrap;
 }
-.header-actions {
-  justify-content: flex-end;
-}
-.panel-sub,
+
 .empty-state,
 .patrol-ops-meta {
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: 12.5px;
 }
-.panel-badge,
+
 .patrol-ops-status {
   display: inline-flex;
   align-items: center;
   border-radius: 999px;
-  padding: 0.25rem 0.65rem;
-  font-size: 0.78rem;
+  padding: 4px 10px;
+  font-size: 11px;
   font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
   background: rgba(148, 163, 184, 0.16);
   color: var(--muted);
 }
-.patrol-ops-kpis {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 1rem;
-}
+
 .patrol-ops-report-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 1rem;
-  margin-top: 1rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
 }
-.patrol-ops-report-grid h4 {
-  margin: 0 0 0.75rem;
-}
+
 .patrol-ops-mini-list {
   display: grid;
-  gap: 0.65rem;
+  gap: 10px;
 }
+
 .patrol-ops-mini-item {
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 0.75rem;
-  background: rgba(255, 255, 255, 0.04);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: color-mix(in srgb, var(--panel) 60%, var(--border));
 }
+
+html[data-theme="light"] .patrol-ops-mini-item {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
 .patrol-ops-mini-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 10px;
 }
+
+.panel-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11.5px;
+  font-weight: 800;
+  background: rgba(37, 99, 235, 0.14);
+  color: #3b82f6;
+}
+
 .patrol-ops-score-track {
   height: 8px;
   border-radius: 999px;
   overflow: hidden;
-  margin-top: 0.5rem;
+  margin-top: 8px;
   background: rgba(148, 163, 184, 0.22);
 }
+
 .patrol-ops-score-track span {
   display: block;
   height: 100%;
   width: 0;
-  background: var(--accent2);
+  background: linear-gradient(90deg, #2563eb, #10b981);
+  border-radius: 999px;
 }
-.patrol-ops-kpi {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0.5rem;
-  justify-content: flex-start;
-  padding: 7px 1rem;
-}
-.patrol-ops-kpi-body {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  justify-content: flex-start;
-}
-.patrol-ops-kpi-icon {
-  display: grid;
-  place-items: center;
-  width: 50px;
-  height: 50px;
-  flex: 0 0 50px;
-  border-radius: 50%;
-  background: rgba(148, 163, 184, 0.14);
-  color: var(--text);
-}
-.patrol-ops-kpi-icon svg {
-  width: 24px;
-  height: 24px;
-}
-.patrol-ops-kpi-copy {
-  flex: 1;
-  min-width: 0;
-  text-align: center;
-}
-.patrol-ops-kpi-note {
-  color: var(--muted);
-  display: block;
-  font-size: 0.76rem;
-  font-weight: 500;
-  line-height: 1.35;
-  margin-top: 0.1rem;
-  text-align: center;
-}
-.patrol-ops-kpi span {
-  color: var(--muted);
-  display: block;
-  font-size: 0.78rem;
-  font-weight: 800;
-  text-transform: uppercase;
-}
-.patrol-ops-kpi strong {
-  display: block;
-  font-size: 2rem;
-  margin-top: 0.25rem;
-}
-html[data-theme="light"] .patrol-ops-kpis {
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-}
-html[data-theme="light"] .patrol-ops-kpi {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border: 0;
-  border-radius: 12px;
-  box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-  color: #fff;
-  min-height: 96px;
-  padding: 7px 1rem;
-  transition: transform 0.2s;
-}
-html[data-theme="light"] .patrol-ops-kpi:hover {
-  transform: translateY(-2px);
-}
-html[data-theme="light"] .patrol-ops-kpi span,
-html[data-theme="light"] .patrol-ops-kpi strong,
-html[data-theme="light"] .patrol-ops-kpi-note {
-  color: #fff;
-}
-html[data-theme="light"] .patrol-ops-kpi-icon {
-  background: rgba(255,255,255,0.2);
-  color: #fff;
-}
-html[data-theme="light"] .patrol-ops-kpi span {
-  font-size: 0.9rem;
-  font-weight: 600;
-  letter-spacing: 0;
-  opacity: 0.9;
-  text-transform: none;
-}
-html[data-theme="light"] .patrol-ops-kpi strong {
-  font-size: 2rem;
-  line-height: 1;
-  margin-top: 0;
-}
+
 .patrol-ops-item {
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 1rem;
-  background: rgba(255, 255, 255, 0.04);
+  border-radius: 14px;
+  padding: 16px;
+  background: color-mix(in srgb, var(--panel) 75%, var(--border));
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
+
+html[data-theme="light"] .patrol-ops-item {
+  background: #ffffff;
+  border-color: #e2e8f0;
+  box-shadow: 0 2px 8px rgba(148, 163, 184, 0.06);
+}
+
 .patrol-ops-item.is-critical-new {
-  border-color: rgba(220, 38, 38, 0.72);
-  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.16);
+  border-color: rgba(239, 68, 68, 0.72);
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.16);
   animation: patrolOpsCriticalPulse 1.6s ease-in-out 3;
 }
+
 .patrol-ops-title {
-  font-weight: 900;
+  font-weight: 850;
+  font-size: 14.5px;
+  color: var(--text);
 }
+
 .patrol-ops-body {
-  margin: 0.75rem 0;
+  margin: 10px 0;
+  font-size: 13.5px;
+  line-height: 1.5;
 }
+
 .patrol-ops-evidence {
   display: flex;
-  gap: 0.5rem;
+  gap: 8px;
   flex-wrap: wrap;
-  margin-bottom: 0.75rem;
+  margin-bottom: 12px;
 }
+
 .patrol-ops-actions .input {
   flex: 1;
   min-width: 200px;
+  height: 38px;
+  border-radius: 10px;
 }
-.patrol-ops-status.is-open {
-  color: #dc2626;
-  background: rgba(220, 38, 38, 0.14);
-}
-.patrol-ops-status.is-reviewed {
-  color: #b45309;
-  background: rgba(180, 83, 9, 0.14);
-}
-.patrol-ops-status.is-acknowledged {
-  color: #0284c7;
-  background: rgba(2, 132, 199, 0.14);
-}
-.patrol-ops-status.is-resolved {
-  color: #16a34a;
-  background: rgba(22, 163, 74, 0.14);
-}
+
+.patrol-ops-status.is-open         { color: #ef4444; background: rgba(239, 68, 68, 0.15); }
+.patrol-ops-status.is-reviewed     { color: #f59e0b; background: rgba(245, 158, 11, 0.15); }
+.patrol-ops-status.is-acknowledged { color: #3b82f6; background: rgba(59, 130, 246, 0.15); }
+.patrol-ops-status.is-resolved     { color: #10b981; background: rgba(16, 185, 129, 0.15); }
+
+html[data-theme="light"] .patrol-ops-status.is-open         { color: #dc2626; }
+html[data-theme="light"] .patrol-ops-status.is-reviewed     { color: #d97706; }
+html[data-theme="light"] .patrol-ops-status.is-acknowledged { color: #2563eb; }
+html[data-theme="light"] .patrol-ops-status.is-resolved     { color: #059669; }
+
 @keyframes patrolOpsLivePulse {
-  70% {
-    box-shadow: 0 0 0 8px rgba(22, 163, 74, 0);
-  }
-  100% {
-    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0);
-  }
+  70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
 }
+
 @keyframes patrolOpsCriticalPulse {
   50% {
-    border-color: rgba(220, 38, 38, 1);
-    box-shadow: 0 0 0 5px rgba(220, 38, 38, 0.24);
+    border-color: rgba(239, 68, 68, 1);
+    box-shadow: 0 0 0 5px rgba(239, 68, 68, 0.24);
+  }
+}
+
+@media (max-width: 1180px) {
+  .exec-filter-bar.patrol-ops-filter-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .exec-filter-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 1080px) {
+  .patrol-ops-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .patrol-ops-report-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .patrol-ops-kpis,
+  .exec-filter-bar.patrol-ops-filter-bar {
+    grid-template-columns: 1fr;
   }
 }
 </style>
@@ -487,7 +979,8 @@ html[data-theme="light"] .patrol-ops-kpi strong {
       });
     });
 
-    const siteSelect = document.getElementById("patrolOpsSite");
+    const siteSelect = document.getElementById("patrolOpsProjectFilter");
+    const activeSiteId = () => (siteSelect?.value || "").trim();
     const startInput = document.getElementById("patrolOpsStart");
     const endInput = document.getElementById("patrolOpsEnd");
     const categoryInput = document.getElementById("patrolOpsCategory");
@@ -540,7 +1033,7 @@ html[data-theme="light"] .patrol-ops-kpi strong {
     }
     function schedulePolling() {
       clearPolling();
-      if (!siteSelect.value) {
+      if (!activeSiteId()) {
         setLiveState("Manual", false);
         return;
       }
@@ -606,29 +1099,18 @@ html[data-theme="light"] .patrol-ops-kpi strong {
       }[value] || "";
     }
     function buildParams(format) {
-      if (!siteSelect.value) {
-        setAlert("Site wajib dipilih.");
+      const siteId = activeSiteId();
+      if (!siteId) {
+        setAlert("Project operasional wajib dipilih pada filter di atas.");
         return null;
       }
-      const params = new URLSearchParams({ site_id: siteSelect.value });
+      const params = new URLSearchParams({ site_id: siteId });
       if (startInput.value) params.set("date_start", startInput.value);
       if (endInput.value) params.set("date_end", endInput.value);
       if (categoryInput.value) params.set("category", categoryInput.value);
       if (scopeInput.value) params.set("scope", scopeInput.value);
       if (format) params.set("format", format);
       return params;
-    }
-    async function loadSites() {
-      const response = await fetch("/api/sites", { credentials: "same-origin" });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok || payload.ok === false) throw new Error(payload.message || "Gagal memuat site.");
-      siteSelect.innerHTML = '<option value="">Pilih Site</option>';
-      (payload.data || []).forEach((site) => {
-        const option = document.createElement("option");
-        option.value = site.id;
-        option.textContent = site.name || `Site ${site.id}`;
-        siteSelect.appendChild(option);
-      });
     }
     async function postJson(url, body) {
       const response = await fetch(url, {
@@ -790,8 +1272,10 @@ html[data-theme="light"] .patrol-ops-kpi strong {
       }
     });
     setMuteButton();
-    setLiveState("Manual", false);
-    loadSites().catch((error) => setAlert(error.message));
+    setLiveState(activeSiteId() ? "Siap live" : "Manual", false);
+    if (activeSiteId()) {
+      loadEventsManually();
+    }
     applyButton.addEventListener("click", loadEventsManually);
     exportButton.addEventListener("click", exportCsv);
     muteAlertButton.addEventListener("click", () => {
@@ -801,12 +1285,6 @@ html[data-theme="light"] .patrol-ops-kpi strong {
       } catch (error) {}
       setMuteButton();
       setAlert(alertMuted ? "Alert critical dimatikan." : "Alert critical aktif.");
-    });
-    siteSelect.addEventListener("change", () => {
-      clearPolling();
-      lastCriticalId = 0;
-      hasLoadedEvents = false;
-      setLiveState(siteSelect.value ? "Siap live" : "Manual", false);
     });
     window.addEventListener("beforeunload", clearPolling);
   })();
