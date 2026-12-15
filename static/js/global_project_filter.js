@@ -22,7 +22,9 @@
     '/dashboard/admin/work-time/reconciliation',
     '/dashboard/admin/work-time-reconciliation',
     '/dashboard/admin/employees/movement-status',
-    '/dashboard/admin/communication'
+    '/dashboard/admin/communication',
+    '/dashboard/admin/guard-tour',
+    '/dashboard/admin/patroli-ops'
   ]);
 
   function getStoredSiteId() {
