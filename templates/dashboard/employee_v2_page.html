@@ -834,7 +834,7 @@
                 <tr>
                   <td data-label="Signal">Timer</td>
                   <td data-label="Status"><span class="guard-status-pill is-live">Live</span></td>
-                  <td data-label="Detail">{{ dashboard_v2_payload.profile.name }}</td>
+                  <td data-label="Detail"><span data-v2-patrol-live-timer>Standby</span> · {{ dashboard_v2_payload.profile.name }}</td>
                 </tr>
                 <tr>
                   <td data-label="Signal">Route</td>
@@ -1095,16 +1095,17 @@
           <input type="hidden" name="route_id" data-v2-patrol-route-id value="{{ map_route_id }}" />
           <div class="guard-map-telemetry" aria-label="Telemetry route live">
             <span>Tour <strong data-v2-map-tour-status data-v2-patrol-status>{{ dashboard_v2_payload.patrol.status|title }}</strong></span>
+            <span>Timer <strong data-v2-patrol-live-timer>Standby</strong></span>
             <span>Progress <strong data-v2-patrol-progress>{{ dashboard_v2_payload.patrol.progress.label }}</strong></span>
             <span>Coverage <strong data-v2-patrol-progress-percent>{{ dashboard_v2_payload.patrol.progress.percent }}%</strong></span>
             <span>Method <strong data-v2-map-route-method>{{ dashboard_v2_payload.patrol.route.scan_mode|upper if dashboard_v2_payload.patrol.route else "-" }}{% if dashboard_v2_payload.patrol.route and dashboard_v2_payload.patrol.route.require_gps %} + GPS{% endif %}{% if dashboard_v2_payload.patrol.route and dashboard_v2_payload.patrol.route.require_selfie %} + Selfie{% endif %}{% if dashboard_v2_payload.patrol.route and dashboard_v2_payload.patrol.route.strict_mode %} + Strict{% endif %}</strong></span>
           </div>
-          <div class="map-stage guard-map-stage" aria-label="Preview rute patroli" data-v2-map-stage>
-            {% for checkpoint in dashboard_v2_payload.patrol.checkpoints[:8] %}
-            <span class="map-point status-{{ checkpoint.status }}" style="--x: {{ 12 + (loop.index0 % 6) * 14 }}%; --y: {{ 26 + (loop.index0 % 3) * 19 }}%;">{{ checkpoint.sequence_no }}</span>
-            {% else %}
-            <span class="map-empty">Belum ada checkpoint</span>
-            {% endfor %}
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0;">
+            <span class="muted" data-v2-map-gps-status>Menunggu kunci GPS presisi tinggi...</span>
+            <button class="small-action" type="button" data-v2-map-center-gps>Pusatkan GPS</button>
+          </div>
+          <div class="map-stage guard-map-stage" aria-label="Peta GPS rute patroli" data-v2-map-stage>
+            <span class="map-empty">Memuat peta rute patroli...</span>
           </div>
         </div>
         <div class="command-panel guard-map-control-panel">
@@ -1349,7 +1350,27 @@
             </table>
           </div>
         </div>
-        <div class="inline-status">AI recommendation dan export PDF/Excel mengikuti integrasi report enterprise.</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;">
+          <h3 style="margin:0;font-size:15px;">Riwayat Scan Terbaru</h3>
+          <a class="small-action" href="/api/patrol/report/export{% if dashboard_v2_payload.patrol.route %}?route_id={{ dashboard_v2_payload.patrol.route.id }}{% endif %}" data-v2-patrol-export-link>Export CSV Patroli</a>
+        </div>
+        <div class="table-wrap guard-table-shell" style="margin-top:8px;">
+          <table class="table guard-modern-table" aria-label="Riwayat scan checkpoint">
+            <thead>
+              <tr>
+                <th>Waktu</th>
+                <th>Checkpoint</th>
+                <th>Metode</th>
+                <th>Jarak GPS</th>
+                <th>Status</th>
+                <th>Catatan</th>
+              </tr>
+            </thead>
+            <tbody data-v2-report-scans-body>
+              <tr><td colspan="6" class="muted">Memuat riwayat scan...</td></tr>
+            </tbody>
+          </table>
+        </div>
       </section>
       {% endif %}
 
@@ -1802,8 +1823,13 @@
   {% if v2_page.key == "guardtur_setup" %}
   <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
   {% endif %}
+  {% if v2_page.key == "guardtur_map" %}
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  {% endif %}
   <script defer src="{{ url_for('static', filename='js/employee_v2_page_modules.js', v='capability-cutover-20260929') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_patrol_ops.js', v='capability-cutover-20260929') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2_patrol_map.js', v='priority4-real-map-20261215') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_pages.js', v='capability-cutover-20260929') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_navigation.js', v='phase51-prefetch-no-swap-20260604') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_cache_debug.js', v='phase49-one-pool-20260604') }}"></script>

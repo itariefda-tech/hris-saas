@@ -130,8 +130,11 @@
   {% if guardtur_group_active == "guardtur_setup" %}
   <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
   {% endif %}
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_page_modules.js', v='capability-cutover-20260929') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_pages.js', v='capability-cutover-20260929') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2_patrol_map.js', v='priority4-real-map-20261215') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_group_shell.js', v='phase51-prefetch-no-swap-20260604') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_navigation.js', v='phase51-prefetch-no-swap-20260604') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_cache_debug.js', v='phase56-scope-labels-20260605') }}"></script>

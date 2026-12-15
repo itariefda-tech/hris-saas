@@ -1408,17 +1408,20 @@ def test_employee_guard_tour_setup_request_ignores_double_submit(employee_v2_db)
     try:
         rows = conn.execute(
             """
-            SELECT reason
-            FROM leave_requests
+            SELECT payload_json
+            FROM guard_tour_setup_requests
             WHERE employee_email = ?
-              AND leave_type = 'guard_tour_setup'
               AND status = 'pending'
             """,
             ("guard@acme.test",),
         ).fetchall()
+        legacy_count = conn.execute(
+            "SELECT COUNT(1) FROM leave_requests WHERE leave_type = 'guard_tour_setup'"
+        ).fetchone()[0]
     finally:
         conn.close()
 
+    assert legacy_count == 0
     assert len(rows) == 1
     assert '"strict_mode":1' in rows[0][0]
 

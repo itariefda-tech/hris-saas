@@ -21,6 +21,9 @@ code_references:
   - services/mobile_guard_tour.py
   - tests/test_mobile_guard_tour_p1.py
   - tests/test_guard_tour_p2.py
+  - tests/test_guard_tour_p3.py
+  - tests/test_guard_tour_p4.py
+  - static/js/employee_v2_patrol_map.js
 ---
 
 # Patrol Ops
@@ -46,6 +49,15 @@ Status is `PARTIAL`: active routes, tables, and tests exist, but production/devi
   - **Multi-Ronde dalam 1 Shift & SLA Window**: Menambahkan kolom `rounds_per_shift`, `round_interval_minutes`, `sla_window_minutes` pada `patrol_routes` serta `round_no`, `due_at`, `missed_alerted_at` pada `patrol_tours`. Default tetap `rounds_per_shift=1` untuk kompatibilitas mundur, sementara rute dengan `rounds_per_shift > 1` mendukung beberapa ronde dalam 1 shift dengan validasi cooldown `ROUND_COOLDOWN` dan status `rounds` terstruktur pada `/api/patrol/status`, `/api/v1/mobile/patrol/status`, `/api/admin/guard_tour/setup/route`, `/api/client/patrol/route`, Admin UI, serta Employee Dashboard V2.
   - **Auto-Close Abandoned/Overdue Tours & Alert Missed Checkpoint**: Helper `_sweep_overdue_and_missed_patrol_tours` dan `_notify_guard_tour_missed_alert` menutup ronde `ongoing` yang melewati `due_at` (`sla_window_expired`), ditinggalkan lintas shift (`abandoned_shift_expired`), atau belum selesai saat check-out (`_close_open_patrol_tours_on_checkout`), mengirim notifikasi scoped site ke supervisor/admin/superadmin secara idempoten (`missed_alerted_at`) serta mencatat audit event `PATROL_MISSED_CHECKPOINT_ALERT`. Kontinuitas shift malam aktif (P1) tetap dipertahankan.
   - **Real `require_selfie` Enforcement (Tanpa Override Paksa QR)**: Menghapus pemaksaan `require_selfie = True/1` pada mode `qr` di Admin/Client/request approval/security flags, menegakkan validasi nyata `selfie_valid = (not selfie_required) or bool(selfie_path)` (`400 SELFIE_MISSING`) di `_guard_tour_scan_for_user`, serta memperbaiki fallback `min_scan_interval_seconds = 0` agar nilai eksplisit `0` tetap dihormati.
+- **Guard Tour Admin CRUD, Domain Separation, NFC Bind, QR PDF, & Dynamic Limit (Priority 3)**:
+  - **Pemisahan Domain Setup Request**: Menambahkan tabel khusus `guard_tour_setup_requests` sehingga `POST /api/employee/guard_tour/setup/request` tidak lagi menulis ke `leave_requests`, `/api/admin/guard_tour/permissions` hanya menampilkan pengajuan setup Guard Tour (termasuk kompatibilitas baca baris legacy `leave_type='guard_tour_setup'`), dan approval/penolakan ditangani oleh `POST /api/admin/guard_tour/setup/requests/<id>/decision`.
+  - **CRUD Penuh Admin & Shift Selector**: Menambahkan `POST /api/admin/guard_tour/setup/routes/<id>/update`, `/delete`, `POST /api/admin/guard_tour/setup/checkpoints/<id>/update`, `/delete`, `/reorder`, serta selector `shift_id` (`_patrol_site_shifts`) di UI `admin_guard_tour.html`.
+  - **Binding UID NFC Fisik & Cetak Massal QR PDF**: Menambahkan `POST /api/admin/guard_tour/setup/checkpoints/<id>/bind-nfc` dan `POST /api/v1/mobile/patrol/checkpoints/<id>/bind-nfc` (Bearer JWT Admin/Supervisor) dengan validasi keunikan UID, serta generator stiker QR A4 PDF via `GET /api/admin/guard_tour/routes/<id>/qr-pdf` dan `GET /api/client/patrol/routes/<id>/qr-pdf`.
+  - **Limit Checkpoint Dinamis**: `_patrol_checkpoint_limit_for_site` menyesuaikan batas titik berdasarkan paket tenant (`30` default/basic, `60` Pro+, `120` Enterprise).
+- **Guard Tour Real GPS Map, Akurasi/Radius Ketat, Live Timer, Export CSV, & Granular Setup Gate (Priority 4)**:
+  - **Akurasi & Radius Ketat**: `PATROL_DEFAULT_CHECKPOINT_RADIUS_METERS` diperketat dari `35m` menjadi `15m` (rentang clamp `5–50m`), dan `_guard_tour_scan_for_user` menolak fix GPS kasar dengan akurasi `> 35m` (`PATROL_MAX_GPS_ACCURACY_METERS = 35.0`). `admin_guard_tour.html` menyesuaikan `computedRadiusFromAccuracy` ke `10–35m` (default `15m`).
+  - **Peta Real Leaflet + Live Geolocation**: [`static/js/employee_v2_patrol_map.js`](file:///d:/Github/hris-saas-1/static/js/employee_v2_patrol_map.js) dan peta pada `admin_guard_tour.html` merender seluruh checkpoint pada koordinat `(latitude, longitude)` aktual lengkap dengan lingkaran radius geofence, polyline urutan rute, `watchPosition` presisi tinggi, jarak langsung ke checkpoint berikutnya, serta fallback SVG bila offline.
+  - **Live Timer, Riwayat Scan, Export CSV Employee, & Permission Granular**: Menambahkan live elapsed/SLA timer (`[data-v2-patrol-live-timer]`), `recent_scans` pada `/api/patrol/status`, endpoint `GET /api/patrol/report/export` (CSV scoped per employee) pada `guardtur_report`, serta dukungan capability `patrol.guard_tour_setup` untuk mengontrol izin pengajuan setup dari Employee V2.
 - **Automated Verification**:
-  - `tests/test_guard_tour_p2.py`, `tests/test_mobile_guard_tour_p1.py`, `tests/test_patrol_capability_v2_sync.py`, `tests/test_employee_v2_policy_freeze_audit.py`, `tests/test_employee_dashboard_v2.py` (selected patrol/guardtur/final hardening), and `tests/test_hris_flow_integrity.py`.
+  - `tests/test_guard_tour_p4.py`, `tests/test_guard_tour_p3.py`, `tests/test_guard_tour_p2.py`, `tests/test_mobile_guard_tour_p1.py`, `tests/test_patrol_capability_v2_sync.py`, `tests/test_employee_v2_policy_freeze_audit.py`, `tests/test_employee_dashboard_v2.py` (selected patrol/guardtur/final hardening), and `tests/test_hris_flow_integrity.py`.
 
