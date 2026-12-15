@@ -1322,7 +1322,9 @@ function init(){
       : "Belum ada checkpoint aktif");
     syncPatrolRouteLinks(routeId);
 
-    if (stage) {
+    if (window.EmployeeV2PatrolMap?.render) {
+      window.EmployeeV2PatrolMap.render(patrol);
+    } else if (stage) {
       stage.innerHTML = "";
       if (!checkpoints.length) {
         stage.innerHTML = '<span class="map-empty">Belum ada checkpoint</span>';
@@ -1363,6 +1365,7 @@ function init(){
     setText("[data-v2-report-completed]", Number(progress.completed || 0));
     setText("[data-v2-report-missed]", Number(progress.missed || 0));
     setText("[data-v2-report-completion]", `${Number(progress.percent || 0)}%`);
+    window.EmployeeV2PatrolMap?.render?.(patrol);
   }
 
   function selectedPatrolRouteId(){

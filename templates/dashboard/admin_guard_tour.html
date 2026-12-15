@@ -46,11 +46,11 @@
       </button>
       <button class="exec-nav-btn{% if guard_tour_parent_tab == 'setup' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if guard_tour_parent_tab == 'setup' else 'false' }}" aria-controls="guard-tour-parent-panel-setup" data-guard-tour-parent-tab="setup">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-        <span>Setup &amp; Approval</span>
+        <span>Setup Route</span>
       </button>
       <button class="exec-nav-btn{% if guard_tour_parent_tab == 'permission' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if guard_tour_parent_tab == 'permission' else 'false' }}" aria-controls="guard-tour-parent-panel-permission" data-guard-tour-parent-tab="permission">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-        <span>Permission Approval</span>
+        <span>Setup Approval</span>
       </button>
     </nav>
 
@@ -177,6 +177,27 @@
         <div class="empty-state patrol-empty-state" id="patrolMonitoringEmpty">Belum ada sesi patroli aktif untuk filter ini.</div>
       </div>
     </div>
+
+    <div class="exec-card" style="margin-top:16px;">
+      <div class="exec-card__header exec-card__header--blue">
+        <div class="exec-card__title-wrap">
+          <div class="exec-card__icon exec-card__icon--blue" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+          </div>
+          <div>
+            <h3 class="exec-card__title">Peta Route &amp; Checkpoint Real (GPS)</h3>
+            <p class="exec-card__subtitle">Pin koordinat aktual, garis rute berurutan, dan lingkaran radius toleransi ketat per checkpoint</p>
+          </div>
+        </div>
+        <span class="exec-badge-pill exec-badge-pill--blue" id="adminMapPointBadge">0 titik GPS</span>
+      </div>
+      <div class="exec-card__body">
+        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+        <div id="adminGuardTourMap" style="height:300px;min-height:280px;border-radius:14px;border:1px solid var(--border);background:var(--panel-2);display:flex;align-items:center;justify-content:center;color:var(--muted);">
+          Pilih project dan route dengan koordinat GPS untuk menampilkan peta real.
+        </div>
+      </div>
+    </div>
   </article>
 
   <article class="guard-tour-parent-panel patrol-report-panel" id="guard-tour-parent-panel-report" role="tabpanel" data-guard-tour-parent-panel="report"{% if guard_tour_parent_tab != 'report' %} hidden{% endif %}>
@@ -266,6 +287,10 @@
                 </div>
                 <label class="label" for="guardTourRouteName">Nama route</label>
                 <input class="input" id="guardTourRouteName" name="route_name" placeholder="Nama route guard tour" />
+                <label class="label" for="guardTourRouteShift">Shift (opsional)</label>
+                <select class="input" id="guardTourRouteShift" name="shift_id">
+                  <option value="">Semua shift site</option>
+                </select>
                 <div class="setup-mode-toggle" role="radiogroup" aria-label="Metode validasi checkpoint admin">
                   <label>
                     <input type="radio" name="scan_mode" value="qr" checked />
@@ -327,8 +352,8 @@
                     <input class="input" id="guardTourInitialCheckpointLng" name="longitude" placeholder="106.816666" data-guard-lng="initial" />
                   </div>
                   <div>
-                    <label class="label" for="guardTourInitialCheckpointRadius">Radius toleransi</label>
-                    <input class="input" id="guardTourInitialCheckpointRadius" name="radius_meters" type="number" min="1" value="35" readonly data-guard-radius="initial" />
+                    <label class="label" for="guardTourInitialCheckpointRadius">Radius toleransi (m)</label>
+                    <input class="input" id="guardTourInitialCheckpointRadius" name="radius_meters" type="number" min="5" max="50" value="15" data-guard-radius="initial" />
                   </div>
                   <div class="admin-guard-gps-cell">
                     <button class="btn secondary exec-btn-secondary" type="button" data-guard-use-location="initial">Set gps</button>
@@ -374,8 +399,8 @@
                     <input class="input" id="guardTourCheckpointLng" name="longitude" placeholder="106.816666" data-guard-lng="checkpoint" />
                   </div>
                   <div>
-                    <label class="label" for="guardTourCheckpointRadius">Radius toleransi</label>
-                    <input class="input" id="guardTourCheckpointRadius" name="radius_meters" type="number" min="1" value="35" readonly data-guard-radius="checkpoint" />
+                    <label class="label" for="guardTourCheckpointRadius">Radius toleransi (m)</label>
+                    <input class="input" id="guardTourCheckpointRadius" name="radius_meters" type="number" min="5" max="50" value="15" data-guard-radius="checkpoint" />
                   </div>
                   <div class="admin-guard-gps-cell">
                     <button class="btn secondary exec-btn-secondary" type="button" data-guard-use-location="checkpoint">Set gps</button>
@@ -414,9 +439,9 @@
           <table class="table guard-tour-route-table" aria-label="Daftar route Guard Tour">
             <thead>
               <tr>
-                <th>Nama Route<br><span class="attendance-head-sub">Mode</span></th>
+                <th>Nama Route<br><span class="attendance-head-sub">Mode &amp; Jadwal</span></th>
                 <th>Checkpoint<br><span class="attendance-head-sub">Jumlah</span></th>
-                <th>Metode<br><span class="attendance-head-sub">Validasi</span></th>
+                <th>Metode &amp; Aksi<br><span class="attendance-head-sub">Validasi / Kelola</span></th>
               </tr>
             </thead>
             <tbody id="guardTourRouteRows">
@@ -439,6 +464,7 @@
           </div>
         </div>
         <div class="checkpoint-route-filter">
+          <button class="btn secondary exec-btn-secondary" type="button" id="guardTourPrintQrPdf">Cetak Stiker QR (PDF)</button>
           <span>Route</span>
           <details class="route-filter-menu" id="guardTourCheckpointRouteFilter">
             <summary>
@@ -464,8 +490,8 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
           </div>
           <div>
-            <h3 class="exec-card__title">Permission Approval</h3>
-            <p class="exec-card__subtitle">Tinjau dan setujui pengajuan perubahan setup atau izin Guard Tour dari pegawai</p>
+            <h3 class="exec-card__title">Setup Approval</h3>
+            <p class="exec-card__subtitle">Tinjau dan setujui pengajuan setup route atau checkpoint Guard Tour dari petugas</p>
           </div>
         </div>
         <span class="exec-badge-pill exec-badge-pill--amber" id="guardTourPermissionBadge">0 pending</span>
@@ -1950,8 +1976,8 @@ html[data-theme="light"] .route-filter-option {
 
     function computedRadiusFromAccuracy(accuracy) {
       const accuracyMeters = Number(accuracy || 0);
-      const buffered = Math.ceil(accuracyMeters + 15);
-      return Math.max(35, Math.min(150, buffered || 35));
+      const buffered = Math.ceil(accuracyMeters + 5);
+      return Math.max(10, Math.min(35, buffered || 15));
     }
 
     function setRadiusNote(scope, message) {
@@ -2145,14 +2171,32 @@ html[data-theme="light"] .route-filter-option {
         const roundsTarget = Number(item.rounds_per_shift || 1);
         const slaWindow = Number(item.sla_window_minutes || 0);
         const scheduleLabel = `${roundsTarget} ronde${slaWindow > 0 ? ` / SLA ${slaWindow}m` : ""}`;
+        const rid = Number(item.id || 0);
         return `
           <tr>
-            <td><div class="route-table-cell"><strong>${escapeHtml(item.name || "Guard Tour Route")}</strong><span>Route #${Number(item.id || 0)} · ${escapeHtml(scheduleLabel)}</span></div></td>
+            <td><div class="route-table-cell"><strong>${escapeHtml(item.name || "Guard Tour Route")}</strong><span>Route #${rid} · ${escapeHtml(scheduleLabel)}</span></div></td>
             <td><div class="route-table-cell"><strong>${Number(item.checkpoint_count || 0)}</strong><span>checkpoint</span></div></td>
-            <td><div class="route-table-cell"><strong>${escapeHtml(routeFlagsLabel(item))}</strong><span>${item.is_active ? "Route aktif" : "Route nonaktif"}</span></div></td>
+            <td>
+              <div class="route-table-cell">
+                <strong>${escapeHtml(routeFlagsLabel(item))}</strong>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
+                  <button class="btn secondary" type="button" data-route-qr-pdf="${rid}" style="padding:4px 8px;font-size:11px;">QR PDF</button>
+                  <button class="btn secondary danger" type="button" data-route-deactivate="${rid}" style="padding:4px 8px;font-size:11px;">Nonaktifkan</button>
+                </div>
+              </div>
+            </td>
           </tr>
         `;
       }).join("");
+      routeRowsEl.querySelectorAll("[data-route-qr-pdf]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const rid = btn.dataset.routeQrPdf;
+          if (rid) window.open(`/api/admin/guard_tour/routes/${encodeURIComponent(rid)}/qr-pdf`, "_blank");
+        });
+      });
+      routeRowsEl.querySelectorAll("[data-route-deactivate]").forEach((btn) => {
+        btn.addEventListener("click", () => deactivateRoute(btn.dataset.routeDeactivate));
+      });
     }
 
     function renderCheckpointBoardRouteFilter(routes, selectedRouteId) {
@@ -2228,7 +2272,15 @@ html[data-theme="light"] .route-filter-option {
       const roundsPerShift = document.getElementById("guardTourRoundsPerShift");
       const roundInterval = document.getElementById("guardTourRoundInterval");
       const slaWindow = document.getElementById("guardTourSlaWindow");
+      const routeShift = document.getElementById("guardTourRouteShift");
       const routes = Array.isArray(setup.routes) ? setup.routes : [];
+      const shifts = Array.isArray(setup.shifts) ? setup.shifts : [];
+      if (routeShift) {
+        routeShift.innerHTML = '<option value="">Semua shift site</option>' + shifts.map((s) => (
+          `<option value="${Number(s.id || 0)}">${escapeHtml(s.name || "Shift")}${s.start_time ? ` (${escapeHtml(s.start_time)}-${escapeHtml(s.end_time || "")})` : ""}</option>`
+        )).join("");
+        routeShift.value = route.shift_id ? String(route.shift_id) : "";
+      }
       const selectedRouteId = route.id ? String(route.id) : (routes[0]?.id ? String(routes[0].id) : "");
       setupSelectedRouteId = selectedRouteId;
       if (routeSelect) {
@@ -2262,11 +2314,12 @@ html[data-theme="light"] .route-filter-option {
       } else {
         if (checkpointEmpty) checkpointEmpty.style.display = "none";
         if (checkpointList) {
-          checkpointList.innerHTML = checkpoints.map((cp) => {
+          checkpointList.innerHTML = checkpoints.map((cp, idx) => {
             const gpsText = cp.latitude != null
               ? `${escapeHtml(coordinateText(cp.latitude))}, ${escapeHtml(coordinateText(cp.longitude))}`
               : "GPS tidak diwajibkan";
             const radiusText = cp.radius_meters != null ? `${Number(cp.radius_meters || 0)}m` : "-";
+            const cpId = Number(cp.id || 0);
             return `
               <article class="patrol-cp-item">
                 <div class="patrol-cp-top">
@@ -2282,9 +2335,34 @@ html[data-theme="light"] .route-filter-option {
                   <span><em>Radius</em><strong>${escapeHtml(radiusText)}</strong></span>
                   <span><em>Urutan</em><strong>Checkpoint ${Number(cp.urutan || 0)}</strong></span>
                 </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+                  <button class="btn secondary" type="button" data-cp-edit="${cpId}" style="padding:4px 9px;font-size:11px;">Edit</button>
+                  <button class="btn secondary" type="button" data-cp-bind-nfc="${cpId}" style="padding:4px 9px;font-size:11px;">Bind NFC</button>
+                  <button class="btn secondary" type="button" data-cp-up="${cpId}" ${idx === 0 ? "disabled" : ""} style="padding:4px 9px;font-size:11px;">Naik</button>
+                  <button class="btn secondary" type="button" data-cp-down="${cpId}" ${idx === checkpoints.length - 1 ? "disabled" : ""} style="padding:4px 9px;font-size:11px;">Turun</button>
+                  <button class="btn secondary danger" type="button" data-cp-delete="${cpId}" style="padding:4px 9px;font-size:11px;">Hapus</button>
+                </div>
               </article>
             `;
           }).join("");
+          checkpointList.querySelectorAll("[data-cp-edit]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const target = checkpoints.find((c) => Number(c.id || 0) === Number(btn.dataset.cpEdit));
+              if (target) editCheckpoint(target);
+            });
+          });
+          checkpointList.querySelectorAll("[data-cp-bind-nfc]").forEach((btn) => {
+            btn.addEventListener("click", () => bindCheckpointNfc(btn.dataset.cpBindNfc));
+          });
+          checkpointList.querySelectorAll("[data-cp-up]").forEach((btn) => {
+            btn.addEventListener("click", () => moveCheckpoint(btn.dataset.cpUp, -1, checkpoints));
+          });
+          checkpointList.querySelectorAll("[data-cp-down]").forEach((btn) => {
+            btn.addEventListener("click", () => moveCheckpoint(btn.dataset.cpDown, 1, checkpoints));
+          });
+          checkpointList.querySelectorAll("[data-cp-delete]").forEach((btn) => {
+            btn.addEventListener("click", () => deleteCheckpoint(btn.dataset.cpDelete));
+          });
         }
       }
       syncSetupPreview();
@@ -2445,17 +2523,17 @@ html[data-theme="light"] .route-filter-option {
               </div>
               ${detailHtml}
               <div class="guard-permission-actions">
-                <button class="btn primary" type="button" data-permission-approve="${Number(row.id || 0)}">Approve</button>
-                <button class="btn secondary" type="button" data-permission-reject="${Number(row.id || 0)}">Reject</button>
+                <button class="btn primary" type="button" data-permission-approve="${Number(row.id || 0)}" data-permission-source="${escapeHtml(row.source_table || "guard_tour_setup_requests")}">Approve</button>
+                <button class="btn secondary" type="button" data-permission-reject="${Number(row.id || 0)}" data-permission-source="${escapeHtml(row.source_table || "guard_tour_setup_requests")}">Reject</button>
               </div>
             </article>
           `;
         }).join("");
         permissionList.querySelectorAll("[data-permission-approve]").forEach((button) => {
-          button.addEventListener("click", () => processPermission(button.dataset.permissionApprove, "approve"));
+          button.addEventListener("click", () => processPermission(button.dataset.permissionApprove, "approve", button.dataset.permissionSource));
         });
         permissionList.querySelectorAll("[data-permission-reject]").forEach((button) => {
-          button.addEventListener("click", () => processPermission(button.dataset.permissionReject, "reject"));
+          button.addEventListener("click", () => processPermission(button.dataset.permissionReject, "reject", button.dataset.permissionSource));
         });
       }
     }
@@ -2467,10 +2545,61 @@ html[data-theme="light"] .route-filter-option {
       renderSetup(lastPayload);
     }
 
+    let adminLeafletMap = null;
+    let adminLeafletLayer = null;
+
+    function renderAdminRouteMap(payload) {
+      const mapEl = document.getElementById("adminGuardTourMap");
+      const badgeEl = document.getElementById("adminMapPointBadge");
+      if (!mapEl) return;
+      const checkpoints = Array.isArray(payload?.setup?.checkpoints) ? payload.setup.checkpoints : [];
+      const geoPoints = checkpoints.filter((cp) => cp && cp.latitude != null && cp.longitude != null && Number.isFinite(Number(cp.latitude)) && Number.isFinite(Number(cp.longitude)));
+      if (badgeEl) badgeEl.textContent = `${geoPoints.length} titik GPS`;
+      if (!geoPoints.length || typeof window.L === "undefined") {
+        if (adminLeafletMap) {
+          adminLeafletMap.remove();
+          adminLeafletMap = null;
+          adminLeafletLayer = null;
+        }
+        mapEl.textContent = geoPoints.length ? `${geoPoints.length} titik GPS tersimpan (peta Leaflet offline).` : "Belum ada checkpoint dengan koordinat GPS pada route terpilih.";
+        return;
+      }
+      if (!adminLeafletMap) {
+        mapEl.textContent = "";
+        adminLeafletMap = window.L.map(mapEl, { zoomControl: true }).setView([Number(geoPoints[0].latitude), Number(geoPoints[0].longitude)], 18);
+        window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 20, attribution: "&copy; OpenStreetMap" }).addTo(adminLeafletMap);
+        adminLeafletLayer = window.L.layerGroup().addTo(adminLeafletMap);
+      }
+      adminLeafletLayer.clearLayers();
+      const latLngs = [];
+      geoPoints.forEach((cp) => {
+        const lat = Number(cp.latitude);
+        const lng = Number(cp.longitude);
+        const rad = Number(cp.radius_meters || 15);
+        latLngs.push([lat, lng]);
+        window.L.circle([lat, lng], { radius: rad, color: "#2563eb", fillColor: "#3b82f6", fillOpacity: 0.16, weight: 1.5 }).addTo(adminLeafletLayer);
+        const icon = window.L.divIcon({
+          className: "admin-patrol-pin",
+          html: `<div style="width:24px;height:24px;border-radius:50%;background:#2563eb;color:#fff;font-weight:800;font-size:11px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3);">${Number(cp.urutan || 0)}</div>`,
+          iconSize: [24, 24],
+          iconAnchor: [12, 12],
+        });
+        window.L.marker([lat, lng], { icon }).bindPopup(`<strong>#${Number(cp.urutan || 0)} ${escapeHtml(cp.nama || "-")}</strong><br>Radius: ${rad}m`).addTo(adminLeafletLayer);
+      });
+      if (latLngs.length >= 2) {
+        window.L.polyline(latLngs, { color: "#2563eb", weight: 3, dashArray: "5,5" }).addTo(adminLeafletLayer);
+        adminLeafletMap.fitBounds(window.L.latLngBounds(latLngs), { padding: [30, 30], maxZoom: 19 });
+      } else {
+        adminLeafletMap.setView(latLngs[0], 18);
+      }
+      window.setTimeout(() => adminLeafletMap?.invalidateSize?.(), 150);
+    }
+
     function renderMainPayload(payload) {
       lastPayload = payload || {};
       renderHero(lastPayload);
       renderMonitoring(lastPayload);
+      renderAdminRouteMap(lastPayload);
       const setup = lastPayload.setup || {};
       const routes = Array.isArray(setup.routes) ? setup.routes : [];
       const route = setup.route || {};
@@ -2566,6 +2695,7 @@ html[data-theme="light"] .route-filter-option {
         route_id: "",
         route_mode: "new",
         route_name: formData.get("route_name"),
+        shift_id: formData.get("shift_id") || "",
         initial_checkpoint_name: formData.get("initial_checkpoint_name"),
         scan_mode: formData.get("scan_mode"),
         require_selfie: formData.get("require_selfie") === "on",
@@ -2641,7 +2771,84 @@ html[data-theme="light"] .route-filter-option {
       }
     }
 
-    async function processPermission(id, action) {
+    async function deactivateRoute(routeId) {
+      if (!routeId) return;
+      if (!window.confirm("Nonaktifkan route Guard Tour ini?")) return;
+      try {
+        const payload = await postJson(`/api/admin/guard_tour/setup/routes/${encodeURIComponent(routeId)}/delete`, {});
+        renderSetup(payload.data || {});
+        renderMainPayload(payload.data || {});
+        setAlert(payload.message || "Route dinonaktifkan.");
+      } catch (error) {
+        setAlert(error.message || "Gagal menonaktifkan route.");
+      }
+    }
+
+    async function editCheckpoint(cp) {
+      const nextName = (window.prompt("Nama checkpoint:", cp.nama || "") || "").trim();
+      if (!nextName) return;
+      const body = { name: nextName };
+      if (cp.latitude != null) {
+        const lat = window.prompt("Latitude:", String(cp.latitude));
+        const lng = window.prompt("Longitude:", String(cp.longitude));
+        const rad = window.prompt("Radius (meter):", String(cp.radius_meters || 35));
+        if (lat !== null && lng !== null) {
+          body.latitude = lat;
+          body.longitude = lng;
+          body.radius_meters = rad || "35";
+        }
+      }
+      try {
+        const payload = await postJson(`/api/admin/guard_tour/setup/checkpoints/${encodeURIComponent(cp.id)}/update`, body);
+        renderSetup(payload.data || {});
+        setAlert(payload.message || "Checkpoint diperbarui.");
+      } catch (error) {
+        setAlert(error.message || "Gagal memperbarui checkpoint.");
+      }
+    }
+
+    async function bindCheckpointNfc(cpId) {
+      const uid = (window.prompt("Tempel / masukkan UID NFC fisik tag:", "") || "").trim();
+      if (!uid) return;
+      try {
+        const payload = await postJson(`/api/admin/guard_tour/setup/checkpoints/${encodeURIComponent(cpId)}/bind-nfc`, { nfc_uid: uid });
+        renderSetup(payload.data || {});
+        setAlert(payload.message || "UID NFC fisik diikat.");
+      } catch (error) {
+        setAlert(error.message || "Gagal mengikat UID NFC.");
+      }
+    }
+
+    async function deleteCheckpoint(cpId) {
+      if (!window.confirm("Hapus checkpoint ini dari route?")) return;
+      try {
+        const payload = await postJson(`/api/admin/guard_tour/setup/checkpoints/${encodeURIComponent(cpId)}/delete`, {});
+        renderSetup(payload.data || {});
+        setAlert(payload.message || "Checkpoint dihapus.");
+      } catch (error) {
+        setAlert(error.message || "Gagal menghapus checkpoint.");
+      }
+    }
+
+    async function moveCheckpoint(cpId, delta, list) {
+      const ids = list.map((item) => Number(item.id || 0));
+      const idx = ids.indexOf(Number(cpId));
+      const nextIdx = idx + delta;
+      if (idx < 0 || nextIdx < 0 || nextIdx >= ids.length) return;
+      const swapped = [...ids];
+      [swapped[idx], swapped[nextIdx]] = [swapped[nextIdx], swapped[idx]];
+      const routeId = setupSelectedRouteId || checkpointRouteId?.value || "";
+      if (!routeId) return;
+      try {
+        const payload = await postJson("/api/admin/guard_tour/setup/checkpoints/reorder", { route_id: routeId, checkpoint_ids: swapped });
+        renderSetup(payload.data || {});
+        setAlert(payload.message || "Urutan checkpoint diperbarui.");
+      } catch (error) {
+        setAlert(error.message || "Gagal mengubah urutan checkpoint.");
+      }
+    }
+
+    async function processPermission(id, action, sourceTable = "guard_tour_setup_requests") {
       const note = action === "reject"
         ? (window.prompt("Alasan penolakan permission:", "") || "").trim()
         : (window.prompt("Catatan approval permission (opsional):", "") || "").trim();
@@ -2650,13 +2857,27 @@ html[data-theme="light"] .route-filter-option {
         return;
       }
       try {
-        const payload = await postJson("/api/leave/approve", { id, action, note });
+        const endpoint = sourceTable === "leave_requests"
+          ? "/api/leave/approve"
+          : `/api/admin/guard_tour/setup/requests/${encodeURIComponent(id)}/decision`;
+        const body = sourceTable === "leave_requests" ? { id, action, note } : { action, note };
+        const payload = await postJson(endpoint, body);
         await loadPermissions();
+        await loadSetupDashboard({ silentAlert: true });
         setAlert(payload.message || (action === "approve" ? "Pengajuan berhasil diapprove." : "Pengajuan berhasil ditolak."));
       } catch (error) {
         setAlert(error.message || "Gagal memproses permission.");
       }
     }
+
+    document.getElementById("guardTourPrintQrPdf")?.addEventListener("click", () => {
+      const routeId = setupSelectedRouteId || checkpointRouteId?.value || "";
+      if (!routeId) {
+        setAlert("Pilih route terlebih dahulu untuk mencetak stiker QR PDF.");
+        return;
+      }
+      window.open(`/api/admin/guard_tour/routes/${encodeURIComponent(routeId)}/qr-pdf`, "_blank");
+    });
 
     applyButton?.addEventListener("click", loadDashboard);
     refreshButton?.addEventListener("click", loadDashboard);
@@ -2691,4 +2912,5 @@ html[data-theme="light"] .route-filter-option {
     }
   })();
 </script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 {% endblock %}

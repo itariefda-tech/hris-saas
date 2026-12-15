@@ -350,3 +350,91 @@ def register_guard_tour_routes(bp, h):
         }
         _complete_operation(reservation["id"], tenant_id, user.id, "accepted", 200, batch_response)
         return h._mobile_success(batch_response, 200)
+
+    @bp.route("/patrol/checkpoints/<int:checkpoint_id>/bind-nfc", methods=["POST"])
+    def mobile_patrol_bind_nfc(checkpoint_id: int):
+        actor, _, denied = h._mobile_bearer_identity()
+        if denied is not None:
+            return denied
+        user, _employee, tenant_id = actor
+        if user.role not in (h.ADMIN_ROLES | {"supervisor", "admin_asistent", "manager_operational"}):
+            return h._mobile_error("FORBIDDEN", "Hanya Admin/Supervisor yang dapat mengikat UID NFC fisik.", 403)
+        payload = request.get_json(silent=True) or {}
+        if not isinstance(payload, dict):
+            return h._mobile_error("VALIDATION_FAILED", "Body JSON tidak valid.", 400)
+        nfc_uid = str(payload.get("nfc_uid") or payload.get("nfc_tag") or payload.get("tag_uid") or "").strip()
+        checkpoint = h._client_patrol_checkpoint_by_id(checkpoint_id)
+        if not checkpoint:
+            return h._mobile_error("CHECKPOINT_NOT_FOUND", "Checkpoint tidak ditemukan.", 404)
+        route = h._patrol_route_by_id(int(h._row_get(checkpoint, "route_id") or 0))
+        site_id = int(h._row_get(route, "site_id") or 0) if route else 0
+        if user.role in {"supervisor", "admin_asistent", "manager_operational"}:
+            allowed_sites = h._patrol_ops_allowed_site_ids(user)
+            if allowed_sites is not None and site_id not in allowed_sites:
+                return h._mobile_error("FORBIDDEN", "Checkpoint berada di luar site Anda.", 403)
+        ok, status_code, message, updated_cp = h._patrol_bind_checkpoint_nfc_uid(
+            checkpoint_id,
+            nfc_uid,
+            site_id=site_id or None,
+        )
+        if not ok:
+            code = "NFC_UID_CONFLICT" if status_code == 409 else "VALIDATION_FAILED"
+            return h._mobile_error(code, message, status_code)
+        h._log_audit_event(
+            entity_type="patrol_checkpoint",
+            entity_id=checkpoint_id,
+            action="MOBILE_BIND_NFC",
+            actor=user,
+            summary="UID NFC fisik diikat ke checkpoint dari aplikasi mobile.",
+            details={"site_id": site_id, "route_id": int(h._row_get(route, "id") or 0), "nfc_tag": h._row_get(updated_cp, "nfc_tag"), "tenant_id": tenant_id},
+        )
+        return h._mobile_success(
+            {
+                "checkpoint_id": checkpoint_id,
+                "route_id": int(h._row_get(route, "id") or 0),
+                "nfc_tag": h._row_get(updated_cp, "nfc_tag"),
+                "checkpoint": updated_cp,
+                "message": message,
+            },
+            200,
+        )
+
+    @bp.route("/patrol/checkpoints/<int:checkpoint_id>/bind-nfc", methods=["POST"])
+    def mobile_patrol_bind_nfc_uid(checkpoint_id: int):
+        h = _h()
+        user, auth_err = h._require_mobile_auth()
+        if auth_err:
+            return auth_err
+        allowed_roles = h.ADMIN_ROLES | {"supervisor", "admin_asistent", "manager_operational"}
+        if not user or user.role not in allowed_roles:
+            return h._mobile_error("FORBIDDEN", "Hanya admin atau supervisor yang dapat mengikat UID NFC.", 403)
+        body = request.get_json(silent=True) or {}
+        if not isinstance(body, dict):
+            return h._mobile_error("VALIDATION_FAILED", "Payload JSON tidak valid.", 400)
+        checkpoint = h._client_patrol_checkpoint_by_id(checkpoint_id)
+        if not checkpoint:
+            return h._mobile_error("CHECKPOINT_NOT_FOUND", "Checkpoint tidak ditemukan.", 404)
+        route = h._patrol_route_by_id(int(checkpoint.get("route_id") or 0))
+        if not route:
+            return h._mobile_error("ROUTE_NOT_FOUND", "Route checkpoint tidak ditemukan.", 404)
+        allowed_sites = h._patrol_ops_allowed_site_ids(user)
+        route_site_id = int(route.get("site_id") or 0)
+        if allowed_sites is not None and route_site_id not in allowed_sites:
+            return h._mobile_error("FORBIDDEN", "Checkpoint berada di luar cakupan site akun Anda.", 403)
+        ok, status_code, message, updated = h._patrol_bind_checkpoint_nfc_uid(
+            checkpoint_id,
+            str(body.get("nfc_uid") or body.get("nfc_tag") or ""),
+            site_id=route_site_id,
+        )
+        if not ok:
+            err_code = "NFC_UID_CONFLICT" if status_code == 409 else "VALIDATION_FAILED"
+            return h._mobile_error(err_code, message, status_code)
+        h._log_audit_event(
+            entity_type="patrol_checkpoint",
+            entity_id=checkpoint_id,
+            action="MOBILE_BIND_NFC_UID",
+            actor=user,
+            summary="UID NFC fisik diikat ke checkpoint dari mobile.",
+            details={"site_id": route_site_id, "route_id": int(route.get("id") or 0)},
+        )
+        return h._mobile_success({"checkpoint": updated}, 200)
