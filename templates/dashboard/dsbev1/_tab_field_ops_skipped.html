@@ -1,5 +1,5 @@
 {# [DEFERRED FIELD OPS SLOTS] Guard Tour & Patrol Ops designs intentionally deferred in DSBEV1 #}
-<section class="app-view swipe-pane" data-pane="2" data-dsbev1-pane="guard-tour" aria-label="Patrol / Guard Tour"{% if not legacy_capabilities.guard_tour %} hidden{% else %} inert{% endif %}>
+<section class="app-view swipe-pane" data-pane="2" aria-label="Patrol / Guard Tour"{% if not legacy_capabilities.guard_tour %} hidden{% else %} inert{% endif %} data-dsbev1-pane="guard-tour">
   <section class="hris-card">
     <div class="hris-skipped-box">
       <span class="badge warning">Deferred Module</span>
@@ -14,7 +14,7 @@
   </section>
 </section>
 
-<section class="app-view swipe-pane" data-pane="3" data-dsbev1-pane="patrol-ops" aria-label="Patroli Notes dan Report"{% if not legacy_capabilities.patrol_ops %} hidden{% else %} inert{% endif %}>
+<section class="app-view swipe-pane" data-pane="3" aria-label="Patroli Notes dan Report"{% if not legacy_capabilities.patrol_ops %} hidden{% else %} inert{% endif %} data-dsbev1-pane="patrol-ops">
   <section class="hris-card">
     <div class="hris-skipped-box">
       <span class="badge warning">Deferred Module</span>
