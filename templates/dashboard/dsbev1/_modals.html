@@ -1,0 +1,187 @@
+{# [MOBILE MODAL SHEETS] Native <dialog> Bottom Sheets & Compat Modals #}
+
+<dialog class="dsb-sheet" id="helpModal" closedby="any" aria-labelledby="helpTitle">
+  <div class="dsb-sheet__inner">
+    <div class="dsb-sheet__head">
+      <h1 class="dsb-sheet__title" id="helpTitle">Panduan Singkat Presensi</h1>
+      <button class="dsb-sheet__close" id="btnHelpClose" type="button" aria-label="Tutup panduan">&times;</button>
+    </div>
+    <ol class="help-list">
+      <li>Pastikan izin lokasi aktif dan jaringan dalam status &quot;Online&quot;.</li>
+      <li>Tekan tombol lokasi bila koordinat GPS belum terisi.</li>
+      <li>Ambil foto selfie jika metode presensi mewajibkannya.</li>
+      <li>Pastikan status kesiapan menjadi &quot;Siap Masuk&quot; atau &quot;Siap Pulang&quot;.</li>
+      <li>Tekan Masuk/Pulang untuk mengirim presensi ke server.</li>
+    </ol>
+    <button class="btn primary full" id="btnHelpConfirm" type="button">Mengerti</button>
+  </div>
+</dialog>
+
+<dialog class="dsb-sheet" id="leaveSheet" closedby="any" aria-labelledby="leaveSheetTitle">
+  <div class="dsb-sheet__inner">
+    <div class="dsb-sheet__head">
+      <h1 class="dsb-sheet__title" id="leaveSheetTitle">Ajukan <span id="leaveTypeLabel">Izin</span></h1>
+      <button class="dsb-sheet__close" id="leaveSheetClose" type="button" aria-label="Tutup form izin">&times;</button>
+    </div>
+    <div class="stack">
+      <div class="form-row">
+        <label class="label" for="leaveType">Jenis izin / cuti</label>
+        <select id="leaveType" class="input">
+          {% for option in legacy_leave_types|default([]) %}
+          <option value="{{ option.value }}" data-legacy-type="{{ option.legacy_type }}">{{ option.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="report-grid">
+        <div class="form-row">
+          <label class="label" for="leaveFrom">Tanggal Mulai</label>
+          <input type="date" id="leaveFrom" class="input" />
+        </div>
+        <div class="form-row">
+          <label class="label" for="leaveTo">Tanggal Selesai</label>
+          <input type="date" id="leaveTo" class="input" />
+        </div>
+      </div>
+      <div class="form-row">
+        <label class="label" for="leaveReason" data-i18n="leave.reason">Alasan</label>
+        <textarea id="leaveReason" class="input" rows="3" placeholder="Tulis singkat"></textarea>
+      </div>
+      <div class="form-row">
+        <label class="label" for="leaveAttachment" data-i18n="leave.attachment_optional">Lampiran (opsional)</label>
+        <input type="file" id="leaveAttachment" class="input" accept="image/*,application/pdf" />
+      </div>
+      <div class="presence-actions">
+        <button class="btn secondary" id="btnLeaveDraft" type="button">Simpan Draft</button>
+        <button class="btn primary" id="btnLeave" type="button" data-i18n="leave.send">Kirim</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="dsb-sheet" id="leaveDetailModal" closedby="any" aria-labelledby="leaveDetailTitle">
+  <div class="dsb-sheet__inner">
+    <div class="dsb-sheet__head">
+      <h1 class="dsb-sheet__title" id="leaveDetailTitle">Detail Pengajuan</h1>
+      <button class="dsb-sheet__close" id="leaveDetailClose" type="button" aria-label="Tutup detail">&times;</button>
+    </div>
+    <div class="inline">
+      <span id="leaveDetailType" class="badge">-</span>
+      <span id="leaveDetailRange" class="muted">-</span>
+    </div>
+    <dl class="legacy-facts">
+      <dt>Alasan</dt>
+      <dd id="leaveDetailReason">-</dd>
+      <dt>Catatan</dt>
+      <dd id="leaveDetailNote">-</dd>
+    </dl>
+  </div>
+</dialog>
+
+<dialog class="dsb-sheet" id="modal-employee-shift-swap-legacy" closedby="any" aria-labelledby="shiftSwapDialogTitle">
+  <div class="dsb-sheet__inner">
+    <div class="dsb-sheet__head">
+      <div>
+        <h1 class="dsb-sheet__title" id="shiftSwapDialogTitle">Ajukan Tukar Jaga</h1>
+        <p class="muted">Pilih jadwal dinas dan rekan pengganti satu site.</p>
+      </div>
+      <button type="button" class="dsb-sheet__close" id="btnShiftSwapClose" aria-label="Tutup tukar jaga">&times;</button>
+    </div>
+    <form id="form-employee-shift-swap-legacy" class="stack">
+      <div class="form-row">
+        <label class="label" for="swap-legacy-roster">Jadwal Dinas Anda</label>
+        <select id="swap-legacy-roster" class="input" required>
+          <option value="">-- Memuat Jadwal Dinas... --</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label class="label" for="swap-legacy-colleague">Rekan Pengganti</label>
+        <select id="swap-legacy-colleague" class="input" required>
+          <option value="">-- Pilih Jadwal Dahulu --</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label class="label" for="swap-legacy-counterpart-date">Tanggal Dinas Pengganti</label>
+        <input type="date" id="swap-legacy-counterpart-date" class="input" required />
+      </div>
+      <div class="form-row">
+        <label class="label" for="swap-legacy-reason">Alasan Tukar Jaga</label>
+        <textarea id="swap-legacy-reason" class="input" rows="3" placeholder="Misal: Urusan keluarga mendesak..." required></textarea>
+      </div>
+      <div id="swap-legacy-status" class="presence-toast" role="status"></div>
+      <div class="presence-actions">
+        <button type="button" class="btn secondary" id="btnShiftSwapCancel">Batal</button>
+        <button type="submit" id="btn-submit-swap-legacy" class="btn primary">Kirim</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+
+{# Compatibility modal for shared static/js/change_password.js #}
+<div class="modal dsb-modal-compat" id="changePasswordModal" aria-hidden="true">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="changePasswordTitle">
+    <div class="modal-title" id="changePasswordTitle" data-i18n="modal.change_password">Ganti Password</div>
+    <form id="changePasswordForm" class="stack">
+      <input class="input" type="password" name="current_password" autocomplete="current-password" placeholder="Password saat ini" required />
+      <input class="input" type="password" name="new_password" autocomplete="new-password" placeholder="Password baru" required />
+      <input class="input" type="password" name="new_password2" autocomplete="new-password" placeholder="Ulangi password baru" required />
+      <div class="presence-actions">
+        <button class="btn primary" type="submit" data-i18n="common.save">Simpan</button>
+        <button class="btn secondary" type="button" id="btnCloseChangePassword" data-i18n="common.cancel">Batal</button>
+      </div>
+    </form>
+    <div class="hris-banner" id="changePasswordAlert" style="display:none;" data-floating-feedback></div>
+  </div>
+</div>
+
+{% if not has_employee_record %}
+<div class="modal dsb-modal-compat" id="employee-profile-modal" aria-hidden="true">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="employee-profile-title">
+    <div class="modal-title" id="employee-profile-title">Lengkapi Data Pegawai</div>
+    <div class="hris-banner" id="employee-profile-msg" style="display:none;" data-floating-feedback></div>
+    <form id="employee-profile-form" class="stack">
+      <div class="form-row">
+        <label class="label" for="emp-nip">NIP</label>
+        <input class="input" id="emp-nip" type="text" name="employee_number" placeholder="Nomor Induk Pegawai" required />
+      </div>
+      <div class="form-row">
+        <label class="label" for="emp-name">Nama</label>
+        <input class="input" id="emp-name" type="text" name="name" placeholder="Nama lengkap" required />
+      </div>
+      <div class="form-row">
+        <label class="label" for="emp-email">Email</label>
+        <input class="input" id="emp-email" type="email" name="email" value="{{ user.email }}" readonly />
+      </div>
+      <div class="form-row">
+        <label class="label" for="emp-phone">No HP</label>
+        <input class="input" id="emp-phone" type="tel" name="no_hp" placeholder="08xx-xxxx-xxxx" required />
+      </div>
+      <div class="form-row">
+        <label class="label" for="emp-address">Alamat</label>
+        <input class="input" id="emp-address" type="text" name="address" placeholder="Alamat lengkap" required />
+      </div>
+      <div class="form-row">
+        <label class="label" for="emp-gender">Jenis kelamin</label>
+        <select class="input" id="emp-gender" name="gender" required>
+          <option value="" selected>Pilih jenis kelamin</option>
+          <option value="Laki-laki">Laki-laki</option>
+          <option value="Perempuan">Perempuan</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label class="label" for="emp-marital">Status nikah</label>
+        <select class="input" id="emp-marital" name="status_nikah" required>
+          <option value="" selected>Pilih status</option>
+          <option value="Belum menikah">Belum menikah</option>
+          <option value="Menikah">Menikah</option>
+          <option value="Cerai">Cerai</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label class="label" for="emp-notes">Keterangan</label>
+        <input class="input" id="emp-notes" type="text" name="notes" placeholder="Catatan tambahan (opsional)" />
+      </div>
+      <button class="btn primary full" type="submit">Selesai</button>
+    </form>
+  </div>
+</div>
+{% endif %}

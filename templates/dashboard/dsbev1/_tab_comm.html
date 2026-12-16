@@ -1,0 +1,101 @@
+{# [TAB 4] Mobile Operational Communication & Incident Desk #}
+<section class="app-view swipe-pane" data-pane="4" data-dsbev1-pane="communication" aria-label="Komunikasi Operasional"{% if not (legacy_capabilities.chat or legacy_capabilities.announcement or legacy_capabilities.incident) %} hidden{% else %} inert{% endif %}>
+  <section class="hris-card" data-legacy-feature="chat"{% if not legacy_capabilities.chat %} hidden{% endif %}>
+    <div class="hris-card__head">
+      <div>
+        <h1 class="hris-card__title">Komunikasi</h1>
+        <p class="hris-card__sub">Chat tim &amp; koordinasi lapangan</p>
+      </div>
+      <span class="badge primary" id="employeeChatUnreadBadge">0 unread</span>
+    </div>
+
+    <div class="mode-chips" id="employeeChatRoomTabs" role="tablist" aria-label="Kategori room chat">
+      <button class="chip active" type="button" data-room-filter="site" aria-pressed="true">Group {{ employee_scope_display.secondary_label if employee_scope_display else 'Site' }}</button>
+      <button class="chip" type="button" data-room-filter="shift" aria-pressed="false">Group Shift</button>
+      <button class="chip" type="button" data-room-filter="role" aria-pressed="false">Role</button>
+      <button class="chip" type="button" data-room-filter="incident" aria-pressed="false">Kejadian</button>
+    </div>
+
+    <div class="is-hidden" id="employeeChatRoleDropdown">
+      <select class="input" id="employeeChatRoleSelect" aria-label="Pilih role room chat">
+        <option value="">Pilih Role</option>
+        {% for role_item in employee_role_options %}
+        <option value="{{ role_item.role }}">{{ role_item.label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="story-list" id="employeeChatRoomList">
+      <div class="muted">Memuat room chat...</div>
+    </div>
+  </section>
+
+  <section class="hris-card" data-legacy-feature="chat"{% if not legacy_capabilities.chat %} hidden{% endif %}>
+    <div class="hris-card__head">
+      <h2 class="hris-card__title" id="employeeChatRoomTitle">Pilih Room</h2>
+      <span class="badge" id="employeeThreadBadge">0 topic</span>
+    </div>
+
+    <div class="story-list" id="employeeThreadList">
+      <div class="muted"></div>
+    </div>
+
+    <form id="employeeThreadCreateForm" class="stack">
+      <input class="input" id="employeeThreadTitleInput" type="text" maxlength="160" placeholder="Buat topik baru untuk room ini" />
+      <button class="btn secondary full" id="employeeThreadCreateButton" type="submit">Buat Thread</button>
+    </form>
+
+    <div class="story-list" id="employeeChatMessageList">
+      <div class="muted"></div>
+    </div>
+
+    <form id="employeeChatSendForm" class="stack">
+      <textarea class="input" id="employeeChatMessageInput" rows="3" placeholder="Tulis pesan operasional"></textarea>
+      <button class="btn primary full" id="employeeChatSendButton" type="submit">Kirim Pesan</button>
+    </form>
+    <div class="presence-toast" id="employeeChatToast" role="status" aria-live="polite" data-floating-feedback></div>
+  </section>
+
+  <section class="hris-card" data-legacy-feature="announcement"{% if not legacy_capabilities.announcement %} hidden{% endif %}>
+    <div class="hris-card__head">
+      <h2 class="hris-card__title">Pengumuman</h2>
+      <span class="badge" id="employeeAnnouncementBadge">0 unread</span>
+    </div>
+    <div class="story-list" id="employeeAnnouncementList">
+      <div class="muted">Memuat pengumuman...</div>
+    </div>
+  </section>
+
+  <section class="hris-card" data-legacy-feature="incident"{% if not legacy_capabilities.incident %} hidden{% endif %}>
+    <div class="hris-card__head">
+      <h2 class="hris-card__title">Incident Aktif</h2>
+    </div>
+    <div class="story-list" id="employeeIncidentList">
+      <div class="muted">Memuat incident...</div>
+    </div>
+  </section>
+
+  <section class="hris-card" data-legacy-feature="incident"{% if not legacy_capabilities.incident %} hidden{% endif %}>
+    <div class="hris-card__head">
+      <div>
+        <h2 class="hris-card__title">Laporkan Kejadian</h2>
+        <p class="hris-card__sub" id="employeeIncidentStatus">Laporan otomatis membuat room incident agar supervisor bisa follow-up cepat.</p>
+      </div>
+    </div>
+    <form id="employeeIncidentForm" class="stack">
+      <div class="form-row">
+        <label class="label" for="employee-incident-title">Judul</label>
+        <input class="input" id="employee-incident-title" type="text" name="title" maxlength="160" placeholder="Contoh: Alarm gate sisi timur aktif" required />
+      </div>
+      <div class="form-row">
+        <label class="label" for="employee-incident-description">Deskripsi</label>
+        <textarea class="input" id="employee-incident-description" name="description" rows="3" placeholder="Jelaskan kondisi di lapangan, dampak, dan tindakan awal" required></textarea>
+      </div>
+      <div class="form-row">
+        <label class="label" for="employee-incident-photo">Foto (opsional)</label>
+        <input class="input" id="employee-incident-photo" type="file" name="photo" accept="image/*" capture="environment" />
+      </div>
+      <button class="btn primary full" id="employeeIncidentSubmit" type="submit">Laporkan Kejadian</button>
+    </form>
+  </section>
+</section>

@@ -1,0 +1,52 @@
+{# [MOBILE HEADER SLOT] Compact Native-App Topbar #}
+<header class="app-header" data-dsbev1-region="header">
+  <div class="app-header__identity">
+    <img
+      id="profilePhoto"
+      class="app-avatar"
+      src="{% if user.selfie_path %}{{ url_for('static', filename=user.selfie_path) }}{% else %}{{ url_for('static', filename='img/gmi_logo.gif') }}{% endif %}"
+      alt=""
+      width="38"
+      height="38"
+    />
+    <div class="app-identity-text">
+      <div class="app-identity-name">
+        {{ employee.name if employee and employee.name else (user.name if user and user.name else (employee_scope_display.primary_value if employee_scope_display else "Pegawai")) }}
+      </div>
+      <div class="app-identity-sub">
+        {{ employee_scope_display.primary_value if employee_scope_display else "Perusahaan" }} &middot; {{ employee_scope_display.secondary_value if employee_scope_display else "Lokasi Kerja" }}
+      </div>
+    </div>
+  </div>
+
+  <div class="app-header__actions">
+    <span class="network-indicator online" id="netStatusHeader" role="status" aria-label="Status jaringan" data-status="online">
+      <span class="network-lamp" aria-hidden="true"></span>
+      <span class="network-label sr-only" data-i18n="common.online">Online</span>
+    </span>
+
+    <div class="app-lang-pill" data-lang-switch aria-label="Language">
+      <button type="button" data-lang-value="id" data-i18n="language.id" aria-pressed="false">ID</button>
+      <button type="button" data-lang-value="en" data-i18n="language.en" aria-pressed="false">EN</button>
+    </div>
+
+    <button type="button" class="app-icon-btn" aria-label="Ubah tema" title="Ubah tema" data-theme-toggle>
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="sr-only" data-i18n="common.theme">Ubah tema</span>
+    </button>
+
+    <button class="app-icon-btn" id="btnHelp" type="button" aria-label="Panduan singkat" title="Panduan singkat">?</button>
+
+    <form method="post" action="{{ url_for('logout') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <button class="app-icon-btn" type="submit" aria-label="Keluar" title="Keluar">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M9 16l-4-4 4-4M5 12h12M13 5h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="sr-only" data-i18n="nav.logout">Keluar</span>
+      </button>
+    </form>
+  </div>
+</header>

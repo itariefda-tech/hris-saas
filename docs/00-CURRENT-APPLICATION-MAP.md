@@ -406,7 +406,7 @@ Supervisor
 └── Approval workspace* (home/list/detail/decision/history/summary)
 
 Employee
-├── Legacy employee dashboard
+├── Dashboard Employee V1 (DSBEV1 mobile-first HRIS ESS frame: Home/Attendance, Requests/Regularization/Reports, Profile/Payslip/ESS, Communication*)
 └── Employee V2/Enterprise groups: Home, Attendance, Patrol/Guard Tour, Personal, AI*
 
 Client
@@ -481,7 +481,7 @@ This table lists operator-visible screens and groups data-only GET endpoints sep
 | Settings | `/dashboard/admin/settings` | `admin.settings` | `dashboard/admin_settings.html` | listed admin roles + permissions | ACTIVE |
 | Supervisor approvals | `/dashboard/supervisor/approvals` | `supervisor.approval_list` | `dashboard/supervisor_workspace.html` | Supervisor routing permissions/flag | ACTIVE-PARTIAL |
 | Danru Shift Swap Approvals | `/dashboard/employee/shift-swap/danru-approvals` | `shift_swap.danru_approvals_view` | `dashboard/employee_shift_swap_danru.html` | Employee with Danru mandate & Site delegation enabled | ACTIVE |
-| Employee dashboard | `/dashboard/pegawai` | `dashboard_employee` | legacy or V2 selector | Employee | ACTIVE |
+| Dashboard Employee V1 | `/dashboard/pegawai` | `dashboard_employee` | `dashboard/employee.html` + `dashboard/dsbev1/*.html` | Employee | ACTIVE |
 | Employee Enterprise/V2 | `/dashboard/pegawai-enterprise...` | enterprise endpoints | V2 group templates/partials | Employee + feature/add-on | ACTIVE-PARTIAL |
 | Client dashboard | `/dashboard/client` | `dashboard_client` | `dashboard/client.html` | Client roles/scopes | LEGACY/ACTIVE-PARTIAL |
 
@@ -522,7 +522,7 @@ under their route/API family below and are not counted as distinct full screens.
 | Supervisor decision | Supervisor workspace | task decision | supervisor decision API | ACTIVE-PARTIAL |
 | Calendar event/task/schedule/note/detail | Calendar | add/bulk/click item | Calendar APIs/helpers | ACTIVE-PARTIAL |
 | Client dashboard Site/Employee dialogs | Client dashboard | row actions | `/client/*` adapters | LEGACY/ACTIVE-PARTIAL |
-| Legacy Employee help/leave/profile dialogs | Employee dashboard | contextual actions | Employee/Leave APIs | LEGACY/ACTIVE |
+| Dashboard Employee V1 help/leave/profile dialogs | Dashboard Employee V1 | contextual actions | Employee/Leave APIs | LEGACY/ACTIVE |
 | Employee V2 panic sheet | V2 group shells | floating emergency action | UI projection; no independent domain owner | UI-ONLY/PARTIAL |
 | AI Employee detail | AI Analysis | result action | AI analysis detail endpoint | ACTIVE-PARTIAL |
 | Subscription expired alert | gated pages | automatic | subscription gate | ACTIVE |
@@ -776,7 +776,7 @@ and [Bulk readiness matrix](06-EXECUTION/active-roadmaps/bulk-operations-workspa
 | Timesheet/Overtime decisions | Work Time UI, Supervisor routing adapters | source-owner callbacks | source domain tables | SAFE if routing remains orchestration only |
 | Organization CRUD | extracted `/admin/organization/*`, admin compatibility paths | dispatch/coordinator overlap | same masters | MULTI-ENTRY; compatibility duplication risk |
 | AI Analysis | `/admin/ai-analysis/*`, `/api/admin/ai-analysis/*` | same handlers | same analysis tables | SAFE ALIAS, consumer audit needed before removal |
-| Employee dashboard | legacy `/dashboard/pegawai`, enterprise/V2 aliases/group routes | shared identity/projection helpers | mostly reads; self-service APIs own writes | AMBIGUOUS presentation, canonical data intact |
+| Employee dashboard | Dashboard Employee V1 (`/dashboard/pegawai`), enterprise/V2 aliases/group routes | shared identity/projection helpers | mostly reads; self-service APIs own writes | AMBIGUOUS presentation, canonical data intact |
 | Client dashboard | legacy Client adapters and modern Admin domain screens | Site/policy/user paths reuse shared helpers; Employee profile update preserves lifecycle status and legacy delete fails closed | canonical tables plus legacy code | CONTAINED LEGACY; create/profile validation parity remains a P2 concern |
 
 Excluded Project Workspace entrypoints are not included here.
