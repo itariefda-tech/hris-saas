@@ -1,0 +1,58 @@
+{# [MOBILE TABBAR SLOT] Docked Bottom Navigation Bar (#floatingNav for back-guard & test compatibility) #}
+<nav class="app-tabbar" id="floatingNav" data-dsbev1-region="tabbar" aria-label="Navigasi utama">
+  <button class="nav-btn{% if not legacy_report %} active{% endif %}" data-tab="0" type="button"{% if not legacy_report %} aria-current="page"{% endif %} aria-label="Presensi" title="Presensi">
+    <span class="nav-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none">
+        <path d="M12 2c-2.79 0-5 2.21-5 5 0 4.42 5 11 5 11s5-6.58 5-11c0-2.79-2.21-5-5-5zm0 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4z" fill="currentColor"/>
+      </svg>
+    </span>
+    <span class="nav-label" data-i18n="nav.attendance">Presensi</span>
+  </button>
+
+  <button class="nav-btn{% if legacy_report %} active{% endif %}" data-tab="1" type="button"{% if legacy_report %} aria-current="page"{% endif %} aria-label="Izin dan riwayat" title="Izin dan riwayat">
+    <span class="nav-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none">
+        <path d="M6 3h12a2 2 0 0 1 2 2v14l-3-3H6a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M7 8h10M7 12h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+      </svg>
+    </span>
+    <span class="nav-label" data-i18n="nav.leave">Izin</span>
+  </button>
+
+  <button class="nav-btn" data-tab="4" type="button" aria-label="Komunikasi" title="Komunikasi"{% if not (legacy_capabilities.chat or legacy_capabilities.announcement or legacy_capabilities.incident) %} hidden{% endif %}>
+    <span class="nav-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none">
+        <path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+        <path d="M8 9h8M8 13h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+      </svg>
+    </span>
+    <span class="nav-label">Chat</span>
+  </button>
+
+  <button class="nav-btn" data-tab="2" type="button" aria-label="Guard Tour" title="Guard Tour"{% if not legacy_capabilities.guard_tour %} hidden{% endif %}>
+    <span class="nav-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none">
+        <path d="M12 4l5 2.25v5.75c0 3.5-2.3 6.9-5 8-2.7-1.1-5-4.5-5-8V6.25L12 4z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+      </svg>
+    </span>
+    <span class="nav-label" data-i18n="nav.patrol">Tour</span>
+  </button>
+
+  <button class="nav-btn" data-tab="3" type="button" aria-label="Patroli Ops" title="Patroli Ops"{% if not legacy_capabilities.patrol_ops %} hidden{% endif %}>
+    <span class="nav-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none">
+        <path d="M9 5h6l1 2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h3l1-2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+      </svg>
+    </span>
+    <span class="nav-label">Ops</span>
+  </button>
+
+  <button class="nav-btn" data-tab="5" type="button" aria-label="Profil dan Slip Gaji" title="Profil dan Slip Gaji">
+    <span class="nav-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none">
+        <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+      </svg>
+    </span>
+    <span class="nav-label">Profil</span>
+  </button>
+</nav>

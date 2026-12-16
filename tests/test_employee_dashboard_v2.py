@@ -1855,7 +1855,7 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
         home_html = home.get_data(as_text=True)
         assert 'class="skip-link"' in home_html
         assert "data-v2-network-banner" in home_html
-        assert 'aria-label="Buka dashboard legacy"' in home_html
+        assert 'aria-label="Buka Dashboard Employee V1"' in home_html
         assert 'href="/dashboard/pegawai"' in home_html
         assert "Kembali ke dashboard legacy" not in home_html
         assert "data-v2-panic-sheet" not in home_html
@@ -1946,7 +1946,7 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
             assert 'header-icon--language' in html
             assert 'aria-label="Bahasa"' in html
             assert "data-v2-network-banner" in html
-            assert 'aria-label="Buka dashboard legacy"' in html
+            assert 'aria-label="Buka Dashboard Employee V1"' in html
             assert 'href="/dashboard/pegawai"' in html
             assert "Kembali ke dashboard legacy" not in html
             assert 'aria-label="' in html

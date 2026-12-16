@@ -684,12 +684,14 @@ rollout: a named non-production target, operator/reviewer, change window, backup
 incident owners, target-native recovery evidence, and Product/HR/Operations/Security
 sign-off remain mandatory. Evidence: [Employee Import Phase 18 local UAT rehearsal](../08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE18_LOCAL_UAT_REHEARSAL.md).
 
-## Employee self-service entry points
+## Employee self-service entry points (DSBEV1 & V2)
 
-`/dashboard/pegawai` retains the legacy UI and now includes a collapsible
-`Layanan karyawan` menu linking to existing v2 Attendance, personal/HR, documents,
-Payroll, and operational pages. `/dashboard/pegawai-enterprise` and its feature
-routes retain their behavior. Login/onboarding and v2 Home destinations are unchanged.
+`/dashboard/pegawai` serves **Dashboard Employee V1 (DSBEV1)**, rebuilt as a standalone,
+mobile-first HRIS Employee Self-Service (ESS) app frame ready for external mobile theme injection:
+
+- **Isolated CSS/Template/JS surface**: `templates/dashboard/employee.html` + modular mobile partials under `templates/dashboard/dsbev1/`, styled exclusively via `static/css/dsbev1_theme.css` (`@layer tokens`) and `static/css/dsbev1_mobile.css` (mobile app shell capped at `480px` centered on desktop, edge-to-edge on mobile, docked bottom tab bar), and controlled by `static/js/dsbev1_app.js`, `static/js/dsbev1_comm.js`, and `static/js/dsbev1_ess.js`. The root exposes stable `data-dsbev1-*` contract markers for a paid skin/theme adapter; the communication bootstrap is capability-signature guarded so refreshes do not duplicate initial loads. It does not load admin `dashboard.css`, legacy swipe CSS/JS, or `employee_v2` assets, and leaves V2, Android Kotlin Mobile API, and Admin/Superadmin surfaces untouched.
+- **Standard HRIS mobile modules**: Hero Clock & Attendance Capture, 2x2 Compact Status Grid, 4-Tile Quick Actions, Leave/Permission & Attendance Regularization (`/api/attendance/regularizations`), Schedule & Attendance Report, Operational Communication & Incidents, and Profile/ESS (read-only Payslip via `/api/payroll/my`, Shift Swap cards, Account Security). Guard Tour (`data-pane="2"`) and Patrol Ops (`data-pane="3"`) design is intentionally deferred to minimal capability-gated placeholder slots.
+- **Enterprise V2 switcher**: retains the collapsible `Layanan karyawan` (`#legacyServices`) menu linking to existing v2 Attendance, personal/HR, documents, Payroll, and operational pages. `/dashboard/pegawai-enterprise` and its feature routes retain their behavior. Login/onboarding and v2 Home destinations are unchanged.
 
 Only the legacy route adds `legacy_vertical_access`, using the existing effective
 policy helper `_employee_v2_vertical_access` and dated Work Plan context. Enterprise

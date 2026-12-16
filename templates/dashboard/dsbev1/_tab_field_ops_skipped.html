@@ -1,0 +1,30 @@
+{# [DEFERRED FIELD OPS SLOTS] Guard Tour & Patrol Ops designs intentionally deferred in DSBEV1 #}
+<section class="app-view swipe-pane" data-pane="2" data-dsbev1-pane="guard-tour" aria-label="Patrol / Guard Tour"{% if not legacy_capabilities.guard_tour %} hidden{% else %} inert{% endif %}>
+  <section class="hris-card">
+    <div class="hris-skipped-box">
+      <span class="badge warning">Deferred Module</span>
+      <h1 class="hris-card__title">Guard Tour</h1>
+      <p class="muted">
+        Desain halaman Guard Tour sengaja dikesampingkan pada rangka mobile Dashboard Employee V1 (DSBEV1).
+      </p>
+      {% if employee_access_summary and employee_access_summary.employee_dashboard_enterprise_enabled %}
+      <a class="btn primary full" href="{{ url_for('dashboard_employee_enterprise_guardtur') }}">Buka Guard Tour V2</a>
+      {% endif %}
+    </div>
+  </section>
+</section>
+
+<section class="app-view swipe-pane" data-pane="3" data-dsbev1-pane="patrol-ops" aria-label="Patroli Notes dan Report"{% if not legacy_capabilities.patrol_ops %} hidden{% else %} inert{% endif %}>
+  <section class="hris-card">
+    <div class="hris-skipped-box">
+      <span class="badge warning">Deferred Module</span>
+      <h1 class="hris-card__title">Patrol Ops</h1>
+      <p class="muted">
+        Desain halaman Patrol Ops sengaja dikesampingkan pada rangka mobile Dashboard Employee V1 (DSBEV1).
+      </p>
+      {% if employee_access_summary and employee_access_summary.employee_dashboard_enterprise_enabled %}
+      <a class="btn primary full" href="{{ url_for('dashboard_employee_enterprise_patrol') }}">Buka Patrol Ops V2</a>
+      {% endif %}
+    </div>
+  </section>
+</section>

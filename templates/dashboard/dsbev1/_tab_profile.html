@@ -1,0 +1,87 @@
+{# [TAB 5] Mobile Employee Self-Service: Profile, Payslip, Shift Swap & Account #}
+<section class="app-view swipe-pane" data-pane="5" data-dsbev1-pane="profile" aria-label="Profil, Slip Gaji dan Keamanan Akun" inert>
+  <section class="hris-card" aria-label="Profil Pegawai">
+    <div class="hris-card__head">
+      <div>
+        <h1 class="hris-card__title">Profil Kepegawaian</h1>
+        <p class="hris-card__sub">Identitas &amp; penempatan operasional Anda</p>
+      </div>
+      <span class="badge success">{{ "Aktif" if has_employee_record else "Draft" }}</span>
+    </div>
+
+    <dl class="legacy-facts">
+      <dt>Nama</dt>
+      <dd>{{ employee.name if employee and employee.name else (user.name if user and user.name else "-") }}</dd>
+      <dt>NIP</dt>
+      <dd>{{ employee.employee_number if employee and employee.employee_number else "-" }}</dd>
+      <dt>Email</dt>
+      <dd>{{ user.email }}</dd>
+      <dt>No HP</dt>
+      <dd>{{ employee.no_hp if employee and employee.no_hp else "-" }}</dd>
+      <dt>{{ employee_scope_display.primary_label if employee_scope_display else "Perusahaan" }}</dt>
+      <dd>{{ employee_scope_display.primary_value if employee_scope_display else "-" }}</dd>
+      <dt>{{ employee_scope_display.secondary_label if employee_scope_display else "Lokasi Kerja" }}</dt>
+      <dd>{{ employee_scope_display.secondary_value if employee_scope_display else "-" }}</dd>
+      <dt>Jabatan</dt>
+      <dd>{{ active_assignment.position_name if active_assignment and active_assignment.position_name else (employee.position if employee and employee.position else "-") }}</dd>
+      <dt>Paket</dt>
+      <dd>{{ employee_access_summary.package_label if employee_access_summary else "Standard" }}</dd>
+    </dl>
+  </section>
+
+  {# Read-Only Payslip Card #}
+  <section class="hris-card" id="dsbPayslipCard" aria-label="Slip Gaji Saya">
+    <div class="hris-card__head">
+      <div>
+        <h2 class="hris-card__title">Slip Gaji</h2>
+        <p class="hris-card__sub">Ringkasan payroll terbit (read-only)</p>
+      </div>
+    </div>
+
+    {% if employee_access_summary and employee_access_summary.payroll_enabled %}
+    <div class="inline">
+      <input class="input" id="dsbPayslipPeriod" type="month" aria-label="Pilih periode payroll" style="flex:1 1 150px;" />
+      <button class="btn secondary" id="btnPayslipLoad" type="button">Lihat</button>
+    </div>
+    <div id="dsbPayslipContent" class="stack">
+      <div class="muted">Memuat slip gaji periode berjalan...</div>
+    </div>
+    {% else %}
+    <div class="hris-banner hris-banner--info" role="status">
+      Modul slip gaji belum diaktifkan untuk akun Anda saat ini.
+    </div>
+    {% endif %}
+  </section>
+
+  {# Mobile Shift Swap History Cards #}
+  <section class="hris-card" aria-label="Riwayat Tukar Jaga">
+    <div class="hris-card__head">
+      <div>
+        <h2 class="hris-card__title">Tukar Jaga</h2>
+        <p class="hris-card__sub">Riwayat permohonan tukar shift</p>
+      </div>
+      <div class="inline">
+        <button class="app-icon-btn" id="btnShiftSwapRefresh" type="button" aria-label="Refresh tukar jaga">&#8635;</button>
+        <button class="btn primary" type="button" data-dsb-open-shift-swap>+ Ajukan</button>
+      </div>
+    </div>
+    <div class="story-list" id="dsbShiftSwapList">
+      <div class="muted">Memuat riwayat tukar jaga...</div>
+    </div>
+  </section>
+
+  {# Account Security & Logout #}
+  <section class="hris-card" aria-label="Keamanan akun">
+    <div class="hris-card__head">
+      <div>
+        <h2 class="hris-card__title" data-i18n="employee.account_security">Keamanan Akun</h2>
+        <p class="hris-card__sub">Perbarui password secara berkala</p>
+      </div>
+    </div>
+    <button class="btn secondary full" id="btnOpenChangePassword" type="button" data-i18n="modal.change_password">Ganti Password</button>
+    <form method="post" action="{{ url_for('logout') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <button class="btn secondary full" type="submit" data-i18n="nav.logout">Keluar</button>
+    </form>
+  </section>
+</section>
