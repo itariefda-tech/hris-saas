@@ -1,5 +1,50 @@
 {# [MOBILE MODAL SHEETS] Native <dialog> Bottom Sheets & Compat Modals #}
 
+<dialog class="dsb-sheet" id="profileCropSheet" closedby="any" aria-labelledby="profileCropSheetTitle">
+  <div class="dsb-sheet__inner">
+    <div class="dsb-sheet__head">
+      <h1 class="dsb-sheet__title" id="profileCropSheetTitle">Sesuaikan Foto Profil</h1>
+      <button type="button" class="dsb-sheet__close" id="btnProfileCropClose" aria-label="Tutup">&times;</button>
+    </div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:8px;">
+      <canvas id="profileCropCanvas" width="280" height="280" style="width:280px;height:280px;border-radius:50%;border:3px solid var(--app-primary);touch-action:none;cursor:grab;background:#0f172a;"></canvas>
+      <label style="width:100%;display:flex;align-items:center;gap:10px;font-size:12px;color:var(--app-muted);">
+        <span>Zoom</span>
+        <input type="range" id="profileCropZoom" min="1" max="3" step="0.05" value="1" style="flex:1;" />
+      </label>
+      <div style="display:flex;gap:10px;width:100%;">
+        <button type="button" class="app-btn app-btn--secondary" id="btnProfileCropCancel" style="flex:1;">Batal</button>
+        <button type="button" class="app-btn app-btn--primary" id="btnProfileCropSave" style="flex:1;">Simpan Foto</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="dsb-sheet" id="profilePhotoSheet" closedby="any" aria-labelledby="profilePhotoSheetTitle">
+  <div class="dsb-sheet__inner">
+    <div class="dsb-sheet__head">
+      <h1 class="dsb-sheet__title" id="profilePhotoSheetTitle">Ganti Foto Profil</h1>
+      <button type="button" class="dsb-sheet__close" id="btnProfilePhotoClose" aria-label="Tutup">&times;</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px;padding-top:8px;">
+      <button type="button" class="app-btn app-btn--primary" id="btnProfilePhotoCamera">Ambil Foto (Kamera)</button>
+      <button type="button" class="app-btn app-btn--secondary" id="btnProfilePhotoFile">Pilih File dari Perangkat</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="dsb-sheet" id="notifSheet" closedby="any" aria-labelledby="notifSheetTitle">
+  <div class="dsb-sheet__inner">
+    <div class="dsb-sheet__head">
+      <h1 class="dsb-sheet__title" id="notifSheetTitle">Notifikasi</h1>
+      <button class="dsb-sheet__close" id="btnNotifClose" type="button" aria-label="Tutup notifikasi">&times;</button>
+    </div>
+    <div id="notifSheetList" class="story-list">
+      <div class="muted">Tidak ada notifikasi baru.</div>
+    </div>
+  </div>
+</dialog>
+
 <dialog class="dsb-sheet" id="helpModal" closedby="any" aria-labelledby="helpTitle">
   <div class="dsb-sheet__inner">
     <div class="dsb-sheet__head">
@@ -25,8 +70,22 @@
     </div>
     <div class="stack">
       <div class="form-row">
-        <label class="label" for="leaveType">Jenis izin / cuti</label>
-        <select id="leaveType" class="input">
+        <span class="label">Fasilitas izin / cuti</span>
+        <div class="leave-type-toggles" id="leaveTypeToggles" role="radiogroup" aria-label="Pilih fasilitas izin atau cuti">
+          {% for option in legacy_leave_types|default([]) %}
+          <button
+            type="button"
+            class="leave-type-toggle"
+            data-type="{{ option.value }}"
+            data-legacy-type="{{ option.legacy_type }}"
+            aria-pressed="{{ 'true' if loop.first else 'false' }}"
+          >{{ option.label }}</button>
+          {% else %}
+          <p class="muted" role="status">Tidak ada fasilitas izin yang diaktifkan.</p>
+          {% endfor %}
+        </div>
+        <label class="sr-only" for="leaveType">Jenis izin / cuti</label>
+        <select id="leaveType" class="sr-only" aria-hidden="true" tabindex="-1">
           {% for option in legacy_leave_types|default([]) %}
           <option value="{{ option.value }}" data-legacy-type="{{ option.legacy_type }}">{{ option.label }}</option>
           {% endfor %}
@@ -50,6 +109,7 @@
         <label class="label" for="leaveAttachment" data-i18n="leave.attachment_optional">Lampiran (opsional)</label>
         <input type="file" id="leaveAttachment" class="input" accept="image/*,application/pdf" />
       </div>
+      <div class="leave-toast" id="leaveSheetToast" role="status" aria-live="polite"></div>
       <div class="presence-actions">
         <button class="btn secondary" id="btnLeaveDraft" type="button">Simpan Draft</button>
         <button class="btn primary" id="btnLeave" type="button" data-i18n="leave.send">Kirim</button>
@@ -73,6 +133,73 @@
       <dd id="leaveDetailReason">-</dd>
       <dt>Catatan</dt>
       <dd id="leaveDetailNote">-</dd>
+    </dl>
+  </div>
+</dialog>
+
+<dialog class="dsb-sheet" id="regSheet" closedby="any" aria-labelledby="regSheetTitle">
+  <div class="dsb-sheet__inner">
+    <div class="dsb-sheet__head">
+      <h1 class="dsb-sheet__title" id="regSheetTitle">Ajukan <span id="regTypeLabel">Koreksi Presensi</span></h1>
+      <button class="dsb-sheet__close" id="regSheetClose" type="button" aria-label="Tutup form koreksi">&times;</button>
+    </div>
+    <form id="dsbRegForm" class="stack">
+      <div class="form-row">
+        <span class="label">Jenis Koreksi</span>
+        <div class="leave-type-toggles" id="regTypeToggles" role="radiogroup" aria-label="Pilih jenis koreksi presensi">
+          <button type="button" class="leave-type-toggle" data-type="missing_checkin" aria-pressed="true">Missing Check In</button>
+          <button type="button" class="leave-type-toggle" data-type="missing_checkout" aria-pressed="false">Missing Check Out</button>
+          <button type="button" class="leave-type-toggle" data-type="update_checkin" aria-pressed="false">Update Check In</button>
+          <button type="button" class="leave-type-toggle" data-type="update_checkout" aria-pressed="false">Update Check Out</button>
+        </div>
+        <label class="sr-only" for="dsbRegType">Jenis Koreksi</label>
+        <select class="sr-only" id="dsbRegType" name="regularization_type" aria-hidden="true" tabindex="-1" required>
+          <option value="missing_checkin">Missing Check In</option>
+          <option value="missing_checkout">Missing Check Out</option>
+          <option value="update_checkin">Update Check In</option>
+          <option value="update_checkout">Update Check Out</option>
+        </select>
+      </div>
+      <div class="report-grid">
+        <label class="form-row">
+          <span class="label">Tanggal</span>
+          <input class="input" id="dsbRegDate" name="work_date" type="date" required />
+        </label>
+        <label class="form-row">
+          <span class="label">Jam</span>
+          <input class="input" id="dsbRegTime" name="time" type="time" required />
+        </label>
+      </div>
+      <label class="form-row">
+        <span class="label">Alasan</span>
+        <textarea class="input" id="dsbRegReason" name="reason" rows="3" placeholder="Contoh: Lupa tap pulang" required></textarea>
+      </label>
+      <div class="presence-toast" id="dsbRegSheetToast" role="status" aria-live="polite"></div>
+      <div class="presence-actions">
+        <button class="btn secondary" type="button" id="btnRegDraft">Simpan Draft</button>
+        <button class="btn primary" type="submit" id="btnRegSubmit">Kirim Koreksi</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+
+<dialog class="dsb-sheet" id="regDetailModal" closedby="any" aria-labelledby="regDetailTitle">
+  <div class="dsb-sheet__inner">
+    <div class="dsb-sheet__head">
+      <h1 class="dsb-sheet__title" id="regDetailTitle">Detail Koreksi</h1>
+      <button class="dsb-sheet__close" id="regDetailClose" type="button" aria-label="Tutup detail koreksi">&times;</button>
+    </div>
+    <div class="inline">
+      <span id="regDetailType" class="badge">-</span>
+      <span id="regDetailRange" class="muted">-</span>
+    </div>
+    <dl class="legacy-facts">
+      <dt>Status</dt>
+      <dd id="regDetailStatus">-</dd>
+      <dt>Alasan</dt>
+      <dd id="regDetailReason">-</dd>
+      <dt>Catatan</dt>
+      <dd id="regDetailNote">-</dd>
     </dl>
   </div>
 </dialog>

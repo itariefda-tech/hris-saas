@@ -54,7 +54,10 @@
   const clockHH = document.getElementById("clockHH");
   const clockMM = document.getElementById("clockMM");
   const clockColon = document.getElementById("clockColon");
-  const navButtons = Array.from(document.querySelectorAll("#floatingNav .nav-btn[data-tab]"));
+  const tabbarEl = document.getElementById("floatingNav");
+  const tabOrbEl = tabbarEl?.querySelector("[data-dsbev1-nav-orb]") || null;
+  const getNavButtons = () => Array.from(document.querySelectorAll("#floatingNav .nav-btn[data-tab]"));
+  const getTabBadgeEl = (key) => document.querySelector(`#floatingNav [data-tab-badge="${key}"]`);
 
   const attMethod = document.getElementById("attMethod");
   const modeChips = Array.from(document.querySelectorAll("#attendanceModeChips .chip"));
@@ -108,8 +111,12 @@
   const btnLeave = document.getElementById("btnLeave");
   const btnLeaveDraft = document.getElementById("btnLeaveDraft");
   const leaveToast = document.getElementById("leaveToast");
+  const leaveSheetToast = document.getElementById("leaveSheetToast");
   const leaveStory = document.getElementById("leaveStory");
-  const leaveActionButtons = Array.from(document.querySelectorAll(".leave-action-btn"));
+  const btnOpenLeaveSheet = document.getElementById("btnOpenLeaveSheet");
+  const leaveTypeToggles = document.getElementById("leaveTypeToggles");
+  const btnBulkAttendanceLink = document.getElementById("btnBulkAttendanceLink");
+  const leavePolicyNotice = document.getElementById("leavePolicyNotice");
   const leaveSheet = document.getElementById("leaveSheet");
   const leaveTypeLabel = document.getElementById("leaveTypeLabel");
   const leavePendingCount = document.getElementById("leavePendingCount");
@@ -143,7 +150,11 @@
   let qrDetector = null;
   let qrActive = false;
   let qrLastValue = "";
-  let swipeIndex = 0;
+  let swipeIndex = bodyEl?.dataset?.initialPane === "1" ? 1 : 0;
+  let userSelectedTab = false;
+  let orbPos = null;
+  let orbAnim = null;
+  let orbResizeFrame = 0;
   let toastTimer = null;
   let leaveToastTimer = null;
   let clockTimer = null;
@@ -227,9 +238,18 @@
   function tickClock() {
     if (document.hidden || !clockHH || !clockMM) return;
     const d = new Date();
-    clockHH.textContent = pad2(d.getHours());
-    clockMM.textContent = pad2(d.getMinutes());
+    const hh = pad2(d.getHours());
+    const mm = pad2(d.getMinutes());
+    const ss = pad2(d.getSeconds());
+    clockHH.textContent = hh;
+    clockMM.textContent = mm;
     clockColon?.classList.toggle("is-blink-off");
+    const pHH = document.getElementById("presenceClockHH");
+    const pMM = document.getElementById("presenceClockMM");
+    const pSS = document.getElementById("presenceClockSS");
+    if (pHH) pHH.textContent = hh;
+    if (pMM) pMM.textContent = mm;
+    if (pSS) pSS.textContent = ss;
   }
 
   function startClock() {
@@ -344,14 +364,89 @@
     return { iso, date };
   }
 
+  function setTabBadge(key, count) {
+    if (!key) return;
+    const badge = getTabBadgeEl(key);
+    if (!badge) return;
+    const normalized = Math.max(0, Number(count) || 0);
+    badge.hidden = normalized <= 0;
+    badge.textContent = normalized > 99 ? "99+" : normalized > 0 ? String(normalized) : "";
+    const btn = badge.closest(".nav-btn");
+    if (btn) {
+      if (normalized > 0) {
+        btn.setAttribute("data-badge-count", String(normalized));
+        btn.setAttribute("aria-description", `${normalized} pembaruan belum selesai`);
+      } else {
+        btn.removeAttribute("data-badge-count");
+        btn.removeAttribute("aria-description");
+      }
+    }
+  }
+
+  function syncTabOrb(options = {}) {
+    if (!tabbarEl || !tabOrbEl) return;
+    const activeBtn = tabbarEl.querySelector(`.nav-btn[data-tab="${swipeIndex}"]:not([hidden])`)
+      || tabbarEl.querySelector(".nav-btn.active:not([hidden])");
+    if (!activeBtn || activeBtn.offsetWidth <= 0) {
+      tabOrbEl.dataset.ready = "false";
+      return;
+    }
+    const iconEl = activeBtn.querySelector(".nav-icon") || activeBtn;
+    const styles = getComputedStyle(tabbarEl);
+    const maxOrbSize = parseFloat(styles.getPropertyValue("--app-tabbar-orb-max-size")) || 54;
+    const orbLift = parseFloat(styles.getPropertyValue("--app-tabbar-orb-lift"));
+    const liftY = Number.isFinite(orbLift) ? orbLift : -5;
+    const orbSize = Math.min(maxOrbSize, Math.max(44, Math.round(activeBtn.offsetWidth - 2)));
+    const nextX = Math.round((activeBtn.offsetLeft + (activeBtn.offsetWidth - orbSize) / 2) * 10) / 10;
+    const nextY = Math.round((activeBtn.offsetTop + iconEl.offsetTop + (iconEl.offsetHeight - orbSize) / 2 + liftY) * 10) / 10;
+
+    tabOrbEl.style.setProperty("--dsb-orb-size", `${orbSize}px`);
+    const prev = orbPos;
+    orbPos = { x: nextX, y: nextY };
+    const settledTransform = `translate3d(${nextX}px, ${nextY}px, 0)`;
+
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    const shouldAnimate = Boolean(options.animate && prev && !reducedMotion && typeof tabOrbEl.animate === "function");
+    if (orbAnim) {
+      try {
+        orbAnim.cancel();
+      } catch (_err) {}
+      orbAnim = null;
+    }
+
+    tabOrbEl.dataset.ready = "true";
+    tabOrbEl.style.transform = settledTransform;
+
+    if (shouldAnimate && (Math.abs(nextX - prev.x) > 1 || Math.abs(nextY - prev.y) > 1)) {
+      const dx = nextX - prev.x;
+      const midX = (prev.x + nextX) / 2;
+      const stretchX = Math.min(1.52, 1.18 + Math.abs(dx) / 220);
+      const squishY = Math.round((1 / Math.sqrt(stretchX)) * 100) / 100;
+      const overshootX = nextX + Math.sign(dx) * 3;
+      orbAnim = tabOrbEl.animate(
+        [
+          { transform: `translate3d(${prev.x}px, ${prev.y}px, 0) scale(1, 1)` },
+          { transform: `translate3d(${midX}px, ${nextY + 2}px, 0) scale(${stretchX}, ${squishY})`, offset: 0.42 },
+          { transform: `translate3d(${overshootX}px, ${nextY - 2}px, 0) scale(0.92, 1.09)`, offset: 0.74 },
+          { transform: settledTransform },
+        ],
+        { duration: 420, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "none" }
+      );
+      orbAnim.onfinish = () => { orbAnim = null; };
+      orbAnim.oncancel = () => { orbAnim = null; };
+    }
+  }
+
   // ── Mobile Tab Switching ───────────────────────────────────────────────────
   function go(index, options = {}) {
     const allPanes = Array.from(document.querySelectorAll(".app-view[data-pane]"));
     const enabledPanes = allPanes.filter((pane) => !pane.hasAttribute("hidden"));
     if (!enabledPanes.length) return;
+    const previousIndex = swipeIndex;
     const requested = enabledPanes.find((pane) => Number(pane.dataset.pane) === Number(index));
     const activePane = requested || enabledPanes[0];
     swipeIndex = Number(activePane.dataset.pane || 0);
+    if (options.userInitiated) userSelectedTab = true;
 
     allPanes.forEach((pane) => {
       const isActive = pane === activePane;
@@ -359,7 +454,7 @@
       pane.inert = !isActive;
     });
 
-    navButtons.forEach((btn) => {
+    getNavButtons().forEach((btn) => {
       const tab = parseInt(btn.dataset.tab || "", 10);
       if (Number.isNaN(tab)) return;
       const isActive = tab === swipeIndex;
@@ -368,22 +463,42 @@
       else btn.removeAttribute("aria-current");
     });
 
+    if (tabbarEl) tabbarEl.setAttribute("data-dsbev1-active-tab", String(swipeIndex));
+    bodyEl.setAttribute("data-dsbev1-active-tab", String(swipeIndex));
+    syncTabOrb({ animate: Boolean(options.animate ?? (previousIndex !== swipeIndex)) });
+
     if (swipeIndex !== 1) {
       if (leaveSheet?.open) leaveSheet.close();
       if (leaveDetailModal?.open) leaveDetailModal.close();
     }
 
     if (!options.preserveScroll) {
-      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+      const prefersReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+      const behavior = options.userInitiated && previousIndex === swipeIndex && !prefersReducedMotion ? "smooth" : "auto";
+      window.scrollTo({ top: 0, left: 0, behavior });
     }
 
     window.dispatchEvent(new CustomEvent("dsbev1:view-changed", { detail: { pane: swipeIndex } }));
   }
 
-  navButtons.forEach((btn) => {
-    if (!btn.dataset.tab) return;
-    btn.addEventListener("click", () => go(parseInt(btn.dataset.tab, 10)));
+  tabbarEl?.addEventListener("click", (event) => {
+    const btn = event.target.closest(".nav-btn[data-tab]");
+    if (!btn || !tabbarEl.contains(btn)) return;
+    if (btn.disabled || btn.hidden || btn.getAttribute("aria-disabled") === "true") return;
+    const tabIndex = parseInt(btn.dataset.tab || "", 10);
+    if (Number.isNaN(tabIndex)) return;
+    go(tabIndex, { userInitiated: true });
   });
+
+  if (typeof ResizeObserver !== "undefined" && tabbarEl) {
+    const orbResizeObserver = new ResizeObserver(() => {
+      if (orbResizeFrame) window.cancelAnimationFrame(orbResizeFrame);
+      orbResizeFrame = window.requestAnimationFrame(() => syncTabOrb({ animate: false }));
+    });
+    orbResizeObserver.observe(tabbarEl);
+  }
+  window.addEventListener("resize", () => syncTabOrb({ animate: false }), { passive: true });
+  syncTabOrb({ animate: false });
 
   function setLegacyCapabilities(capabilities) {
     const focusedElement = document.activeElement;
@@ -482,7 +597,13 @@
         (!requirements.qr || hasQr)
     );
     const serverReady = Boolean(attendanceStateAvailable && readiness?.ready);
-    const ready = serverReady && localEvidenceReady && contextReady && !attendanceSubmitting;
+    const planSummary = readiness?.work_plan_summary || {};
+    const shiftReady = Boolean(
+      !planSummary.is_off_day &&
+        planSummary.shift_name &&
+        planSummary.shift_name !== "Belum ada shift"
+    );
+    const ready = serverReady && shiftReady && localEvidenceReady && contextReady && !attendanceSubmitting;
     const blocker = readiness?.blockers?.[0]?.message || "Status presensi belum dapat diverifikasi. Coba lagi.";
 
     if (presenceStatusTitle) {
@@ -508,6 +629,43 @@
 
     const canCheckin = ready && activeAction === "checkin";
     const canCheckout = ready && activeAction === "checkout";
+
+    const badgeReady = document.getElementById("badgeStatusReady");
+    const badgeReadyLabel = document.getElementById("badgeStatusReadyLabel");
+    const badgeNet = document.getElementById("badgeStatusNet");
+    const badgeGps = document.getElementById("badgeStatusGps");
+    const badgeMethod = document.getElementById("badgeStatusMethod");
+    const badgeMethodLabel = document.getElementById("badgeStatusMethodLabel");
+    const gpsOk = Boolean(locationActive && hasLocation);
+    const activeMethod = (attMethod?.value || legacyAttendanceState?.selected_method || "gps_selfie").toLowerCase();
+    if (badgeReady) {
+      badgeReady.classList.toggle("is-ok", ready);
+      badgeReady.classList.toggle("is-pending", !ready);
+    }
+    if (badgeReadyLabel) {
+      badgeReadyLabel.textContent = ready ? "Siap" : "Belum siap";
+    }
+    if (badgeNet) {
+      badgeNet.classList.toggle("is-ok", isOnline);
+      badgeNet.classList.toggle("is-pending", !isOnline);
+    }
+    if (badgeGps) {
+      badgeGps.classList.toggle("is-ok", gpsOk);
+      badgeGps.classList.toggle("is-pending", !gpsOk);
+    }
+    if (badgeMethod) {
+      badgeMethod.classList.remove("is-method-gps-selfie", "is-method-gps", "is-method-qr");
+      if (activeMethod === "qr") {
+        badgeMethod.classList.add("is-method-qr");
+        if (badgeMethodLabel) badgeMethodLabel.textContent = "QR";
+      } else if (activeMethod === "gps") {
+        badgeMethod.classList.add("is-method-gps");
+        if (badgeMethodLabel) badgeMethodLabel.textContent = "GPS";
+      } else {
+        badgeMethod.classList.add("is-method-gps-selfie");
+        if (badgeMethodLabel) badgeMethodLabel.textContent = "GPS + Selfie";
+      }
+    }
     if (btnCheckin) {
       btnCheckin.disabled = !canCheckin;
       btnCheckin.setAttribute("aria-disabled", canCheckin ? "false" : "true");
@@ -557,13 +715,19 @@
   }
 
   function refreshNetworkBadge() {
-    if (!netStatusBadge) return;
     const statusText = isOnline ? "Online" : "Offline";
-    netStatusBadge.classList.toggle("online", isOnline);
-    netStatusBadge.classList.toggle("offline", !isOnline);
-    netStatusBadge.setAttribute("aria-label", `${statusText} jaringan`);
-    netStatusBadge.dataset.status = statusText.toLowerCase();
-    if (netStatusLabel) netStatusLabel.textContent = statusText;
+    if (netStatusBadge) {
+      netStatusBadge.classList.toggle("online", isOnline);
+      netStatusBadge.classList.toggle("offline", !isOnline);
+      netStatusBadge.setAttribute("aria-label", `${statusText} jaringan`);
+      netStatusBadge.dataset.status = statusText.toLowerCase();
+      if (netStatusLabel) netStatusLabel.textContent = statusText;
+    }
+    const badgeNet = document.getElementById("badgeStatusNet");
+    if (badgeNet) {
+      badgeNet.classList.toggle("is-ok", isOnline);
+      badgeNet.classList.toggle("is-pending", !isOnline);
+    }
     if (netStatusAlert) {
       if (isOnline) {
         netStatusAlert.textContent = "";
@@ -694,6 +858,19 @@
     if (selfieFile) selfieFile.value = "";
     selfiePick?.classList.remove("is-ready");
     hideSelfiePreview();
+    const cardPrev = document.getElementById("selfieCardPreview");
+    const emptyState = document.getElementById("selfieEmptyState");
+    const cardBadge = document.getElementById("selfieCardStatusBadge");
+    if (cardPrev) {
+      cardPrev.hidden = true;
+      cardPrev.removeAttribute("src");
+    }
+    if (emptyState) emptyState.hidden = false;
+    if (cardBadge) {
+      cardBadge.textContent = "Belum Diambil";
+      cardBadge.classList.remove("success");
+      cardBadge.classList.add("warning");
+    }
     updatePresenceReadiness();
   }
 
@@ -708,9 +885,26 @@
     selfiePick?.classList.add("is-ready");
     const reader = new FileReader();
     reader.onload = () => {
+      const dataUrl = reader.result || "";
       if (selfiePreview) {
-        selfiePreview.src = reader.result || "";
+        selfiePreview.src = dataUrl;
         selfiePreview.style.display = "block";
+      }
+      const cardPrev = document.getElementById("selfieCardPreview");
+      const emptyState = document.getElementById("selfieEmptyState");
+      const cardBadge = document.getElementById("selfieCardStatusBadge");
+      if (cardPrev) {
+        cardPrev.src = dataUrl;
+        cardPrev.hidden = false;
+      }
+      if (emptyState) emptyState.hidden = true;
+      if (cardBadge) {
+        cardBadge.textContent = "Siap";
+        cardBadge.classList.remove("warning");
+        cardBadge.classList.add("success");
+      }
+      if (document.getElementById("selfieSaveGalleryToggle")?.checked && dataUrl) {
+        saveSelfieToGallery(dataUrl);
       }
       updatePresenceReadiness();
     };
@@ -923,8 +1117,36 @@
     renderLegacyWorkContext(state?.readiness?.[state?.active_action]);
 
     const planDetails = document.getElementById("legacyWorkPlanDetails");
+    const plan = state?.readiness?.[state?.active_action]?.work_plan_summary || {};
+    const profileDutyBadge = document.getElementById("profileDutyBadge");
+    const profileDutyLabel = document.getElementById("profileDutyLabel");
+    const presenceShiftRangeEl = document.getElementById("presenceShiftRange");
+    const shiftText = plan.is_off_day
+      ? "Hari libur"
+      : `${plan.shift_name || "Belum ada shift"}${plan.time_label && plan.time_label !== "-" ? ` (${plan.time_label})` : ""}`;
+    if (presenceShiftRangeEl) presenceShiftRangeEl.textContent = shiftText;
+    const isOnDuty = Boolean(checkin && !checkout);
+    const dutyText = isOnDuty ? "onduty" : "offduty";
+    if (profileDutyBadge) {
+      profileDutyBadge.classList.toggle("is-onduty", isOnDuty);
+      profileDutyBadge.classList.toggle("is-offduty", !isOnDuty);
+      profileDutyBadge.dataset.duty = dutyText;
+      profileDutyBadge.setAttribute("aria-label", `Status tugas: ${dutyText}`);
+    }
+    if (profileDutyLabel) profileDutyLabel.textContent = dutyText;
+
+    const pillTitle = document.getElementById("presencePillTitle");
+    const recordedTime = document.getElementById("presenceRecordedTime");
+    const swipeTrack = document.getElementById("presenceSwipeTrack");
+    const swipeLabel = document.getElementById("presenceSwipeLabel");
+    const activeAction = state?.active_action || "checkin";
+    if (pillTitle) pillTitle.textContent = activeAction === "checkout" ? "Check out" : "Check in";
+    if (recordedTime) {
+      recordedTime.textContent = checkout?.time ? `Pulang ${checkout.time}` : checkin?.time ? `Masuk ${checkin.time}` : "Belum presensi";
+    }
+    if (swipeTrack) swipeTrack.dataset.action = activeAction;
+    if (swipeLabel) swipeLabel.textContent = activeAction === "checkout" ? "Geser untuk Pulang »" : "Geser untuk Masuk »";
     if (planDetails) {
-      const plan = state?.readiness?.[state?.active_action]?.work_plan_summary || {};
       const facts = [
         ["Tanggal", plan.date || "-"],
         ["Shift", plan.shift_name || "Belum ada shift"],
@@ -987,8 +1209,136 @@
       return refreshLegacyDashboardState({ ...options, methodReconciled: true, silent: true });
     }
     setLegacyCapabilities(state.capabilities || legacyCapabilities);
+    applyEmployeeCapabilities(state.employee_capabilities, state.leave_types);
     renderLegacyAttendanceState(state);
     return true;
+  }
+
+  const LEAVE_CAPABILITY_FALLBACK_OPTIONS = [
+    { value: "annual", label: "Cuti Tahunan", legacy_type: "izin", capabilityKey: "leave.annual" },
+    { value: "sick", label: "Sakit", legacy_type: "sakit", capabilityKey: "leave.sick" },
+    { value: "permission", label: "Izin", legacy_type: "izin", capabilityKey: "leave.permission" },
+    { value: "special", label: "Cuti Khusus", legacy_type: "izin", capabilityKey: "leave.special" },
+    { value: "unpaid", label: "Unpaid Leave", legacy_type: "izin", capabilityKey: "leave.unpaid" },
+  ];
+  const LEAVE_OPTION_TO_CAP_KEY = {
+    annual: "leave.annual",
+    annual_leave: "leave.annual",
+    cuti: "leave.annual",
+    cuti_tahunan: "leave.annual",
+    sick: "leave.sick",
+    sakit: "leave.sick",
+    permission: "leave.permission",
+    izin: "leave.permission",
+    izin_terlambat: "leave.permission",
+    izin_pulang_cepat: "leave.permission",
+    izin_tidak_masuk: "leave.permission",
+    special: "leave.special",
+    special_leave: "leave.special",
+    cuti_khusus: "leave.special",
+    unpaid: "leave.unpaid",
+    unpaid_leave: "leave.unpaid",
+  };
+  let initialLeaveTypesSnapshot = Array.from(leaveType?.options || []).map((opt) => ({
+    value: opt.value,
+    label: opt.textContent || opt.value,
+    legacy_type: opt.dataset?.legacyType || "izin",
+  }));
+
+  function syncLeaveTypeSelection(selectedValue) {
+    if (!leaveType) return;
+    if (selectedValue) leaveType.value = selectedValue;
+    if (!leaveType.value && leaveType.options.length > 0) {
+      leaveType.value = leaveType.options[0].value;
+    }
+    const activeVal = leaveType.value;
+    if (leaveTypeLabel) {
+      leaveTypeLabel.textContent = leaveType.selectedOptions[0]?.textContent || "Izin";
+    }
+    leaveTypeToggles?.querySelectorAll(".leave-type-toggle").forEach((btn) => {
+      btn.setAttribute("aria-pressed", btn.dataset.type === activeVal ? "true" : "false");
+    });
+  }
+
+  function applyEmployeeCapabilities(capabilitiesMap, explicitLeaveTypes) {
+    const capMap = capabilitiesMap && typeof capabilitiesMap === "object" ? capabilitiesMap : null;
+    const leaveRequestEnabled = capMap && "leave.request" in capMap
+      ? Boolean(capMap["leave.request"]?.enabled)
+      : Boolean(legacyCapabilities?.leave ?? true);
+    const bulkEnabled = capMap && "attendance.bulk_regularization" in capMap
+      ? Boolean(capMap["attendance.bulk_regularization"]?.enabled)
+      : Boolean(legacyCapabilities?.bulk_regularization ?? false);
+
+    if (btnBulkAttendanceLink) {
+      btnBulkAttendanceLink.hidden = !bulkEnabled;
+    }
+
+    let optionsToRender = Array.isArray(explicitLeaveTypes) ? explicitLeaveTypes : null;
+    if (!optionsToRender && capMap) {
+      if (!leaveRequestEnabled) {
+        optionsToRender = [];
+      } else {
+        const baseList = initialLeaveTypesSnapshot.length
+          ? initialLeaveTypesSnapshot
+          : LEAVE_CAPABILITY_FALLBACK_OPTIONS;
+        optionsToRender = baseList.filter((item) => {
+          const capKey = item.capabilityKey || LEAVE_OPTION_TO_CAP_KEY[String(item.value || "").toLowerCase()];
+          if (!capKey || !(capKey in capMap)) return true;
+          return Boolean(capMap[capKey]?.enabled);
+        });
+      }
+    }
+
+    if (optionsToRender && leaveType) {
+      const prevVal = leaveType.value;
+      leaveType.innerHTML = "";
+      optionsToRender.forEach((opt) => {
+        const optionEl = document.createElement("option");
+        optionEl.value = opt.value;
+        optionEl.textContent = opt.label;
+        optionEl.dataset.legacyType = opt.legacy_type || "izin";
+        leaveType.appendChild(optionEl);
+      });
+      if (leaveTypeToggles) {
+        leaveTypeToggles.innerHTML = "";
+        if (!optionsToRender.length) {
+          const empty = document.createElement("p");
+          empty.className = "muted";
+          empty.setAttribute("role", "status");
+          empty.textContent = "Tidak ada fasilitas izin yang diaktifkan.";
+          leaveTypeToggles.appendChild(empty);
+        } else {
+          optionsToRender.forEach((opt) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "leave-type-toggle";
+            btn.dataset.type = opt.value;
+            btn.dataset.legacyType = opt.legacy_type || "izin";
+            btn.textContent = opt.label;
+            btn.setAttribute("aria-pressed", "false");
+            leaveTypeToggles.appendChild(btn);
+          });
+        }
+      }
+      if (prevVal && optionsToRender.some((o) => o.value === prevVal)) {
+        syncLeaveTypeSelection(prevVal);
+      } else {
+        syncLeaveTypeSelection(optionsToRender[0]?.value || "");
+      }
+    }
+
+    const effectiveCount = leaveType ? leaveType.options.length : 0;
+    const canOpenLeave = leaveRequestEnabled && effectiveCount > 0;
+    if (btnOpenLeaveSheet) btnOpenLeaveSheet.disabled = !canOpenLeave;
+    if (leavePolicyNotice) leavePolicyNotice.hidden = canOpenLeave;
+  }
+
+  async function fetchEmployeeCapabilities() {
+    const result = await safeFetch("/api/employee/capabilities");
+    if (!result.ok || !result.data?.data) return null;
+    const capMap = result.data.data.capabilities;
+    applyEmployeeCapabilities(capMap);
+    return capMap;
   }
 
   function attendanceIdempotencyKey(action) {
@@ -1249,6 +1599,7 @@
       }
       const rows = result.data?.data || [];
       const pendingCount = rows.filter((r) => r.status === "pending").length;
+      setTabBadge("leave", pendingCount);
       if (leavePendingCount) {
         leavePendingCount.textContent = `Menunggu: ${pendingCount}`;
         leavePendingCount.classList.toggle("is-pending", pendingCount > 0);
@@ -1356,9 +1707,14 @@
 
   function openLeaveSheet(type) {
     if (!leaveSheet || !leaveType) return;
-    leaveType.value = type;
+    const chosen = type || leaveType.value || leaveType.options[0]?.value || "";
+    if (!chosen) {
+      showToast("error", "Tidak ada fasilitas izin yang aktif sesuai Employee Capability.", { target: leaveToast });
+      return;
+    }
+    syncLeaveTypeSelection(chosen);
     if (!leaveType.value) return;
-    if (leaveTypeLabel) leaveTypeLabel.textContent = leaveType.selectedOptions[0]?.textContent || "Izin";
+    if (leaveSheetToast) leaveSheetToast.classList.remove("show");
     if (!leaveSheet.open) leaveSheet.showModal();
   }
 
@@ -1382,32 +1738,33 @@
 
   async function submitLegacyLeave(requestAction) {
     if (btnLeave?.disabled || btnLeaveDraft?.disabled || !leaveType?.value) return;
+    const activeToastTarget = leaveSheet?.open && leaveSheetToast ? leaveSheetToast : leaveToast;
     if (!leaveFrom?.value || !leaveTo?.value) {
-      showToast("error", "Tanggal mulai dan akhir wajib diisi.", { target: leaveToast });
+      showToast("error", "Tanggal mulai dan akhir wajib diisi.", { target: activeToastTarget });
       return;
     }
     const parsedFrom = parseIsoDate(leaveFrom.value);
     const parsedTo = parseIsoDate(leaveTo.value);
     if (!parsedFrom || !parsedTo) {
-      showToast("error", "Tanggal tidak valid.", { target: leaveToast });
+      showToast("error", "Tanggal tidak valid.", { target: activeToastTarget });
       return;
     }
     if (parsedTo.date < parsedFrom.date) {
-      showToast("error", "Tanggal akhir harus setelah tanggal mulai.", { target: leaveToast });
+      showToast("error", "Tanggal akhir harus setelah tanggal mulai.", { target: activeToastTarget });
       return;
     }
     if ((leaveReason?.value || "").trim().length < 5) {
-      showToast("error", "Alasan minimal 5 karakter.", { target: leaveToast });
+      showToast("error", "Alasan minimal 5 karakter.", { target: activeToastTarget });
       return;
     }
     const file = leaveAttachment?.files?.[0];
     if (file) {
       if (file.size > 2 * 1024 * 1024) {
-        showToast("error", "Lampiran maksimal 2MB.", { target: leaveToast });
+        showToast("error", "Lampiran maksimal 2MB.", { target: activeToastTarget });
         return;
       }
       if (!file.type.startsWith("image/") && file.type !== "application/pdf") {
-        showToast("error", "Lampiran harus gambar atau PDF.", { target: leaveToast });
+        showToast("error", "Lampiran harus gambar atau PDF.", { target: activeToastTarget });
         return;
       }
     }
@@ -1428,15 +1785,17 @@
     if (activeButton) activeButton.textContent = requestAction === "draft" ? "Menyimpan..." : "Mengirim...";
     try {
       const result = await safeFetch("/api/leave/request", { method: "POST", body: formData });
-      showToast(result.ok ? "success" : "error", result.message || "Selesai.", { target: leaveToast });
       if (result.ok) {
         if (leaveReason) leaveReason.value = "";
         if (leaveAttachment) leaveAttachment.value = "";
         closeLeaveSheet();
+        showToast("success", result.message || "Pengajuan izin dikirim.", { target: leaveToast });
         await loadLeaveStory();
+      } else {
+        showToast("error", result.message || "Pengajuan gagal.", { target: activeToastTarget });
       }
     } catch (_err) {
-      showToast("error", "Pengajuan belum terkonfirmasi. Periksa riwayat sebelum mencoba lagi.", { target: leaveToast });
+      showToast("error", "Pengajuan belum terkonfirmasi. Periksa riwayat sebelum mencoba lagi.", { target: activeToastTarget });
     } finally {
       if (btnLeave) btnLeave.disabled = false;
       if (btnLeaveDraft) btnLeaveDraft.disabled = false;
@@ -1447,12 +1806,15 @@
   btnLeave?.addEventListener("click", () => submitLegacyLeave("submit"));
   btnLeaveDraft?.addEventListener("click", () => submitLegacyLeave("draft"));
 
-  leaveActionButtons.forEach((btn) => {
-    btn.addEventListener("click", () => openLeaveSheet(btn.dataset.type || "izin"));
+  btnOpenLeaveSheet?.addEventListener("click", () => openLeaveSheet());
+  leaveTypeToggles?.addEventListener("click", (e) => {
+    const toggle = e.target.closest(".leave-type-toggle");
+    if (!toggle) return;
+    syncLeaveTypeSelection(toggle.dataset.type || "");
   });
   btnLeaveRefresh?.addEventListener("click", loadLeaveStory);
   leaveType?.addEventListener("change", () => {
-    if (leaveTypeLabel) leaveTypeLabel.textContent = leaveType.selectedOptions[0]?.textContent || "Izin dan cuti";
+    syncLeaveTypeSelection(leaveType.value);
   });
   leaveSheetClose?.addEventListener("click", closeLeaveSheet);
   leaveDetailClose?.addEventListener("click", () => {
@@ -1462,6 +1824,509 @@
     const target = e.target.closest(".story-item");
     if (target) openLeaveDetail(target);
   });
+
+  const btnProfileNotif = document.getElementById("btnProfileNotif");
+  const profileNotifBadge = document.getElementById("profileNotifBadge");
+  const notifSheet = document.getElementById("notifSheet");
+  const btnNotifClose = document.getElementById("btnNotifClose");
+  const notifSheetList = document.getElementById("notifSheetList");
+  let notifCommState = { chatUnread: 0, announcementUnread: 0 };
+
+  function renderProfileNotifications() {
+    const danruEnabled = btnProfileNotif?.dataset?.danruEnabled === "1";
+    const danruPending = Math.max(0, Number(btnProfileNotif?.dataset?.danruPending || 0));
+    const danruUrl = btnProfileNotif?.dataset?.danruUrl || "/dashboard/employee/shift-swap/danru";
+    const total = notifCommState.chatUnread + notifCommState.announcementUnread + (danruEnabled ? danruPending : 0);
+
+    if (profileNotifBadge) {
+      profileNotifBadge.hidden = total <= 0;
+      profileNotifBadge.textContent = total > 99 ? "99+" : total > 0 ? String(total) : "0";
+    }
+    if (!notifSheetList) return;
+    const items = [];
+    if (danruEnabled && danruPending > 0) {
+      items.push(`<a class="story-item" href="${danruUrl}"><strong>Approval Tukar Jaga</strong><div class="meta">${danruPending} permohonan menunggu persetujuan</div></a>`);
+    }
+    if (notifCommState.announcementUnread > 0) {
+      items.push(`<button type="button" class="story-item" data-notif-tab="4"><strong>Pengumuman</strong><div class="meta">${notifCommState.announcementUnread} pengumuman belum dibaca</div></button>`);
+    }
+    if (notifCommState.chatUnread > 0) {
+      items.push(`<button type="button" class="story-item" data-notif-tab="4"><strong>Japri / Chat</strong><div class="meta">${notifCommState.chatUnread} pesan belum dibaca</div></button>`);
+    }
+    notifSheetList.innerHTML = items.length ? items.join("") : '<div class="muted">Tidak ada notifikasi baru.</div>';
+    notifSheetList.querySelectorAll("[data-notif-tab]").forEach((el) => {
+      el.addEventListener("click", () => {
+        if (notifSheet?.open) notifSheet.close();
+        go(Number(el.dataset.notifTab || 4), { userInitiated: true });
+      });
+    });
+  }
+
+  btnProfileNotif?.addEventListener("click", () => {
+    go(0);
+    selectHomePanel("info", { scrollToCard: true });
+  });
+  btnNotifClose?.addEventListener("click", () => {
+    if (notifSheet?.open) notifSheet.close();
+  });
+
+  const profilePhotoEl = document.getElementById("profilePhoto");
+  const profilePhotoSheet = document.getElementById("profilePhotoSheet");
+  const btnProfilePhotoClose = document.getElementById("btnProfilePhotoClose");
+  const btnProfilePhotoCamera = document.getElementById("btnProfilePhotoCamera");
+  const btnProfilePhotoFile = document.getElementById("btnProfilePhotoFile");
+  const profilePhotoCameraInput = document.getElementById("profilePhotoCameraInput");
+  const profilePhotoFileInput = document.getElementById("profilePhotoFileInput");
+
+  const openProfilePhotoSheet = () => {
+    if (profilePhotoSheet && !profilePhotoSheet.open) profilePhotoSheet.showModal();
+  };
+  profilePhotoEl?.addEventListener("click", openProfilePhotoSheet);
+  profilePhotoEl?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      openProfilePhotoSheet();
+    }
+  });
+  btnProfilePhotoClose?.addEventListener("click", () => {
+    if (profilePhotoSheet?.open) profilePhotoSheet.close();
+  });
+
+  const homePanelButtons = Array.from(document.querySelectorAll("[data-home-panel]"));
+  const homePanelCards = Array.from(document.querySelectorAll("[data-home-panel-card]"));
+  const selfieLiveVideo = document.getElementById("selfieLiveVideo");
+  const btnSelfieCamera = document.getElementById("btnSelfieCamera");
+  const btnSelfieSnap = document.getElementById("btnSelfieSnap");
+  let selfieStream = null;
+
+  function stopSelfieCamera() {
+    if (selfieStream) {
+      selfieStream.getTracks().forEach((t) => t.stop());
+      selfieStream = null;
+    }
+    if (selfieLiveVideo) {
+      selfieLiveVideo.srcObject = null;
+      selfieLiveVideo.hidden = true;
+    }
+    if (btnSelfieCamera) btnSelfieCamera.hidden = false;
+    if (btnSelfieSnap) btnSelfieSnap.hidden = true;
+  }
+
+  const presenceViewToggle = document.getElementById("presenceViewToggle");
+  const presenceSelfiePane = document.getElementById("presenceSelfiePane");
+  const presenceMapPane = document.getElementById("presenceMapPane");
+
+  function setPresenceView(viewName) {
+    const showMap = viewName === "map";
+    if (showMap) stopSelfieCamera();
+    presenceViewToggle?.querySelectorAll("[data-presence-view]").forEach((btn) => {
+      btn.setAttribute("aria-selected", btn.dataset.presenceView === (showMap ? "map" : "selfie") ? "true" : "false");
+    });
+    if (presenceSelfiePane) presenceSelfiePane.hidden = showMap;
+    if (presenceMapPane) presenceMapPane.hidden = !showMap;
+    if (showMap) syncPresenceMap();
+  }
+
+  presenceViewToggle?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-presence-view]");
+    if (btn) setPresenceView(btn.dataset.presenceView);
+  });
+
+  let homeInfoActiveRoomId = 0;
+
+  async function loadHomeInfoPanel() {
+    const annList = document.getElementById("homeInfoAnnouncementList");
+    const chatList = document.getElementById("homeInfoChatList");
+    const chatForm = document.getElementById("homeInfoChatForm");
+    const chatModeNote = document.getElementById("homeInfoChatModeNote");
+    const infoBadge = document.getElementById("homeInfoUnreadBadge");
+    const twoWayAllowed = hasLegacyCapability("chat");
+
+    if (chatForm) chatForm.hidden = !twoWayAllowed;
+    if (chatModeNote) {
+      chatModeNote.textContent = twoWayAllowed
+        ? "Mode 2 arah aktif — Anda dapat membalas pesan"
+        : "Mode informasi 1 arah (balasan diaktifkan oleh Admin / HR)";
+    }
+
+    let unreadTotal = 0;
+    if (annList) {
+      const annRes = await safeFetch("/api/announcement/list");
+      const items = annRes.ok && Array.isArray(annRes.data?.data) ? annRes.data.data : [];
+      unreadTotal += items.filter((i) => !i.is_read).length;
+      if (!items.length) {
+        annList.innerHTML = '<div class="muted">Belum ada pengumuman.</div>';
+      } else {
+        annList.innerHTML = "";
+        items.slice(0, 6).forEach((item) => {
+          const card = document.createElement("div");
+          card.className = "story-item";
+          const top = document.createElement("div");
+          top.className = "story-row";
+          const title = document.createElement("strong");
+          title.textContent = item.title || "Pengumuman";
+          const st = document.createElement("span");
+          st.className = `badge ${item.is_read ? "badge-approved" : "badge-pending"}`;
+          st.textContent = item.is_read ? "Dibaca" : "Baru";
+          top.append(title, st);
+          const body = document.createElement("div");
+          body.className = "muted";
+          body.textContent = item.content || item.message || "-";
+          card.append(top, body);
+          if (!item.is_read && item.id) {
+            card.addEventListener("click", async () => {
+              await safeFetch("/api/announcement/read", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}) },
+                body: JSON.stringify({ announcement_id: item.id }),
+              });
+              loadHomeInfoPanel();
+            }, { once: true });
+          }
+          annList.appendChild(card);
+        });
+      }
+    }
+
+    if (chatList) {
+      const roomRes = await safeFetch("/api/chat/list");
+      const roomListData = roomRes.ok && Array.isArray(roomRes.data?.data) ? roomRes.data.data : [];
+      unreadTotal += roomListData.reduce((acc, r) => acc + Number(r.unread_count || 0), 0);
+      const primaryRoom = roomListData[0];
+      homeInfoActiveRoomId = Number(primaryRoom?.id || 0);
+      if (!homeInfoActiveRoomId) {
+        chatList.innerHTML = '<div class="muted">Belum ada pesan komunikasi.</div>';
+      } else {
+        const msgRes = await safeFetch(`/api/chat/room/${homeInfoActiveRoomId}`);
+        const msgs = msgRes.ok && Array.isArray(msgRes.data?.data?.messages)
+          ? msgRes.data.data.messages
+          : Array.isArray(msgRes.data?.data) ? msgRes.data.data : [];
+        if (!msgs.length) {
+          chatList.innerHTML = '<div class="muted">Belum ada pesan pada ruang komunikasi.</div>';
+        } else {
+          chatList.innerHTML = "";
+          msgs.slice(-6).forEach((m) => {
+            const card = document.createElement("div");
+            card.className = "story-item";
+            const top = document.createElement("div");
+            top.className = "story-row";
+            const sender = document.createElement("strong");
+            sender.textContent = m.sender_name || m.sender_role || "Admin / HR";
+            const time = document.createElement("span");
+            time.className = "story-date";
+            time.textContent = String(m.created_at || "").slice(11, 16);
+            top.append(sender, time);
+            const text = document.createElement("div");
+            text.className = "muted";
+            text.textContent = m.message || m.content || "-";
+            card.append(top, text);
+            chatList.appendChild(card);
+          });
+        }
+      }
+    }
+
+    if (infoBadge) infoBadge.textContent = `${unreadTotal} baru`;
+  }
+
+  document.getElementById("homeInfoChatForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const input = document.getElementById("homeInfoChatInput");
+    const msg = (input?.value || "").trim();
+    if (!msg || !homeInfoActiveRoomId || !hasLegacyCapability("chat")) return;
+    const res = await safeFetch("/api/chat/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}) },
+      body: JSON.stringify({ room_id: homeInfoActiveRoomId, message: msg }),
+    });
+    if (res.ok) {
+      if (input) input.value = "";
+      loadHomeInfoPanel();
+    }
+  });
+
+  function selectHomePanel(panelKey, opts = {}) {
+    if (!panelKey) return;
+    if (panelKey !== "presence") stopSelfieCamera();
+    homePanelButtons.forEach((btn) => {
+      const active = btn.dataset.homePanel === panelKey;
+      btn.classList.toggle("is-selected", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    let activeCard = null;
+    homePanelCards.forEach((card) => {
+      const match = card.dataset.homePanelCard === panelKey;
+      card.hidden = !match;
+      if (match) activeCard = card;
+    });
+    if (panelKey === "presence" && presenceMapPane && !presenceMapPane.hidden) {
+      syncPresenceMap();
+    }
+    if (panelKey === "info") {
+      loadHomeInfoPanel();
+    }
+    if (opts.scrollToCard && panelKey !== "schedule") {
+      const anchorEl = document.getElementById("homeStatusStrip") || activeCard;
+      if (anchorEl) {
+        window.requestAnimationFrame(() => {
+          anchorEl.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      }
+    }
+  }
+
+  homePanelButtons.forEach((btn) => {
+    btn.addEventListener("click", () => selectHomePanel(btn.dataset.homePanel, { scrollToCard: true }));
+  });
+
+  btnSelfieCamera?.addEventListener("click", async () => {
+    if (!navigator.mediaDevices?.getUserMedia || !selfieLiveVideo) {
+      selfieFile?.click();
+      return;
+    }
+    try {
+      stopSelfieCamera();
+      selfieStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "user" } }, audio: false });
+      selfieLiveVideo.srcObject = selfieStream;
+      selfieLiveVideo.hidden = false;
+      const emptyState = document.getElementById("selfieEmptyState");
+      const cardPrev = document.getElementById("selfieCardPreview");
+      if (emptyState) emptyState.hidden = true;
+      if (cardPrev) cardPrev.hidden = true;
+      if (btnSelfieCamera) btnSelfieCamera.hidden = true;
+      if (btnSelfieSnap) btnSelfieSnap.hidden = false;
+    } catch (_err) {
+      selfieFile?.click();
+    }
+  });
+
+  btnSelfieSnap?.addEventListener("click", () => {
+    if (!selfieLiveVideo || !selfieFile) return;
+    const w = selfieLiveVideo.videoWidth || 640;
+    const h = selfieLiveVideo.videoHeight || 480;
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext("2d")?.drawImage(selfieLiveVideo, 0, 0, w, h);
+    canvas.toBlob((blob) => {
+      stopSelfieCamera();
+      if (!blob) return;
+      const file = new File([blob], `selfie-${Date.now()}.jpg`, { type: "image/jpeg" });
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      selfieFile.files = dt.files;
+      selfieFile.dispatchEvent(new Event("change", { bubbles: true }));
+    }, "image/jpeg", 0.9);
+  });
+  btnProfilePhotoCamera?.addEventListener("click", () => {
+    profilePhotoCameraInput?.click();
+    if (profilePhotoSheet?.open) profilePhotoSheet.close();
+  });
+  btnProfilePhotoFile?.addEventListener("click", () => {
+    profilePhotoFileInput?.click();
+    if (profilePhotoSheet?.open) profilePhotoSheet.close();
+  });
+
+  const profilePhotoToast = document.getElementById("profilePhotoToast");
+  const uploadProfilePhoto = async (fileOrBlob, filename = "profile.jpg") => {
+    if (!fileOrBlob) return false;
+    const fd = new FormData();
+    appendCsrf(fd);
+    fd.append("avatar", fileOrBlob, filename);
+    const result = await safeFetch("/api/user/profile_photo", {
+      method: "POST",
+      body: fd,
+    });
+    if (!result.ok) {
+      showToast("error", result.message || "Gagal mengunggah foto profil.", { target: profilePhotoToast });
+      return false;
+    }
+    const nextUrl = result.data?.path || result.data?.data?.path || result.data?.data?.photo_url;
+    if (nextUrl && profilePhotoEl) {
+      profilePhotoEl.src = `${nextUrl}${nextUrl.includes("?") ? "&" : "?"}t=${Date.now()}`;
+    }
+    showToast("ok", result.message || "Foto profil diperbarui.", { target: profilePhotoToast });
+    return true;
+  };
+
+  const profileCropSheet = document.getElementById("profileCropSheet");
+  const profileCropCanvas = document.getElementById("profileCropCanvas");
+  const profileCropZoom = document.getElementById("profileCropZoom");
+  const btnProfileCropClose = document.getElementById("btnProfileCropClose");
+  const btnProfileCropCancel = document.getElementById("btnProfileCropCancel");
+  const btnProfileCropSave = document.getElementById("btnProfileCropSave");
+  let cropImg = null;
+  let cropZoom = 1;
+  let cropOffsetX = 0;
+  let cropOffsetY = 0;
+  let cropDragging = false;
+  let cropDragStartX = 0;
+  let cropDragStartY = 0;
+
+  const drawCropCanvas = () => {
+    if (!profileCropCanvas || !cropImg) return;
+    const ctx = profileCropCanvas.getContext("2d");
+    const size = profileCropCanvas.width;
+    ctx.clearRect(0, 0, size, size);
+    const baseScale = Math.max(size / cropImg.width, size / cropImg.height);
+    const scale = baseScale * cropZoom;
+    const drawW = cropImg.width * scale;
+    const drawH = cropImg.height * scale;
+    const maxOffsetX = Math.max(0, (drawW - size) / 2);
+    const maxOffsetY = Math.max(0, (drawH - size) / 2);
+    cropOffsetX = Math.max(-maxOffsetX, Math.min(maxOffsetX, cropOffsetX));
+    cropOffsetY = Math.max(-maxOffsetY, Math.min(maxOffsetY, cropOffsetY));
+    const x = (size - drawW) / 2 + cropOffsetX;
+    const y = (size - drawH) / 2 + cropOffsetY;
+    ctx.drawImage(cropImg, x, y, drawW, drawH);
+  };
+
+  const openProfileCrop = (file) => {
+    if (!file || !profileCropSheet || !profileCropCanvas) return;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      cropImg = img;
+      cropZoom = 1;
+      cropOffsetX = 0;
+      cropOffsetY = 0;
+      if (profileCropZoom) profileCropZoom.value = "1";
+      drawCropCanvas();
+      if (!profileCropSheet.open) profileCropSheet.showModal();
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      showToast("error", "Format gambar tidak didukung oleh browser ini.", { target: profilePhotoToast });
+    };
+    img.src = url;
+  };
+
+  profileCropZoom?.addEventListener("input", () => {
+    cropZoom = Number(profileCropZoom.value) || 1;
+    drawCropCanvas();
+  });
+  profileCropCanvas?.addEventListener("pointerdown", (e) => {
+    cropDragging = true;
+    cropDragStartX = e.clientX - cropOffsetX;
+    cropDragStartY = e.clientY - cropOffsetY;
+    profileCropCanvas.setPointerCapture?.(e.pointerId);
+  });
+  profileCropCanvas?.addEventListener("pointermove", (e) => {
+    if (!cropDragging) return;
+    cropOffsetX = e.clientX - cropDragStartX;
+    cropOffsetY = e.clientY - cropDragStartY;
+    drawCropCanvas();
+  });
+  const endCropDrag = () => { cropDragging = false; };
+  profileCropCanvas?.addEventListener("pointerup", endCropDrag);
+  profileCropCanvas?.addEventListener("pointercancel", endCropDrag);
+
+  const closeProfileCrop = () => {
+    if (profileCropSheet?.open) profileCropSheet.close();
+  };
+  btnProfileCropClose?.addEventListener("click", closeProfileCrop);
+  btnProfileCropCancel?.addEventListener("click", closeProfileCrop);
+  btnProfileCropSave?.addEventListener("click", () => {
+    if (!cropImg || btnProfileCropSave.disabled) return;
+    btnProfileCropSave.disabled = true;
+    btnProfileCropSave.textContent = "Menyimpan...";
+    const out = document.createElement("canvas");
+    out.width = 512;
+    out.height = 512;
+    const ctx = out.getContext("2d");
+    const size = out.width;
+    const ratio = size / profileCropCanvas.width;
+    const baseScale = Math.max(size / cropImg.width, size / cropImg.height);
+    const scale = baseScale * cropZoom;
+    const drawW = cropImg.width * scale;
+    const drawH = cropImg.height * scale;
+    const x = (size - drawW) / 2 + cropOffsetX * ratio;
+    const y = (size - drawH) / 2 + cropOffsetY * ratio;
+    ctx.drawImage(cropImg, x, y, drawW, drawH);
+    out.toBlob(async (blob) => {
+      try {
+        if (blob) await uploadProfilePhoto(blob, "profile.jpg");
+      } finally {
+        btnProfileCropSave.disabled = false;
+        btnProfileCropSave.textContent = "Simpan Foto";
+        closeProfileCrop();
+      }
+    }, "image/jpeg", 0.85);
+  });
+
+  profilePhotoCameraInput?.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (file) openProfileCrop(file);
+    e.target.value = "";
+  });
+  profilePhotoFileInput?.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (file) openProfileCrop(file);
+    e.target.value = "";
+  });
+
+  const presenceSheet = document.getElementById("presenceSheet");
+  const btnOpenPresenceSheet = document.getElementById("btnOpenPresenceSheet");
+  const btnPresenceClose = document.getElementById("btnPresenceClose");
+  const btnPresenceRelocate = document.getElementById("btnPresenceRelocate");
+  const presenceSwipeTrack = document.getElementById("presenceSwipeTrack");
+  const presenceSwipeThumb = document.getElementById("presenceSwipeThumb");
+  let presenceMap = null;
+  let presenceMarker = null;
+
+  function syncPresenceMap() {
+    const mapEl = document.getElementById("presenceMap");
+    if (!mapEl || typeof window.L === "undefined") return;
+    const lat = parseFloat(latEl?.value || "") || -6.2;
+    const lon = parseFloat(lonEl?.value || "") || 106.816666;
+    if (!presenceMap) {
+      presenceMap = window.L.map(mapEl, { zoomControl: true, attributionControl: false }).setView([lat, lon], 16);
+      window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(presenceMap);
+      presenceMarker = window.L.marker([lat, lon]).addTo(presenceMap);
+    } else {
+      presenceMap.setView([lat, lon], 16);
+      presenceMarker?.setLatLng([lat, lon]);
+    }
+    window.setTimeout(() => presenceMap?.invalidateSize(), 120);
+  }
+
+  btnPresenceRelocate?.addEventListener("click", () => {
+    btnLocation?.click();
+    window.setTimeout(syncPresenceMap, 400);
+  });
+
+  if (presenceSwipeTrack && presenceSwipeThumb) {
+    let dragging = false;
+    let startX = 0;
+    let currentX = 0;
+    const maxSlide = () => Math.max(40, presenceSwipeTrack.clientWidth - presenceSwipeThumb.offsetWidth - 6);
+    const resetThumb = () => {
+      currentX = 0;
+      presenceSwipeThumb.style.transform = "translateX(0px)";
+    };
+    presenceSwipeThumb.addEventListener("pointerdown", (e) => {
+      dragging = true;
+      startX = e.clientX - currentX;
+      presenceSwipeThumb.setPointerCapture?.(e.pointerId);
+    });
+    presenceSwipeThumb.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      currentX = Math.max(0, Math.min(maxSlide(), e.clientX - startX));
+      presenceSwipeThumb.style.transform = `translateX(${currentX}px)`;
+    });
+    const finishSwipe = () => {
+      if (!dragging) return;
+      dragging = false;
+      if (currentX >= maxSlide() * 0.72) {
+        const action = presenceSwipeTrack.dataset.action === "checkout" ? btnCheckout : btnCheckin;
+        if (action && !action.disabled) action.click();
+      }
+      resetThumb();
+    };
+    presenceSwipeThumb.addEventListener("pointerup", finishSwipe);
+    presenceSwipeThumb.addEventListener("pointercancel", finishSwipe);
+  }
 
   btnHelp?.addEventListener("click", () => {
     if (helpModal && !helpModal.open) helpModal.showModal();
@@ -1486,7 +2351,9 @@
 
     document.querySelectorAll("[data-legacy-section]").forEach((button) => {
       button.addEventListener("click", () => {
-        const target = document.getElementById(button.dataset.legacySection);
+        const sectionId = button.dataset.legacySection;
+        if (sectionId === "legacySchedule" || sectionId === "legacyAttendanceReport") return;
+        const target = document.getElementById(sectionId);
         if (!target) return;
         if (target.tagName === "DETAILS") target.open = true;
         go(1, { preserveScroll: true });
@@ -1549,19 +2416,110 @@
     if (checkinStatus) checkinStatus.dataset.label = "Check-in";
     if (checkoutStatus) checkoutStatus.dataset.label = "Check-out";
 
-    await refreshLegacyDashboardState({ silent: false });
+    renderProfileNotifications();
+    await Promise.all([
+      refreshLegacyDashboardState({ silent: false }),
+      fetchEmployeeCapabilities(),
+    ]);
     loadLeaveStory();
     loadMonthlySummary();
 
-    const showingReport = bodyEl.dataset.initialPane === "1";
-    go(showingReport ? 1 : 0, { preserveScroll: showingReport });
-    if (showingReport) {
-      document.getElementById("legacyAttendanceReport")?.scrollIntoView({ block: "start" });
+    const shouldOpenReport = bodyEl.dataset.openReport === "1";
+    if (!userSelectedTab) {
+      go(0);
+      if (shouldOpenReport) {
+        selectHomePanel("report", { scrollToCard: true });
+        document.getElementById("legacyAttendanceReport")?.setAttribute("open", "");
+      } else {
+        selectHomePanel("schedule", { scrollToCard: false });
+      }
     }
     refreshLocationKpi();
     refreshLocationCoords();
     refreshMasukKpi();
   });
+
+  const selfieGalleryKey = `gmi_selfie_gallery_${(bodyEl.dataset.email || "user").toLowerCase()}`;
+  const selfieGalleryGrid = document.getElementById("dsbSelfieGalleryGrid");
+  const btnSelfieGalleryClear = document.getElementById("btnSelfieGalleryClear");
+
+  function loadSelfieGalleryItems() {
+    try {
+      const raw = localStorage.getItem(selfieGalleryKey);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_err) {
+      return [];
+    }
+  }
+
+  function renderSelfieGallery() {
+    if (!selfieGalleryGrid) return;
+    const items = loadSelfieGalleryItems();
+    if (!items.length) {
+      selfieGalleryGrid.innerHTML = '<div class="muted">Belum ada foto selfie tersimpan.</div>';
+      return;
+    }
+    selfieGalleryGrid.innerHTML = "";
+    items.forEach((item) => {
+      const cell = document.createElement("div");
+      cell.className = "selfie-gallery-item";
+      const img = document.createElement("img");
+      img.src = item.url || "";
+      img.alt = `Selfie ${item.time || ""}`;
+      const cap = document.createElement("span");
+      cap.textContent = item.time || "-";
+      cell.append(img, cap);
+      selfieGalleryGrid.appendChild(cell);
+    });
+  }
+
+  function saveSelfieToGallery(dataUrl) {
+    if (!dataUrl) return;
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      const maxDim = 240;
+      const scale = Math.min(1, maxDim / Math.max(img.width || maxDim, img.height || maxDim));
+      canvas.width = Math.max(1, Math.round((img.width || maxDim) * scale));
+      canvas.height = Math.max(1, Math.round((img.height || maxDim) * scale));
+      canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const thumb = canvas.toDataURL("image/jpeg", 0.72);
+      const now = new Date();
+      const timeLabel = `${now.toLocaleDateString("id-ID", { day: "2-digit", month: "2-digit" })} ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+      const items = [{ url: thumb, time: timeLabel }, ...loadSelfieGalleryItems()].slice(0, 12);
+      try {
+        localStorage.setItem(selfieGalleryKey, JSON.stringify(items));
+      } catch (_err) {}
+      renderSelfieGallery();
+    };
+    img.src = dataUrl;
+  }
+
+  btnSelfieGalleryClear?.addEventListener("click", () => {
+    try {
+      localStorage.removeItem(selfieGalleryKey);
+    } catch (_err) {}
+    renderSelfieGallery();
+  });
+  renderSelfieGallery();
+
+  const kpiStatMarquee = document.getElementById("kpiStatMarquee");
+  if (kpiStatMarquee) {
+    let marqueeResumeTimer = null;
+    kpiStatMarquee.addEventListener("touchstart", () => {
+      if (marqueeResumeTimer) window.clearTimeout(marqueeResumeTimer);
+      kpiStatMarquee.classList.add("is-paused");
+    }, { passive: true });
+    const resumeMarquee = () => {
+      if (marqueeResumeTimer) window.clearTimeout(marqueeResumeTimer);
+      marqueeResumeTimer = window.setTimeout(() => {
+        kpiStatMarquee.classList.remove("is-paused");
+      }, 1500);
+    };
+    kpiStatMarquee.addEventListener("touchend", resumeMarquee, { passive: true });
+    kpiStatMarquee.addEventListener("touchcancel", resumeMarquee, { passive: true });
+  }
 
   window.addEventListener("online", () => {
     updateOnlineStatus();
@@ -1584,6 +2542,14 @@
     showToast,
     getCsrfToken: () => csrfToken,
     go,
+    setTabBadge,
+    setCommNotifications: (chatUnread, announcementUnread) => {
+      notifCommState = {
+        chatUnread: Math.max(0, Number(chatUnread) || 0),
+        announcementUnread: Math.max(0, Number(announcementUnread) || 0),
+      };
+      renderProfileNotifications();
+    },
     hasCapability: hasLegacyCapability,
   };
 })();

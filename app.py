@@ -3873,12 +3873,41 @@ def create_app() -> Flask:
             return render_template("dashboard/employee_v2.html", **context)
         # Legacy navigation only: reuse effective policy without assembling the
         # full v2 payload (which also loads communication rooms and summaries).
-        work_plan = _resolve_employee_work_plan(user.id, _today_key())
+        today_key = _today_key()
+        work_plan = _resolve_employee_work_plan(user.id, today_key)
+        employee = _employee_for_user(user)
+        site_id = int(_row_get(context["active_site"], "id") or 0) or None
+        client_id = int(_row_get(context["active_client"], "id") or _row_get(context["active_site"], "client_id") or 0) or None
+        employee_id = int(_row_get(employee, "id") or 0) or None
+        tenant_id = int(
+            _row_get(context.get("active_assignment"), "tenant_id")
+            or _row_get(context["active_client"], "tenant_id")
+            or _row_get(context["active_site"], "tenant_id")
+            or _resolve_tenant_id_for_user(user)
+            or 0
+        ) or None
         legacy_vertical = _employee_v2_vertical_access(
             user,
-            site_id=_row_get(context["active_site"], "id"),
-            client_id=_row_get(context["active_client"], "id"),
+            site_id=site_id,
+            client_id=client_id,
             shift_id=work_plan.get("shift_id"),
+        )
+        capability_shadow = _employee_capability_shadow_for_user(
+            user,
+            tenant_id=tenant_id,
+            client_id=client_id,
+            site_id=site_id,
+            employee_id=employee_id,
+            date_key=today_key,
+            attendance_policy=work_plan.get("attendance_policy") if isinstance(work_plan.get("attendance_policy"), dict) else None,
+            vertical_access=legacy_vertical,
+        )
+        cap_map = capability_shadow.get("capabilities") or {}
+        leave_request_enabled = bool((cap_map.get("leave.request") or {}).get("enabled", True))
+        bulk_reg_enabled = bool((cap_map.get("attendance.bulk_regularization") or {}).get("enabled"))
+        effective_leave_policy = _leave_policy_with_employee_capabilities(
+            _resolve_leave_policy_for_user(user, today_key),
+            capability_shadow,
         )
         context["legacy_vertical_access"] = (
             legacy_vertical
@@ -3887,15 +3916,22 @@ def create_app() -> Flask:
         )
         context["legacy_capabilities"] = {
             "attendance": True,
-            "leave": True,
+            "leave": leave_request_enabled,
+            "bulk_regularization": bulk_reg_enabled,
             "guard_tour": bool(legacy_vertical.get("guard_tour")),
             "patrol_ops": bool(legacy_vertical.get("patrol_ops")),
             "chat": bool(context["employee_access_summary"].get("chat_enabled")),
             "announcement": bool(context["employee_access_summary"].get("announcement_enabled")),
             "incident": bool(context["employee_access_summary"].get("incident_enabled")),
         }
-        context["legacy_leave_types"] = _leave_type_option_payload(_resolve_leave_policy_for_user(user))
-        employee = _employee_for_user(user)
+        context["legacy_employee_capabilities"] = cap_map
+        context["legacy_leave_request_enabled"] = leave_request_enabled
+        context["legacy_bulk_regularization_enabled"] = bulk_reg_enabled
+        context["legacy_leave_types"] = (
+            _leave_type_option_payload(effective_leave_policy) if leave_request_enabled else []
+        )
+        profile_photo = str(user.selfie_path or _row_get(employee, "photo_path") or "").strip().replace("\\", "/")
+        context["profile_photo_url"] = _public_upload_url(profile_photo)
         context["legacy_schedule"] = _employee_dashboard_v2_schedule_rows(
             user, employee_id=_row_get(employee, "id"), limit=10
         )
@@ -46090,7 +46126,7 @@ def _resolve_employee_capabilities_shadow(
             "scope_type": current.get("scope_type") if current else None,
             "setting_source_type": current.get("source_type") if current else None,
         }
-        if current and key in (compatibility_values or {}) and effective != bool(compatibility):
+        if not cutover_active and current and key in (compatibility_values or {}) and effective != bool(compatibility):
             mismatches.append({"capability_key": key, "compatibility_enabled": bool(compatibility), "shadow_enabled": effective, "source": source})
 
     # Leave Request is the parent availability gate. Individual Leave configuration
@@ -63350,6 +63386,14 @@ def _employee_legacy_dashboard_state(user: User, *, method: str | None = None) -
         attendance_policy=active_readiness.get("policy") if isinstance(active_readiness.get("policy"), dict) else None,
         vertical_access=vertical,
     )
+    cap_map = capability_shadow.get("capabilities") or {}
+    leave_cap_enabled = bool((cap_map.get("leave.request") or {}).get("enabled", True))
+    bulk_reg_enabled = bool((cap_map.get("attendance.bulk_regularization") or {}).get("enabled"))
+    effective_leave_policy = _leave_policy_with_employee_capabilities(
+        _resolve_leave_policy_for_user(user, display_date),
+        capability_shadow,
+    )
+    leave_types_payload = _leave_type_option_payload(effective_leave_policy) if leave_cap_enabled else []
     return {
         "date": display_date,
         "live_date": live_date,
@@ -63371,14 +63415,16 @@ def _employee_legacy_dashboard_state(user: User, *, method: str | None = None) -
         "break": break_readiness[ATTENDANCE_ACTION_BREAK_START].get("break") or {},
         "capabilities": {
             "attendance": True,
-            "leave": True,
+            "leave": leave_cap_enabled,
+            "bulk_regularization": bulk_reg_enabled,
             "guard_tour": bool(vertical.get("guard_tour")),
             "patrol_ops": bool(vertical.get("patrol_ops")),
             "chat": _communication_feature_available(user, "chat", client_id),
             "announcement": _communication_feature_available(user, "announcement", client_id),
             "incident": _communication_feature_available(user, "incident", client_id),
         },
-        "employee_capabilities": capability_shadow["capabilities"],
+        "leave_types": leave_types_payload,
+        "employee_capabilities": cap_map,
         "capability_revision": capability_shadow.get("revision"),
         "capability_shadow_mismatches": capability_shadow.get("mismatch_count", 0),
     }

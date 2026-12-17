@@ -1,87 +1,59 @@
 {# [TAB 0] HRIS Mobile Home & Attendance Capture #}
-<section class="app-view swipe-pane{% if not legacy_report %} is-active{% endif %}" data-pane="0" data-dsbev1-pane="home" aria-label="Attendance"{% if legacy_report %} inert{% endif %}>
-  {# Hero Attendance Card #}
-  <section class="hris-hero" aria-label="Kontrol Presensi">
-    <div class="hris-hero__top">
-      <div class="clock-row" aria-label="Jam digital">
+<section class="app-view swipe-pane is-active" data-pane="0" data-dsbev1-pane="home" aria-label="Attendance">
+  {# Employee Profile & Live Clock Card #}
+  <section class="hris-card hris-profile-card" aria-label="Profil pegawai dan jam kerja">
+    <div class="hris-profile-card__top">
+      <div class="clock-row hris-profile-card__clock" aria-label="Jam digital">
         <span id="clockHH">00</span><span id="clockColon" class="clock-colon">:</span><span id="clockMM">00</span>
       </div>
-      <span class="presence-status-badge" id="presenceStatusTitle" role="status" aria-live="polite">
-        Memeriksa kesiapan presensi...
+      <img
+        id="profilePhoto"
+        class="hris-profile-card__avatar"
+        src="{{ profile_photo_url if profile_photo_url else (url_for('uploaded_file', filename=user.selfie_path[8:]) if user and user.selfie_path and user.selfie_path.startswith('uploads/') else (url_for('static', filename=user.selfie_path) if user and user.selfie_path else url_for('static', filename='img/gmi_logo.gif'))) }}"
+        alt="Foto profil"
+        role="button"
+        tabindex="0"
+        title="Ketuk untuk mengganti foto profil"
+        aria-label="Ketuk untuk mengganti foto profil"
+        width="108"
+        height="108"
+      />
+      <input type="file" id="profilePhotoCameraInput" class="is-hidden" accept="image/*" capture="user" />
+      <input type="file" id="profilePhotoFileInput" class="is-hidden" accept="image/*" />
+      <button
+        type="button"
+        class="hris-notif-btn"
+        id="btnProfileNotif"
+        aria-label="Notifikasi"
+        title="Notifikasi"
+        data-danru-enabled="{{ '1' if danru_approval and danru_approval.enabled else '0' }}"
+        data-danru-pending="{{ danru_approval.pending_count if danru_approval and danru_approval.enabled else 0 }}"
+        data-danru-url="{{ danru_approval.url if danru_approval and danru_approval.enabled else '' }}"
+      >
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M15 17H5l1.4-1.4A2 2 0 0 0 7 14.2V10a5 5 0 0 1 10 0v4.2a2 2 0 0 0 .6 1.4L19 17h-4Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+          <path d="M10 19.5a2 2 0 0 0 4 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        <span class="hris-notif-badge" id="profileNotifBadge" hidden>0</span>
+      </button>
+    </div>
+    <h2 class="hris-profile-card__name">
+      {{ employee.name if employee and employee.name else (user.name if user and user.name else "Pegawai") }}
+    </h2>
+    <div class="hris-profile-card__meta-row">
+      <span class="hris-profile-card__project">
+        {{ active_site.name if active_site and active_site.name else (employee_scope_display.site_value if employee_scope_display and employee_scope_display.site_value else "Belum ada project") }}
+      </span>
+      <span class="hris-duty-badge is-offduty" id="profileDutyBadge" role="status" aria-label="Status tugas: offduty" data-duty="offduty">
+        <span class="hris-duty-lamp" aria-hidden="true"></span>
+        <span class="hris-duty-label" id="profileDutyLabel">offduty</span>
       </span>
     </div>
-
-    <div class="muted" id="netStatusAlert" aria-live="assertive"></div>
-
-    <div class="stack" id="legacyWorkContext" hidden>
-      <strong id="legacyWorkModeLabel">Konteks kerja</strong>
-      <label class="form-row" id="legacyClientContextField" hidden>
-        <span class="label">Client / tujuan kunjungan</span>
-        <input class="input" id="legacyClientContext" name="client_visit_context" type="text" />
-      </label>
-      <label class="form-row" id="legacyTaskContextField" hidden>
-        <span class="label">Tugas yang dikerjakan</span>
-        <textarea class="input" id="legacyTaskContext" name="mobile_task_context" rows="2"></textarea>
-      </label>
-      <label class="form-row">
-        <span class="label">Catatan konteks kerja (opsional)</span>
-        <textarea class="input" id="legacyGeneralContext" name="work_context" rows="2"></textarea>
-      </label>
-    </div>
-
-    <div class="presence-actions">
-      <button class="btn-presence btn-checkin" id="btnCheckin" type="button" disabled aria-disabled="true">
-        <span class="btn-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 2a7 7 0 1 0 7 7 7 7 0 0 0-7-7zm1 7V5h-2v6h6V9z"/>
-          </svg>
-        </span>
-        <span class="btn-label" data-i18n="employee.checkin">Masuk</span>
-      </button>
-      <button class="btn-presence btn-checkout" id="btnCheckout" type="button" disabled aria-disabled="true">
-        <span class="btn-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 2a7 7 0 1 0 7 7 7 7 0 0 0-7-7zm-1 11h2v6h-2zm0-8h2v6h-2z"/>
-          </svg>
-        </span>
-        <span class="btn-label" data-i18n="employee.checkout">Pulang</span>
-      </button>
-    </div>
-
-    <div class="stack" id="legacyBreakControls" hidden>
-      <div class="presence-actions">
-        <button class="btn secondary" id="btnBreakStart" type="button" disabled aria-disabled="true"><span class="btn-label">Break In</span></button>
-        <button class="btn secondary" id="btnBreakEnd" type="button" disabled aria-disabled="true"><span class="btn-label">Break Out</span></button>
-      </div>
-      <p class="muted" id="legacyBreakStatus" role="status" aria-live="polite"></p>
-    </div>
-
-    <div class="mode-chips" id="attendanceModeChips" role="group" aria-label="Metode presensi">
-      <button class="chip" type="button" data-mode="gps_selfie" aria-pressed="false">GPS + Selfie</button>
-      <button class="chip" type="button" data-mode="gps" aria-pressed="false">GPS</button>
-      <button class="chip" type="button" data-mode="qr" aria-pressed="false">QR</button>
-    </div>
-
-    <select id="attMethod" class="input is-hidden" aria-hidden="true">
-      <option value="gps_selfie">GPS + Selfie</option>
-      <option value="gps">GPS saja</option>
-      <option value="qr">QR / Barcode</option>
-    </select>
-
-    <div class="tool-qr stack is-hidden">
-      <label class="label" for="qrData">QR / Barcode Presensi</label>
-      <button class="btn secondary full" id="btnScan" type="button" data-i18n="patrol.scan_camera">Mulai Scan</button>
-      <div class="muted" id="qrStatus">Belum scan.</div>
-      <video id="qrVideo" class="preview" autoplay muted playsinline></video>
-      <input type="text" id="qrData" class="input" placeholder="Hasil scan QR" />
-    </div>
-
-    <div class="presence-toast" id="attToast" role="status" aria-live="polite" data-floating-feedback="show"></div>
-    <div class="sr-only" id="checkinStatus">Check-in: -</div>
-    <div class="sr-only" id="checkoutStatus">Check-out: -</div>
+    <div class="presence-toast" id="profilePhotoToast" role="status" aria-live="polite"></div>
   </section>
 
-  {# Compact 2x2 Mobile Stat Grid #}
+  {# 1-Row Marquee Mobile Stat Grid #}
+  <div class="hris-stat-marquee" id="kpiStatMarquee">
   <section class="hris-stat-grid" aria-label="Ringkasan status hari ini">
     <article class="hris-stat" data-card="masuk">
       <div class="hris-stat__head">
@@ -121,9 +93,6 @@
         <img id="selfiePreview" class="preview selfie-preview" alt="" />
         <input type="file" id="selfieFile" class="is-hidden" accept="image/*" capture="user" />
       </div>
-      <div class="hris-stat__meta" id="presenceMethodLabel">
-        <span class="presence-method-label-track">Metode GPS+SELFIE</span>
-      </div>
     </article>
 
     <article class="hris-stat hris-stat--purple" data-card="site">
@@ -142,31 +111,54 @@
       </span>
     </article>
   </section>
+  </div>
 
-  {# 4-Tile Mobile HRIS Quick Actions #}
+  {# 4-Column Presence Readiness Status Badges #}
+  <section class="hris-card hris-status-strip" id="homeStatusStrip" aria-label="Status kesiapan presensi">
+    <div class="hris-status-grid">
+      <div class="hris-status-pill is-pending" id="badgeStatusReady" data-status-badge="ready">
+        <span class="hris-status-pill__lamp" aria-hidden="true"></span>
+        <span class="hris-status-pill__label" id="badgeStatusReadyLabel">Belum siap</span>
+      </div>
+      <div class="hris-status-pill is-ok" id="badgeStatusNet" data-status-badge="internet">
+        <span class="hris-status-pill__lamp" aria-hidden="true"></span>
+        <span class="hris-status-pill__label" id="badgeStatusNetLabel">Internet</span>
+      </div>
+      <div class="hris-status-pill is-pending" id="badgeStatusGps" data-status-badge="gps">
+        <span class="hris-status-pill__lamp" aria-hidden="true"></span>
+        <span class="hris-status-pill__label" id="badgeStatusGpsLabel">GPS</span>
+      </div>
+      <div class="hris-status-pill is-method-gps-selfie" id="badgeStatusMethod" data-status-badge="method">
+        <span class="hris-status-pill__lamp" aria-hidden="true"></span>
+        <span class="hris-status-pill__label" id="badgeStatusMethodLabel">GPS + Selfie</span>
+      </div>
+    </div>
+  </section>
+
+  {# 4-Tile Mobile HRIS Quick Actions (Jadwal, Presensi, Selfie, Laporan) #}
   <section class="hris-quick-grid" aria-label="Layanan cepat HRIS">
-    <button class="hris-quick-tile" type="button" data-legacy-section="leave-card">
-      <span class="hris-quick-tile__icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none"><path d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      </span>
-      <span>Izin / Cuti</span>
-    </button>
-
-    <button class="hris-quick-tile" type="button" data-dsb-open-shift-swap>
-      <span class="hris-quick-tile__icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none"><path d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </span>
-      <span>Tukar Jaga</span>
-    </button>
-
-    <button class="hris-quick-tile" type="button" data-legacy-section="legacySchedule">
+    <button class="hris-quick-tile is-selected" type="button" data-home-panel="schedule" data-legacy-section="legacySchedule" aria-pressed="true">
       <span class="hris-quick-tile__icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none"><path d="M12 6v6l4 2m6-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       </span>
       <span>Jadwal</span>
     </button>
 
-    <button class="hris-quick-tile" type="button" data-legacy-section="legacyAttendanceReport">
+    <button class="hris-quick-tile" type="button" id="btnOpenPresenceSheet" data-home-panel="presence" data-dsb-open-presence aria-pressed="false">
+      <span class="hris-quick-tile__icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M12 3a6.5 6.5 0 0 0-6.5 6.5c0 4.55 6.5 11.5 6.5 11.5s6.5-6.95 6.5-11.5A6.5 6.5 0 0 0 12 3Z" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="9.5" r="2.2" stroke="currentColor" stroke-width="1.8"/></svg>
+      </span>
+      <span>Presensi</span>
+    </button>
+
+    <button class="hris-quick-tile" type="button" data-home-panel="info" aria-pressed="false">
+      <span class="hris-quick-tile__icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M12 16v-4m0-4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <span>Informasi</span>
+    </button>
+
+    <button class="hris-quick-tile" type="button" data-home-panel="report" data-legacy-section="legacyAttendanceReport" aria-pressed="false">
       <span class="hris-quick-tile__icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none"><path d="M9 17v-6m4 6V7m4 10v-3M5 21h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       </span>
@@ -174,18 +166,250 @@
     </button>
   </section>
 
-  {# Today's Work Plan Summary #}
-  <section class="hris-card" aria-label="Rencana kerja hari ini">
-    <div class="hris-card__head">
-      <div>
-        <h2 class="hris-card__title">Rencana Kerja Hari Ini</h2>
-        <p class="hris-card__sub">Shift &amp; mode kerja kanonikal</p>
+  {# Inline Switchable Panels Controlled by the 4 Quick-Action Tiles #}
+  <div id="homeInlinePanels" class="stack">
+    {# Panel 1: Jadwal & Rencana Kerja Hari Ini #}
+    <section class="hris-card" data-home-panel-card="schedule" aria-label="Jadwal dan rencana kerja">
+      <div class="hris-card__head">
+        <div>
+          <h2 class="hris-card__title">Rencana Kerja Hari Ini</h2>
+          <p class="hris-card__sub">Shift &amp; mode kerja kanonikal</p>
+        </div>
+        <span class="badge" id="lastActionBadge">-</span>
       </div>
-      <span class="badge" id="lastActionBadge">-</span>
-    </div>
-    <dl id="legacyWorkPlanDetails" class="legacy-facts">
-      <dt>Status</dt>
-      <dd>Memuat rencana kerja...</dd>
-    </dl>
-  </section>
+      <dl id="legacyWorkPlanDetails" class="legacy-facts">
+        <dt>Status</dt>
+        <dd>Memuat rencana kerja...</dd>
+      </dl>
+      <details class="card mobile-card legacy-detail" id="legacySchedule" open>
+        <summary>Jadwal kerja mendatang</summary>
+        <p class="muted">10 jadwal terdekat dari roster kerja.</p>
+        {% for item in legacy_schedule|default([]) %}
+        <div class="legacy-record">
+          <strong>{{ item.schedule_date }} · {{ item.shift_name }}</strong>
+          <span>{{ item.start_time or '-' }} – {{ item.end_time or '-' }} · {{ item.status }}</span>
+        </div>
+        {% else %}
+        <p class="muted">Belum ada jadwal roster mendatang.</p>
+        {% endfor %}
+      </details>
+    </section>
+
+    {# Panel 2: Presensi (Selfie / Map Toggle + Flip Clock & Swipe Slider) #}
+    <section class="hris-card" data-home-panel-card="presence" id="presenceInlineCard" aria-label="Presensi" hidden>
+      <div class="hris-card__head">
+        <div>
+          <h2 class="hris-card__title">Presensi</h2>
+          <p class="hris-card__sub">Selfie kamera &amp; geser untuk masuk/pulang</p>
+        </div>
+        <div class="history-mode-toggle" id="presenceViewToggle" role="tablist" aria-label="Tampilan presensi">
+          <button type="button" class="history-mode-btn" data-presence-view="selfie" role="tab" aria-selected="true">Selfie</button>
+          <button type="button" class="history-mode-btn" data-presence-view="map" role="tab" aria-selected="false">Map</button>
+        </div>
+      </div>
+
+      <div class="presence-media-stage" id="presenceMediaStage">
+        <div class="presence-media-pane" id="presenceSelfiePane" data-presence-pane="selfie">
+          <div class="selfie-enterprise-frame">
+            <video id="selfieLiveVideo" class="selfie-enterprise-media" autoplay playsinline muted hidden></video>
+            <img id="selfieCardPreview" class="selfie-enterprise-media" alt="Preview selfie" hidden />
+            <div id="selfieEmptyState" class="selfie-enterprise-empty">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M4 7a2 2 0 0 1 2-2h2l1.2-1.8a1 1 0 0 1 .83-.45h3.94a1 1 0 0 1 .83.45L16 5h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z" stroke="currentColor" stroke-width="1.6"/>
+                <circle cx="12" cy="12" r="3.4" stroke="currentColor" stroke-width="1.6"/>
+              </svg>
+              <span>Wajib kamera perangkat (kamera depan otomatis di ponsel)</span>
+            </div>
+            <div class="selfie-face-guide" aria-hidden="true"></div>
+            <span class="badge warning selfie-frame-badge" id="selfieCardStatusBadge">Belum Selfie</span>
+          </div>
+          <div class="selfie-enterprise-actions">
+            <button type="button" class="btn primary" id="btnSelfieCamera">Buka Kamera</button>
+            <button type="button" class="btn primary" id="btnSelfieSnap" hidden>Ambil Foto</button>
+            <label class="selfie-save-toggle" for="selfieSaveGalleryToggle">
+              <input type="checkbox" id="selfieSaveGalleryToggle" checked />
+              <span>Simpan Selfie</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="presence-media-pane" id="presenceMapPane" data-presence-pane="map" hidden>
+          <div class="presence-map-wrap">
+            <div id="presenceMap" class="presence-map" aria-label="Peta lokasi presensi"></div>
+            <button type="button" class="presence-map-locate" id="btnPresenceRelocate" aria-label="Pusatkan lokasi" title="Pusatkan lokasi">&#8982;</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="presence-clock-block">
+        <div class="presence-flip-clock" aria-label="Jam presensi">
+          <span class="flip-box" id="presenceClockHH">00</span>
+          <span class="flip-sep">:</span>
+          <span class="flip-box" id="presenceClockMM">00</span>
+          <span class="flip-sep">:</span>
+          <span class="flip-box" id="presenceClockSS">00</span>
+        </div>
+        <div class="presence-shift-range sr-only" id="presenceShiftRange">Memuat jadwal shift...</div>
+      </div>
+
+      <div class="presence-status-pill" id="presenceStatusPill">
+        <span class="presence-status-pill__icon" aria-hidden="true">&#10003;</span>
+        <div>
+          <strong id="presencePillTitle">Check in</strong>
+          <div class="muted" id="presenceRecordedTime">Belum presensi</div>
+        </div>
+      </div>
+
+      <div class="hris-hero__top sr-only">
+        <span class="presence-status-badge" id="presenceStatusTitle" role="status" aria-live="polite">
+          Memeriksa kesiapan presensi...
+        </span>
+      </div>
+
+      <div class="muted sr-only" id="netStatusAlert" aria-live="assertive"></div>
+
+      <div class="stack" id="legacyWorkContext" hidden>
+        <strong id="legacyWorkModeLabel">Konteks kerja</strong>
+        <label class="form-row" id="legacyClientContextField" hidden>
+          <span class="label">Client / tujuan kunjungan</span>
+          <input class="input" id="legacyClientContext" name="client_visit_context" type="text" />
+        </label>
+        <label class="form-row" id="legacyTaskContextField" hidden>
+          <span class="label">Tugas yang dikerjakan</span>
+          <textarea class="input" id="legacyTaskContext" name="mobile_task_context" rows="2" placeholder="Tulis laporan kerja hari ini"></textarea>
+        </label>
+        <label class="form-row">
+          <span class="label">Catatan konteks kerja (opsional)</span>
+          <textarea class="input" id="legacyGeneralContext" name="work_context" rows="2"></textarea>
+        </label>
+      </div>
+
+      <div class="presence-swipe-track" id="presenceSwipeTrack" data-action="checkin">
+        <div class="presence-swipe-thumb" id="presenceSwipeThumb" role="slider" aria-label="Geser untuk presensi" tabindex="0">
+          <span>&rsaquo;</span>
+        </div>
+        <span class="presence-swipe-label" id="presenceSwipeLabel">Geser untuk Masuk &raquo;</span>
+      </div>
+
+      <div class="presence-actions sr-only">
+        <button class="btn-presence btn-checkin" id="btnCheckin" type="button" disabled aria-disabled="true">
+          <span class="btn-label" data-i18n="employee.checkin">Masuk</span>
+        </button>
+        <button class="btn-presence btn-checkout" id="btnCheckout" type="button" disabled aria-disabled="true">
+          <span class="btn-label" data-i18n="employee.checkout">Pulang</span>
+        </button>
+      </div>
+
+      <div class="stack" id="legacyBreakControls" hidden>
+        <div class="presence-actions">
+          <button class="btn secondary" id="btnBreakStart" type="button" disabled aria-disabled="true"><span class="btn-label">Break In</span></button>
+          <button class="btn secondary" id="btnBreakEnd" type="button" disabled aria-disabled="true"><span class="btn-label">Break Out</span></button>
+        </div>
+        <p class="muted sr-only" id="legacyBreakStatus" role="status" aria-live="polite"></p>
+      </div>
+
+      <div class="mode-chips sr-only" id="attendanceModeChips" role="group" aria-label="Metode presensi">
+        <button class="chip" type="button" data-mode="gps_selfie" aria-pressed="false">GPS + Selfie</button>
+        <button class="chip" type="button" data-mode="gps" aria-pressed="false">GPS</button>
+        <button class="chip" type="button" data-mode="qr" aria-pressed="false">QR</button>
+      </div>
+
+      <select id="attMethod" class="input is-hidden" aria-hidden="true">
+        <option value="gps_selfie">GPS + Selfie</option>
+        <option value="gps">GPS saja</option>
+        <option value="qr">QR / Barcode</option>
+      </select>
+
+      <div class="tool-qr stack is-hidden">
+        <label class="label" for="qrData">QR / Barcode Presensi</label>
+        <button class="btn secondary full" id="btnScan" type="button" data-i18n="patrol.scan_camera">Mulai Scan</button>
+        <div class="muted" id="qrStatus">Belum scan.</div>
+        <video id="qrVideo" class="preview" autoplay muted playsinline></video>
+        <input type="text" id="qrData" class="input" placeholder="Hasil scan QR" />
+      </div>
+
+      <div class="presence-toast" id="attToast" role="status" aria-live="polite" data-floating-feedback="show"></div>
+      <div class="sr-only" id="checkinStatus">Check-in: -</div>
+      <div class="sr-only" id="checkoutStatus">Check-out: -</div>
+    </section>
+
+    {# Panel 3: Informasi (Pengumuman & Komunikasi Admin/HR) #}
+    <section class="hris-card" data-home-panel-card="info" id="homeInfoCard" aria-label="Informasi dan komunikasi" hidden>
+      <div class="hris-card__head">
+        <div>
+          <h2 class="hris-card__title">Informasi &amp; Komunikasi</h2>
+          <p class="hris-card__sub" id="homeInfoModeSub">Pengumuman resmi &amp; pesan operasional</p>
+        </div>
+        <span class="badge primary" id="homeInfoUnreadBadge">0 baru</span>
+      </div>
+
+      <div class="stack">
+        <div>
+          <h3 class="hris-card__title" style="font-size:13px;margin-bottom:6px;">Pengumuman</h3>
+          <div class="story-list" id="homeInfoAnnouncementList">
+            <div class="muted">Memuat pengumuman...</div>
+          </div>
+        </div>
+
+        <div id="homeInfoChatSection">
+          <h3 class="hris-card__title" style="font-size:13px;margin-bottom:6px;">Komunikasi</h3>
+          <div class="story-list" id="homeInfoChatList">
+            <div class="muted">Memuat pesan komunikasi...</div>
+          </div>
+          <p class="muted" id="homeInfoChatModeNote" style="font-size:11.5px;margin-top:6px;">Mode 1 arah (balasan diaktifkan oleh Admin / HR)</p>
+          <form id="homeInfoChatForm" class="stack" style="margin-top:8px;" hidden>
+            <input class="input" id="homeInfoChatInput" type="text" maxlength="500" placeholder="Tulis balasan ke tim / admin..." />
+            <button class="btn primary full" id="homeInfoChatSendBtn" type="submit">Kirim Pesan</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    {# Panel 4: Laporan Presensi #}
+    <section class="hris-card" data-home-panel-card="report" aria-label="Laporan presensi" hidden>
+      <div class="hris-card__head">
+        <div>
+          <h2 class="hris-card__title">Laporan Presensi</h2>
+          <p class="hris-card__sub">Rekapitulasi kehadiran per periode</p>
+        </div>
+      </div>
+      <details class="legacy-detail legacy-detail--flat" id="legacyAttendanceReport"{% if legacy_report %} open{% endif %} open>
+        <summary class="sr-only">Laporan presensi</summary>
+        <form method="get" action="{{ url_for('dashboard_employee') }}#legacyAttendanceReport" class="legacy-report-filter">
+          <input type="hidden" name="report" value="1" />
+          <label>Periode
+            <select class="input" name="period">
+              {% for value, label in [('week', 'Minggu ini'), ('month', 'Bulan ini'), ('custom', 'Rentang tanggal')] %}
+              <option value="{{ value }}"{% if (legacy_report.period_mode if legacy_report else 'month') == value %} selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <div class="report-date-row">
+            <label>Rentang mulai<input class="input" type="date" name="start" value="{{ legacy_report.period_start if legacy_report else '' }}" /></label>
+            <label>Rentang akhir<input class="input" type="date" name="end" value="{{ legacy_report.period_end if legacy_report else '' }}" /></label>
+          </div>
+          <button class="btn primary" type="submit">Tampilkan</button>
+        </form>
+        {% if legacy_report %}
+        <p>{{ legacy_report.period_start }} – {{ legacy_report.period_end }}</p>
+        <dl class="legacy-facts">
+          {% for key, label in [('present', 'Hadir'), ('late', 'Terlambat'), ('permission', 'Izin / sakit'), ('absent', 'Tidak hadir'), ('total_hours', 'Total jam'), ('avg_checkin', 'Rata-rata masuk')] %}
+          <dt>{{ label }}</dt><dd>{{ legacy_report.summary[key] }}</dd>
+          {% endfor %}
+        </dl>
+        {% for item in legacy_report.logs %}
+        <div class="legacy-record">
+          <strong>{{ item.date }} · {{ item.status }}</strong>
+          <span>Masuk {{ item.checkin }} · Pulang {{ item.checkout }} · {{ item.duration }}</span>
+          <span>{{ item.method }} · Risiko {{ item.risk }}</span>
+        </div>
+        {% else %}
+        <p class="muted">Tidak ada log presensi pada periode ini.</p>
+        {% endfor %}
+        {% else %}
+        <p class="muted">Pilih periode lalu tampilkan untuk melihat rincian presensi.</p>
+        {% endif %}
+      </details>
+    </section>
+  </div>
 </section>

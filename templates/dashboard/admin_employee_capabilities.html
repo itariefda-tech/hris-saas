@@ -228,7 +228,6 @@
               <span class="capability-card-key">{{ capability.key }}</span>
             </span>
             <span class="capability-card-control">
-              <span class="capability-status" data-capability-status>Default</span>
               {% if capability.commercial_mode == 'TIER_GATED' %}<span class="capability-tier-note">Paket</span>{% endif %}
               <input type="checkbox" data-capability-toggle data-capability-key="{{ capability.key }}" />
               <span class="capability-switch" aria-hidden="true"><span></span></span>
