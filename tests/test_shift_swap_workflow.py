@@ -346,9 +346,19 @@ def test_danru_dashboard_banner_visibility_and_toggle(duty_coverage_app):
         # Legacy dashboard /dashboard/pegawai
         resp_legacy = client.get("/dashboard/pegawai")
         assert resp_legacy.status_code == 200
+        legacy_html = resp_legacy.get_data(as_text=True)
         assert b"Approval Tukar Jaga" in resp_legacy.data
         assert b"/dashboard/employee/shift-swap/danru" in resp_legacy.data
         assert b"1 Antrean" in resp_legacy.data
+        requests_pane_html = legacy_html.split('data-dsbev1-pane="requests"', 1)[1].split(
+            'data-dsbev1-pane="guard-tour"', 1
+        )[0]
+        assert "Approval Tukar Jaga" in requests_pane_html
+        assert (
+            legacy_html.index('id="dsbRegularizationCard"')
+            < legacy_html.index("data-dsbev1-danru-card")
+            < legacy_html.index('id="daily-report-card"')
+        )
 
         # V2 dashboard /dashboard/pegawai-v2
         resp_v2 = client.get("/dashboard/pegawai-v2")

@@ -1,0 +1,27 @@
+{# Shared Employee Biodata / Profile Card #}
+<div class="hris-card__head">
+  <div>
+    <h2 class="hris-card__title">Profil Kepegawaian</h2>
+    <p class="hris-card__sub">Identitas &amp; penempatan operasional Anda</p>
+  </div>
+  <span class="badge success">{{ "Aktif" if has_employee_record else "Draft" }}</span>
+</div>
+
+<dl class="legacy-facts">
+  <dt>Nama</dt>
+  <dd>{{ employee.name if employee and employee.name else (user.name if user and user.name else "-") }}</dd>
+  <dt>NIP</dt>
+  <dd>{{ employee.employee_number if employee and employee.employee_number else "-" }}</dd>
+  <dt>Email</dt>
+  <dd>{{ user.email }}</dd>
+  <dt>No HP</dt>
+  <dd>{{ employee.no_hp if employee and employee.no_hp else "-" }}</dd>
+  <dt>{{ employee_scope_display.primary_label if employee_scope_display else "Perusahaan" }}</dt>
+  <dd>{{ employee_scope_display.primary_value if employee_scope_display else "-" }}</dd>
+  <dt>{{ employee_scope_display.secondary_label if employee_scope_display else "Lokasi Kerja" }}</dt>
+  <dd>{{ employee_scope_display.secondary_value if employee_scope_display else "-" }}</dd>
+  <dt>Jabatan</dt>
+  <dd>{{ active_assignment.position_name if active_assignment and active_assignment.position_name else (employee.position if employee and employee.position else "-") }}</dd>
+  <dt>Paket</dt>
+  <dd>{{ employee_access_summary.package_label if employee_access_summary else "Standard" }}</dd>
+</dl>

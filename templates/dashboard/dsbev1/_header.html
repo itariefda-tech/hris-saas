@@ -2,29 +2,24 @@
 <header class="app-header" data-dsbev1-region="header">
   <div class="app-header__identity">
     <img
-      id="profilePhoto"
+      id="tenantLogo"
       class="app-avatar"
-      src="{% if user.selfie_path %}{{ url_for('static', filename=user.selfie_path) }}{% else %}{{ url_for('static', filename='img/gmi_logo.gif') }}{% endif %}"
+      src="{{ owner_display_settings.logoUrl if owner_display_settings and owner_display_settings.logoUrl else url_for('static', filename='img/gmi_logo.gif') }}"
       alt=""
       width="38"
       height="38"
     />
     <div class="app-identity-text">
       <div class="app-identity-name">
-        {{ employee.name if employee and employee.name else (user.name if user and user.name else (employee_scope_display.primary_value if employee_scope_display else "Pegawai")) }}
+        {{ owner_display_settings.companyLabel if owner_display_settings and owner_display_settings.companyLabel else (employee_scope_display.primary_value if employee_scope_display and employee_scope_display.primary_value else "Akun Bisnis") }}
       </div>
       <div class="app-identity-sub">
-        {{ employee_scope_display.primary_value if employee_scope_display else "Perusahaan" }} &middot; {{ employee_scope_display.secondary_value if employee_scope_display else "Lokasi Kerja" }}
+        {{ employee_access_summary.package_label if employee_access_summary and employee_access_summary.package_label else "Akun Bisnis" }}
       </div>
     </div>
   </div>
 
   <div class="app-header__actions">
-    <span class="network-indicator online" id="netStatusHeader" role="status" aria-label="Status jaringan" data-status="online">
-      <span class="network-lamp" aria-hidden="true"></span>
-      <span class="network-label sr-only" data-i18n="common.online">Online</span>
-    </span>
-
     <div class="app-lang-pill" data-lang-switch aria-label="Language">
       <button type="button" data-lang-value="id" data-i18n="language.id" aria-pressed="false">ID</button>
       <button type="button" data-lang-value="en" data-i18n="language.en" aria-pressed="false">EN</button>

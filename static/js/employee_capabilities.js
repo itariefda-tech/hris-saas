@@ -170,14 +170,16 @@
     toggle.checked = requested;
     card.classList.toggle("is-enabled", requested);
     card.classList.toggle("is-tier-blocked", Boolean(decision && decision.reason === "tier_not_entitled"));
-    if (!decision) {
-      status.textContent = "Default";
-    } else if (decision.reason === "tier_not_entitled") {
-      status.textContent = "Diminta ON · paket OFF";
-    } else if (tierGated && decision.requested_enabled && typeof decision.reason === "undefined") {
-      status.textContent = "Diminta ON · cek paket";
-    } else {
-      status.textContent = decision.enabled ? "Effective ON" : "Effective OFF";
+    if (status) {
+      if (!decision) {
+        status.textContent = "Default";
+      } else if (decision.reason === "tier_not_entitled") {
+        status.textContent = "Diminta ON · paket OFF";
+      } else if (tierGated && decision.requested_enabled && typeof decision.reason === "undefined") {
+        status.textContent = "Diminta ON · cek paket";
+      } else {
+        status.textContent = "";
+      }
     }
   }
 
@@ -192,10 +194,8 @@
       toggle.disabled = !leaveRequestEnabled;
       card.classList.toggle("is-disabled", !leaveRequestEnabled);
       card.setAttribute("aria-disabled", leaveRequestEnabled ? "false" : "true");
-      if (!leaveRequestEnabled) {
-        status.textContent = "Nonaktif oleh Leave Request";
-      } else {
-        status.textContent = toggle.checked ? "Effective ON" : "Effective OFF";
+      if (status) {
+        status.textContent = !leaveRequestEnabled ? "Nonaktif oleh Leave Request" : "";
       }
     });
   }
@@ -348,11 +348,7 @@
         }
       }
       await loadHistory();
-      if (body.data.mismatch_count) {
-        setMessage(body.data.mismatch_count + " perbedaan terhadap regulasi legacy terdeteksi.", "warning");
-      } else {
-        setMessage("", "");
-      }
+      setMessage("", "");
       updateDirtyState();
     } catch (error) {
       invalidateLoadedState();

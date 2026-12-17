@@ -36,6 +36,15 @@
   let selectedThreadId = 0;
   let pollingStarted = false;
   let lastBootstrapSignature = "";
+  let lastUnreadChatCount = 0;
+  let lastUnreadAnnouncementCount = 0;
+
+  function syncCommTabBadge() {
+    const chatCount = canChat() ? lastUnreadChatCount : 0;
+    const annCount = canAnnouncements() ? lastUnreadAnnouncementCount : 0;
+    window.DSBEV1Core?.setTabBadge?.("comm", chatCount + annCount);
+    window.DSBEV1Core?.setCommNotifications?.(chatCount, annCount);
+  }
 
   const caps = () =>
     window.__employeeLegacyCapabilities && typeof window.__employeeLegacyCapabilities === "object"
@@ -231,6 +240,8 @@
 
   function renderAnnouncements(items) {
     const unreadCount = items.filter((item) => !item.is_read).length;
+    lastUnreadAnnouncementCount = unreadCount;
+    syncCommTabBadge();
     if (announcementBadge) announcementBadge.textContent = `${unreadCount} unread`;
     if (!announcementList) return;
     if (!items.length) {
@@ -327,6 +338,8 @@
       const payload = await requestJson("/api/chat/list", { method: "GET" });
       rooms = Array.isArray(payload.data) ? payload.data : [];
       const totalUnread = rooms.reduce((acc, r) => acc + Number(r.unread_count || 0), 0);
+      lastUnreadChatCount = totalUnread;
+      syncCommTabBadge();
       if (unreadBadge) unreadBadge.textContent = `${totalUnread} unread`;
       const visibleRooms = filteredRooms();
       if (!visibleRooms.some((r) => Number(r.id) === Number(selectedRoomId))) {
@@ -477,6 +490,9 @@
     const signature = capabilitySignature();
     if (signature === lastBootstrapSignature) return;
     lastBootstrapSignature = signature;
+    if (!canChat()) lastUnreadChatCount = 0;
+    if (!canAnnouncements()) lastUnreadAnnouncementCount = 0;
+    syncCommTabBadge();
     if (canChat()) loadRooms({ refreshSelection: true });
     if (canAnnouncements()) loadAnnouncements({ silent: true });
     if (canIncidents()) loadIncidents();

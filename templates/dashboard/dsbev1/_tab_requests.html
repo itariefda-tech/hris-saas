@@ -1,5 +1,5 @@
 {# [TAB 1] Mobile Time-Off, Regularization, Schedule & Attendance Reports #}
-<section class="app-view swipe-pane{% if legacy_report %} is-active{% endif %}" data-pane="1" data-dsbev1-pane="requests" aria-label="Izin, jadwal dan laporan" id="leave-card"{% if not legacy_report %} inert{% endif %}>
+<section class="app-view swipe-pane" data-pane="1" data-dsbev1-pane="requests" aria-label="Izin dan cuti" id="leave-card" inert>
   <section class="hris-card" aria-label="Izin dan cuti">
     <div class="hris-card__head">
       <div>
@@ -12,18 +12,14 @@
       </div>
     </div>
 
-    <div class="leave-quick-actions">
-      {% for option in legacy_leave_types|default([]) %}
-      <button class="leave-action-btn" data-type="{{ option.value }}" type="button">{{ option.label }}</button>
-      {% else %}
-      <p class="muted" role="status">Tidak ada jenis izin atau cuti yang diaktifkan dalam policy Anda.</p>
-      {% endfor %}
-    </div>
-
-    <div class="inline">
-      <a class="btn secondary full" href="{{ url_for('attendance_bulk.employee_page') }}">Pengajuan Beberapa Hari</a>
+    <div class="leave-primary-grid">
+      <button class="btn primary full" type="button" id="btnOpenLeaveSheet" data-dsb-open-leave{% if not legacy_leave_request_enabled or not legacy_leave_types %} disabled{% endif %}>Ajukan Izin</button>
       <button class="btn primary full" type="button" data-dsb-open-shift-swap>Ajukan Tukar Jaga</button>
     </div>
+
+    <a class="btn secondary full leave-bulk-btn" id="btnBulkAttendanceLink" href="{{ url_for('attendance_bulk.employee_page') }}"{% if not legacy_bulk_regularization_enabled %} hidden{% endif %}>Pengajuan Beberapa Hari</a>
+
+    <p class="muted" id="leavePolicyNotice" role="status"{% if legacy_leave_request_enabled and legacy_leave_types %} hidden{% endif %}>Tidak ada jenis izin atau cuti yang diaktifkan dalam policy Anda.</p>
 
     <div class="leave-toast" id="leaveToast" role="status" aria-live="polite" data-floating-feedback="show"></div>
 
@@ -33,11 +29,20 @@
           <h2 class="hris-card__title">Riwayat Pengajuan</h2>
           <p class="muted">Tap item untuk rincian</p>
         </div>
-        <button class="collapse-toggle" type="button" data-collapse-toggle aria-expanded="true" aria-controls="leave-story-body" aria-label="Toggle riwayat izin">&#9662;</button>
+        <div class="inline" style="gap:6px;align-items:center;">
+          <div class="history-mode-toggle" id="leaveHistoryToggle" role="tablist" aria-label="Filter riwayat pengajuan">
+            <button type="button" class="history-mode-btn" data-history-tab="izin" role="tab" aria-selected="true">Izin</button>
+            <button type="button" class="history-mode-btn" data-history-tab="jaga" role="tab" aria-selected="false">Jaga</button>
+          </div>
+          <button class="collapse-toggle" type="button" data-collapse-toggle aria-expanded="true" aria-controls="leave-story-body" aria-label="Toggle riwayat pengajuan">&#9662;</button>
+        </div>
       </div>
       <div class="card-body-collapsible" id="leave-story-body">
         <div id="leaveStory" class="story-list">
           <div class="muted" data-i18n="common.loading">Memuat data...</div>
+        </div>
+        <div id="dsbShiftSwapList" class="story-list" hidden>
+          <div class="muted">Memuat riwayat tukar jaga...</div>
         </div>
       </div>
     </div>
@@ -66,65 +71,43 @@
         <h2 class="hris-card__title">Koreksi Presensi</h2>
         <p class="hris-card__sub">Ajukan perbaikan jam masuk/pulang</p>
       </div>
-      <button class="app-icon-btn" id="btnRegRefresh" type="button" aria-label="Refresh koreksi">&#8635;</button>
-    </div>
-
-    <form id="dsbRegForm" class="stack">
-      <label class="form-row">
-        <span class="label">Jenis Koreksi</span>
-        <select class="input" id="dsbRegType" name="regularization_type" required>
-          <option value="missing_checkin">Missing Check In</option>
-          <option value="missing_checkout">Missing Check Out</option>
-          <option value="update_checkin">Update Check In</option>
-          <option value="update_checkout">Update Check Out</option>
-        </select>
-      </label>
-      <div class="report-grid">
-        <label class="form-row">
-          <span class="label">Tanggal</span>
-          <input class="input" id="dsbRegDate" name="work_date" type="date" required />
-        </label>
-        <label class="form-row">
-          <span class="label">Jam</span>
-          <input class="input" id="dsbRegTime" name="time" type="time" required />
-        </label>
+      <div class="inline">
+        <span class="badge warning" id="regPendingCount">Menunggu: 0</span>
+        <button class="app-icon-btn" id="btnRegRefresh" type="button" aria-label="Refresh koreksi">&#8635;</button>
       </div>
-      <label class="form-row">
-        <span class="label">Alasan</span>
-        <input class="input" id="dsbRegReason" name="reason" type="text" placeholder="Contoh: Lupa tap pulang" required />
-      </label>
-      <div class="presence-actions">
-        <button class="btn secondary" type="submit" id="btnRegSubmit">Kirim Koreksi</button>
-        <button class="btn secondary" type="button" id="btnRegDraft">Simpan Draft</button>
-      </div>
-      <div class="presence-toast" id="dsbRegToast" role="status" aria-live="polite" data-floating-feedback="show"></div>
-    </form>
-
-    <div class="story-list" id="dsbRegList">
-      <div class="muted">Memuat pengajuan koreksi...</div>
     </div>
-  </section>
 
-  {% include "dashboard/_employee_legacy_schedule_report.html" %}
+    <button class="btn primary full" type="button" id="btnOpenRegSheet" data-dsb-open-reg>Ajukan Koreksi</button>
 
-  <section class="hris-card card-collapsible is-collapsed" id="daily-report-card" data-collapsible>
-    <div class="card-header-collapsible">
-      <h2 class="hris-card__title" data-i18n="employee.daily_report">Laporan Harian</h2>
-      <button class="collapse-toggle" type="button" data-collapse-toggle aria-expanded="false" aria-controls="daily-report-body" aria-label="Toggle laporan harian">&#9662;</button>
-    </div>
-    <div class="card-body-collapsible" id="daily-report-body">
-      <div class="daily-report-table">
-        <div class="daily-report-row header">
-          <div>Tanggal</div>
-          <div>Status</div>
-          <div>Metode</div>
+    <div class="presence-toast" id="dsbRegToast" role="status" aria-live="polite" data-floating-feedback="show"></div>
+
+    <div class="card-collapsible" id="reg-story-card" data-collapsible>
+      <div class="card-header-collapsible">
+        <div>
+          <h3 class="hris-card__title">Riwayat Koreksi</h3>
+          <p class="muted">Tap item untuk rincian</p>
         </div>
-        <div class="daily-report-body" id="dailyReportRows">
-          <div class="daily-report-row empty">
-            <div class="muted" data-i18n="common.loading">Memuat data...</div>
-          </div>
+        <button class="collapse-toggle" type="button" data-collapse-toggle aria-expanded="true" aria-controls="reg-story-body" aria-label="Toggle riwayat koreksi">&#9662;</button>
+      </div>
+      <div class="card-body-collapsible" id="reg-story-body">
+        <div id="dsbRegList" class="story-list">
+          <div class="muted" data-i18n="common.loading">Memuat pengajuan koreksi...</div>
         </div>
       </div>
     </div>
   </section>
+
+  {% if danru_approval and danru_approval.enabled %}
+  <a href="{{ danru_approval.url }}" class="hris-danru-card" data-dsbev1-danru-card>
+    <span>
+      <strong>Approval Tukar Jaga</strong>
+      <small>Persetujuan pertukaran dinas anggota regu Anda</small>
+    </span>
+    {% if danru_approval.pending_count > 0 %}
+    <span class="hris-danru-badge hris-danru-badge--urgent">{{ danru_approval.pending_count }} Antrean</span>
+    {% else %}
+    <span class="hris-danru-badge">0 Antrean</span>
+    {% endif %}
+  </a>
+  {% endif %}
 </section>

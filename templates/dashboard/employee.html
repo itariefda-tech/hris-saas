@@ -23,12 +23,14 @@
   </script>
   <title>{{ (employee_scope_display.primary_value.split(',')[0] if employee_scope_display and employee_scope_display.primary_value else "Dashboard Employee V1") }}</title>
 
-  {# [MOBILE THEME OVERRIDE] Override dsbev1_theme.css & dsbev1_mobile.css when injecting paid mobile HRIS theme #}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/dsbev1_theme.css', v='dsbev1-mobile-20261216') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/dsbev1_mobile.css', v='dsbev1-mobile-20261216') }}" />
+  {# [MOBILE THEME OVERRIDE] Override dsbev1_theme.css variables or inject external paid mobile HRIS skin below dsbev1_mobile.css #}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dsbev1_theme.css', v='dsbev1-mobile-20261216c') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dsbev1_mobile.css', v='dsbev1-mobile-20261216c') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/floating_notifications.css') }}?v={{ boot_id|default('') }}" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  {# [MOBILE EXTERNAL SKIN SLOT] Place optional external CSS skin/overrides here so @layer tokens & component tokens cascade cleanly #}
 </head>
-<body class="dsbev1-body" data-dsbev1-contract="v1" data-email="{{ user.email }}" data-dashboard-home="{{ url_for('dashboard_employee') }}" data-initial-pane="{{ 1 if legacy_report else 0 }}">
+<body class="dsbev1-body" data-dsbev1-contract="v1" data-email="{{ user.email }}" data-dashboard-home="{{ url_for('dashboard_employee') }}" data-initial-pane="0" data-open-report="{{ 1 if legacy_report else 0 }}">
   <script id="legacyCapabilities" type="application/json">{{ legacy_capabilities|default({}, true)|tojson }}</script>
   <script>window.__employeeLegacyCapabilities = {{ legacy_capabilities|default({}, true)|tojson }};</script>
 
@@ -50,22 +52,6 @@
       </div>
       {% endif %}
 
-      {% if danru_approval and danru_approval.enabled %}
-      <a href="{{ danru_approval.url }}" class="hris-danru-card">
-        <span>
-          <strong>Approval Tukar Jaga</strong>
-          <small>Persetujuan pertukaran dinas anggota regu Anda</small>
-        </span>
-        {% if danru_approval.pending_count > 0 %}
-        <span class="hris-danru-badge hris-danru-badge--urgent">{{ danru_approval.pending_count }} Antrean</span>
-        {% else %}
-        <span class="hris-danru-badge">0 Antrean</span>
-        {% endif %}
-      </a>
-      {% endif %}
-
-      {% include "dashboard/_employee_legacy_services.html" %}
-
       {# [MOBILE TAB STAGE] Modular HRIS Mobile Employee Self-Service Views #}
       <div class="app-stage" data-dsbev1-region="stage">
         {% include "dashboard/dsbev1/_tab_home.html" %}
@@ -83,9 +69,10 @@
   {% include "components/floating_notifications.html" %}
 
   <script src="{{ url_for('static', filename='js/i18n.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/dsbev1_app.js', v='dsbev1-mobile-20261216') }}"></script>
-  <script src="{{ url_for('static', filename='js/dsbev1_comm.js', v='dsbev1-mobile-20261216') }}"></script>
-  <script src="{{ url_for('static', filename='js/dsbev1_ess.js', v='dsbev1-mobile-20261216') }}"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="{{ url_for('static', filename='js/dsbev1_app.js', v='dsbev1-mobile-20261216c') }}"></script>
+  <script src="{{ url_for('static', filename='js/dsbev1_comm.js', v='dsbev1-mobile-20261216c') }}"></script>
+  <script src="{{ url_for('static', filename='js/dsbev1_ess.js', v='dsbev1-mobile-20261216c') }}"></script>
   <script src="{{ url_for('static', filename='js/change_password.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dashboard_back_guard.js') }}"></script>
   <script src="{{ url_for('static', filename='js/settings_sync.js') }}?v={{ boot_id|default('') }}"></script>

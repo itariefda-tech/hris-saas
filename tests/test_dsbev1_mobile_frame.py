@@ -55,7 +55,28 @@ def test_dsbev1_renders_mobile_hris_frame_isolated_from_admin_and_v2(employee_v2
         assert 'data-dsbev1-pane="requests"' in v1_html
         assert 'class="app-header"' in v1_html
         assert 'class="app-tabbar"' in v1_html
-        assert 'class="hris-hero"' in v1_html
+        assert 'data-dsbev1-nav-item="attendance"' in v1_html
+        assert 'data-dsbev1-nav-item="profile"' in v1_html
+        assert 'hris-profile-card' in v1_html
+        assert 'data-home-panel="schedule"' in v1_html
+        assert 'data-home-panel="presence"' in v1_html
+        assert 'data-home-panel="info"' in v1_html
+        assert 'data-home-panel="report"' in v1_html
+        assert 'data-home-panel-card="presence"' in v1_html
+        assert 'data-home-panel-card="info"' in v1_html
+        assert 'id="badgeStatusMethod"' in v1_html
+        assert 'id="presenceViewToggle"' in v1_html
+        assert 'id="leaveHistoryToggle"' in v1_html
+        assert 'id="regSheet"' in v1_html
+        assert 'id="regDetailModal"' in v1_html
+        assert 'id="btnOpenRegSheet"' in v1_html
+        assert 'id="reg-story-card"' in v1_html
+        assert 'id="regPendingCount"' in v1_html
+
+        home_pane = v1_html.split('data-dsbev1-pane="home"', 1)[1].split('data-dsbev1-pane="requests"', 1)[0]
+        assert 'id="legacySchedule"' in home_pane
+        assert 'id="legacyAttendanceReport"' in home_pane
+        assert 'id="daily-report-card"' not in v1_html
         assert 'class="hris-stat-grid"' in v1_html
         assert 'class="hris-quick-grid"' in v1_html
         assert 'data-tab="5"' in v1_html
@@ -133,21 +154,55 @@ def test_dsbev1_mobile_hris_shell_browser_layout_and_flows(employee_v2_db, width
             next_theme = page.evaluate("document.documentElement.getAttribute('data-theme')")
             assert next_theme in {"dark", "light"} and next_theme != initial_theme
 
-            # Switch to Requests/Izin tab (pane 1) and submit regularization
+            # Verify Laporan inline card & 1-row date range do not overflow or overlap
+            page.locator('[data-home-panel="report"]').click()
+            report_card = page.locator('[data-home-panel-card="report"]')
+            report_card.wait_for(state="visible")
+            assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+            report_bounds = report_card.evaluate("""card => {
+              const cr = card.getBoundingClientRect();
+              const sel = card.querySelector('select[name="period"]').getBoundingClientRect();
+              const start = card.querySelector('input[name="start"]').getBoundingClientRect();
+              const end = card.querySelector('input[name="end"]').getBoundingClientRect();
+              return {
+                cardLeft: cr.left, cardRight: cr.right,
+                selLeft: sel.left, selRight: sel.right,
+                startLeft: start.left, startRight: start.right, startTop: start.top,
+                endLeft: end.left, endRight: end.right, endTop: end.top,
+              };
+            }""")
+            assert report_bounds["selLeft"] >= report_bounds["cardLeft"] - 1
+            assert report_bounds["selRight"] <= report_bounds["cardRight"] + 1
+            assert report_bounds["startLeft"] >= report_bounds["cardLeft"] - 1
+            assert report_bounds["endRight"] <= report_bounds["cardRight"] + 1
+            assert report_bounds["startRight"] <= report_bounds["endLeft"] + 1
+            assert abs(report_bounds["startTop"] - report_bounds["endTop"]) <= 2
+
+            # Switch to Requests/Izin tab (pane 1) and submit regularization via modal
             page.locator('#floatingNav [data-tab="1"]').click()
             page.locator("#dsbRegularizationCard").wait_for(state="visible")
             assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
 
-            page.locator("#dsbRegType").select_option("missing_checkout")
+            page.locator("#btnOpenRegSheet").click()
+            page.locator("#regSheet").wait_for(state="visible")
+            page.locator('#regTypeToggles [data-type="missing_checkout"]').click()
             page.locator("#dsbRegDate").fill("2026-09-14")
             page.locator("#dsbRegTime").fill("17:30")
             page.locator("#dsbRegReason").fill("Lupa check-out mobile UAT")
             page.locator("#btnRegSubmit").click()
-            page.locator("#dsbRegList").get_by_text("Lupa check-out mobile UAT").wait_for()
+            page.locator("#dsbRegList .story-item").first.wait_for(state="visible")
+            page.locator("#dsbRegList .story-item").first.click()
+            page.locator("#regDetailModal").wait_for(state="visible")
+            assert "Lupa check-out mobile UAT" in page.locator("#regDetailReason").inner_text()
+            page.locator("#regDetailClose").click()
+
+            # Toggle shared history to Jaga on pane 1
+            page.locator('#leaveHistoryToggle [data-history-tab="jaga"]').click()
+            page.locator("#dsbShiftSwapList").wait_for(state="visible")
 
             # Switch to Profile tab (pane 5)
             page.locator('#floatingNav [data-tab="5"]').click()
-            page.locator("#dsbShiftSwapList").wait_for(state="visible")
+            page.locator("#dsbSelfieGalleryCard").wait_for(state="visible")
             assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
 
             assert page_errors == []
@@ -166,3 +221,319 @@ def test_dsbev1_mobile_hris_shell_browser_layout_and_flows(employee_v2_db, width
         assert row[0] == "2026-09-14"
         assert row[1] == "Lupa check-out mobile UAT"
         assert row[2] == "PENDING"
+
+
+def test_dsbev1_footer_navigation_polish_accessibility_and_external_theme_resilience(employee_v2_db):
+    assert sync_playwright is not None, "Browser verification requires Playwright"
+    _seed_employee_v2_data(employee_v2_db)
+    tenant_id = _attach_seed_employee_to_tenant(
+        employee_v2_db,
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        tenant_name="DSBEV1 Footer Navigation Tenant",
+    )
+    _seed_employee_v2_roster(employee_v2_db)
+    all_addons = [
+        presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE,
+        presensi.ADDON_PATROL_OPS,
+        presensi.ADDON_PATROL,
+        presensi.ADDON_COMMUNICATION_CHAT,
+        presensi.ADDON_COMMUNICATION_ANNOUNCEMENT,
+        presensi.ADDON_COMMUNICATION_INCIDENT,
+    ]
+    presensi._set_global_addons(all_addons)
+    presensi._set_owner_console_addons(all_addons, tenant_id)
+    presensi._set_communication_client_config(
+        1, enabled=True, tier="enterprise", message_limit_per_day=50, attachment_limit_mb=5
+    )
+    presensi._set_communication_site_config(
+        1, enabled=True, message_limit_per_day=50, attachment_limit_mb=5
+    )
+    app = presensi.create_app()
+    app.config.update(TESTING=True)
+    port = _free_port()
+    server = make_server("127.0.0.1", port, app, threaded=True)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{port}"
+    try:
+        with sync_playwright() as p:
+            browser = _launch_chromium(p)
+            context = browser.new_context(
+                base_url=base,
+                viewport={"width": 320, "height": 640},
+                geolocation={"latitude": -6.2, "longitude": 106.816666},
+                permissions=["geolocation"],
+            )
+            context.set_default_timeout(30000)
+            _login_browser_context(context, base, "guard@acme.test")
+            page = context.new_page()
+            page.route("**/api/app/settings-revision", lambda route: route.abort())
+            page_errors = []
+            page.on("pageerror", lambda err: page_errors.append(str(err)))
+
+            page.goto(base + "/dashboard/pegawai", wait_until="domcontentloaded")
+            page.wait_for_function(
+                "() => document.getElementById('presenceStatusTitle')?.textContent !== 'Memeriksa kesiapan presensi...'"
+            )
+            page.wait_for_function(
+                "() => !document.querySelector('#leaveStory .muted')?.textContent?.includes('Memuat')"
+            )
+            page.wait_for_function(
+                "() => !document.querySelector('#employeeChatRoomList .muted')?.textContent?.includes('Memuat')"
+            )
+
+            # All 6 tabs fit cleanly at 320px width with WCAG target sizing and no label truncation
+            for lang in ("id", "en"):
+                page.evaluate(f"window.setLang('{lang}')")
+                page.wait_for_function(f"() => document.documentElement.getAttribute('lang') === '{lang}'")
+                metrics = page.evaluate("""() => {
+                    const buttons = Array.from(document.querySelectorAll('#floatingNav .nav-btn[data-tab]:not([hidden])'));
+                    return buttons.map(btn => {
+                        const rect = btn.getBoundingClientRect();
+                        const label = btn.querySelector('.nav-label');
+                        return {
+                            tab: btn.dataset.tab,
+                            width: rect.width,
+                            height: rect.height,
+                            labelOverflow: label ? (label.scrollWidth - label.clientWidth) : 0,
+                            ariaLabel: (btn.getAttribute('aria-label') || '').toLowerCase(),
+                            labelText: (label?.textContent || '').trim().toLowerCase(),
+                        };
+                    });
+                }""")
+                assert len(metrics) == 6
+                for item in metrics:
+                    assert item["width"] >= 44, item
+                    assert item["height"] >= 44, item
+                    assert item["labelOverflow"] <= 0.5, item
+                    assert item["labelText"] in item["ariaLabel"], item
+
+            # Clean DSBEV1 tabs (0, 1, 5) have zero horizontal overflow down to 320px width
+            for tab_id in ("1", "5", "0"):
+                page.locator(f'#floatingNav [data-tab="{tab_id}"]').click()
+                assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+
+            # Badge updates cleanly without overflow & icons are 2x enlarged (38px) inside circular liquid orb
+            icon_metrics = page.locator('#floatingNav [data-tab="0"] .nav-icon svg').evaluate(
+                "el => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return { cssW: cs.width, cssH: cs.height, w: r.width, h: r.height }; }"
+            )
+            assert icon_metrics["cssW"] == "38px" and icon_metrics["cssH"] == "38px", icon_metrics
+            assert 38 <= icon_metrics["w"] <= 41 and 38 <= icon_metrics["h"] <= 41, icon_metrics
+            orb_loc = page.locator("#floatingNav [data-dsbev1-nav-orb]")
+            assert orb_loc.get_attribute("data-ready") == "true"
+            page.wait_for_function(
+                "() => { const r = document.querySelector('[data-dsbev1-nav-orb]').getBoundingClientRect(); return Math.abs(r.width - r.height) <= 1.0 && r.width >= 44; }"
+            )
+            orb_styles_0 = orb_loc.evaluate(
+                "el => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return { w: r.width, h: r.height, br: cs.borderRadius, op: cs.opacity }; }"
+            )
+            assert abs(orb_styles_0["w"] - orb_styles_0["h"]) <= 1.0, orb_styles_0
+            assert orb_styles_0["br"] == "50%" and orb_styles_0["op"] == "1", orb_styles_0
+            btn0_before_content = page.locator('#floatingNav [data-tab="0"]').evaluate(
+                "el => ({ bg: getComputedStyle(el).backgroundColor, before: getComputedStyle(el, '::before').content })"
+            )
+            assert btn0_before_content["bg"] == "rgba(0, 0, 0, 0)"
+            assert btn0_before_content["before"] == "none"
+
+            orb_x0 = orb_loc.bounding_box()["x"]
+            page.locator('#floatingNav [data-tab="1"]').click()
+            page.wait_for_function(
+                f"() => {{ const r = document.querySelector('[data-dsbev1-nav-orb]').getBoundingClientRect(); return r.x - ({orb_x0}) > 20 && Math.abs(r.width - r.height) <= 1.0; }}"
+            )
+            orb_x1 = orb_loc.bounding_box()["x"]
+            assert orb_x1 > orb_x0
+            page.locator('#floatingNav [data-tab="0"]').click()
+            page.wait_for_function(
+                f"() => {{ const r = document.querySelector('[data-dsbev1-nav-orb]').getBoundingClientRect(); return Math.abs(r.x - ({orb_x0})) <= 2 && Math.abs(r.width - r.height) <= 1.0; }}"
+            )
+
+            page.evaluate("window.DSBEV1Core.setTabBadge('leave', 3); window.DSBEV1Core.setTabBadge('comm', 120);")
+            assert page.locator('#floatingNav [data-tab-badge="leave"]').is_visible()
+            assert page.locator('#floatingNav [data-tab-badge="leave"]').inner_text() == "3"
+            assert page.locator('#floatingNav [data-tab-badge="comm"]').is_visible()
+            assert page.locator('#floatingNav [data-tab-badge="comm"]').inner_text() == "99+"
+
+            # Revoke security addons while on another view, verify [hidden] stays enforced even under external theme overrides
+            page.add_style_tag(content="""
+                button { border: 2px solid #dc2626; margin: 6px; padding: 14px; }
+                .nav-btn { display: flex; }
+                :root {
+                    --app-tabbar-bottom-gap: 8px;
+                    --app-tabbar-inline-gap: 10px;
+                    --app-tabbar-radius: 18px;
+                    --app-tabbar-item-active-color: #7c3aed;
+                    --app-tabbar-orb-bg: linear-gradient(135deg, #7c3aed, #a855f7);
+                }
+            """)
+            presensi._set_global_addons([])
+            presensi._set_owner_console_addons([], tenant_id)
+            presensi._set_communication_site_config(
+                1, enabled=False, message_limit_per_day=50, attachment_limit_mb=5
+            )
+            page.evaluate('window.dispatchEvent(new Event("online"))')
+            page.wait_for_function(
+                "() => window.__employeeLegacyCapabilities?.guard_tour === false"
+                " && window.__employeeLegacyCapabilities?.chat === false"
+            )
+
+            assert page.locator('#floatingNav [data-tab="2"]').is_hidden()
+            assert page.locator('#floatingNav [data-tab="3"]').is_hidden()
+            assert page.locator('#floatingNav [data-tab="4"]').is_hidden()
+
+            # Floating-dock external skin tokens keep #floatingNav centered, compact, and immune to external button resets
+            nav_box = page.locator("#floatingNav").bounding_box()
+            assert nav_box is not None
+            assert nav_box["x"] >= 9.5 and nav_box["width"] <= 301
+            assert nav_box["y"] >= 640 - 85
+            assert page.evaluate("el => el.scrollWidth <= el.clientWidth", page.locator("#floatingNav").element_handle())
+
+            # Clicking tab 1 syncs aria-current, data-dsbev1-active-tab, active token color, and clean button box
+            page.locator('#floatingNav [data-tab="1"]').click()
+            assert page.locator('#floatingNav [data-tab="1"]').get_attribute("aria-current") == "page"
+            assert page.locator('#floatingNav').get_attribute("data-dsbev1-active-tab") == "1"
+            page.wait_for_function(
+                "() => getComputedStyle(document.querySelector('#floatingNav [data-tab=\"1\"]')).color === 'rgb(124, 58, 237)'"
+            )
+            page.wait_for_function(
+                "() => { const r = document.querySelector('[data-dsbev1-nav-orb]').getBoundingClientRect(); return Math.abs(r.width - r.height) <= 1.0; }"
+            )
+            orb_after = page.locator("#floatingNav [data-dsbev1-nav-orb]").evaluate(
+                "el => { const r = el.getBoundingClientRect(); return { w: r.width, h: r.height, bg: getComputedStyle(el).backgroundImage }; }"
+            )
+            assert abs(orb_after["w"] - orb_after["h"]) <= 1.0, orb_after
+            assert "124, 58, 237" in orb_after["bg"], orb_after
+            tab1_styles = page.locator('#floatingNav [data-tab="1"]').evaluate(
+                "el => { const s = getComputedStyle(el); return { marginTop: s.marginTop, borderTopWidth: s.borderTopWidth }; }"
+            )
+            assert tab1_styles["marginTop"] == "0px" and tab1_styles["borderTopWidth"] == "0px"
+            assert page_errors == []
+            context.close()
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_dsbev1_profile_photo_upload_and_reload_render(employee_v2_db):
+    import io
+    import re
+
+    _seed_employee_v2_data(employee_v2_db)
+    _enable_employee_dashboard_v2_for_client()
+    app = presensi.create_app()
+    app.config.update(TESTING=True)
+    with app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        page_resp = client.get("/dashboard/pegawai")
+        assert page_resp.status_code == 200
+        page_html = page_resp.get_data(as_text=True)
+        csrf_match = re.search(r'<meta\s+name="csrf-token"\s+content="([^"]+)"', page_html)
+        assert csrf_match
+        csrf_token = csrf_match.group(1)
+
+        # Tiny valid JPEG-like bytes for _validate_upload (only checks mimetype + filename + size)
+        upload_resp = client.post(
+            "/api/user/profile_photo",
+            data={
+                "csrf_token": csrf_token,
+                "avatar": (io.BytesIO(b"\xff\xd8\xff\xe0" + b"\x00" * 64), "profile.jpg", "image/jpeg"),
+            },
+            content_type="multipart/form-data",
+        )
+        assert upload_resp.status_code == 200, upload_resp.get_data(as_text=True)
+        payload = upload_resp.get_json()
+        assert payload["ok"] is True
+        assert "/uploads/profiles/" in payload["path"]
+
+        reload_resp = client.get("/dashboard/pegawai")
+        assert reload_resp.status_code == 200
+        reload_html = reload_resp.get_data(as_text=True)
+        assert "/uploads/profiles/" in reload_html
+        assert "/static/uploads/profiles/" not in reload_html
+
+
+def test_dsbev1_leave_capability_sync_and_admin_pending_flow(employee_v2_db):
+    import re
+    from datetime import date, timedelta
+
+    _seed_employee_v2_data(employee_v2_db)
+    tenant_id = _attach_seed_employee_to_tenant(
+        employee_v2_db,
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        tenant_name="DSBEV1 Leave Capability Tenant",
+    )
+    _seed_employee_v2_roster(employee_v2_db)
+    app = presensi.create_app()
+    app.config.update(TESTING=True)
+
+    with app.test_client() as emp_client:
+        assert _login_employee(emp_client).status_code == 200
+        page_resp = emp_client.get("/dashboard/pegawai")
+        assert page_resp.status_code == 200
+        html = page_resp.get_data(as_text=True)
+
+        assert 'class="leave-quick-actions"' not in html
+        assert 'class="leave-primary-grid"' in html
+        assert 'id="btnOpenLeaveSheet"' in html
+        assert 'data-dsb-open-shift-swap' in html
+        assert 'id="btnBulkAttendanceLink"' in html
+        assert 'id="leaveTypeToggles"' in html
+
+        cap_resp = emp_client.get("/api/employee/capabilities")
+        assert cap_resp.status_code == 200
+        cap_data = cap_resp.get_json()["data"]
+        assert "leave.request" in cap_data["capabilities"]
+        assert "attendance.bulk_regularization" in cap_data["capabilities"]
+
+        state_resp = emp_client.get("/api/employee/legacy-state")
+        assert state_resp.status_code == 200
+        state_data = state_resp.get_json()["data"]
+        assert state_data["capabilities"]["leave"] is bool(cap_data["capabilities"]["leave.request"]["enabled"])
+        assert isinstance(state_data["leave_types"], list)
+
+        csrf_match = re.search(r'<meta\s+name="csrf-token"\s+content="([^"]+)"', html)
+        assert csrf_match
+        csrf_token = csrf_match.group(1)
+
+        target_day = (date.today() + timedelta(days=3)).isoformat()
+        leave_resp = emp_client.post(
+            "/api/leave/request",
+            data={
+                "csrf_token": csrf_token,
+                "type": "izin",
+                "permission_type": "annual",
+                "request_action": "submit",
+                "date_from": target_day,
+                "date_to": target_day,
+                "reason": "Keperluan keluarga terverifikasi",
+            },
+        )
+        assert leave_resp.status_code == 200, leave_resp.get_data(as_text=True)
+        created = leave_resp.get_json()["data"]
+        assert created["status"] == "pending"
+
+    with sqlite3.connect(employee_v2_db) as conn:
+        pw_hash = conn.execute("SELECT password_hash FROM users WHERE id = 10").fetchone()[0]
+        conn.execute(
+            """
+            INSERT INTO users (name, email, password_hash, role, is_active, tenant_id, created_at, updated_at)
+            VALUES ('Super Admin Test', 'superadmin@acme.test', ?, 'hr_superadmin', 1, ?, '2026-01-01', '2026-01-01')
+            """,
+            (pw_hash, tenant_id),
+        )
+        conn.commit()
+
+    with app.test_client() as admin_client:
+        login_admin = admin_client.post(
+            "/api/auth/login",
+            json={"identifier": "superadmin@acme.test", "password": "secret123", "login_type": "email"},
+        )
+        assert login_admin.status_code == 200
+        pending_resp = admin_client.get("/api/leave/pending")
+        assert pending_resp.status_code == 200
+        pending_rows = pending_resp.get_json()["data"]
+        assert any(
+            int(row["id"]) == int(created["id"]) and row["employee_email"] == "guard@acme.test"
+            for row in pending_rows
+        )

@@ -182,8 +182,33 @@
   }
   btnShiftSwapRefresh?.addEventListener("click", loadShiftSwapHistory);
 
+  const leaveHistoryToggle = document.getElementById("leaveHistoryToggle");
+  const leaveStoryEl = document.getElementById("leaveStory");
+  if (leaveHistoryToggle && leaveStoryEl && swapList) {
+    leaveHistoryToggle.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-history-tab]");
+      if (!btn) return;
+      const mode = btn.dataset.historyTab;
+      leaveHistoryToggle.querySelectorAll("[data-history-tab]").forEach((tab) => {
+        tab.setAttribute("aria-selected", tab === btn ? "true" : "false");
+      });
+      const showSwap = mode === "jaga";
+      leaveStoryEl.hidden = showSwap;
+      swapList.hidden = !showSwap;
+      if (showSwap) loadShiftSwapHistory();
+    });
+    document.getElementById("btnLeaveRefresh")?.addEventListener("click", () => {
+      if (!swapList.hidden) loadShiftSwapHistory();
+    });
+  }
+
   // ── Attendance Regularization / Correction ─────────────────────────────────
   const regForm = document.getElementById("dsbRegForm");
+  const regSheet = document.getElementById("regSheet");
+  const regSheetClose = document.getElementById("regSheetClose");
+  const btnOpenRegSheet = document.getElementById("btnOpenRegSheet");
+  const regTypeToggles = document.getElementById("regTypeToggles");
+  const regTypeLabel = document.getElementById("regTypeLabel");
   const regType = document.getElementById("dsbRegType");
   const regDate = document.getElementById("dsbRegDate");
   const regTime = document.getElementById("dsbRegTime");
@@ -191,58 +216,121 @@
   const btnRegSubmit = document.getElementById("btnRegSubmit");
   const btnRegDraft = document.getElementById("btnRegDraft");
   const btnRegRefresh = document.getElementById("btnRegRefresh");
+  const regPendingCount = document.getElementById("regPendingCount");
   const regList = document.getElementById("dsbRegList");
   const regToast = document.getElementById("dsbRegToast");
+  const regSheetToast = document.getElementById("dsbRegSheetToast");
+  const regDetailModal = document.getElementById("regDetailModal");
+  const regDetailClose = document.getElementById("regDetailClose");
+  const regDetailType = document.getElementById("regDetailType");
+  const regDetailRange = document.getElementById("regDetailRange");
+  const regDetailStatus = document.getElementById("regDetailStatus");
+  const regDetailReason = document.getElementById("regDetailReason");
+  const regDetailNote = document.getElementById("regDetailNote");
 
-  function showRegToast(tone, msg) {
-    core().showToast?.(tone, msg, { target: regToast });
+  function syncRegTypeSelection(selectedVal) {
+    if (!regType) return;
+    if (selectedVal) regType.value = selectedVal;
+    if (!regType.value && regType.options.length > 0) regType.value = regType.options[0].value;
+    const activeVal = regType.value;
+    if (regTypeLabel) {
+      regTypeLabel.textContent = regType.selectedOptions[0]?.textContent || "Koreksi Presensi";
+    }
+    regTypeToggles?.querySelectorAll(".leave-type-toggle").forEach((btn) => {
+      btn.setAttribute("aria-pressed", btn.dataset.type === activeVal ? "true" : "false");
+    });
+  }
+
+  function openRegSheet() {
+    if (!regSheet) return;
+    syncRegTypeSelection(regType?.value || "missing_checkin");
+    if (regSheetToast) regSheetToast.classList.remove("show");
+    if (!regSheet.open) regSheet.showModal();
+  }
+
+  function closeRegSheet() {
+    if (regSheet?.open) regSheet.close();
+  }
+
+  function openRegDetail(item) {
+    if (!regDetailModal || !item) return;
+    if (regDetailType) regDetailType.textContent = item.dataset.type || "-";
+    if (regDetailRange) regDetailRange.textContent = item.dataset.range || "-";
+    if (regDetailStatus) regDetailStatus.textContent = item.dataset.status || "-";
+    if (regDetailReason) regDetailReason.textContent = item.dataset.reason || "-";
+    if (regDetailNote) regDetailNote.textContent = item.dataset.note || "-";
+    if (!regDetailModal.open) regDetailModal.showModal();
+  }
+
+  function showRegToast(tone, msg, opts = {}) {
+    const target = opts.target || (regSheet?.open && regSheetToast ? regSheetToast : regToast);
+    core().showToast?.(tone, msg, { target });
   }
 
   async function loadRegularizations() {
     if (!regList) return;
     try {
+      regList.innerHTML = '<div class="muted">Memuat data...</div>';
       const resp = await fetch("/api/attendance/regularizations", { credentials: "same-origin" });
       const json = await resp.json().catch(() => ({}));
       const items = Array.isArray(json.data) ? json.data : [];
+      const pendingCount = items.filter((r) => String(r.status || "").toLowerCase() === "pending").length;
+      if (regPendingCount) {
+        regPendingCount.textContent = `Menunggu: ${pendingCount}`;
+        regPendingCount.classList.toggle("is-pending", pendingCount > 0);
+      }
       regList.innerHTML = "";
       if (!items.length) {
         regList.innerHTML = '<div class="muted">Belum ada pengajuan koreksi presensi.</div>';
         return;
       }
       items.forEach((item) => {
+        const typeLabel = item.type_label || item.regularization_type || "Koreksi";
+        const range = `${item.work_date || "-"} · ${item.time || "-"}`;
+        const st = String(item.status || "draft").toLowerCase();
+        const stLabel = item.status_label || st;
+
         const card = document.createElement("div");
         card.className = "story-item";
+        card.dataset.type = typeLabel;
+        card.dataset.range = range;
+        card.dataset.status = stLabel;
+        card.dataset.reason = item.reason || "-";
+        card.dataset.note = item.review_note || item.note || "-";
 
         const top = document.createElement("div");
         top.className = "story-row";
-        const typeEl = document.createElement("strong");
-        typeEl.textContent = item.type_label || item.regularization_type || "Koreksi";
+        const typeBadge = document.createElement("span");
+        typeBadge.className = "badge";
+        typeBadge.textContent = typeLabel;
         const dateEl = document.createElement("span");
         dateEl.className = "story-date";
-        dateEl.textContent = `${item.work_date || "-"} · ${item.time || "-"}`;
-        top.append(typeEl, dateEl);
-
-        const mid = document.createElement("div");
-        mid.className = "muted";
-        mid.textContent = item.reason || "-";
+        dateEl.textContent = range;
+        top.append(typeBadge, dateEl);
 
         const bot = document.createElement("div");
         bot.className = "story-row";
         const stBadge = document.createElement("span");
-        const st = String(item.status || "draft").toLowerCase();
         stBadge.className = `badge ${st === "approved" ? "badge-approved" : st === "rejected" || st === "cancelled" ? "badge-rejected" : "badge-pending"}`;
-        stBadge.textContent = item.status_label || st;
-        bot.appendChild(stBadge);
+        stBadge.textContent = stLabel;
+        const meta = document.createElement("span");
+        meta.className = "meta";
+        meta.textContent = "Tap untuk detail";
+        bot.append(stBadge, meta);
 
+        let actions = null;
         if (item.can_submit || item.can_cancel) {
-          const actions = document.createElement("div");
-          actions.className = "inline";
+          actions = document.createElement("div");
+          actions.className = "story-row";
           if (item.can_submit) {
             const sub = document.createElement("button");
             sub.type = "button";
             sub.className = "btn secondary";
-            sub.textContent = "Submit";
-            sub.addEventListener("click", () => transitionRegularization(item.id, "submit", sub));
+            sub.textContent = "Kirim draft";
+            sub.addEventListener("click", (event) => {
+              event.stopPropagation();
+              transitionRegularization(item.id, "submit", sub);
+            });
             actions.appendChild(sub);
           }
           if (item.can_cancel) {
@@ -250,13 +338,16 @@
             can.type = "button";
             can.className = "btn secondary";
             can.textContent = "Batalkan";
-            can.addEventListener("click", () => transitionRegularization(item.id, "cancel", can));
+            can.addEventListener("click", (event) => {
+              event.stopPropagation();
+              transitionRegularization(item.id, "cancel", can);
+            });
             actions.appendChild(can);
           }
-          bot.appendChild(actions);
         }
 
-        card.append(top, mid, bot);
+        card.append(top, bot);
+        if (actions) card.appendChild(actions);
         regList.appendChild(card);
       });
     } catch (_err) {
@@ -274,7 +365,7 @@
         body: JSON.stringify({}),
       });
       const json = await resp.json().catch(() => ({}));
-      showRegToast(resp.ok ? "success" : "error", json.message || "Status diperbarui.");
+      showRegToast(resp.ok ? "success" : "error", json.message || "Status diperbarui.", { target: regToast });
       if (resp.ok) await loadRegularizations();
     } finally {
       if (button) button.disabled = false;
@@ -288,6 +379,9 @@
     }
     if (btnRegSubmit) btnRegSubmit.disabled = true;
     if (btnRegDraft) btnRegDraft.disabled = true;
+    const activeButton = requestAction === "draft" ? btnRegDraft : btnRegSubmit;
+    const idleLabel = activeButton?.textContent || "";
+    if (activeButton) activeButton.textContent = requestAction === "draft" ? "Menyimpan..." : "Mengirim...";
     try {
       const resp = await fetch("/api/attendance/regularizations", {
         method: "POST",
@@ -301,19 +395,38 @@
         }),
       });
       const json = await resp.json().catch(() => ({}));
-      showRegToast(resp.ok ? "success" : "error", json.message || "Pengajuan koreksi diproses.");
       if (resp.ok) {
         regForm?.reset();
+        syncRegTypeSelection("missing_checkin");
+        closeRegSheet();
+        showRegToast("success", json.message || "Pengajuan koreksi diproses.", { target: regToast });
         await loadRegularizations();
+      } else {
+        showRegToast("error", json.message || "Pengajuan koreksi gagal.");
       }
     } catch (_err) {
       showRegToast("error", "Gagal mengirim pengajuan koreksi.");
     } finally {
       if (btnRegSubmit) btnRegSubmit.disabled = false;
       if (btnRegDraft) btnRegDraft.disabled = false;
+      if (activeButton) activeButton.textContent = idleLabel;
     }
   }
 
+  btnOpenRegSheet?.addEventListener("click", openRegSheet);
+  regSheetClose?.addEventListener("click", closeRegSheet);
+  regDetailClose?.addEventListener("click", () => {
+    if (regDetailModal?.open) regDetailModal.close();
+  });
+  regTypeToggles?.addEventListener("click", (e) => {
+    const toggle = e.target.closest(".leave-type-toggle");
+    if (!toggle) return;
+    syncRegTypeSelection(toggle.dataset.type || "");
+  });
+  regList?.addEventListener("click", (e) => {
+    const target = e.target.closest(".story-item");
+    if (target) openRegDetail(target);
+  });
   regForm?.addEventListener("submit", (e) => {
     e.preventDefault();
     submitRegularization("submit");
