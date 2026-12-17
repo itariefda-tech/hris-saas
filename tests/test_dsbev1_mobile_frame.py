@@ -72,7 +72,10 @@ def test_dsbev1_renders_mobile_hris_frame_isolated_from_admin_and_v2(employee_v2
         assert 'data-home-info-module="registration"' in v1_html
         assert 'data-home-info-module="logistics"' in v1_html
         assert 'id="homeQuickActions"' in v1_html
+        assert 'data-presence-scroll-anchor' in v1_html
         assert 'homeQuickActions' in app_js
+        assert 'presenceScrollAnchor' in app_js
+        assert 'scrollToPresenceAnchor' in app_js
         assert 'const anchorEl = homeQuickActions' not in app_js
         assert 'homeQuickActions.scrollIntoView' in app_js
         assert 'homeQuickActionPanels = new Set(["presence", "info", "report"])' in app_js
@@ -200,6 +203,19 @@ def test_dsbev1_mobile_hris_shell_browser_layout_and_flows(employee_v2_db, width
             assert report_bounds["endRight"] <= report_bounds["cardRight"] + 1
             assert report_bounds["startRight"] <= report_bounds["endLeft"] + 1
             assert abs(report_bounds["startTop"] - report_bounds["endTop"]) <= 2
+
+            # Presensi uses a dedicated anchor immediately before the 4-button section.
+            page.locator('[data-home-panel="presence"]').click()
+            page.wait_for_timeout(1200)
+            presence_scroll_metrics = page.evaluate("""() => {
+              const anchor = document.querySelector('[data-presence-scroll-anchor]');
+              const quick = document.getElementById('homeQuickActions');
+              if (!anchor || !quick) return null;
+              const ar = anchor.getBoundingClientRect();
+              const qr = quick.getBoundingClientRect();
+              return { anchorTop: ar.top, quickTop: qr.top, scrollY: window.scrollY };
+            }""")
+            assert presence_scroll_metrics and 0 <= presence_scroll_metrics["quickTop"] < 120, presence_scroll_metrics
 
             # Informasi uses one shared card surface with a left/right toggle
             page.locator('[data-home-panel="info"]').click()

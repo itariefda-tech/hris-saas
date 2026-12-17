@@ -611,8 +611,8 @@
 
   .hris-profile-card__avatar {
     justify-self: center;
-    inline-size: clamp(67px, 21.6vw, 86px);
-    block-size: clamp(67px, 21.6vw, 86px);
+    inline-size: clamp(70px, 22.7vw, 90px);
+    block-size: clamp(70px, 22.7vw, 90px);
     border-radius: 50%;
     object-fit: cover;
     border: none;
