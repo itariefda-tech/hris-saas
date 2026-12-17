@@ -62,62 +62,6 @@
   </div>
 </dialog>
 
-<dialog class="dsb-sheet" id="leaveSheet" closedby="any" aria-labelledby="leaveSheetTitle">
-  <div class="dsb-sheet__inner">
-    <div class="dsb-sheet__head">
-      <h1 class="dsb-sheet__title" id="leaveSheetTitle">Ajukan <span id="leaveTypeLabel">Izin</span></h1>
-      <button class="dsb-sheet__close" id="leaveSheetClose" type="button" aria-label="Tutup form izin">&times;</button>
-    </div>
-    <div class="stack">
-      <div class="form-row">
-        <span class="label">Fasilitas izin / cuti</span>
-        <div class="leave-type-toggles" id="leaveTypeToggles" role="radiogroup" aria-label="Pilih fasilitas izin atau cuti">
-          {% for option in legacy_leave_types|default([]) %}
-          <button
-            type="button"
-            class="leave-type-toggle"
-            data-type="{{ option.value }}"
-            data-legacy-type="{{ option.legacy_type }}"
-            aria-pressed="{{ 'true' if loop.first else 'false' }}"
-          >{{ option.label }}</button>
-          {% else %}
-          <p class="muted" role="status">Tidak ada fasilitas izin yang diaktifkan.</p>
-          {% endfor %}
-        </div>
-        <label class="sr-only" for="leaveType">Jenis izin / cuti</label>
-        <select id="leaveType" class="sr-only" aria-hidden="true" tabindex="-1">
-          {% for option in legacy_leave_types|default([]) %}
-          <option value="{{ option.value }}" data-legacy-type="{{ option.legacy_type }}">{{ option.label }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="report-grid">
-        <div class="form-row">
-          <label class="label" for="leaveFrom">Tanggal Mulai</label>
-          <input type="date" id="leaveFrom" class="input" />
-        </div>
-        <div class="form-row">
-          <label class="label" for="leaveTo">Tanggal Selesai</label>
-          <input type="date" id="leaveTo" class="input" />
-        </div>
-      </div>
-      <div class="form-row">
-        <label class="label" for="leaveReason" data-i18n="leave.reason">Alasan</label>
-        <textarea id="leaveReason" class="input" rows="3" placeholder="Tulis singkat"></textarea>
-      </div>
-      <div class="form-row">
-        <label class="label" for="leaveAttachment" data-i18n="leave.attachment_optional">Lampiran (opsional)</label>
-        <input type="file" id="leaveAttachment" class="input" accept="image/*,application/pdf" />
-      </div>
-      <div class="leave-toast" id="leaveSheetToast" role="status" aria-live="polite"></div>
-      <div class="presence-actions">
-        <button class="btn secondary" id="btnLeaveDraft" type="button">Simpan Draft</button>
-        <button class="btn primary" id="btnLeave" type="button" data-i18n="leave.send">Kirim</button>
-      </div>
-    </div>
-  </div>
-</dialog>
-
 <dialog class="dsb-sheet" id="leaveDetailModal" closedby="any" aria-labelledby="leaveDetailTitle">
   <div class="dsb-sheet__inner">
     <div class="dsb-sheet__head">
@@ -134,52 +78,6 @@
       <dt>Catatan</dt>
       <dd id="leaveDetailNote">-</dd>
     </dl>
-  </div>
-</dialog>
-
-<dialog class="dsb-sheet" id="regSheet" closedby="any" aria-labelledby="regSheetTitle">
-  <div class="dsb-sheet__inner">
-    <div class="dsb-sheet__head">
-      <h1 class="dsb-sheet__title" id="regSheetTitle">Ajukan <span id="regTypeLabel">Koreksi Presensi</span></h1>
-      <button class="dsb-sheet__close" id="regSheetClose" type="button" aria-label="Tutup form koreksi">&times;</button>
-    </div>
-    <form id="dsbRegForm" class="stack">
-      <div class="form-row">
-        <span class="label">Jenis Koreksi</span>
-        <div class="leave-type-toggles" id="regTypeToggles" role="radiogroup" aria-label="Pilih jenis koreksi presensi">
-          <button type="button" class="leave-type-toggle" data-type="missing_checkin" aria-pressed="true">Missing Check In</button>
-          <button type="button" class="leave-type-toggle" data-type="missing_checkout" aria-pressed="false">Missing Check Out</button>
-          <button type="button" class="leave-type-toggle" data-type="update_checkin" aria-pressed="false">Update Check In</button>
-          <button type="button" class="leave-type-toggle" data-type="update_checkout" aria-pressed="false">Update Check Out</button>
-        </div>
-        <label class="sr-only" for="dsbRegType">Jenis Koreksi</label>
-        <select class="sr-only" id="dsbRegType" name="regularization_type" aria-hidden="true" tabindex="-1" required>
-          <option value="missing_checkin">Missing Check In</option>
-          <option value="missing_checkout">Missing Check Out</option>
-          <option value="update_checkin">Update Check In</option>
-          <option value="update_checkout">Update Check Out</option>
-        </select>
-      </div>
-      <div class="report-grid">
-        <label class="form-row">
-          <span class="label">Tanggal</span>
-          <input class="input" id="dsbRegDate" name="work_date" type="date" required />
-        </label>
-        <label class="form-row">
-          <span class="label">Jam</span>
-          <input class="input" id="dsbRegTime" name="time" type="time" required />
-        </label>
-      </div>
-      <label class="form-row">
-        <span class="label">Alasan</span>
-        <textarea class="input" id="dsbRegReason" name="reason" rows="3" placeholder="Contoh: Lupa tap pulang" required></textarea>
-      </label>
-      <div class="presence-toast" id="dsbRegSheetToast" role="status" aria-live="polite"></div>
-      <div class="presence-actions">
-        <button class="btn secondary" type="button" id="btnRegDraft">Simpan Draft</button>
-        <button class="btn primary" type="submit" id="btnRegSubmit">Kirim Koreksi</button>
-      </div>
-    </form>
   </div>
 </dialog>
 
@@ -201,45 +99,6 @@
       <dt>Catatan</dt>
       <dd id="regDetailNote">-</dd>
     </dl>
-  </div>
-</dialog>
-
-<dialog class="dsb-sheet" id="modal-employee-shift-swap-legacy" closedby="any" aria-labelledby="shiftSwapDialogTitle">
-  <div class="dsb-sheet__inner">
-    <div class="dsb-sheet__head">
-      <div>
-        <h1 class="dsb-sheet__title" id="shiftSwapDialogTitle">Ajukan Tukar Jaga</h1>
-        <p class="muted">Pilih jadwal dinas dan rekan pengganti satu site.</p>
-      </div>
-      <button type="button" class="dsb-sheet__close" id="btnShiftSwapClose" aria-label="Tutup tukar jaga">&times;</button>
-    </div>
-    <form id="form-employee-shift-swap-legacy" class="stack">
-      <div class="form-row">
-        <label class="label" for="swap-legacy-roster">Jadwal Dinas Anda</label>
-        <select id="swap-legacy-roster" class="input" required>
-          <option value="">-- Memuat Jadwal Dinas... --</option>
-        </select>
-      </div>
-      <div class="form-row">
-        <label class="label" for="swap-legacy-colleague">Rekan Pengganti</label>
-        <select id="swap-legacy-colleague" class="input" required>
-          <option value="">-- Pilih Jadwal Dahulu --</option>
-        </select>
-      </div>
-      <div class="form-row">
-        <label class="label" for="swap-legacy-counterpart-date">Tanggal Dinas Pengganti</label>
-        <input type="date" id="swap-legacy-counterpart-date" class="input" required />
-      </div>
-      <div class="form-row">
-        <label class="label" for="swap-legacy-reason">Alasan Tukar Jaga</label>
-        <textarea id="swap-legacy-reason" class="input" rows="3" placeholder="Misal: Urusan keluarga mendesak..." required></textarea>
-      </div>
-      <div id="swap-legacy-status" class="presence-toast" role="status"></div>
-      <div class="presence-actions">
-        <button type="button" class="btn secondary" id="btnShiftSwapCancel">Batal</button>
-        <button type="submit" id="btn-submit-swap-legacy" class="btn primary">Kirim</button>
-      </div>
-    </form>
   </div>
 </dialog>
 

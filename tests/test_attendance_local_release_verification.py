@@ -296,7 +296,7 @@ def test_local_fake_camera_capture_and_valid_qr_ui_flow(tmp_path, monkeypatch):
             camera_page.locator("[data-v2-camera-message]").filter(has_text="Kamera aktif").wait_for()
             camera_page.locator("[data-v2-camera-capture]").click()
             camera_page.locator("[data-v2-camera-message]").filter(
-                has_text="Selfie siap dan tersimpan"
+                has_text="Selfie siap. Tekan OK"
             ).wait_for()
             assert camera_page.evaluate(
                 "Boolean(JSON.parse(sessionStorage.getItem('employee_v2_attendance_live_selfie')).dataUrl)"

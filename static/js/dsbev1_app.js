@@ -114,11 +114,9 @@
   const leaveSheetToast = document.getElementById("leaveSheetToast");
   const leaveStory = document.getElementById("leaveStory");
   const btnOpenLeaveSheet = document.getElementById("btnOpenLeaveSheet");
-  const leaveTypeToggles = document.getElementById("leaveTypeToggles");
   const btnBulkAttendanceLink = document.getElementById("btnBulkAttendanceLink");
   const leavePolicyNotice = document.getElementById("leavePolicyNotice");
   const leaveSheet = document.getElementById("leaveSheet");
-  const leaveTypeLabel = document.getElementById("leaveTypeLabel");
   const leavePendingCount = document.getElementById("leavePendingCount");
   const btnLeaveRefresh = document.getElementById("btnLeaveRefresh");
   const leaveSheetClose = document.getElementById("leaveSheetClose");
@@ -468,17 +466,13 @@
     syncTabOrb({ animate: Boolean(options.animate ?? (previousIndex !== swipeIndex)) });
 
     if (previousIndex !== swipeIndex) {
-      document.querySelectorAll("[data-collapsible]").forEach((card) => {
-        card.classList.add("is-collapsed");
-        card.querySelector("[data-collapse-toggle]")?.setAttribute("aria-expanded", "false");
-      });
       if (typeof selectHomePanel === "function" && !options.preserveHomePanel) {
         selectHomePanel("schedule", { scrollToCard: false });
       }
     }
 
     if (swipeIndex !== 1) {
-      if (leaveSheet?.open) leaveSheet.close();
+      window.DSBEV1RequestToggle?.close?.();
       if (leaveDetailModal?.open) leaveDetailModal.close();
     }
 
@@ -1275,11 +1269,55 @@
     unpaid: "leave.unpaid",
     unpaid_leave: "leave.unpaid",
   };
+  const LEAVE_OPTION_LABELS = {
+    annual: { id: "Cuti Tahunan", en: "Annual Leave" },
+    annual_leave: { id: "Cuti Tahunan", en: "Annual Leave" },
+    cuti: { id: "Cuti Tahunan", en: "Annual Leave" },
+    cuti_tahunan: { id: "Cuti Tahunan", en: "Annual Leave" },
+    sick: { id: "Sakit", en: "Sick Leave" },
+    sakit: { id: "Sakit", en: "Sick Leave" },
+    permission: { id: "Izin", en: "Permission" },
+    izin: { id: "Izin", en: "Permission" },
+    special: { id: "Cuti Khusus", en: "Special Leave" },
+    special_leave: { id: "Cuti Khusus", en: "Special Leave" },
+    cuti_khusus: { id: "Cuti Khusus", en: "Special Leave" },
+    unpaid: { id: "Cuti Tidak Dibayar", en: "Unpaid Leave" },
+    unpaid_leave: { id: "Cuti Tidak Dibayar", en: "Unpaid Leave" },
+  };
   let initialLeaveTypesSnapshot = Array.from(leaveType?.options || []).map((opt) => ({
     value: opt.value,
     label: opt.textContent || opt.value,
     legacy_type: opt.dataset?.legacyType || "izin",
   }));
+
+  function currentUiLanguage() {
+    try {
+      return document.body?.dataset.lang || localStorage.getItem("gmi_language") || "en";
+    } catch (_err) {
+      return document.body?.dataset.lang || "en";
+    }
+  }
+
+  function localizedLeaveLabel(option) {
+    const value = String(option?.value || "").trim().toLowerCase();
+    const language = currentUiLanguage() === "id" ? "id" : "en";
+    const known = LEAVE_OPTION_LABELS[value];
+    if (known) return known[language];
+    const raw = String(option?.label || option?.textContent || option?.value || "").trim();
+    const parts = raw.split(/\s*\/\s*/);
+    if (parts.length > 1) return language === "id" ? parts.slice(1).join(" / ") : parts[0];
+    return raw;
+  }
+
+  function localizeLeaveTypeOptions() {
+    leaveType?.querySelectorAll("option").forEach((option) => {
+      if (!option.dataset.dsbeSourceLabel) option.dataset.dsbeSourceLabel = option.textContent || option.value;
+      option.textContent = localizedLeaveLabel({
+        value: option.value,
+        label: option.dataset.dsbeSourceLabel,
+      });
+    });
+  }
 
   function syncLeaveTypeSelection(selectedValue) {
     if (!leaveType) return;
@@ -1287,13 +1325,6 @@
     if (!leaveType.value && leaveType.options.length > 0) {
       leaveType.value = leaveType.options[0].value;
     }
-    const activeVal = leaveType.value;
-    if (leaveTypeLabel) {
-      leaveTypeLabel.textContent = leaveType.selectedOptions[0]?.textContent || "Izin";
-    }
-    leaveTypeToggles?.querySelectorAll(".leave-type-toggle").forEach((btn) => {
-      btn.setAttribute("aria-pressed", btn.dataset.type === activeVal ? "true" : "false");
-    });
   }
 
   function applyEmployeeCapabilities(capabilitiesMap, explicitLeaveTypes) {
@@ -1331,31 +1362,11 @@
       optionsToRender.forEach((opt) => {
         const optionEl = document.createElement("option");
         optionEl.value = opt.value;
-        optionEl.textContent = opt.label;
+        optionEl.dataset.dsbeSourceLabel = opt.label || opt.value;
+        optionEl.textContent = localizedLeaveLabel(opt);
         optionEl.dataset.legacyType = opt.legacy_type || "izin";
         leaveType.appendChild(optionEl);
       });
-      if (leaveTypeToggles) {
-        leaveTypeToggles.innerHTML = "";
-        if (!optionsToRender.length) {
-          const empty = document.createElement("p");
-          empty.className = "muted";
-          empty.setAttribute("role", "status");
-          empty.textContent = "Tidak ada fasilitas izin yang diaktifkan.";
-          leaveTypeToggles.appendChild(empty);
-        } else {
-          optionsToRender.forEach((opt) => {
-            const btn = document.createElement("button");
-            btn.type = "button";
-            btn.className = "leave-type-toggle";
-            btn.dataset.type = opt.value;
-            btn.dataset.legacyType = opt.legacy_type || "izin";
-            btn.textContent = opt.label;
-            btn.setAttribute("aria-pressed", "false");
-            leaveTypeToggles.appendChild(btn);
-          });
-        }
-      }
       if (prevVal && optionsToRender.some((o) => o.value === prevVal)) {
         syncLeaveTypeSelection(prevVal);
       } else {
@@ -1751,11 +1762,18 @@
     syncLeaveTypeSelection(chosen);
     if (!leaveType.value) return;
     if (leaveSheetToast) leaveSheetToast.classList.remove("show");
-    if (!leaveSheet.open) leaveSheet.showModal();
+    leaveSheet.hidden = false;
+    leaveSheet.setAttribute("aria-hidden", "false");
   }
 
   function closeLeaveSheet() {
-    if (leaveSheet?.open) leaveSheet.close();
+    if (!leaveSheet) return;
+    if (window.DSBEV1RequestToggle?.close) {
+      window.DSBEV1RequestToggle.close();
+      return;
+    }
+    leaveSheet.hidden = true;
+    leaveSheet.setAttribute("aria-hidden", "true");
   }
 
   function openLeaveDetail(item) {
@@ -1774,7 +1792,7 @@
 
   async function submitLegacyLeave(requestAction) {
     if (btnLeave?.disabled || btnLeaveDraft?.disabled || !leaveType?.value) return;
-    const activeToastTarget = leaveSheet?.open && leaveSheetToast ? leaveSheetToast : leaveToast;
+    const activeToastTarget = leaveSheet && !leaveSheet.hidden && leaveSheetToast ? leaveSheetToast : leaveToast;
     if (!leaveFrom?.value || !leaveTo?.value) {
       showToast("error", "Tanggal mulai dan akhir wajib diisi.", { target: activeToastTarget });
       return;
@@ -1842,12 +1860,6 @@
   btnLeave?.addEventListener("click", () => submitLegacyLeave("submit"));
   btnLeaveDraft?.addEventListener("click", () => submitLegacyLeave("draft"));
 
-  btnOpenLeaveSheet?.addEventListener("click", () => openLeaveSheet());
-  leaveTypeToggles?.addEventListener("click", (e) => {
-    const toggle = e.target.closest(".leave-type-toggle");
-    if (!toggle) return;
-    syncLeaveTypeSelection(toggle.dataset.type || "");
-  });
   btnLeaveRefresh?.addEventListener("click", loadLeaveStory);
   leaveType?.addEventListener("change", () => {
     syncLeaveTypeSelection(leaveType.value);
@@ -1855,6 +1867,11 @@
   leaveSheetClose?.addEventListener("click", closeLeaveSheet);
   leaveDetailClose?.addEventListener("click", () => {
     if (leaveDetailModal?.open) leaveDetailModal.close();
+  });
+  localizeLeaveTypeOptions();
+  window.addEventListener("gmi:language-applied", () => {
+    localizeLeaveTypeOptions();
+    syncLeaveTypeSelection(leaveType?.value || "");
   });
   leaveStory?.addEventListener("click", (e) => {
     const target = e.target.closest(".story-item");
@@ -1930,6 +1947,8 @@
 
   const homePanelButtons = Array.from(document.querySelectorAll("[data-home-panel]"));
   const homePanelCards = Array.from(document.querySelectorAll("[data-home-panel-card]"));
+  const homeQuickActions = document.getElementById("homeQuickActions");
+  const homeQuickActionPanels = new Set(["presence", "info", "report"]);
   const selfieLiveVideo = document.getElementById("selfieLiveVideo");
   const btnSelfieCamera = document.getElementById("btnSelfieCamera");
   const btnSelfieSnap = document.getElementById("btnSelfieSnap");
@@ -1991,6 +2010,62 @@
     button.addEventListener("click", () => selectHomeInfoModule(button.dataset.homeInfoModule));
   });
   selectHomeInfoModule("registration");
+
+  const requestToggleButtons = Array.from(document.querySelectorAll("[data-dsb-request-toggle]"));
+  let activeRequestToggle = "";
+
+  function selectRequestToggle(requestKey) {
+    const nextKey = requestKey && activeRequestToggle !== requestKey ? requestKey : "";
+    activeRequestToggle = nextKey;
+    requestToggleButtons.forEach((button) => {
+      const active = button.dataset.dsbRequestToggle === nextKey;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-selected", active ? "true" : "false");
+      button.tabIndex = active ? 0 : -1;
+      const panel = document.getElementById(button.getAttribute("aria-controls") || "");
+      if (panel) {
+        panel.hidden = !active;
+        panel.setAttribute("aria-hidden", active ? "false" : "true");
+      }
+    });
+    window.dispatchEvent(new CustomEvent("dsbev1:request-panel-selected", { detail: { key: nextKey } }));
+  }
+
+  requestToggleButtons.forEach((button) => {
+    button.addEventListener("click", () => selectRequestToggle(button.dataset.dsbRequestToggle));
+  });
+  window.DSBEV1RequestToggle = {
+    close: () => selectRequestToggle(""),
+    select: selectRequestToggle,
+  };
+  window.addEventListener("dsbev1:request-panel-selected", (event) => {
+    if (event.detail?.key === "leave") openLeaveSheet();
+  });
+
+  const historyToggleButtons = Array.from(document.querySelectorAll("[data-dsb-history-toggle]"));
+  const historyPanels = Array.from(document.querySelectorAll("[data-dsb-history-panel]"));
+
+  function selectHistoryToggle(historyKey) {
+    if (!historyKey || !historyToggleButtons.some((button) => button.dataset.dsbHistoryToggle === historyKey)) return;
+    historyToggleButtons.forEach((button) => {
+      const active = button.dataset.dsbHistoryToggle === historyKey;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-selected", active ? "true" : "false");
+      button.tabIndex = active ? 0 : -1;
+    });
+    historyPanels.forEach((panel) => {
+      const active = panel.dataset.dsbHistoryPanel === historyKey;
+      panel.hidden = !active;
+      panel.setAttribute("aria-hidden", active ? "false" : "true");
+    });
+    window.dispatchEvent(new CustomEvent("dsbev1:history-panel-selected", { detail: { key: historyKey } }));
+  }
+
+  historyToggleButtons.forEach((button) => {
+    button.addEventListener("click", () => selectHistoryToggle(button.dataset.dsbHistoryToggle));
+  });
+  window.DSBEV1HistoryToggle = { select: selectHistoryToggle };
+  selectHistoryToggle("leave");
 
   function formatInfoCurrency(value) {
     const amount = Number(value || 0);
@@ -2212,13 +2287,10 @@
     if (panelKey === "info") {
       loadHomeInfoPanel();
     }
-    if (opts.scrollToCard && panelKey !== "schedule") {
-      const anchorEl = document.getElementById("homeQuickActions") || activeCard;
-      if (anchorEl) {
-        window.requestAnimationFrame(() => {
-          anchorEl.scrollIntoView({ behavior: "smooth", block: "start" });
-        });
-      }
+    if (opts.scrollToCard && homeQuickActionPanels.has(panelKey) && homeQuickActions) {
+      window.requestAnimationFrame(() => {
+        homeQuickActions.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
     }
   }
 
@@ -2485,17 +2557,7 @@
     if (helpModal?.open) helpModal.close();
   });
 
-  function initCollapsibles() {
-    document.querySelectorAll("[data-collapsible]").forEach((card) => {
-      const toggle = card.querySelector("[data-collapse-toggle]");
-      const body = card.querySelector(".card-body-collapsible");
-      if (!toggle || !body) return;
-      toggle.addEventListener("click", () => {
-        const isCollapsed = card.classList.toggle("is-collapsed");
-        toggle.setAttribute("aria-expanded", String(!isCollapsed));
-      });
-    });
-
+  function initLegacySectionLinks() {
     document.querySelectorAll("[data-legacy-section]").forEach((button) => {
       button.addEventListener("click", () => {
         const sectionId = button.dataset.legacySection;
@@ -2554,7 +2616,7 @@
     initProfile();
     startClock();
     initMethodChips();
-    initCollapsibles();
+    initLegacySectionLinks();
     initOnboardingProfileModal();
     updateOnlineStatus();
     checkLocationStatus();

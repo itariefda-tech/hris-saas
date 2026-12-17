@@ -34,6 +34,7 @@ def test_dsbev1_renders_mobile_hris_frame_isolated_from_admin_and_v2(employee_v2
         assert v1_resp.status_code == 200
         v1_html = v1_resp.get_data(as_text=True)
         app_js = (Path(__file__).resolve().parents[1] / "static/js/dsbev1_app.js").read_text(encoding="utf-8")
+        mobile_css = (Path(__file__).resolve().parents[1] / "static/css/dsbev1_mobile.css").read_text(encoding="utf-8")
 
         assert "css/dsbev1_theme.css" in v1_html
         assert "css/dsbev1_mobile.css" in v1_html
@@ -72,15 +73,28 @@ def test_dsbev1_renders_mobile_hris_frame_isolated_from_admin_and_v2(employee_v2
         assert 'data-home-info-module="logistics"' in v1_html
         assert 'id="homeQuickActions"' in v1_html
         assert 'homeQuickActions' in app_js
+        assert 'const anchorEl = homeQuickActions' not in app_js
+        assert 'homeQuickActions.scrollIntoView' in app_js
+        assert 'homeQuickActionPanels = new Set(["presence", "info", "report"])' in app_js
         assert '/api/onboarding-logistics/me' in app_js
         assert 'id="badgeStatusMethod"' in v1_html
         assert 'id="presenceViewToggle"' in v1_html
-        assert 'id="leaveHistoryToggle"' in v1_html
+        assert 'id="dsbRequestHistoryCard"' in v1_html
+        assert 'data-dsb-history-toggle="overtime"' in v1_html
         assert 'id="regSheet"' in v1_html
         assert 'id="regDetailModal"' in v1_html
         assert 'id="btnOpenRegSheet"' in v1_html
-        assert 'id="reg-story-card"' in v1_html
+        assert 'id="leaveSheet" hidden' in v1_html
+        assert 'id="regSheet" hidden' in v1_html
+        assert 'id="modal-employee-shift-swap-legacy" hidden' in v1_html
+        assert '<dialog class="dsb-sheet" id="leaveSheet"' not in v1_html
+        assert '<dialog class="dsb-sheet" id="regSheet"' not in v1_html
+        assert '<dialog class="dsb-sheet" id="modal-employee-shift-swap-legacy"' not in v1_html
+        assert 'id="dsbRegularizationHistoryPanel"' in v1_html
         assert 'id="regPendingCount"' in v1_html
+        assert 'aria-label="Ringkasan periode ini"' in v1_html
+        assert v1_html.index('id="attendanceSummaryTitle"') < v1_html.index('>Izin atau Pengajuan</h1>')
+        assert ".report-grid {\n    display: grid;\n    grid-template-columns: repeat(4, minmax(0, 1fr));" in mobile_css
 
         home_pane = v1_html.split('data-dsbev1-pane="home"', 1)[1].split('data-dsbev1-pane="requests"', 1)[0]
         assert 'id="legacySchedule"' in home_pane
@@ -197,33 +211,36 @@ def test_dsbev1_mobile_hris_shell_browser_layout_and_flows(employee_v2_db, width
 
             # Switch to Requests/Izin tab (pane 1) and submit regularization via modal
             page.locator('#floatingNav [data-tab="1"]').click()
-            page.locator("#dsbRegularizationCard").wait_for(state="visible")
+            page.locator("#dsbRequestHistoryCard").wait_for(state="visible")
             assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+
+            page.locator('[data-dsb-request-toggle="overtime"]').click()
+            page.locator("#overtimeSheet").wait_for(state="visible")
+            assert page.locator("#regSheet").is_hidden()
 
             page.locator("#btnOpenRegSheet").click()
             page.locator("#regSheet").wait_for(state="visible")
-            page.locator('#regTypeToggles [data-type="missing_checkout"]').click()
+            page.locator("#dsbRegType").select_option("missing_checkout")
             page.locator("#dsbRegDate").fill("2026-09-14")
             page.locator("#dsbRegTime").fill("17:30")
             page.locator("#dsbRegReason").fill("Lupa check-out mobile UAT")
             page.locator("#btnRegSubmit").click()
-            page.locator('#reg-story-card [data-collapse-toggle]').click()
+            page.locator('[data-dsb-history-toggle="regularization"]').click()
             page.locator("#dsbRegList .story-item").first.wait_for(state="visible")
             page.locator("#dsbRegList .story-item").first.click()
             page.locator("#regDetailModal").wait_for(state="visible")
             assert "Lupa check-out mobile UAT" in page.locator("#regDetailReason").inner_text()
             page.locator("#regDetailClose").click()
 
-            # Toggle shared history to Jaga on pane 1
-            page.locator('#leave-story-card [data-collapse-toggle]').click()
-            page.locator('#leaveHistoryToggle [data-history-tab="jaga"]').click()
+            # Toggle shared history to Tukar Jaga on pane 1
+            page.locator('[data-dsb-history-toggle="shift"]').click()
             page.locator("#dsbShiftSwapList").wait_for(state="visible")
 
             # Switch to Profile tab (pane 5) -> resets collapsibles and home panel to Jadwal
             page.locator('#floatingNav [data-tab="5"]').click()
             page.locator("#dsbSelfieGalleryCard").wait_for(state="visible")
             assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
-            assert page.locator("#leave-story-card").evaluate("el => el.classList.contains('is-collapsed')")
+            assert page.locator('[data-dsbev1-pane="requests"]').evaluate("el => !el.classList.contains('is-active')")
             assert page.locator('[data-home-panel="schedule"]').evaluate("el => el.classList.contains('is-selected')")
 
             assert page_errors == []
@@ -495,11 +512,33 @@ def test_dsbev1_leave_capability_sync_and_admin_pending_flow(employee_v2_db):
         html = page_resp.get_data(as_text=True)
 
         assert 'class="leave-quick-actions"' not in html
-        assert 'class="leave-primary-grid"' in html
+        assert 'class="dsbev1-info-module-toggle dsbev1-request-toggle"' in html
+        assert 'data-dsb-request-toggle="leave"' in html
+        assert 'data-dsb-request-toggle="shift"' in html
+        assert 'data-dsb-request-toggle="regularization"' in html
+        assert 'data-dsb-request-toggle="overtime"' in html
+        request_toggle_order = [
+            html.index('data-dsb-request-toggle="leave"'),
+            html.index('data-dsb-request-toggle="overtime"'),
+            html.index('data-dsb-request-toggle="regularization"'),
+            html.index('data-dsb-request-toggle="shift"'),
+        ]
+        assert request_toggle_order == sorted(request_toggle_order)
+        history_toggle_order = [
+            html.index('data-dsb-history-toggle="leave"'),
+            html.index('data-dsb-history-toggle="overtime"'),
+            html.index('data-dsb-history-toggle="regularization"'),
+            html.index('data-dsb-history-toggle="shift"'),
+        ]
+        assert history_toggle_order == sorted(history_toggle_order)
+        assert 'id="overtimeSheet" hidden' in html
         assert 'id="btnOpenLeaveSheet"' in html
         assert 'data-dsb-open-shift-swap' in html
         assert 'id="btnBulkAttendanceLink"' in html
-        assert 'id="leaveTypeToggles"' in html
+        assert 'id="leaveType"' in html
+        assert 'id="dsbRegType"' in html
+        assert 'id="leaveTypeToggles"' not in html
+        assert 'id="regTypeToggles"' not in html
 
         cap_resp = emp_client.get("/api/employee/capabilities")
         assert cap_resp.status_code == 200

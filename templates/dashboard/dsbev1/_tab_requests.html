@@ -1,58 +1,10 @@
 {# [TAB 1] Mobile Time-Off, Regularization, Schedule & Attendance Reports #}
 <section class="app-view swipe-pane" data-pane="1" data-dsbev1-pane="requests" aria-label="Izin dan cuti" id="leave-card" inert>
-  <section class="hris-card" aria-label="Izin dan cuti">
-    <div class="hris-card__head">
-      <div>
-        <h1 class="hris-card__title">Izin &amp; Cuti</h1>
-        <p class="hris-card__sub">Ajukan izin/cuti atau pantau riwayat persetujuan</p>
-      </div>
-      <div class="inline">
-        <span class="badge warning" id="leavePendingCount">Menunggu: 0</span>
-        <button class="app-icon-btn" id="btnLeaveRefresh" type="button" aria-label="Refresh">&#8635;</button>
-      </div>
-    </div>
-
-    <div class="leave-primary-grid">
-      <button class="btn primary full" type="button" id="btnOpenLeaveSheet" data-dsb-open-leave{% if not legacy_leave_request_enabled or not legacy_leave_types %} disabled{% endif %}>Ajukan Izin</button>
-      <button class="btn primary full" type="button" data-dsb-open-shift-swap>Ajukan Tukar Jaga</button>
-    </div>
-
-    <a class="btn secondary full leave-bulk-btn" id="btnBulkAttendanceLink" href="{{ url_for('attendance_bulk.employee_page') }}"{% if not legacy_bulk_regularization_enabled %} hidden{% endif %}>Pengajuan Beberapa Hari</a>
-
-    <p class="muted" id="leavePolicyNotice" role="status"{% if legacy_leave_request_enabled and legacy_leave_types %} hidden{% endif %}>Tidak ada jenis izin atau cuti yang diaktifkan dalam policy Anda.</p>
-
-    <div class="leave-toast" id="leaveToast" role="status" aria-live="polite" data-floating-feedback="show"></div>
-
-    <div class="card-collapsible is-collapsed" id="leave-story-card" data-collapsible>
-      <div class="card-header-collapsible">
-        <div>
-          <h2 class="hris-card__title">Riwayat Pengajuan</h2>
-          <p class="muted">Tap item untuk rincian</p>
-        </div>
-        <div class="inline" style="gap:6px;align-items:center;">
-          <div class="history-mode-toggle" id="leaveHistoryToggle" role="tablist" aria-label="Filter riwayat pengajuan">
-            <button type="button" class="history-mode-btn" data-history-tab="izin" role="tab" aria-selected="true">Izin</button>
-            <button type="button" class="history-mode-btn" data-history-tab="jaga" role="tab" aria-selected="false">Jaga</button>
-          </div>
-          <button class="collapse-toggle" type="button" data-collapse-toggle aria-expanded="false" aria-controls="leave-story-body" aria-label="Toggle riwayat pengajuan">&#9662;</button>
-        </div>
-      </div>
-      <div class="card-body-collapsible" id="leave-story-body">
-        <div id="leaveStory" class="story-list">
-          <div class="muted" data-i18n="common.loading">Memuat data...</div>
-        </div>
-        <div id="dsbShiftSwapList" class="story-list" hidden>
-          <div class="muted">Memuat riwayat tukar jaga...</div>
-        </div>
-      </div>
-    </div>
-  </section>
-
   {# Attendance Summary Card #}
-  <section class="hris-card" aria-label="Ringkasan periode payroll">
+  <section class="hris-card" aria-label="Ringkasan periode ini">
     <div class="hris-card__head">
       <div>
-        <h2 class="hris-card__title" id="attendanceSummaryTitle" data-i18n="employee.month_summary">Ringkasan Periode Payroll</h2>
+        <h2 class="hris-card__title" id="attendanceSummaryTitle" data-i18n="employee.month_summary">Ringkasan Periode Ini</h2>
         <p class="hris-card__sub" id="attendanceSummaryMeta">Memuat periode...</p>
       </div>
     </div>
@@ -64,35 +16,76 @@
     </div>
   </section>
 
-  {# Attendance Regularization / Correction Card #}
-  <section class="hris-card" id="dsbRegularizationCard" aria-label="Koreksi presensi">
+  <section class="hris-card" aria-label="Izin dan cuti">
     <div class="hris-card__head">
       <div>
-        <h2 class="hris-card__title">Koreksi Presensi</h2>
-        <p class="hris-card__sub">Ajukan perbaikan jam masuk/pulang</p>
+        <h1 class="hris-card__title" data-i18n="employee.leave_card_title">Izin atau Pengajuan</h1>
+        <p class="hris-card__sub" data-i18n="employee.leave_card_subtitle">Pilih jenis pengajuan.</p>
+      </div>
+      <div class="inline">
+        <span class="badge warning" id="leavePendingCount">Menunggu: 0</span>
+        <button class="app-icon-btn" id="btnLeaveRefresh" type="button" aria-label="Refresh">&#8635;</button>
+      </div>
+    </div>
+
+    <div class="dsbev1-info-module-toggle dsbev1-request-toggle" role="tablist" aria-label="Pilih jenis pengajuan">
+      <button class="dsbev1-info-module-toggle__button" type="button" id="btnOpenLeaveSheet" data-dsb-request-toggle="leave" role="tab" aria-selected="false" aria-controls="leaveSheet"{% if not legacy_leave_request_enabled or not legacy_leave_types %} disabled{% endif %}>Izin</button>
+      <button class="dsbev1-info-module-toggle__button" type="button" data-dsb-request-toggle="overtime" role="tab" aria-selected="false" aria-controls="overtimeSheet" data-i18n="employee.request_overtime">Lembur</button>
+      <button class="dsbev1-info-module-toggle__button" type="button" id="btnOpenRegSheet" data-dsb-request-toggle="regularization" role="tab" aria-selected="false" aria-controls="regSheet">Koreksi</button>
+      <button class="dsbev1-info-module-toggle__button" type="button" data-dsb-request-toggle="shift" data-dsb-open-shift-swap role="tab" aria-selected="false" aria-controls="modal-employee-shift-swap-legacy">Tukar Jaga</button>
+    </div>
+    <div class="dsbev1-request-stage">
+      {% include "dashboard/dsbev1/_inline_leave_form.html" %}
+      {% include "dashboard/dsbev1/_inline_shift_swap_form.html" %}
+      {% include "dashboard/dsbev1/_inline_regularization_form.html" %}
+      {% include "dashboard/dsbev1/_inline_overtime_form.html" %}
+    </div>
+    <div class="presence-toast" id="dsbRegToast" role="status" aria-live="polite" data-floating-feedback="show"></div>
+
+    <a class="btn secondary full leave-bulk-btn" id="btnBulkAttendanceLink" href="{{ url_for('attendance_bulk.employee_page') }}"{% if not legacy_bulk_regularization_enabled %} hidden{% endif %}>Pengajuan Beberapa Hari</a>
+
+    <p class="muted" id="leavePolicyNotice" role="status"{% if legacy_leave_request_enabled and legacy_leave_types %} hidden{% endif %}>Tidak ada jenis izin atau cuti yang diaktifkan dalam policy Anda.</p>
+
+    <div class="leave-toast" id="leaveToast" role="status" aria-live="polite" data-floating-feedback="show"></div>
+
+  </section>
+
+  {# Shared request history card: one toggle and one stage for all four request types #}
+  <section class="hris-card" id="dsbRequestHistoryCard" aria-label="Riwayat pengajuan">
+    <div class="hris-card__head">
+      <div>
+        <h2 class="hris-card__title" data-i18n="employee.request_history_title">Riwayat Pengajuan</h2>
+        <p class="hris-card__sub">Tap item untuk rincian</p>
       </div>
       <div class="inline">
         <span class="badge warning" id="regPendingCount">Menunggu: 0</span>
         <button class="app-icon-btn" id="btnRegRefresh" type="button" aria-label="Refresh koreksi">&#8635;</button>
       </div>
     </div>
-
-    <button class="btn primary full" type="button" id="btnOpenRegSheet" data-dsb-open-reg>Ajukan Koreksi</button>
-
-    <div class="presence-toast" id="dsbRegToast" role="status" aria-live="polite" data-floating-feedback="show"></div>
-
-    <div class="card-collapsible is-collapsed" id="reg-story-card" data-collapsible>
-      <div class="card-header-collapsible">
-        <div>
-          <h3 class="hris-card__title">Riwayat Koreksi</h3>
-          <p class="muted">Tap item untuk rincian</p>
+    <div class="dsbev1-info-module-toggle dsbev1-history-toggle" role="tablist" aria-label="Pilih riwayat pengajuan">
+      <button class="dsbev1-info-module-toggle__button" type="button" data-dsb-history-toggle="leave" role="tab" aria-selected="true" aria-controls="dsbLeaveHistoryPanel" data-i18n="employee.history_leave">Izin</button>
+      <button class="dsbev1-info-module-toggle__button" type="button" data-dsb-history-toggle="overtime" role="tab" aria-selected="false" aria-controls="dsbOvertimeHistoryPanel" data-i18n="employee.history_overtime">Lembur</button>
+      <button class="dsbev1-info-module-toggle__button" type="button" data-dsb-history-toggle="regularization" role="tab" aria-selected="false" aria-controls="dsbRegularizationHistoryPanel" data-i18n="employee.history_correction">Koreksi</button>
+      <button class="dsbev1-info-module-toggle__button" type="button" data-dsb-history-toggle="shift" role="tab" aria-selected="false" aria-controls="dsbShiftHistoryPanel" data-i18n="employee.history_shift">Tukar Jaga</button>
+    </div>
+    <div class="dsbev1-request-stage dsbev1-history-stage">
+      <div id="dsbLeaveHistoryPanel" data-dsb-history-panel="leave" role="tabpanel" aria-label="Riwayat izin">
+        <div id="leaveStory" class="story-list">
+          <div class="muted" data-i18n="common.loading">Memuat data...</div>
         </div>
-        <button class="collapse-toggle" type="button" data-collapse-toggle aria-expanded="false" aria-controls="reg-story-body" aria-label="Toggle riwayat koreksi">&#9662;</button>
       </div>
-      <div class="card-body-collapsible" id="reg-story-body">
-        <div id="dsbRegList" class="story-list">
-          <div class="muted" data-i18n="common.loading">Memuat pengajuan koreksi...</div>
+      <div id="dsbShiftHistoryPanel" data-dsb-history-panel="shift" role="tabpanel" aria-label="Riwayat tukar jaga" hidden>
+        <div id="dsbShiftSwapList" class="story-list">
+          <div class="muted" data-i18n="common.loading">Memuat data...</div>
         </div>
+      </div>
+      <div id="dsbRegularizationHistoryPanel" data-dsb-history-panel="regularization" role="tabpanel" aria-label="Riwayat koreksi" hidden>
+        <div id="dsbRegList" class="story-list">
+          <div class="muted" data-i18n="common.loading">Memuat data...</div>
+        </div>
+      </div>
+      <div id="dsbOvertimeHistoryPanel" data-dsb-history-panel="overtime" role="tabpanel" aria-label="Riwayat lembur" hidden>
+        <div class="muted" data-i18n="employee.history_overtime_empty">Belum ada riwayat lembur.</div>
       </div>
     </div>
   </section>

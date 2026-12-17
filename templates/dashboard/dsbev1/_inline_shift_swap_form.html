@@ -1,0 +1,36 @@
+<section class="dsb-inline-request" id="modal-employee-shift-swap-legacy" hidden aria-hidden="true" aria-labelledby="shiftSwapDialogTitle">
+  <div class="dsb-inline-request__head">
+    <div>
+      <h2 class="dsb-sheet__title" id="shiftSwapDialogTitle">Ajukan Tukar Jaga</h2>
+      <p class="muted">Pilih jadwal dinas dan rekan pengganti satu site.</p>
+    </div>
+    <button type="button" class="dsb-sheet__close" id="btnShiftSwapClose" aria-label="Tutup tukar jaga">&times;</button>
+  </div>
+  <form id="form-employee-shift-swap-legacy" class="stack">
+    <div class="form-row">
+      <label class="label" for="swap-legacy-roster">Jadwal Dinas Anda</label>
+      <select id="swap-legacy-roster" class="input" required>
+        <option value="">-- Memuat Jadwal Dinas... --</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label class="label" for="swap-legacy-colleague">Rekan Pengganti</label>
+      <select id="swap-legacy-colleague" class="input" required>
+        <option value="">-- Pilih Jadwal Dahulu --</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label class="label" for="swap-legacy-counterpart-date">Tanggal Dinas Pengganti</label>
+      <input type="date" id="swap-legacy-counterpart-date" class="input" required />
+    </div>
+    <div class="form-row">
+      <label class="label" for="swap-legacy-reason">Alasan Tukar Jaga</label>
+      <textarea id="swap-legacy-reason" class="input" rows="3" placeholder="Misal: Urusan keluarga mendesak..." required></textarea>
+    </div>
+    <div id="swap-legacy-status" class="presence-toast" role="status"></div>
+    <div class="presence-actions">
+      <button type="button" class="btn secondary" id="btnShiftSwapCancel">Batal</button>
+      <button type="submit" id="btn-submit-swap-legacy" class="btn primary">Kirim</button>
+    </div>
+  </form>
+</section>

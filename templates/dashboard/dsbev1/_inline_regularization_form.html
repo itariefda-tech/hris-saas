@@ -1,0 +1,35 @@
+<section class="dsb-inline-request" id="regSheet" hidden aria-hidden="true" aria-labelledby="regSheetTitle">
+  <div class="dsb-inline-request__head">
+    <label class="dsb-sheet__title dsb-inline-request__label" for="dsbRegType" data-i18n="employee.reg_type_label">Jenis Koreksi</label>
+    <button class="dsb-sheet__close" id="regSheetClose" type="button" aria-label="Tutup form koreksi">&times;</button>
+  </div>
+  <form id="dsbRegForm" class="stack">
+    <div class="form-row">
+      <select class="input" id="dsbRegType" name="regularization_type" aria-label="Jenis Koreksi" data-i18n-aria-label="employee.reg_type_label" required>
+        <option value="missing_checkin">Missing Check In</option>
+        <option value="missing_checkout">Missing Check Out</option>
+        <option value="update_checkin">Update Check In</option>
+        <option value="update_checkout">Update Check Out</option>
+      </select>
+    </div>
+    <div class="report-grid">
+      <label class="form-row">
+        <span class="label">Tanggal</span>
+        <input class="input" id="dsbRegDate" name="work_date" type="date" required />
+      </label>
+      <label class="form-row">
+        <span class="label">Jam</span>
+        <input class="input" id="dsbRegTime" name="time" type="time" required />
+      </label>
+    </div>
+    <label class="form-row">
+      <span class="label">Alasan</span>
+      <textarea class="input" id="dsbRegReason" name="reason" rows="3" placeholder="Contoh: Lupa tap pulang" required></textarea>
+    </label>
+    <div class="presence-toast" id="dsbRegSheetToast" role="status" aria-live="polite"></div>
+    <div class="presence-actions">
+      <button class="btn secondary" type="button" id="btnRegDraft">Simpan Draft</button>
+      <button class="btn primary" type="submit" id="btnRegSubmit">Kirim Koreksi</button>
+    </div>
+  </form>
+</section>
