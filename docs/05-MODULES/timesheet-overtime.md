@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: timesheet-overtime
 owner: time-review
-last_verified: 2026-09-28
+last_verified: 2026-12-18
 verified_against_commit: worktree
 supersedes:
   - docs/08-REFERENCE/attendance-payroll/PAYROLL_ATTENDANCE_CUTOFF_FLOW.md
@@ -171,6 +171,92 @@ Detail diskusi dan rancangan terdokumentasi pada [Work Time & Overtime Enhanceme
 - **`overtime_policies`** mendukung `calculation_mode` (`CUSTOM` | `GOVERNMENT_PP35`), `pp35_salary_basis` (`base_salary_only` | `base_plus_fixed_allowances`), dan `pp35_work_pattern` (`5_days` | `6_days`).
 - **`overtime_requests`** mendukung `overtime_category`, `evidence_source` (`attendance` | `admin_work_time` | `duty_coverage`), serta unique key `(timesheet_id, work_date, overtime_type)` sehingga 1 tanggal yang sama dapat memiliki kombinasi `duty` dan `hours`.
 - **Tukar Jaga (`shift_swap`)** tetap terpisah pada `employee_rosters` (`shift_swap`) dan tidak pernah menghasilkan candidate Overtime.
+
+## Client, Employee, and Admin Dashboard Overtime flow
+
+Hourly overtime requested during an active shift has a pre-checkout authorization
+lifecycle. It addresses the outsourced-workforce case where a Client PIC gives a verbal
+instruction to continue the shift, the Employee requests approval, and the agreed duration
+must be auditable before the Employee checks out. The authorization is an Overtime-owned
+approval record, not a payable claim or a second calculation owner. It is separate from
+the existing `overtime_requests` lifecycle because an approved Timesheet does not exist yet.
+
+1. **DSBEV1 Employee** submits from an active `employee_rosters` shift after a canonical
+   Attendance check-in that has actually occurred and before checkout. Future-dated
+   check-in events cannot authorize Overtime. The server derives the Site-local work date,
+   Assignment, Client, Site, scheduled times, overnight flag, and timezone from canonical
+   records. A request records the verbal instruction, is idempotent, and is limited to one
+   active request per Employee/roster/date. Requested hours use 30-minute increments and
+   cannot exceed that Site's effective daily Overtime policy.
+2. **Client Dashboard PIC** reads the tenant/Client/canonical `sites.id` scoped inbox at
+   `GET /api/overtime/authorizations`. The PIC approves the requested minutes as the
+   maximum authorization or rejects with a required reason through
+   `POST /api/overtime/authorizations/<id>/approve|reject`. When Approval Routing is
+   active, the decision must use that routing instance. Approval after the canonical
+   checkout event is rejected: this authorization is prospective, not a retroactive
+   substitute for the existing Work Time reconciliation flow.
+3. **DSBEV1 Employee** sees the approved badge and cap as soon as approval is recorded.
+   The approved authorization is associated with that shift; the Employee continues past
+   scheduled end when the work requires it and uses normal Attendance checkout when done.
+   Live overtime starts at the later of scheduled end or actual check-in, and ends at the
+   canonical checkout event. Overnight and timezone handling use the roster/policy
+   snapshot. Early check-in does not become overtime.
+4. **Admin/Superadmin Work Time** receives a read-only view of the same authorization,
+   Client decision, checkout, actual minutes, over-cap minutes, claim state, and next owner.
+   The Client Dashboard also keeps an authorization/history table; neither dashboard
+   creates a second request or amount.
+5. After final Attendance calculation and Timesheet approval/lock, the canonical
+   `overtime_requests`/`overtime_calculations` lifecycle materializes a claim from the
+   approved authorization. Payable minutes are capped at the lesser of checked-out
+   overtime and approved minutes, then the existing Overtime policy applies eligibility,
+   rounding, rate snapshot, and calculation rules. If Attendance checkout is corrected
+   before Timesheet approval, the final Timesheet snapshot reconciles the captured actual
+   and records that reconciliation in authorization history. Time beyond the approved cap is
+   recorded and shown separately, never silently added to the approved claim. No eligible
+   actual time, policy blocker, Site mismatch, or same-day claim conflict stays visible
+   for Admin reconciliation; it does not become a successful Payroll amount.
+6. Payroll consumes the claim only through the existing approved Timesheet, approved and
+   locked Overtime, and locked Overtime-period gates. The employee-side monetary result
+   follows the effective Overtime policy and Payroll profile. It is not capped to monthly
+   salary, and it is not a Client invoice tariff.
+
+The authorization is auditable through `overtime_authorizations` and
+`overtime_authorization_histories`; checkout evidence remains in canonical
+`attendance_events`, and the eventual payable claim remains in canonical
+`overtime_requests`/`overtime_calculations`. Tenant, Client, employee, and Site scope is
+checked at the API/domain boundary. `/api/overtime/authorizations` supports Employee
+self-service, scoped Client review, tenant Admin/Superadmin monitoring, and Site-scoped
+operational roles; query limits are bounded. Existing requests created against an
+approved/locked Timesheet remain available for other Work Time cases.
+
+This separation is important for financial accuracy: Client agreement defines a duration
+ceiling; Attendance establishes actual presence; Timesheet establishes reviewed work;
+and the existing Overtime policy establishes eligible minutes and employee-side amount.
+These authorities are not interchangeable.
+
+The pre-checkout authorization is distinct from the existing canonical request lifecycle.
+That lifecycle reads `GET /api/overtime/requests`, reads approved history with the same
+endpoint's status filter, and sends decisions to
+`POST /api/overtime/requests/<id>/approve|reject`. Employee or authorized tenant-side
+Work Time users create those requests against an approved/locked Timesheet. The request
+reason records the PIC's verbal instruction and operational context.
+
+`hours` represents additional work minutes. `duty` represents one Employee's additional
+duty; `duty_replacement` and `duty_reinforcement` distinguish replacement coverage from
+additional personnel. Client review actions are rendered from backend `allowed_actions`.
+When Approval Routing is active, direct Client approval is unavailable and the request
+must be decided through that routing instance. Approve evaluates and locks the Overtime
+calculation; Payroll consumes it only after the Overtime period is locked.
+
+The Client Dashboard's approved-history card is a read-only projection of these same
+requests. Each row includes the active Overtime period state so the reviewer can distinguish
+approved requests awaiting a period lock from Overtime ready for Payroll. It displays
+approved minutes/duty and status, not an invoice amount. The current
+Client Billing summary prices per-head, per-Site, or per-shift units and does not include
+Overtime requests. `overtime_calculations.amount` is the employee-side Overtime
+calculation from the Payroll profile rate; it is not a Client invoice tariff. Connecting
+approved Overtime to customer billing requires an explicit contract/tariff rule and must
+not reuse that employee-pay amount as a billable charge by implication.
 
 ## Executive UI & Light Theme Harmonization
 

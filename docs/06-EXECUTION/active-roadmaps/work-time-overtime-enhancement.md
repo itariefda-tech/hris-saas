@@ -4,12 +4,15 @@ document_type: active-roadmap
 status: IMPLEMENTED_LOCALLY
 module: timesheet-overtime
 owner: time-review
-last_verified: 2026-11-29
+last_verified: 2026-12-18
 code_references:
   - app.py
   - payroll_engine.py
   - templates/dashboard/admin_timesheet_overtime.html
   - tests/test_overtime_engine_ds4.py
+  - tests/test_overtime_client_authorization.py
+  - tests/test_client_dashboard_overtime_browser.py
+  - migrations/20261218_overtime_client_authorizations.sql
 ---
 
 # Work Time & Overtime Enhancement — Diskusi & Rancangan
@@ -109,3 +112,36 @@ Dalam operasional di lapangan (khususnya tenaga kerja outsourcing / pengamanan),
    - Tambah checkbox/penanda **Input Admin (Tanpa Absen di Hari Off/Libur)** yang otomatis aktif untuk lembur di hari off/holiday.
 3. **Daftar Request Overtime Lintas Pegawai** di tab `02 Overtime`:
    - Memudahkan admin melihat, memfilter, dan meng-approve/reject request overtime seluruh pegawai dalam periode aktif tanpa harus membuka detail Timesheet satu per satu.
+
+## 4. Otorisasi Overtime per Jam Sebelum Checkout (2026-12-18)
+
+Implementasi lokal menambahkan otorisasi saat Employee masih bertugas untuk alur
+verbal instruction Client PIC → pengajuan DSBEV1 → persetujuan Client → checkout
+Attendance → klaim setelah Timesheet final. `overtime_authorizations` menyimpan cap
+durasi dan audit; `attendance_events` tetap menjadi sumber checkout; klaim yang dapat
+masuk Payroll tetap dimaterialisasi ke `overtime_requests`/`overtime_calculations`.
+
+- Pengajuan memakai roster, Assignment, tenant, Client, canonical Site, jadwal, dan
+  timezone yang di-resolve backend. Hanya berlaku pada work date aktif setelah timestamp
+  check-in benar-benar terjadi dan sebelum checkout; satu otorisasi aktif per
+  Employee/roster/date.
+- Client PIC menyetujui durasi yang diminta sebagai maksimum. Approval Routing tetap
+  eksklusif saat diaktifkan. Approval setelah checkout ditolak agar persetujuan ini tidak
+  berubah menjadi otorisasi retroaktif.
+- Badge DSBEV1 tampil setelah approval. Waktu aktual dimulai dari waktu yang lebih akhir
+  antara jadwal selesai dan check-in, lalu berakhir pada checkout Attendance. Durasi di
+  atas cap disimpan terpisah dan mengarahkan Employee untuk checkout.
+- Admin Work Time menerima tabel read-only. Klaim terbentuk hanya setelah Attendance
+  calculation final serta Timesheet approved/locked. Snapshot Timesheet yang dikoreksi
+  menyelaraskan aktual otorisasi dengan jejak histori sebelum klaim dibuat.
+- Batas persetujuan adalah batas durasi, bukan batas nilai Rupiah. Perhitungan memakai
+  policy Overtime dan Payroll profile yang berlaku; nilai employee-side bukan tarif invoice
+  Client.
+
+Verifikasi lokal akhir pada 2026-12-18 menjalankan suite terarah Overtime,
+Approval Routing, Timesheet, Payroll, Admin UI, dan browser Client/DSBEV1:
+**40 passed, 0 failed, 0 skipped**. Cakupan browser membuktikan Client PIC menyetujui
+otorisasi lalu badge cap aktif muncul di DSBEV1. Cakupan integrasi membuktikan callback
+checkout canonical, cap aktual, koreksi snapshot Timesheet, lalu klaim terbentuk setelah
+Timesheet approved/locked; API Admin menerima proyeksi read-only. Implementasi lokal ini
+belum merupakan deployment atau persetujuan tarif komersial.

@@ -520,6 +520,11 @@
     color: var(--app-primary);
   }
 
+  .dsbev1-overtime-active-badge { display: grid; gap: 4px; margin: 10px 0; padding: 12px 14px; border-radius: 14px; line-height: 1.45; }
+  .dsbev1-overtime-active-badge[hidden] { display: none !important; }
+  .dsbev1-overtime-active-badge strong { font-size: 13px; }
+  .dsbev1-overtime-active-badge span { font-size: 12px; }
+
   .presence-swipe-track {
     position: relative;
     inline-size: 100%;

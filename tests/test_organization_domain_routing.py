@@ -3,6 +3,7 @@ import sqlite3
 
 import app as presensi
 import pytest
+from flask import session
 
 
 @pytest.fixture()
@@ -549,6 +550,73 @@ def test_client_pic_created_with_default_password_can_login_to_client_dashboard(
         assert "PMR Bitung" in dash.get_data(as_text=True)
 
 
+def test_client_dashboard_api_scope_follows_selected_active_site(
+    organization_client_optional_db,
+):
+    _db_path, tenant_id = organization_client_optional_db
+    client_id = presensi._create_client(
+        name="PMR Scope",
+        legal_name=None,
+        address="",
+        office_email="",
+        office_phone="",
+        pic_name="",
+        pic_title="",
+        pic_phone="",
+        notes=None,
+        tenant_id=tenant_id,
+    )
+    first_site_id = presensi._create_site(
+        client_id=client_id,
+        name="PMR Scope One",
+        latitude=-6.2,
+        longitude=106.8,
+        radius_meters=100,
+        notes=None,
+        timezone="Asia/Jakarta",
+        work_mode=None,
+        tenant_id=tenant_id,
+    )
+    second_site_id = presensi._create_site(
+        client_id=client_id,
+        name="PMR Scope Two",
+        latitude=-6.21,
+        longitude=106.81,
+        radius_meters=100,
+        notes=None,
+        timezone="Asia/Jakarta",
+        work_mode=None,
+        tenant_id=tenant_id,
+    )
+    user_id = presensi._create_user(
+        name="PIC Scope",
+        email="pic.scope@example.test",
+        role="client_admin",
+        password=presensi.CLIENT_PIC_DEFAULT_PASSWORD,
+        client_id=client_id,
+        site_id=first_site_id,
+        tenant_id=tenant_id,
+        must_change_password=0,
+    )
+    presensi._set_client_user_sites(user_id, client_id, [first_site_id, second_site_id])
+    actor = presensi.User(
+        id=user_id,
+        email="pic.scope@example.test",
+        role="client_admin",
+        client_id=client_id,
+        site_id=first_site_id,
+        tenant_id=tenant_id,
+    )
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_request_context("/dashboard/client"):
+        session["client_active_site_id"] = second_site_id
+        assert presensi._client_dashboard_site_id(actor) == second_site_id
+        with pytest.raises(PermissionError, match="client_dashboard_site_scope_denied"):
+            presensi._assert_client_dashboard_site_scope(actor, first_site_id)
+
+
 def test_client_pic_reset_password_sets_default_and_clears_rate_limit(
     organization_client_optional_db,
 ):
@@ -714,6 +782,9 @@ def test_client_dashboard_policy_toggles_and_employee_capability_multi_entrypoin
         assert "client_policies_create" not in dash_html
         assert 'id="clientCapabilityForm"' in dash_html
         assert 'id="overtime"' in dash_html
+        assert 'id="clientOvertimeTable"' in dash_html
+        assert 'id="overtimeHistoryList"' in dash_html
+        assert 'id="overtimeDecisionForm"' in dash_html
         assert 'id="patrol-ops-report"' in dash_html
         assert 'id="patrol-setup"' in dash_html
         assert 'id="payroll"' in dash_html
@@ -790,3 +861,16 @@ def test_client_dashboard_policy_toggles_and_employee_capability_multi_entrypoin
         )
         assert blocked_site.status_code == 302
         assert presensi._get_site_by_id(site_id)["name"] == "PMR Bitung Updated"
+
+
+def test_client_dashboard_mobile_skin_matches_dsbev1_navy_contract():
+    root = Path(presensi.__file__).resolve().parent
+    template = (root / "templates" / "dashboard" / "client.html").read_text(encoding="utf-8")
+    styles = (root / "static" / "css" / "client_dashboard.css").read_text(encoding="utf-8")
+
+    assert 'data-client-dashboard-contract="v2"' in template
+    assert "#061e43" in styles
+    assert "#09285c" in styles
+    assert ".client-mobile-nav svg" in styles
+    assert "width: 42px" in styles
+    assert "position: sticky" not in styles

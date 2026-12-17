@@ -295,6 +295,162 @@ def test_ds4_api_lists_scoped_overtime_requests(tmp_path, monkeypatch):
     assert detail.get_json()["data"]["calculation"]["eligible_minutes"] == 60
 
 
+def test_client_dashboard_overtime_review_and_approved_history(tmp_path, monkeypatch):
+    timesheet, tenant_actor = _prepare_ds4(tmp_path, monkeypatch)
+    client_actor = presensi.User(
+        id=59901,
+        email="client.pic@test.local",
+        role="client_admin",
+        name="Client PIC",
+        tier="enterprise",
+        tenant_id=50100,
+        client_id=50200,
+        site_id=50300,
+    )
+    conn = presensi._db_connect()
+    try:
+        conn.execute(
+            """
+            INSERT INTO sites (id, tenant_id, client_id, name, timezone, is_active, created_at)
+            VALUES (50301, 50100, 50200, 'Stage5 Site 2', 'Asia/Jakarta', 1, ?)
+            """,
+            (presensi._now_ts(),),
+        )
+        conn.execute(
+            """
+            INSERT INTO users (
+                id, email, name, role, password_hash, is_active,
+                tenant_id, client_id, site_id, tier, created_at
+            ) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)
+            """,
+            (
+                client_actor.id,
+                client_actor.email,
+                client_actor.name,
+                client_actor.role,
+                "hash",
+                client_actor.tenant_id,
+                client_actor.client_id,
+                client_actor.site_id,
+                client_actor.tier,
+                presensi._now_ts(),
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    presensi._set_client_user_sites(client_actor.id, 50200, [50300, 50301])
+
+    request_row = presensi._create_overtime_request(
+        timesheet_id=timesheet["id"],
+        work_date="2026-07-18",
+        requested_minutes=60,
+        reason="Arahan PIC secara verbal; penambahan jam kerja.",
+        actor=tenant_actor,
+        overtime_type="hours",
+        overtime_category="shift_extension",
+        submit=True,
+    )
+    duty_request = presensi._create_overtime_request(
+        timesheet_id=timesheet["id"],
+        work_date="2026-07-18",
+        requested_minutes=480,
+        reason="Arahan PIC secara verbal; duty pengganti.",
+        actor=tenant_actor,
+        overtime_type="duty",
+        overtime_category="duty_replacement",
+        evidence_source="admin_work_time",
+        submit=True,
+    )
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        with client.session_transaction() as session:
+            session["user"] = {
+                "id": client_actor.id,
+                "email": client_actor.email,
+                "name": client_actor.name,
+                "role": client_actor.role,
+                "tier": client_actor.tier,
+                "tenant_id": client_actor.tenant_id,
+                "client_id": client_actor.client_id,
+                "site_id": client_actor.site_id,
+            }
+            session["client_active_site_id"] = 50300
+            session["csrf_token"] = "csrf-client-overtime"
+
+        inbox = client.get("/api/overtime/requests?limit=200")
+        assert inbox.status_code == 200
+        inbox_data = inbox.get_json()["data"]
+        assert len(inbox_data) == 2
+        assert {row["overtime_type"] for row in inbox_data} == {"hours", "duty"}
+        assert all(row["employee_name"] == "Stage5 Worker" for row in inbox_data)
+        assert next(row for row in inbox_data if row["id"] == request_row["id"])["overtime_category"] == "shift_extension"
+        assert next(row for row in inbox_data if row["id"] == duty_request["id"])["overtime_category"] == "duty_replacement"
+        assert all(row["allowed_actions"]["approve"] is True for row in inbox_data)
+        assert all(row["allowed_actions"]["approval_routing_active"] is False for row in inbox_data)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(presensi, "_overtime_has_active_routing_with_conn", lambda _conn, _id: True)
+            routed = client.get("/api/overtime/requests?status=submitted")
+            routed_action = routed.get_json()["data"][0]["allowed_actions"]
+            assert routed_action["approval_routing_active"] is True
+            assert routed_action["approve"] is False
+
+        with client.session_transaction() as session:
+            session["client_active_site_id"] = 50301
+        other_site_inbox = client.get("/api/overtime/requests?limit=200")
+        assert other_site_inbox.status_code == 200
+        assert other_site_inbox.get_json()["data"] == []
+        hidden_detail = client.get(f"/api/overtime/requests/{request_row['id']}")
+        assert hidden_detail.status_code == 403
+
+        forbidden_create = client.post(
+            "/api/overtime/requests",
+            headers={"X-CSRF-Token": "csrf-client-overtime"},
+            json={"timesheet_id": timesheet["id"], "work_date": "2026-07-18", "requested_minutes": 60, "reason": "PIC"},
+        )
+        assert forbidden_create.status_code == 403
+
+        with client.session_transaction() as session:
+            session["client_active_site_id"] = 50300
+        approved = client.post(
+            f"/api/overtime/requests/{request_row['id']}/approve",
+            headers={"X-CSRF-Token": "csrf-client-overtime"},
+            json={"note": "Disetujui sesuai arahan PIC."},
+        )
+        assert approved.status_code == 200
+        approved_data = approved.get_json()["data"]
+        assert approved_data["status"] == "approved"
+        assert approved_data["calculation"]["lifecycle_status"] == "approved"
+        assert approved_data["calculation"]["locked_at"]
+        assert approved_data["overtime_period_status"] == "open"
+
+        history = client.get("/api/overtime/requests?status=approved&limit=8")
+        assert history.status_code == 200
+        history_data = history.get_json()["data"]
+        assert [row["id"] for row in history_data] == [request_row["id"]]
+        assert history_data[0]["overtime_period_status"] == "open"
+
+        rejected_duty = client.post(
+            f"/api/overtime/requests/{duty_request['id']}/reject",
+            headers={"X-CSRF-Token": "csrf-client-overtime"},
+            json={"note": "Duty pengganti belum memiliki konfirmasi operasional."},
+        )
+        assert rejected_duty.status_code == 200
+        presensi._transition_overtime_period(
+            timesheet["id"],
+            action="LOCK",
+            actor=tenant_actor,
+            reason="Finalisasi periode Overtime test.",
+        )
+        locked_history = client.get("/api/overtime/requests?status=approved&limit=8")
+        assert locked_history.status_code == 200
+        locked_row = locked_history.get_json()["data"][0]
+        assert locked_row["overtime_period_status"] == "locked"
+        assert locked_row["overtime_period_lock_version"] == 1
+
+
 def test_ds4_four_overtime_variables_and_holiday_integration(tmp_path, monkeypatch):
     timesheet, actor = _prepare_ds4(tmp_path, monkeypatch)
 

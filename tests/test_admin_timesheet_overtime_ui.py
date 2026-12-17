@@ -51,6 +51,8 @@ def test_admin_timesheet_overtime_ui_is_available_in_hr_management(tmp_path, mon
     assert "Generate Canonical Timesheet" not in overtime_html
     assert "/api/timesheets/generate" in timesheet_html
     assert "/api/overtime/requests" in overtime_html
+    assert "Otorisasi overtime dari Client" in overtime_html
+    assert "/api/overtime/authorizations?limit=100" in overtime_html
     assert "/api/overtime/periods/" in overtime_html
     assert "Pilih Timesheet untuk melihat entry dan mengelola Overtime." not in timesheet_html
     assert "Pilih Timesheet untuk melihat entry dan mengelola Overtime." not in overtime_html
