@@ -1,0 +1,30 @@
+<section class="dsb-inline-request" id="overtimeSheet" hidden aria-hidden="true" aria-labelledby="overtimeSheetTitle">
+  <div class="dsb-inline-request__head">
+    <div>
+      <h2 class="dsb-sheet__title" id="overtimeSheetTitle" data-i18n="employee.overtime_form_title">Pengajuan Lembur</h2>
+      <p class="muted dsb-inline-request__hint"><strong class="dsb-inline-request__mock-label" data-i18n="common.mock">Mock</strong> — <span data-i18n="employee.overtime_mock_notice">Pengajuan lembur ke Dashboard Client belum aktif.</span></p>
+    </div>
+    <button class="dsb-sheet__close" id="btnOvertimeClose" type="button" aria-label="Tutup form lembur">&times;</button>
+  </div>
+  <form id="dsbOvertimeForm" class="stack">
+    <div class="report-grid">
+      <label class="form-row">
+        <span class="label" data-i18n="employee.overtime_date">Tanggal</span>
+        <input class="input" id="overtimeDate" name="overtime_date" type="date" required />
+      </label>
+      <label class="form-row">
+        <span class="label" data-i18n="employee.overtime_hours">Durasi (jam)</span>
+        <input class="input" id="overtimeHours" name="overtime_hours" type="number" min="0.5" max="24" step="0.5" required />
+      </label>
+    </div>
+    <label class="form-row">
+      <span class="label" data-i18n="employee.overtime_reason">Alasan lembur</span>
+      <textarea class="input" id="overtimeReason" name="overtime_reason" rows="3" placeholder="Jelaskan kebutuhan lembur" data-i18n-placeholder="employee.overtime_reason_placeholder" required></textarea>
+    </label>
+    <div class="presence-toast" id="overtimeMockNotice" role="status" aria-live="polite"></div>
+    <div class="presence-actions">
+      <button class="btn secondary" type="reset" data-i18n="common.reset">Reset</button>
+      <button class="btn primary" type="submit" data-i18n="employee.overtime_submit">Kirim Pengajuan</button>
+    </div>
+  </form>
+</section>

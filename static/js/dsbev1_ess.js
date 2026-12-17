@@ -26,9 +26,20 @@
   const swapList = document.getElementById("dsbShiftSwapList");
   const btnShiftSwapRefresh = document.getElementById("btnShiftSwapRefresh");
 
+  function closeShiftSwapPanel() {
+    if (!swapDialog) return;
+    if (window.DSBEV1RequestToggle?.close) {
+      window.DSBEV1RequestToggle.close();
+      return;
+    }
+    swapDialog.hidden = true;
+    swapDialog.setAttribute("aria-hidden", "true");
+  }
+
   async function openShiftSwapModalLegacy() {
     if (!swapDialog) return;
-    if (!swapDialog.open) swapDialog.showModal();
+    swapDialog.hidden = false;
+    swapDialog.setAttribute("aria-hidden", "false");
     if (swapRosterSelect) swapRosterSelect.innerHTML = '<option value="">-- Memuat Jadwal Dinas... --</option>';
     if (swapColleagueSelect) swapColleagueSelect.innerHTML = '<option value="">-- Pilih Jadwal Dahulu --</option>';
     if (swapStatus) swapStatus.className = "presence-toast";
@@ -74,11 +85,11 @@
     }
   });
 
-  document.querySelectorAll("[data-dsb-open-shift-swap]").forEach((btn) => {
-    btn.addEventListener("click", openShiftSwapModalLegacy);
+  window.addEventListener("dsbev1:request-panel-selected", (event) => {
+    if (event.detail?.key === "shift") openShiftSwapModalLegacy();
   });
-  document.getElementById("btnShiftSwapClose")?.addEventListener("click", () => swapDialog?.close());
-  document.getElementById("btnShiftSwapCancel")?.addEventListener("click", () => swapDialog?.close());
+  document.getElementById("btnShiftSwapClose")?.addEventListener("click", closeShiftSwapPanel);
+  document.getElementById("btnShiftSwapCancel")?.addEventListener("click", closeShiftSwapPanel);
 
   swapForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -120,7 +131,7 @@
         }
         loadShiftSwapHistory();
         window.setTimeout(() => {
-          swapDialog?.close();
+          closeShiftSwapPanel();
           if (swapReason) swapReason.value = "";
         }, 1100);
       } else if (swapStatus) {
@@ -182,33 +193,15 @@
   }
   btnShiftSwapRefresh?.addEventListener("click", loadShiftSwapHistory);
 
-  const leaveHistoryToggle = document.getElementById("leaveHistoryToggle");
-  const leaveStoryEl = document.getElementById("leaveStory");
-  if (leaveHistoryToggle && leaveStoryEl && swapList) {
-    leaveHistoryToggle.addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-history-tab]");
-      if (!btn) return;
-      const mode = btn.dataset.historyTab;
-      leaveHistoryToggle.querySelectorAll("[data-history-tab]").forEach((tab) => {
-        tab.setAttribute("aria-selected", tab === btn ? "true" : "false");
-      });
-      const showSwap = mode === "jaga";
-      leaveStoryEl.hidden = showSwap;
-      swapList.hidden = !showSwap;
-      if (showSwap) loadShiftSwapHistory();
-    });
-    document.getElementById("btnLeaveRefresh")?.addEventListener("click", () => {
-      if (!swapList.hidden) loadShiftSwapHistory();
-    });
-  }
+  window.addEventListener("dsbev1:history-panel-selected", (event) => {
+    if (event.detail?.key === "shift") loadShiftSwapHistory();
+    if (event.detail?.key === "regularization") loadRegularizations();
+  });
 
   // ── Attendance Regularization / Correction ─────────────────────────────────
   const regForm = document.getElementById("dsbRegForm");
   const regSheet = document.getElementById("regSheet");
   const regSheetClose = document.getElementById("regSheetClose");
-  const btnOpenRegSheet = document.getElementById("btnOpenRegSheet");
-  const regTypeToggles = document.getElementById("regTypeToggles");
-  const regTypeLabel = document.getElementById("regTypeLabel");
   const regType = document.getElementById("dsbRegType");
   const regDate = document.getElementById("dsbRegDate");
   const regTime = document.getElementById("dsbRegTime");
@@ -228,28 +221,51 @@
   const regDetailReason = document.getElementById("regDetailReason");
   const regDetailNote = document.getElementById("regDetailNote");
 
+  const REG_TYPE_LABELS = {
+    missing_checkin: { id: "Lupa Check-in", en: "Missing Check In" },
+    missing_checkout: { id: "Lupa Check-out", en: "Missing Check Out" },
+    update_checkin: { id: "Perbarui Check-in", en: "Update Check In" },
+    update_checkout: { id: "Perbarui Check-out", en: "Update Check Out" },
+  };
+
+  function currentUiLanguage() {
+    try {
+      return document.body?.dataset.lang || localStorage.getItem("gmi_language") || "en";
+    } catch (_err) {
+      return document.body?.dataset.lang || "en";
+    }
+  }
+
+  function localizeRegTypeOptions() {
+    const language = currentUiLanguage() === "id" ? "id" : "en";
+    regType?.querySelectorAll("option").forEach((option) => {
+      const labels = REG_TYPE_LABELS[option.value];
+      if (labels) option.textContent = labels[language];
+    });
+  }
+
   function syncRegTypeSelection(selectedVal) {
     if (!regType) return;
     if (selectedVal) regType.value = selectedVal;
     if (!regType.value && regType.options.length > 0) regType.value = regType.options[0].value;
-    const activeVal = regType.value;
-    if (regTypeLabel) {
-      regTypeLabel.textContent = regType.selectedOptions[0]?.textContent || "Koreksi Presensi";
-    }
-    regTypeToggles?.querySelectorAll(".leave-type-toggle").forEach((btn) => {
-      btn.setAttribute("aria-pressed", btn.dataset.type === activeVal ? "true" : "false");
-    });
   }
 
   function openRegSheet() {
     if (!regSheet) return;
     syncRegTypeSelection(regType?.value || "missing_checkin");
     if (regSheetToast) regSheetToast.classList.remove("show");
-    if (!regSheet.open) regSheet.showModal();
+    regSheet.hidden = false;
+    regSheet.setAttribute("aria-hidden", "false");
   }
 
   function closeRegSheet() {
-    if (regSheet?.open) regSheet.close();
+    if (!regSheet) return;
+    if (window.DSBEV1RequestToggle?.close) {
+      window.DSBEV1RequestToggle.close();
+      return;
+    }
+    regSheet.hidden = true;
+    regSheet.setAttribute("aria-hidden", "true");
   }
 
   function openRegDetail(item) {
@@ -263,7 +279,7 @@
   }
 
   function showRegToast(tone, msg, opts = {}) {
-    const target = opts.target || (regSheet?.open && regSheetToast ? regSheetToast : regToast);
+    const target = opts.target || (regSheet && !regSheet.hidden && regSheetToast ? regSheetToast : regToast);
     core().showToast?.(tone, msg, { target });
   }
 
@@ -413,15 +429,12 @@
     }
   }
 
-  btnOpenRegSheet?.addEventListener("click", openRegSheet);
+  window.addEventListener("dsbev1:request-panel-selected", (event) => {
+    if (event.detail?.key === "regularization") openRegSheet();
+  });
   regSheetClose?.addEventListener("click", closeRegSheet);
   regDetailClose?.addEventListener("click", () => {
     if (regDetailModal?.open) regDetailModal.close();
-  });
-  regTypeToggles?.addEventListener("click", (e) => {
-    const toggle = e.target.closest(".leave-type-toggle");
-    if (!toggle) return;
-    syncRegTypeSelection(toggle.dataset.type || "");
   });
   regList?.addEventListener("click", (e) => {
     const target = e.target.closest(".story-item");
@@ -433,6 +446,31 @@
   });
   btnRegDraft?.addEventListener("click", () => submitRegularization("draft"));
   btnRegRefresh?.addEventListener("click", loadRegularizations);
+  localizeRegTypeOptions();
+  window.addEventListener("gmi:language-applied", () => {
+    localizeRegTypeOptions();
+  });
+
+  // ── Overtime mock form (Client Dashboard integration pending) ─────────────
+  const overtimeForm = document.getElementById("dsbOvertimeForm");
+  const overtimeMockNotice = document.getElementById("overtimeMockNotice");
+  const overtimeClose = document.getElementById("btnOvertimeClose");
+  overtimeClose?.addEventListener("click", () => window.DSBEV1RequestToggle?.close?.());
+  overtimeForm?.addEventListener("reset", () => {
+    window.setTimeout(() => {
+      if (overtimeMockNotice) overtimeMockNotice.className = "presence-toast";
+    }, 0);
+  });
+  overtimeForm?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const isId = currentUiLanguage() === "id";
+    if (overtimeMockNotice) {
+      overtimeMockNotice.className = "presence-toast info show";
+      overtimeMockNotice.textContent = isId
+        ? "Form lembur tersimpan sebagai mock. Integrasi pengiriman ke Dashboard Client belum aktif."
+        : "Overtime form is mock-only. Submission to the Client Dashboard is not active yet.";
+    }
+  });
 
   // ── Read-Only Payslip (Payroll My) ─────────────────────────────────────────
   const payslipPeriod = document.getElementById("dsbPayslipPeriod");

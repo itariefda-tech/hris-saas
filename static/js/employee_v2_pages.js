@@ -1133,6 +1133,7 @@ function init(){
       cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: cameraFacing }, audio: false });
       video.srcObject = cameraStream;
       await video.play();
+      video.classList.toggle("is-user-facing", cameraFacing === "user");
       setText("[data-v2-camera-status]", "Ready");
       setStatus(status, "Kamera aktif. Posisikan wajah di frame.", true);
       syncSelfieCameraControls();

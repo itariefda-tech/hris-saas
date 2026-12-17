@@ -1,0 +1,38 @@
+<section class="dsb-inline-request" id="leaveSheet" hidden aria-hidden="true" aria-labelledby="leaveSheetTitle">
+  <div class="dsb-inline-request__head">
+    <label class="dsb-sheet__title dsb-inline-request__label" for="leaveType" data-i18n="employee.leave_facility_label">Fasilitas izin / cuti</label>
+    <button class="dsb-sheet__close" id="leaveSheetClose" type="button" aria-label="Tutup form izin">&times;</button>
+  </div>
+  <div class="stack">
+    <div class="form-row">
+      <select id="leaveType" class="input" aria-label="Fasilitas izin / cuti" data-i18n-aria-label="employee.leave_facility_label">
+        {% for option in legacy_leave_types|default([]) %}
+        <option value="{{ option.value }}" data-legacy-type="{{ option.legacy_type }}">{{ option.label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="report-grid">
+      <div class="form-row">
+        <label class="label" for="leaveFrom">Tanggal Mulai</label>
+        <input type="date" id="leaveFrom" class="input" />
+      </div>
+      <div class="form-row">
+        <label class="label" for="leaveTo">Tanggal Selesai</label>
+        <input type="date" id="leaveTo" class="input" />
+      </div>
+    </div>
+    <div class="form-row">
+      <label class="label" for="leaveReason" data-i18n="leave.reason">Alasan</label>
+      <textarea id="leaveReason" class="input" rows="3" placeholder="Tulis singkat"></textarea>
+    </div>
+    <div class="form-row">
+      <label class="label" for="leaveAttachment" data-i18n="leave.attachment_optional">Lampiran (opsional)</label>
+      <input type="file" id="leaveAttachment" class="input" accept="image/*,application/pdf" />
+    </div>
+    <div class="leave-toast" id="leaveSheetToast" role="status" aria-live="polite"></div>
+    <div class="presence-actions">
+      <button class="btn secondary" id="btnLeaveDraft" type="button">Simpan Draft</button>
+      <button class="btn primary" id="btnLeave" type="button" data-i18n="leave.send">Kirim</button>
+    </div>
+  </div>
+</section>
