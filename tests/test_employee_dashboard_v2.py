@@ -2331,7 +2331,7 @@ def test_employee_v2_final_hardening_assets_and_guardrails(employee_v2_db):
         guard_setup = client.get("/dashboard/pegawai-enterprise/guardtur/setup").get_data(as_text=True)
         guard_report = client.get("/dashboard/pegawai-enterprise/guardtur/report").get_data(as_text=True)
         assert "css/employee_v2.css?v=home-facility-control-r2-20260916" in home
-        assert "css/employee_v2.css?v=selfie-center-20261217" in attendance
+        assert "css/employee_v2.css?v=selfie-front-20261217b" in attendance
         base_css_text = (root / "static" / "css" / "employee_v2.base.css").read_text(encoding="utf-8")
         assert "employee-v2-page-swap-in" not in base_css_text
         assert "employee-v2-swap-enter" not in base_css_text
@@ -2426,12 +2426,13 @@ def test_employee_v2_attendance_entry_loader_and_selfie_handoff_contract():
     assert template.index('data-v2-selfie-result />') < template.index('data-v2-confirm-selfie')
     assert 'scrollIntoView({ behavior: "smooth", block: "center" })' in js
     assert '.selfie-layout .selfie-preview-card' in css
-    assert 'min-height: 252px;' in css
+    assert 'aspect-ratio: 4 / 3;' in css
     assert 'object-position: 50% 50%;' in base_css
     assert '.camera-preview.is-user-facing' in base_css
     assert 'top: 50%;' in base_css
     assert 'transform: translate(-50%, -50%);' in base_css
     assert 'video.classList.toggle("is-user-facing", cameraFacing === "user");' in js
+    assert 'aspectRatio: { ideal: 4 / 3 }' in js
     assert '.selfie-bank-stats {' in css
     assert css.count('grid-template-columns: repeat(3, minmax(0, 1fr));') >= 2
     assert '.selfie-capture-ready__preview' in css

@@ -913,8 +913,9 @@ textarea.input {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 50%;
-  height: 80%;
+  width: min(64%, 220px);
+  aspect-ratio: 1 / 1;
+  height: auto;
   transform: translate(-50%, -50%);
   border: 2px solid rgba(255, 255, 255, .82);
   border-radius: 50%;
