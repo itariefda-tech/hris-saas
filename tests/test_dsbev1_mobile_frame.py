@@ -1,5 +1,6 @@
 import sqlite3
 import threading
+import re
 from pathlib import Path
 import pytest
 from werkzeug.serving import make_server
@@ -116,7 +117,7 @@ def test_dsbev1_renders_mobile_hris_frame_isolated_from_admin_and_v2(employee_v2
         assert "dsbev1_" not in v2_html
 
 
-def test_dsbev1_mobile_skipped_field_ops_placeholders(employee_v2_db):
+def test_dsbev1_mobile_patrol_ops_surface_and_guard_tour_boundary(employee_v2_db):
     _seed_employee_v2_data(employee_v2_db)
     _enable_employee_dashboard_v2_security_addons()
     app = presensi.create_app()
@@ -125,7 +126,111 @@ def test_dsbev1_mobile_skipped_field_ops_placeholders(employee_v2_db):
         assert _login_employee(client).status_code == 200
         html = client.get("/dashboard/pegawai").get_data(as_text=True)
         assert "Desain halaman Guard Tour sengaja dikesampingkan pada rangka mobile Dashboard Employee V1 (DSBEV1)" in html
-        assert "Desain halaman Patrol Ops sengaja dikesampingkan pada rangka mobile Dashboard Employee V1 (DSBEV1)" in html
+        assert "Desain halaman Patrol Ops sengaja dikesampingkan pada rangka mobile Dashboard Employee V1 (DSBEV1)" not in html
+        assert 'data-dsb-patrol-ops' in html
+        assert 'data-dsb-patrol-form="activity"' in html
+        assert 'data-dsb-patrol-form="handover"' in html
+        assert 'data-dsb-patrol-form="gate"' in html
+        assert 'data-dsb-patrol-form="incident"' in html
+        assert 'data-dsb-patrol-form="evidence"' in html
+        assert 'css/dsbev1_patrol_ops.css' in html
+        assert 'js/dsbev1_patrol_ops.js' in html
+
+
+def test_dsbev1_patrol_ops_reuses_scoped_event_api(employee_v2_db, monkeypatch):
+    _seed_employee_v2_data(employee_v2_db)
+    _attach_seed_employee_to_tenant(
+        employee_v2_db,
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        tenant_name="DSBEV1 Patrol Ops Tenant",
+    )
+    _seed_employee_v2_roster(employee_v2_db)
+    presensi._set_global_addons([presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE, presensi.ADDON_PATROL_OPS])
+    monkeypatch.setattr(presensi, "_now_ts", lambda: f"{presensi._today_key()} 10:00:00")
+    app = presensi.create_app()
+    app.config.update(TESTING=True)
+    with app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        html = client.get("/dashboard/pegawai").get_data(as_text=True)
+        csrf_match = re.search(r'<meta\s+name="csrf-token"\s+content="([^"]+)"', html)
+        assert csrf_match
+        csrf_token = csrf_match.group(1)
+
+        timeline_before = client.get("/api/patrol_ops/timeline")
+        assert timeline_before.status_code == 200
+        assert timeline_before.get_json()["ok"] is True
+
+        created = client.post(
+            "/api/patrol_ops/create",
+            data={
+                "csrf_token": csrf_token,
+                "category": "activity",
+                "event_type": "routine_patrol",
+                "note": "Area/post: perimeter timur — Pintu, lampu, dan fire exit aman.",
+                "device_time": "2026-12-17T08:00:00Z",
+                "client_request_id": "dsbev1-test-patrol-ops-1",
+            },
+            headers={"X-CSRF-Token": csrf_token},
+        )
+        assert created.status_code == 200, created.get_data(as_text=True)
+        assert created.get_json()["data"]["id"]
+
+        timeline_after = client.get("/api/patrol_ops/timeline")
+        assert timeline_after.status_code == 200
+        rows = timeline_after.get_json()["data"]
+        assert any("perimeter timur" in (row.get("note") or "") for row in rows)
+
+
+def test_dsbev1_patrol_ops_browser_form_persists_and_refreshes_timeline(employee_v2_db, monkeypatch):
+    assert sync_playwright is not None, "Browser verification requires Playwright"
+    _seed_employee_v2_data(employee_v2_db)
+    _attach_seed_employee_to_tenant(
+        employee_v2_db,
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        tenant_name="DSBEV1 Patrol Ops Browser Tenant",
+    )
+    _seed_employee_v2_roster(employee_v2_db)
+    presensi._set_global_addons([presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE, presensi.ADDON_PATROL_OPS])
+    monkeypatch.setattr(presensi, "_now_ts", lambda: f"{presensi._today_key()} 10:00:00")
+    app = presensi.create_app()
+    app.config.update(TESTING=True)
+    port = _free_port()
+    server = make_server("127.0.0.1", port, app, threaded=True)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{port}"
+    try:
+        with sync_playwright() as p:
+            browser = _launch_chromium(p)
+            context = browser.new_context(
+                base_url=base,
+                viewport={"width": 390, "height": 844},
+                geolocation={"latitude": -6.2, "longitude": 106.816666},
+                permissions=["geolocation"],
+            )
+            context.set_default_timeout(30000)
+            _login_browser_context(context, base, "guard@acme.test")
+            page = context.new_page()
+            page_errors = []
+            page.on("pageerror", lambda err: page_errors.append(str(err)))
+            page.goto(base + "/dashboard/pegawai", wait_until="domcontentloaded")
+            page.locator('#floatingNav [data-tab="3"]').click()
+            activity_form = page.locator('[data-dsb-patrol-form="activity"]')
+            activity_form.wait_for(state="visible")
+            activity_form.locator('input[name="patrol_area"]').fill("Perimeter Timur")
+            activity_form.locator('textarea[name="note"]').fill("Pintu, lampu, dan fire exit aman.")
+            activity_form.locator('button[type="submit"]').click()
+            page.wait_for_function(
+                "() => document.querySelector('[data-dsb-patrol-timeline]')?.textContent.includes('Perimeter Timur')"
+            )
+            assert page.locator('[data-dsb-patrol-kpi="total"]').inner_text() == "1"
+            assert page_errors == []
+            context.close()
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
 
 
 @pytest.mark.parametrize("width,height", [(360, 780), (390, 844), (1366, 900)])
@@ -377,6 +482,9 @@ def test_dsbev1_footer_navigation_polish_accessibility_and_external_theme_resili
             assert orb_loc.get_attribute("data-ready") == "true"
             page.wait_for_function(
                 "() => { const r = document.querySelector('[data-dsbev1-nav-orb]').getBoundingClientRect(); return Math.abs(r.width - r.height) <= 1.0 && r.width >= 44; }"
+            )
+            page.wait_for_function(
+                "() => !document.querySelector('[data-dsbev1-nav-orb]')?.getAnimations().some(animation => animation.playState === 'running')"
             )
             orb_styles_0 = orb_loc.evaluate(
                 "el => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return { w: r.width, h: r.height, br: cs.borderRadius, op: cs.opacity }; }"
