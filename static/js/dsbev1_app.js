@@ -1948,6 +1948,7 @@
   const homePanelButtons = Array.from(document.querySelectorAll("[data-home-panel]"));
   const homePanelCards = Array.from(document.querySelectorAll("[data-home-panel-card]"));
   const homeQuickActions = document.getElementById("homeQuickActions");
+  const presenceScrollAnchor = document.querySelector("[data-presence-scroll-anchor]");
   const homeQuickActionPanels = new Set(["presence", "info", "report"]);
   const selfieLiveVideo = document.getElementById("selfieLiveVideo");
   const btnSelfieCamera = document.getElementById("btnSelfieCamera");
@@ -2004,6 +2005,13 @@
       card.hidden = !active;
       card.setAttribute("aria-hidden", active ? "false" : "true");
     });
+  }
+
+  function scrollToPresenceAnchor() {
+    if (!presenceScrollAnchor) return;
+    const scrollMargin = Number.parseFloat(window.getComputedStyle(presenceScrollAnchor).scrollMarginBlockStart) || 0;
+    const anchorTop = presenceScrollAnchor.getBoundingClientRect().top + window.scrollY;
+    window.scrollTo({ top: Math.max(0, anchorTop - scrollMargin), behavior: "smooth" });
   }
 
   homeInfoModuleButtons.forEach((button) => {
@@ -2287,7 +2295,11 @@
     if (panelKey === "info") {
       loadHomeInfoPanel();
     }
-    if (opts.scrollToCard && homeQuickActionPanels.has(panelKey) && homeQuickActions) {
+    if (opts.scrollToCard && panelKey === "presence" && presenceScrollAnchor) {
+      window.requestAnimationFrame(() => {
+        scrollToPresenceAnchor();
+      });
+    } else if (opts.scrollToCard && homeQuickActionPanels.has(panelKey) && homeQuickActions) {
       window.requestAnimationFrame(() => {
         homeQuickActions.scrollIntoView({ behavior: "smooth", block: "start" });
       });

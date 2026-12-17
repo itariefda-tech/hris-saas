@@ -132,7 +132,7 @@
   </section>
 
   {# 4-Tile Mobile HRIS Quick Actions (Jadwal, Presensi, Selfie, Laporan) #}
-  <section class="hris-quick-grid" id="homeQuickActions" aria-label="Layanan cepat HRIS">
+  <section class="hris-quick-grid" id="homeQuickActions" data-presence-scroll-anchor aria-label="Layanan cepat HRIS">
     <button class="hris-quick-tile is-selected" type="button" data-home-panel="schedule" data-legacy-section="legacySchedule" aria-pressed="true">
       <span class="hris-quick-tile__icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none"><path d="M12 6v6l4 2m6-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
@@ -196,7 +196,7 @@
       <div class="hris-card__head">
         <div>
           <h2 class="hris-card__title">Presensi</h2>
-          <p class="hris-card__sub">Selfie kamera &amp; geser untuk masuk/pulang</p>
+          <p class="hris-card__sub">Geser untuk masuk/pulang</p>
         </div>
         <div class="history-mode-toggle" id="presenceViewToggle" role="tablist" aria-label="Tampilan presensi">
           <button type="button" class="history-mode-btn" data-presence-view="selfie" role="tab" aria-selected="true">Selfie</button>
