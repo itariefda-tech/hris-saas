@@ -86336,9 +86336,10 @@ def _list_attendance_today(
             params.append(email_key)
         else:
             return []
+        selfie_select = ", selfie_path" if "selfie_path" in columns else ""
         cur = conn.execute(
             f"""
-            SELECT id, employee_email, date, time, action, method, created_at
+            SELECT id, employee_email, date, time, action, method, created_at{selfie_select}
             FROM attendance
             WHERE {' AND '.join(clauses)}
             ORDER BY created_at DESC, id DESC
@@ -86347,7 +86348,13 @@ def _list_attendance_today(
             (*params, limit),
         )
         rows = cur.fetchall()
-        return [dict(row) for row in rows]
+        items = []
+        for row in rows:
+            item = dict(row)
+            if item.get("selfie_path"):
+                item["selfie_url"] = _public_upload_url(item.get("selfie_path"))
+            items.append(item)
+        return items
     finally:
         conn.close()
 

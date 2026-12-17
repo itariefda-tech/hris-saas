@@ -23,7 +23,7 @@
 
     <div class="leave-toast" id="leaveToast" role="status" aria-live="polite" data-floating-feedback="show"></div>
 
-    <div class="card-collapsible" id="leave-story-card" data-collapsible>
+    <div class="card-collapsible is-collapsed" id="leave-story-card" data-collapsible>
       <div class="card-header-collapsible">
         <div>
           <h2 class="hris-card__title">Riwayat Pengajuan</h2>
@@ -34,7 +34,7 @@
             <button type="button" class="history-mode-btn" data-history-tab="izin" role="tab" aria-selected="true">Izin</button>
             <button type="button" class="history-mode-btn" data-history-tab="jaga" role="tab" aria-selected="false">Jaga</button>
           </div>
-          <button class="collapse-toggle" type="button" data-collapse-toggle aria-expanded="true" aria-controls="leave-story-body" aria-label="Toggle riwayat pengajuan">&#9662;</button>
+          <button class="collapse-toggle" type="button" data-collapse-toggle aria-expanded="false" aria-controls="leave-story-body" aria-label="Toggle riwayat pengajuan">&#9662;</button>
         </div>
       </div>
       <div class="card-body-collapsible" id="leave-story-body">
@@ -81,13 +81,13 @@
 
     <div class="presence-toast" id="dsbRegToast" role="status" aria-live="polite" data-floating-feedback="show"></div>
 
-    <div class="card-collapsible" id="reg-story-card" data-collapsible>
+    <div class="card-collapsible is-collapsed" id="reg-story-card" data-collapsible>
       <div class="card-header-collapsible">
         <div>
           <h3 class="hris-card__title">Riwayat Koreksi</h3>
           <p class="muted">Tap item untuk rincian</p>
         </div>
-        <button class="collapse-toggle" type="button" data-collapse-toggle aria-expanded="true" aria-controls="reg-story-body" aria-label="Toggle riwayat koreksi">&#9662;</button>
+        <button class="collapse-toggle" type="button" data-collapse-toggle aria-expanded="false" aria-controls="reg-story-body" aria-label="Toggle riwayat koreksi">&#9662;</button>
       </div>
       <div class="card-body-collapsible" id="reg-story-body">
         <div id="dsbRegList" class="story-list">

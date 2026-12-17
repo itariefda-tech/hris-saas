@@ -985,17 +985,17 @@
     color: var(--app-muted);
   }
 
+  .hris-status-pill__label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .hris-status-pill__lamp {
     width: 7px;
     height: 7px;
     border-radius: 50%;
     background: #94a3b8;
     flex-shrink: 0;
-  }
-
-  .hris-status-pill__label {
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .hris-status-pill.is-ok {
@@ -1804,6 +1804,114 @@
   .story-item .meta {
     font-size: 11.5px;
     color: var(--app-muted);
+  }
+
+  .dsbev1-info-module-toggle {
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid var(--app-border);
+    border-radius: var(--app-radius-md);
+    background: var(--app-surface-2);
+  }
+
+  .dsbev1-info-module-toggle__button {
+    flex: 1 1 0;
+    min-block-size: 36px;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: calc(var(--app-radius-md) - 3px);
+    background: transparent;
+    color: var(--app-muted);
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .dsbev1-info-module-toggle__button.is-active {
+    background: var(--app-primary);
+    color: #ffffff;
+    box-shadow: var(--app-shadow-sm);
+  }
+
+  .dsbev1-info-module-toggle__button:focus-visible {
+    outline: 2px solid var(--app-primary);
+    outline-offset: 2px;
+  }
+
+  .dsbev1-info-module-stage {
+    margin-top: 10px;
+  }
+
+  .dsbev1-info-module-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-inline-size: 0;
+    padding: 12px;
+    border: 1px solid var(--app-border);
+    border-radius: var(--app-radius-md);
+    background: var(--app-surface-2);
+  }
+
+  .dsbev1-info-module-card__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .dsbev1-info-module-card__eyebrow {
+    display: block;
+    margin-bottom: 3px;
+    color: var(--app-muted);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+  }
+
+  .dsbev1-info-facts {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+  }
+
+  .dsbev1-info-facts > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 5px;
+    border-bottom: 1px solid var(--app-border);
+  }
+
+  .dsbev1-info-facts > div:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .dsbev1-info-facts dt,
+  .dsbev1-info-facts dd {
+    margin: 0;
+    font-size: 11.5px;
+  }
+
+  .dsbev1-info-facts dt {
+    color: var(--app-muted);
+  }
+
+  .dsbev1-info-facts dd {
+    color: var(--app-text);
+    font-weight: 800;
+    text-align: right;
+  }
+
+  .dsbev1-info-module-card__note {
+    min-height: 30px;
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.4;
   }
 
   .daily-report-table {
