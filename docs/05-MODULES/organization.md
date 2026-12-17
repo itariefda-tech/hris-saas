@@ -119,6 +119,15 @@ mapping Site yang cocok tanpa menghapus data legacy. Akun PIC baru memakai passw
 sementara acak yang ditampilkan sekali dan wajib diganti saat login pertama; fixed
 default credential tidak digunakan oleh flow canonical ini.
 
+Dashboard Client v2 memakai Site terpilih sebagai konteks project tunggal untuk
+Overview, Employee, Attendance, dan Work Time. UI approval Overtime membaca dan
+menjalankan keputusan melalui owner canonical Timesheet/Overtime; dashboard tidak
+membuat owner atau tabel lembur kedua. Payroll dan Patrol yang tampil sebagai modul
+pendukung hanya deep-link ke workspace canonical masing-masing. Status UI v2 ini
+tidak mengubah status `Client Portal` yang masih `ACTIVE-PARTIAL` pada application
+map: parity lifecycle, Approval Routing rollout, dan browser/UAT tetap merupakan gate
+terpisah.
+
 Position is soft-deletable only when no active Employee employment and no child
 Position reporting/parent relationship refers to it. Inactive or archived Position
 records remain available for audit and reactivation in the master list, but are

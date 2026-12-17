@@ -1,2606 +1,741 @@
-(function(){
-  const swipeTrack = document.getElementById("swipeTrack");
-  const swipeViewport = document.querySelector(".swipe-viewport");
-  const navButtons = Array.from(document.querySelectorAll(".nav-btn"));
-  const headerButtons = Array.from(document.querySelectorAll(".header-action-btn[data-tab]"));
+/* Dashboard Client v2: one project context, one approval inbox, one UI contract. */
+(function () {
+  "use strict";
+
+  const body = document.body;
+  if (!body || body.dataset.clientDashboardContract !== "v2") return;
+
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
-  const initialTabFromPage = Number(document.body?.dataset.initialTab || "0");
-  let swipeIndex = 0;
-  const tabStorageKey = "client_active_tab";
-  const patrolState = {
-    payload: null,
-    pollingHandle: null,
-    lastSyncAt: 0,
-    dragCheckpointId: null,
-    loading: false,
-    initialized: false,
-    gpsRequired: false,
-    scanMode: "qr",
-    editIdleTimer: null,
-    editIdleFormId: 0,
-    checkpointPage: 1,
-    recapPage: 1,
+  const pageButtons = Array.from(document.querySelectorAll("[data-client-nav]"));
+  const pages = Array.from(document.querySelectorAll("[data-client-page]"));
+  const pageByLegacyPane = { 0: "overview", 1: "work", 2: "people", 3: "attendance", 4: "modules", 5: "modules", 6: "settings" };
+  let activePage = "overview";
+  let overtimeRows = [];
+  let overtimeHistoryRows = [];
+  let overtimeAuthorizationRows = [];
+  let overtimeLoaded = false;
+  let overtimeHistoryLoaded = false;
+  let overtimeAuthorizationsLoaded = false;
+  let overtimeDecision = null;
+  let overtimeSelectedId = null;
+
+  const escapeHtml = (value) => String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+  const notify = (message, kind = "info") => {
+    const target = document.getElementById("clientFlash");
+    if (!target) return;
+    target.textContent = message || "";
+    target.dataset.kind = kind;
+    target.style.color = kind === "error" ? "var(--client-danger)" : kind === "success" ? "var(--client-success)" : "var(--client-muted)";
+    if (message) window.setTimeout(() => { if (target.textContent === message) target.textContent = ""; }, 5000);
   };
-  const payrollState = {
-    rows: [],
-    loading: false,
-    initialized: false,
-  };
 
-  const PATROL_EDIT_IDLE_CLOSE_MS = 10000;
-  const PATROL_LIST_PAGE_SIZE = 5;
-
-  function scrollToTop(){
-    const root = document.scrollingElement || document.documentElement;
-    if (root) {
-      root.scrollTop = 0;
+  async function requestJson(url, options = {}) {
+    const headers = new Headers(options.headers || {});
+    headers.set("Accept", "application/json");
+    if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+    if (csrfToken) headers.set("X-CSRF-Token", csrfToken);
+    const response = await fetch(url, { ...options, headers });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload.ok === false) {
+      const error = new Error(payload.message || "Permintaan tidak dapat diproses.");
+      error.code = payload.code || payload.reason || "request_failed";
+      error.status = response.status;
+      throw error;
     }
-    if (window.scrollTo) {
-      window.scrollTo(0, 0);
-    }
+    return payload;
   }
 
-  function go(index){
-    const panes = swipeTrack ? Array.from(swipeTrack.children) : [];
-    const targetPane = panes.find((pane) => parseInt(pane.dataset.pane || "", 10) === index) || panes[0];
-    const resolvedTab = targetPane ? parseInt(targetPane.dataset.pane || "0", 10) : 0;
-    const domIndex = targetPane ? panes.indexOf(targetPane) : 0;
-    swipeIndex = resolvedTab;
-    if (swipeTrack) {
-      swipeTrack.style.transform = `translateX(-${Math.max(0, domIndex) * 100}%)`;
-    }
-    navButtons.forEach((btn) => {
-      const tab = parseInt(btn.dataset.tab || "", 10);
-      if (Number.isNaN(tab)) return;
-      btn.classList.toggle("active", tab === swipeIndex);
-    });
-    try {
-      localStorage.setItem(tabStorageKey, String(swipeIndex));
-    } catch (e) {}
-    scrollToTop();
-    patrolHandleTabChange();
-    payrollHandleTabChange();
+  function openModal(id) {
+    const modal = document.getElementById(id);
+    if (!modal) return;
+    modal.setAttribute("aria-hidden", "false");
+    document.body.classList.add("modal-open");
+    modal.querySelector("input, select, textarea, button")?.focus();
   }
 
-  navButtons.forEach((btn) => {
-    if (!btn.dataset.tab) return;
-    btn.addEventListener("click", () => {
-      go(parseInt(btn.dataset.tab, 10));
+  function closeModal(id) {
+    const modal = document.getElementById(id);
+    if (!modal) return;
+    modal.setAttribute("aria-hidden", "true");
+    if (!document.querySelector('.modal[aria-hidden="false"]')) document.body.classList.remove("modal-open");
+  }
+
+  function setActivePage(page, persist = true) {
+    const validPage = pages.some((item) => item.dataset.clientPage === page) ? page : "overview";
+    activePage = validPage;
+    pages.forEach((item) => { item.hidden = item.dataset.clientPage !== validPage; });
+    pageButtons.forEach((button) => {
+      const isActive = button.dataset.clientNav === validPage;
+      button.classList.toggle("is-active", isActive);
+      if (isActive) button.setAttribute("aria-current", "page"); else button.removeAttribute("aria-current");
     });
-  });
+    if (persist) {
+      try { window.localStorage.setItem("client_active_page", validPage); } catch (_) {}
+    }
+    if (validPage === "work" || validPage === "overview") loadOvertime(false);
+  }
 
-  headerButtons.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const tab = parseInt(btn.dataset.tab || "", 10);
-      if (!Number.isNaN(tab)) {
-        go(tab);
-      }
-    });
-  });
+  function initNavigation() {
+    pageButtons.forEach((button) => button.addEventListener("click", () => setActivePage(button.dataset.clientNav || "overview")));
+    const initialPane = Number(body.dataset.initialTab || "0");
+    const initialPage = pageByLegacyPane[initialPane] || "overview";
+    setActivePage(initialPage, false);
+  }
 
-  function initSwipe(){
-    if (!swipeViewport) return;
-    let startX = 0;
-    let startY = 0;
-    let moved = false;
-
-    swipeViewport.addEventListener("touchstart", (e) => {
-      const touch = e.touches[0];
-      startX = touch.clientX;
-      startY = touch.clientY;
-      moved = false;
-    }, { passive: true });
-
-    swipeViewport.addEventListener("touchmove", (e) => {
-      const touch = e.touches[0];
-      const dx = touch.clientX - startX;
-      const dy = touch.clientY - startY;
-      if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 10) {
-        moved = true;
-        e.preventDefault();
-      }
-    }, { passive: false });
-
-    swipeViewport.addEventListener("touchend", (e) => {
-      if (!moved) return;
-      const touch = e.changedTouches[0];
-      const dx = touch.clientX - startX;
-      const dy = touch.clientY - startY;
-      if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 50) {
-        if (dx < 0) go(swipeIndex + 1);
-        if (dx > 0) go(swipeIndex - 1);
-      }
+  function initModals() {
+    document.querySelectorAll("[data-modal-open]").forEach((button) => button.addEventListener("click", () => openModal(button.dataset.modalOpen)));
+    document.querySelectorAll("[data-modal-close]").forEach((button) => button.addEventListener("click", () => closeModal(button.dataset.modalClose)));
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") document.querySelectorAll('.modal[aria-hidden="false"]').forEach((modal) => closeModal(modal.id));
     });
   }
 
-  function initGps(){
-    const btn = document.getElementById("refreshGps");
-    const coordsEl = document.getElementById("deviceCoords");
-    const metaEl = document.getElementById("deviceMeta");
-    if (!btn || !coordsEl || !metaEl) return;
-    if (!navigator.geolocation) {
-      metaEl.textContent = "GPS tidak tersedia.";
-      return;
-    }
-    const setLoading = (isLoading) => {
-      btn.disabled = isLoading;
-      btn.classList.toggle("is-loading", isLoading);
-    };
-    btn.addEventListener("click", () => {
-      setLoading(true);
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          const { latitude, longitude, accuracy } = pos.coords;
-          coordsEl.textContent = `${latitude.toFixed(6)} / ${longitude.toFixed(6)}`;
-          const stamp = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
-          metaEl.textContent = `Akurasi ±${Math.round(accuracy)}m • ${stamp}`;
-          setLoading(false);
-        },
-        (err) => {
-          metaEl.textContent = err.message || "Gagal mengambil lokasi.";
-          setLoading(false);
-        },
-        { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
-      );
-    });
-  }
-
-  function initHeaderClock(){
-    const hourEl = document.getElementById("headerClockHour");
-    const minuteEl = document.getElementById("headerClockMinute");
-    if (!hourEl || !minuteEl) return;
-    const pad = (value) => value.toString().padStart(2, "0");
+  function initHeaderClock() {
+    const headerTarget = document.getElementById("clientHeaderClock");
+    const picTarget = document.getElementById("clientPicClock");
+    if (!headerTarget && !picTarget) return;
     const update = () => {
       const now = new Date();
-      hourEl.textContent = pad(now.getHours());
-      minuteEl.textContent = pad(now.getMinutes());
+      if (headerTarget) headerTarget.textContent = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(now);
+      if (picTarget) picTarget.textContent = new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", hour12: false }).format(now);
     };
     update();
-    setInterval(update, 1000);
+    window.setInterval(update, 30000);
   }
 
-  function initHeaderDate(){
-    const dateWrapper = document.querySelector(".brand-date");
-    const dateValue = document.getElementById("headerDateValue");
-    if (!dateWrapper || !dateValue) return;
-    const raw = (dateWrapper.dataset.rawDate || "").trim();
-    const parts = raw.split("-");
-    if (parts.length !== 3) {
-      dateValue.textContent = raw;
-      return;
-    }
-    const day = String(Number(parts[0]));
-    const monthIndex = Number(parts[1]) - 1;
-    const months = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
-    const month = months[monthIndex] || parts[1];
-    const year = parts[2].slice(-2);
-    dateValue.textContent = `${day} ${month}'${year}`;
-  }
-
-  function initAttendanceDate(){
-    const dateWrapper = document.querySelector(".attendance-date");
-    const dateValue = document.getElementById("attendanceDateValue");
-    if (!dateWrapper || !dateValue) return;
-    const raw = (dateWrapper.dataset.rawDate || "").trim();
-    const parts = raw.split("-");
-    if (parts.length !== 3) {
-      dateValue.textContent = raw;
-      return;
-    }
-    const day = parts[0].padStart(2, "0");
-    const monthIndex = Number(parts[1]) - 1;
-    const months = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
-    const month = months[monthIndex] || parts[1];
-    const year = parts[2];
-    dateValue.textContent = `${day} ${month} ${year}`;
-  }
-
-  function initDatePickers(){
-    const formatDateValue = (value, mode) => {
-      if (!value) return "";
-      const dateValue = mode === "month" ? `${value}-01` : value;
-      const date = new Date(dateValue);
-      if (Number.isNaN(date)) return value;
-      const day = String(date.getDate()).padStart(2, "0");
-      const month = String(date.getMonth() + 1).padStart(2, "0");
-      const year = date.getFullYear();
-      if (mode === "month") {
-        return `${month}-${year}`;
-      }
-      return `${day}-${month}-${year}`;
-    };
-
-    const activatePicker = (input) => {
-      const mode = input.dataset.dateMode;
-      if (!mode) return;
-      const targetType = mode === "month" ? "month" : "date";
-      input.type = targetType;
-      if (typeof input.showPicker === "function") {
-        input.showPicker();
-      }
-      const handleBlur = () => {
-        input.type = "text";
-        if (input.value) {
-          input.value = formatDateValue(input.value, mode);
-        }
-        input.removeEventListener("blur", handleBlur);
-      };
-      input.addEventListener("blur", handleBlur);
-    };
-
-    document.querySelectorAll(".date-icon").forEach((icon) => {
-      icon.addEventListener("click", (event) => {
-        event.preventDefault();
-        const input = icon.parentElement.querySelector("input");
-        if (!input) return;
-        activatePicker(input);
-      });
-    });
-
-    document.querySelectorAll(".date-input input[data-date-mode]").forEach((input) => {
-      input.addEventListener("focus", () => {
-        activatePicker(input);
-      });
-    });
-  }
-
-  function initAttendancePresenceToggle(){
-    const radios = Array.from(document.querySelectorAll("input[name='attendance_presence']"));
-    const presentTable = document.getElementById("attendance-present-table");
-    const presentPager = document.getElementById("attendance-pagination");
-    const absentBlock = document.getElementById("attendance-absent-block");
-    if (!radios.length || !presentTable || !absentBlock) return;
-    const setMode = (mode) => {
-      const showPresent = mode === "present";
-      presentTable.classList.toggle("is-hidden", !showPresent);
-      if (presentPager) {
-        presentPager.classList.toggle("is-hidden", !showPresent);
-      }
-      absentBlock.classList.toggle("is-hidden", showPresent);
-    };
-    radios.forEach((radio) => {
-      radio.addEventListener("change", () => {
-        if (radio.checked) {
-          setMode(radio.value);
-        }
-      });
-    });
-    const initial = document.querySelector("input[name='attendance_presence']:checked")?.value || "present";
-    setMode(initial);
-  }
-
-  function initSiteLocationPicker(){
-    const btn = document.getElementById("sitePickLocation");
-    const latInput = document.getElementById("site-latitude");
-    const lngInput = document.getElementById("site-longitude");
-    if (!btn || !latInput || !lngInput) return;
-    if (!navigator.geolocation) {
-      btn.textContent = "GPS tidak tersedia";
-      btn.disabled = true;
-      return;
-    }
-    const setLoading = (isLoading) => {
-      btn.disabled = isLoading;
-      btn.classList.toggle("is-loading", isLoading);
-      btn.textContent = isLoading ? "Mengambil lokasi..." : "Ambil lokasi sini";
-    };
-    btn.addEventListener("click", () => {
-      setLoading(true);
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          const { latitude, longitude } = pos.coords;
-          latInput.value = latitude.toFixed(6);
-          lngInput.value = longitude.toFixed(6);
-          setLoading(false);
-        },
-        () => {
-          setLoading(false);
-          btn.textContent = "Gagal ambil lokasi";
-          setTimeout(() => {
-            if (!btn.disabled) btn.textContent = "Ambil lokasi sini";
-          }, 1500);
-        },
-        { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
-      );
-    });
-  }
-
-  function initChangePassword(){
-    const form = document.getElementById("changePasswordForm");
-    const messageEl = document.getElementById("changePasswordMessage");
-    if (!form) return;
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const formData = new FormData(form);
-      const payload = {
-        csrf_token: csrfToken,
-        current_password: formData.get("current_password") || "",
-        new_password: formData.get("new_password") || "",
-        new_password2: formData.get("new_password2") || "",
-      };
-      const submitBtn = form.querySelector("button[type='submit']");
-      if (submitBtn) submitBtn.disabled = true;
-      if (messageEl) messageEl.textContent = "Memproses...";
-      try {
-        const res = await fetch("/api/auth/change_password", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-CSRF-Token": csrfToken,
-          },
-          body: JSON.stringify(payload),
-        });
-        const data = await res.json().catch(() => null);
-        if (!res.ok || !data?.ok) {
-          throw new Error(data?.message || "Gagal memperbarui password.");
-        }
-        if (messageEl) messageEl.textContent = data.message || "Password diperbarui.";
-        form.reset();
-      } catch (err) {
-        if (messageEl) messageEl.textContent = err.message || "Gagal memperbarui password.";
-      } finally {
-        if (submitBtn) submitBtn.disabled = false;
-      }
-    });
-  }
-
-  function initEmployeeAssignmentForm(){
-    const form = document.getElementById("employee-create-form");
-    if (!form) return;
-    const shiftToggle = document.getElementById("assignment-shift-toggle");
-    const shiftSelect = document.getElementById("assignment-shift");
-    const statusToggle = document.getElementById("assignment-status-toggle");
-    const statusInput = document.getElementById("assignment-status");
-    const statusLabel = document.getElementById("assignment-status-label");
-    const toIsoDate = (value) => {
-      const raw = (value || "").trim();
-      if (!raw) return "";
-      const match = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-      if (match) {
-        return `${match[3]}-${match[2]}-${match[1]}`;
-      }
-      return raw;
-    };
-    const syncShift = () => {
-      if (!shiftToggle || !shiftSelect) return;
-      const enabled = shiftToggle.checked;
-      shiftSelect.disabled = !enabled;
-      if (!enabled) shiftSelect.value = "";
-    };
-    const syncStatus = () => {
-      if (!statusToggle || !statusInput) return;
-      const value = statusToggle.checked ? "ENDED" : "ACTIVE";
-      statusInput.value = value;
-      if (statusLabel) statusLabel.textContent = value;
-    };
-    syncShift();
-    syncStatus();
-    if (shiftToggle) shiftToggle.addEventListener("change", syncShift);
-    if (statusToggle) statusToggle.addEventListener("change", syncStatus);
-    form.addEventListener("submit", () => {
-      const startInput = form.querySelector('input[name="start_date"]');
-      const endInput = form.querySelector('input[name="end_date"]');
-      if (startInput) startInput.value = toIsoDate(startInput.value);
-      if (endInput) endInput.value = toIsoDate(endInput.value);
-      syncShift();
-      syncStatus();
-    });
-  }
-
-  function initModals(){
-    const openers = Array.from(document.querySelectorAll("[data-modal-open]"));
-    const closers = Array.from(document.querySelectorAll("[data-modal-close]"));
-    const toggle = (id, isOpen) => {
-      const modal = document.getElementById(id);
-      if (!modal) return;
-      modal.classList.toggle("is-open", isOpen);
-      modal.setAttribute("aria-hidden", isOpen ? "false" : "true");
-      document.body.classList.toggle("modal-open", isOpen);
-    };
-
-    openers.forEach((btn) => {
-      const id = btn.getAttribute("data-modal-open");
-      if (!id) return;
-      btn.addEventListener("click", () => toggle(id, true));
-    });
-
-    closers.forEach((btn) => {
-      const id = btn.getAttribute("data-modal-close");
-      if (!id) return;
-      btn.addEventListener("click", () => toggle(id, false));
-    });
-
-    document.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape") return;
-      const modal = document.querySelector(".modal.is-open");
-      if (modal) toggle(modal.id, false);
-    });
-  }
-
-  function initCollapsiblePanels(){
-    const toggles = document.querySelectorAll("[data-collapse-toggle]");
-    toggles.forEach((btn) => {
-      const targetId = btn.getAttribute("data-collapse-toggle");
-      const panel = targetId ? document.getElementById(targetId) : null;
-      const bodyId = btn.getAttribute("aria-controls");
-      const body = bodyId ? document.getElementById(bodyId) : null;
-      if (!panel) return;
-      const setState = (open) => {
-        panel.classList.toggle("is-open", open);
-        panel.classList.toggle("is-collapsed", !open);
-        btn.setAttribute("aria-expanded", open ? "true" : "false");
-        if (body) body.setAttribute("aria-hidden", open ? "false" : "true");
-      };
-      setState(panel.classList.contains("is-open"));
-      btn.addEventListener("click", () => {
-        setState(!panel.classList.contains("is-open"));
-      });
-    });
-  }
-
-  function initEmployeeTablePagination(){
-    const initPager = (tableId, pagerId) => {
-      const table = document.getElementById(tableId);
-      const pager = document.getElementById(pagerId);
-      if (!table || !pager) return;
-      const pageSize = parseInt(table.dataset.pageSize || "6", 10);
-      const tbody = table.querySelector("tbody");
-      if (!tbody) return;
-      const allRows = Array.from(tbody.querySelectorAll("tr")).filter((row) => !row.classList.contains("empty-row"));
-      if (allRows.length <= pageSize) {
-        pager.style.display = "none";
-        return;
-      }
-      let page = 1;
-      const totalPages = Math.max(1, Math.ceil(allRows.length / pageSize));
-      const info = pager.querySelector("[data-page-info]");
-      const prevBtn = pager.querySelector("[data-page='prev']");
-      const nextBtn = pager.querySelector("[data-page='next']");
-      const render = () => {
-        const start = (page - 1) * pageSize;
-        const end = start + pageSize;
-        allRows.forEach((row, idx) => {
-          row.style.display = idx >= start && idx < end ? "" : "none";
-        });
-        if (info) info.textContent = `Page ${page} of ${totalPages}`;
-        if (prevBtn) prevBtn.disabled = page <= 1;
-        if (nextBtn) nextBtn.disabled = page >= totalPages;
-      };
-      if (prevBtn) prevBtn.addEventListener("click", () => {
-        if (page > 1) {
-          page -= 1;
-          render();
-        }
-      });
-      if (nextBtn) nextBtn.addEventListener("click", () => {
-        if (page < totalPages) {
-          page += 1;
-          render();
-        }
-      });
+  function initLanguageSwitch() {
+    const buttons = Array.from(document.querySelectorAll("[data-lang-value]"));
+    if (!buttons.length) return;
+    let current = "id";
+    try { current = window.localStorage.getItem("client_language") || "id"; } catch (_) {}
+    const render = () => buttons.forEach((button) => button.setAttribute("aria-pressed", button.dataset.langValue === current ? "true" : "false"));
+    buttons.forEach((button) => button.addEventListener("click", () => {
+      current = button.dataset.langValue || "id";
+      try { window.localStorage.setItem("client_language", current); } catch (_) {}
       render();
-    };
-
-    initPager("employee-table", "employee-pagination");
-    initPager("employee-inactive-table", "employee-inactive-pagination");
-  }
-
-  function initAttendanceTablePagination(){
-    const table = document.getElementById("attendance-table");
-    const pager = document.getElementById("attendance-pagination");
-    if (!table || !pager) return;
-    const pageSize = parseInt(table.dataset.pageSize || "6", 10);
-    const tbody = table.querySelector("tbody");
-    if (!tbody) return;
-    const allRows = Array.from(tbody.querySelectorAll("tr")).filter((row) => !row.classList.contains("empty-row"));
-    if (allRows.length <= pageSize) {
-      pager.style.display = "none";
-      return;
-    }
-    let page = 1;
-    const totalPages = Math.max(1, Math.ceil(allRows.length / pageSize));
-    const info = pager.querySelector("[data-page-info]");
-    const prevBtn = pager.querySelector("[data-page='prev']");
-    const nextBtn = pager.querySelector("[data-page='next']");
-    const render = () => {
-      const start = (page - 1) * pageSize;
-      const end = start + pageSize;
-      allRows.forEach((row, idx) => {
-        row.style.display = idx >= start && idx < end ? "" : "none";
-      });
-      if (info) info.textContent = `Page ${page} of ${totalPages}`;
-      if (prevBtn) prevBtn.disabled = page <= 1;
-      if (nextBtn) nextBtn.disabled = page >= totalPages;
-    };
-    if (prevBtn) prevBtn.addEventListener("click", () => {
-      if (page > 1) {
-        page -= 1;
-        render();
-      }
-    });
-    if (nextBtn) nextBtn.addEventListener("click", () => {
-      if (page < totalPages) {
-        page += 1;
-        render();
-      }
-    });
+    }));
     render();
   }
 
-  function initAttendanceReportToggle(){
-    const panel = document.getElementById("attendance-report");
-    if (!panel) return;
-    const radios = panel.querySelectorAll("input[name='mode']");
-    const rangeFields = panel.querySelectorAll("[data-attendance-field='range']");
-    const monthFields = panel.querySelectorAll("[data-attendance-field='month']");
-    const exportGrid = panel.querySelector(".attendance-export-grid");
-    const exportActions = panel.querySelector(".export-actions");
-    const monthRow = panel.querySelector(".attendance-month-row");
-    const setVisible = (nodes, visible) => {
-      nodes.forEach((node) => {
-        node.style.display = visible ? "" : "none";
-        const input = node.querySelector("input");
-        if (input) input.disabled = !visible;
+  function initEmployeeDirectory() {
+    const search = document.getElementById("employeeSearch");
+    const rows = Array.from(document.querySelectorAll("[data-employee-row]"));
+    const result = document.getElementById("employeeResultCount");
+    const activeTable = document.getElementById("employee-table");
+    const pager = document.createElement("div");
+    pager.className = "activity-pagination employee-pagination";
+    pager.innerHTML = '<button class="icon-button" type="button" data-employee-page="prev" aria-label="Employee sebelumnya">‹</button><span data-employee-page-label></span><button class="icon-button" type="button" data-employee-page="next" aria-label="Employee berikutnya">›</button>';
+    activeTable?.closest(".table-wrap")?.after(pager);
+    let page = 0;
+    let showInactive = false;
+    const apply = () => {
+      const query = String(search?.value || "").trim().toLowerCase();
+      const matching = rows.filter((row) => {
+        const active = row.dataset.employeeActive === "1";
+        const haystack = [row.dataset.employeeName, row.dataset.employeeEmail, row.dataset.employeeNip].join(" ").toLowerCase();
+        return (!query || haystack.includes(query)) && (showInactive || active);
       });
+      const pageCount = Math.max(1, Math.ceil(matching.length / 5));
+      page = Math.min(page, pageCount - 1);
+      matching.forEach((row, index) => { row.hidden = Math.floor(index / 5) !== page; });
+      rows.filter((row) => !matching.includes(row)).forEach((row) => { row.hidden = true; });
+      pager.hidden = showInactive || matching.length <= 5;
+      const label = pager.querySelector("[data-employee-page-label]");
+      if (label) label.textContent = `${page + 1} / ${pageCount}`;
+      pager.querySelector('[data-employee-page="prev"]')?.toggleAttribute("disabled", page === 0);
+      pager.querySelector('[data-employee-page="next"]')?.toggleAttribute("disabled", page >= pageCount - 1);
+      const visible = Math.min(5, matching.length - page * 5);
+      if (result) result.textContent = `${visible} employee ditampilkan`;
     };
-    const applyMode = () => {
-      const selected = panel.querySelector("input[name='mode']:checked")?.value || "all";
-      if (selected === "range") {
-        setVisible(rangeFields, true);
-        setVisible(monthFields, false);
-        moveExportButton("range");
-        exportGrid?.classList.add("is-range");
-        exportGrid?.classList.remove("is-month");
-      } else if (selected === "month") {
-        setVisible(rangeFields, false);
-        setVisible(monthFields, true);
-        moveExportButton("month");
-        exportGrid?.classList.remove("is-range");
-        exportGrid?.classList.add("is-month");
-      } else {
-        setVisible(rangeFields, false);
-        setVisible(monthFields, false);
-        moveExportButton("range");
-        exportGrid?.classList.remove("is-range", "is-month");
-      }
-    };
-    const moveExportButton = (mode) => {
-      if (!exportActions || !exportGrid) return;
-      if (mode === "month" && monthRow) {
-        monthRow.appendChild(exportActions);
-      } else {
-        const monthField = exportGrid.querySelector(".attendance-month-row");
-        if (monthField) {
-          exportGrid.insertBefore(exportActions, monthField);
-        }
-      }
-    };
-    radios.forEach((radio) => {
-      radio.addEventListener("change", applyMode);
+    pager.querySelector('[data-employee-page="prev"]')?.addEventListener("click", () => { page = Math.max(0, page - 1); apply(); });
+    pager.querySelector('[data-employee-page="next"]')?.addEventListener("click", () => { page += 1; apply(); });
+    search?.addEventListener("input", () => { page = 0; apply(); });
+    document.querySelectorAll("[data-client-employee-filter]").forEach((button) => button.addEventListener("click", () => {
+      showInactive = button.dataset.clientEmployeeFilter === "inactive";
+      document.querySelectorAll("[data-client-employee-filter]").forEach((item) => item.classList.toggle("button-primary", item === button));
+      apply();
+    }));
+    document.querySelector("[data-client-show-inactive]")?.addEventListener("click", () => {
+      const section = document.getElementById("employees-inactive");
+      if (section) section.hidden = false;
+      showInactive = true;
+      apply();
     });
-    applyMode();
+    document.querySelector("[data-client-hide-inactive]")?.addEventListener("click", () => {
+      const section = document.getElementById("employees-inactive");
+      if (section) section.hidden = true;
+      showInactive = false;
+      apply();
+    });
+    document.querySelectorAll("[data-employee-action]").forEach((button) => button.addEventListener("click", () => {
+      const row = button.closest("[data-employee-row]");
+      if (!row) return;
+      if (button.dataset.employeeAction === "profile") openEmployeeProfile(row);
+      if (button.dataset.employeeAction === "edit") openEmployeeEdit(row);
+    }));
+    apply();
   }
 
-  function initAttendanceRangeReport(){
+  function openEmployeeProfile(row) {
+    const values = { nip: row.dataset.employeeNip, name: row.dataset.employeeName, email: row.dataset.employeeEmail, phone: row.dataset.employeePhone, address: row.dataset.employeeAddress, gender: row.dataset.employeeGender, marital: row.dataset.employeeMarital, notes: row.dataset.employeeNotes, status: row.dataset.employeeStatus };
+    Object.entries(values).forEach(([key, value]) => {
+      const field = document.querySelector(`[data-profile-field="${key}"]`);
+      if (field) field.textContent = value || "-";
+    });
+    const subtitle = document.getElementById("employeeProfileSubtitle");
+    if (subtitle) subtitle.textContent = values.email || values.nip || "Employee project";
+    openModal("employeeProfileModal");
+  }
+
+  function openEmployeeEdit(row) {
+    const form = document.getElementById("employeeEditForm");
+    if (!form) return;
+    form.action = row.dataset.updateUrl || "";
+    const fields = { employee_number: row.dataset.employeeNip, name: row.dataset.employeeName, email: row.dataset.employeeEmail, no_hp: row.dataset.employeePhone, address: row.dataset.employeeAddress, gender: row.dataset.employeeGender, status_nikah: row.dataset.employeeMarital, notes: row.dataset.employeeNotes };
+    Object.entries(fields).forEach(([name, value]) => { const input = form.elements[name]; if (input) input.value = value || ""; });
+    openModal("employeeEditModal");
+  }
+
+  function initAttendance() {
+    const buttons = Array.from(document.querySelectorAll("[data-client-attendance-view]"));
+    const pages = new Map();
+    const renderPage = (view) => {
+      const table = document.querySelector(`[data-attendance-table="${view}"]`);
+      if (!table) return;
+      const rows = Array.from(table.querySelectorAll("tbody tr:not(.empty-row)"));
+      const pageCount = Math.max(1, Math.ceil(rows.length / 5));
+      const page = Math.min(pages.get(view) || 0, pageCount - 1);
+      pages.set(view, page);
+      rows.forEach((row, index) => { row.hidden = Math.floor(index / 5) !== page; });
+      let pager = table.nextElementSibling;
+      if (!pager?.classList.contains("attendance-pagination")) {
+        pager = document.createElement("div");
+        pager.className = "activity-pagination attendance-pagination";
+        table.after(pager);
+      }
+      pager.hidden = rows.length <= 5 || table.hidden;
+      pager.innerHTML = `<button class="icon-button" type="button" data-attendance-page="prev" aria-label="Sebelumnya" ${page === 0 ? "disabled" : ""}>‹</button><span>${page + 1} / ${pageCount}</span><button class="icon-button" type="button" data-attendance-page="next" aria-label="Berikutnya" ${page >= pageCount - 1 ? "disabled" : ""}>›</button>`;
+      pager.querySelector('[data-attendance-page="prev"]')?.addEventListener("click", () => { pages.set(view, Math.max(0, page - 1)); renderPage(view); });
+      pager.querySelector('[data-attendance-page="next"]')?.addEventListener("click", () => { pages.set(view, Math.min(pageCount - 1, page + 1)); renderPage(view); });
+    };
+    ["present", "absent"].forEach(renderPage);
+    buttons.forEach((button) => button.addEventListener("click", () => {
+      const view = button.dataset.clientAttendanceView;
+      buttons.forEach((item) => item.classList.toggle("is-active", item === button));
+      document.querySelectorAll("[data-attendance-table]").forEach((table) => {
+        table.hidden = table.dataset.attendanceTable !== view;
+        if (table.nextElementSibling?.classList.contains("attendance-pagination")) table.nextElementSibling.hidden = table.hidden;
+      });
+      pages.set(view, 0);
+      renderPage(view);
+    }));
     const form = document.getElementById("attendance-range-form");
-    const table = document.getElementById("attendance-range-table");
-    const pager = document.getElementById("attendance-range-pagination");
-    const messageEl = document.getElementById("attendance-range-message");
-    if (!form || !table || !pager) return;
-    const tbody = table.querySelector("tbody");
-    if (!tbody) return;
-    const info = pager.querySelector("[data-page-info]");
-    const prevBtn = pager.querySelector("[data-page='prev']");
-    const nextBtn = pager.querySelector("[data-page='next']");
-    const pageSize = parseInt(table.dataset.pageSize || "6", 10) || 6;
-    const submitBtn = form.querySelector("button[type='submit']");
-    let currentRows = [];
-    let currentPage = 1;
-
-    const flashMessage = (text, type) => {
-      if (!messageEl) return;
-      messageEl.textContent = text || "";
-      messageEl.classList.toggle("is-error", type === "error");
-    };
-
-      const prunePager = () => {
-        const totalPages = currentRows.length ? Math.ceil(currentRows.length / pageSize) : 0;
-        if (totalPages && currentPage > totalPages) {
-          currentPage = totalPages;
-        }
-      const hasData = currentRows.length > 0;
-      pager.style.display = hasData ? "flex" : "none";
-      if (info) {
-        info.textContent = hasData ? `Page ${currentPage} of ${totalPages}` : "Page 0 of 0";
-      }
-        if (prevBtn) prevBtn.disabled = !hasData || currentPage <= 1;
-        if (nextBtn) nextBtn.disabled = !hasData || currentPage >= totalPages;
-      };
-
-      const formatRangeDate = (value) => {
-        if (!value) return "-";
-        const raw = String(value).trim();
-        if (!raw) return "-";
-        const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
-        if (isoMatch) {
-          return `${isoMatch[3]}-${isoMatch[2]}`;
-        }
-        const slashMatch = raw.match(/^(\d{2})[\/-](\d{2})[\/-](\d{4})/);
-        if (slashMatch) {
-          return `${slashMatch[1]}-${slashMatch[2]}`;
-        }
-        return raw;
-      };
-
-      const mapMethodLabel = (value) => {
-        const normalized = (value || "").toString().trim().toLowerCase().replace("+", "_").replace("-", "_");
-        if (normalized === "gps_selfie") return "GPSLF";
-        if (normalized === "gps") return "GPS";
-        if (normalized === "qr") return "QR";
-        return value || "-";
-      };
-
-      const renderRow = (row) => {
-        const tr = document.createElement("tr");
-        const checkInValue = row.check_in || "-";
-        const checkOutValue = row.check_out || "-";
-        const cells = [
-          row.employee || "-",
-          formatRangeDate(row.date),
-          `${checkInValue} - ${checkOutValue}`,
-          `${row.risk_score || 0} / ${row.risk_level || "low"}`,
-          mapMethodLabel(row.method),
-        ];
-      cells.forEach((value, idx) => {
-        const td = document.createElement("td");
-        td.textContent = value;
-        if (idx === 2) {
-          td.classList.add("check-cell");
-        }
-        tr.appendChild(td);
-      });
-      return tr;
-    };
-
-    const renderTable = () => {
-      tbody.innerHTML = "";
-      if (!currentRows.length) {
-        const emptyRow = document.createElement("tr");
-        emptyRow.innerHTML = "<td colspan='5' class='empty-row'>Tidak ada data pada rentang ini.</td>";
-        tbody.appendChild(emptyRow);
-      } else {
-        const start = (currentPage - 1) * pageSize;
-        const slice = currentRows.slice(start, start + pageSize);
-        slice.forEach((row) => {
-          tbody.appendChild(renderRow(row));
-        });
-      }
-      prunePager();
-    };
-
-    const setLoading = (isLoading) => {
-      if (submitBtn) submitBtn.disabled = isLoading;
-    };
-
-    const updateRows = (rows) => {
-      currentRows = Array.isArray(rows) ? rows : [];
-      currentPage = 1;
-      renderTable();
-    };
-
-    if (prevBtn) {
-      prevBtn.addEventListener("click", () => {
-        if (currentPage > 1) {
-          currentPage -= 1;
-          renderTable();
-        }
-      });
-    }
-    if (nextBtn) {
-      nextBtn.addEventListener("click", () => {
-        const totalPages = currentRows.length ? Math.ceil(currentRows.length / pageSize) : 0;
-        if (currentPage < totalPages) {
-          currentPage += 1;
-          renderTable();
-        }
-      });
-    }
-
+    const message = document.getElementById("attendance-range-message");
+    const tableBody = document.querySelector("#attendance-range-table tbody");
+    if (!form || !tableBody) return;
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      const fromField = form.querySelector("[name='from']");
-      const toField = form.querySelector("[name='to']");
-      const fromValue = (fromField?.value || "").trim();
-      const toValue = (toField?.value || "").trim();
-      if (!fromValue || !toValue) {
-        flashMessage("Rentang tanggal wajib diisi.", "error");
-        updateRows([]);
-        return;
-      }
-      setLoading(true);
-      flashMessage("Memuat data...");
+      const from = form.elements.from?.value || "";
+      const to = form.elements.to?.value || "";
+      if (!from || !to) { if (message) message.textContent = "Rentang tanggal wajib diisi."; return; }
+      if (message) message.textContent = "Memuat data attendance...";
       try {
-        const params = new URLSearchParams({ from: fromValue, to: toValue });
-        const response = await fetch(`/client/attendance/records?${params.toString()}`, {
-          headers: { Accept: "application/json" },
-        });
-        const payload = await response.json().catch(() => null);
-        if (!response.ok || !payload?.ok) {
-          throw new Error(payload?.message || "Gagal memuat data attendance.");
-        }
+        const response = await fetch(`/client/attendance/records?${new URLSearchParams({ from, to })}`, { headers: { Accept: "application/json" } });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !payload.ok) throw new Error(payload.message || "Gagal memuat data attendance.");
         const records = Array.isArray(payload.data) ? payload.data : [];
-        const count = typeof payload?.total === "number" ? payload.total : records.length;
-        flashMessage(count ? `Menampilkan ${count} baris.` : "Tidak ada data untuk rentang ini.");
-        updateRows(records);
-      } catch (err) {
-        flashMessage(err.message || "Gagal memuat data attendance.", "error");
-        updateRows([]);
+        tableBody.innerHTML = records.length ? records.map((row) => `<tr><td><strong>${escapeHtml(row.employee || "-")}</strong></td><td>${escapeHtml(row.date || "-")}</td><td>${escapeHtml(row.check_in || "-")} / ${escapeHtml(row.check_out || "-")}</td><td>${escapeHtml(row.risk_level || "low")} · ${escapeHtml(row.risk_score || 0)}</td><td>${escapeHtml(row.method || "-")}</td></tr>`).join("") : '<tr class="empty-row"><td colspan="5">Tidak ada data pada rentang ini.</td></tr>';
+        if (message) message.textContent = `${records.length} baris attendance ditampilkan.`;
+      } catch (error) {
+        tableBody.innerHTML = '<tr class="empty-row"><td colspan="5">Data attendance tidak dapat dimuat.</td></tr>';
+        if (message) message.textContent = error.message || "Gagal memuat data attendance.";
+      }
+    });
+  }
+
+  function overtimeStatus(status) {
+    const key = String(status || "").toLowerCase();
+    return { submitted: "Menunggu review", approved: "Approved", rejected: "Rejected", draft: "Draft", cancelled: "Cancelled" }[key] || key || "-";
+  }
+
+  function statusClass(status) {
+    const key = String(status || "").toLowerCase();
+    return key === "approved" ? "is-success" : key === "rejected" || key === "cancelled" ? "is-danger" : key === "submitted" ? "is-warning" : "is-muted";
+  }
+
+  function overtimeTypeLabel(row) {
+    const category = String(row?.overtime_category || "").toLowerCase();
+    const labels = {
+      shift_extension: "Penambahan jam shift",
+      off_day_hours: "Jam pada hari off",
+      holiday_hours: "Jam pada hari libur",
+      duty_replacement: "Duty · Pengganti",
+      duty_reinforcement: "Duty · Personel tambahan",
+      duty_holiday: "Duty · Hari libur"
+    };
+    if (labels[category]) return labels[category];
+    return String(row?.overtime_type || "hours").toLowerCase() === "duty" ? "Duty personel" : "Penambahan jam kerja";
+  }
+
+  function overtimeMinutesLabel(value) {
+    const minutes = Math.max(0, Number(value || 0));
+    const hours = Math.floor(minutes / 60);
+    const remainder = minutes % 60;
+    if (hours && remainder) return `${hours} jam ${remainder} menit`;
+    if (hours) return `${hours} jam`;
+    return `${remainder} menit`;
+  }
+
+  function overtimeDurationLabel(row, useCalculation = false) {
+    const minutes = useCalculation && row?.calculation?.eligible_minutes != null
+      ? row.calculation.eligible_minutes
+      : row?.requested_minutes;
+    const duration = overtimeMinutesLabel(minutes);
+    return String(row?.overtime_type || "hours").toLowerCase() === "duty"
+      ? `1 personel · ${duration}`
+      : duration;
+  }
+
+  function overtimeActionLabel(action) {
+    return ({ CREATE: "Dibuat", SUBMIT: "Diajukan", APPROVE: "Disetujui", REJECT: "Ditolak", CANCEL: "Dibatalkan" })[String(action || "").toUpperCase()] || String(action || "Perubahan");
+  }
+
+  function overtimePeriodState(row) {
+    return String(row?.overtime_period_status || "open").toLowerCase() === "locked"
+      ? { label: "Siap Payroll", className: "is-success" }
+      : { label: "Menunggu lock periode", className: "is-warning" };
+  }
+
+  function renderOvertimeStats() {
+    const pending = overtimeRows.filter((row) => String(row.status).toLowerCase() === "submitted").length
+      + overtimeAuthorizationRows.filter((row) => String(row.status).toLowerCase() === "submitted").length;
+    const approved = overtimeRows.filter((row) => String(row.status).toLowerCase() === "approved").length
+      + overtimeAuthorizationRows.filter((row) => String(row.status).toLowerCase() === "approved" && !row.claim_request_id).length;
+    const rejected = overtimeRows.filter((row) => String(row.status).toLowerCase() === "rejected").length;
+    const minutes = overtimeRows.reduce((sum, row) => sum + Number(row.requested_minutes || 0), 0)
+      + overtimeAuthorizationRows.filter((row) => !row.claim_request_id).reduce((sum, row) => sum + Number(row.requested_minutes || 0), 0);
+    [["overtimePendingCount", pending], ["overtimeApprovedCount", approved], ["overtimeRejectedCount", rejected], ["overtimeMinutesCount", minutes], ["navOvertimeCount", pending], ["mobileOvertimeCount", pending], ["picOvertimeCount", pending]].forEach(([id, value]) => { const target = document.getElementById(id); if (target) target.textContent = value; });
+  }
+
+  function initSiteCoordinates() {
+    const longitude = document.getElementById("site-longitude");
+    const latitude = document.getElementById("site-latitude");
+    if (!longitude || !latitude || document.getElementById("clientUseCurrentLocation")) return;
+    const row = document.createElement("div");
+    row.className = "form-field form-field--full location-picker-row";
+    row.innerHTML = '<button class="button button-secondary" type="button" id="clientUseCurrentLocation">Ambil koordinat di sini</button><span class="inline-message" id="clientLocationMessage" role="status"></span>';
+    longitude.closest(".form-field")?.after(row);
+    const button = row.querySelector("button");
+    const message = row.querySelector(".inline-message");
+    button?.addEventListener("click", () => {
+      if (!navigator.geolocation) { if (message) message.textContent = "Geolocation tidak tersedia di perangkat ini."; return; }
+      if (button) button.disabled = true;
+      if (message) message.textContent = "Mengambil koordinat...";
+      navigator.geolocation.getCurrentPosition((position) => {
+        latitude.value = position.coords.latitude.toFixed(6);
+        longitude.value = position.coords.longitude.toFixed(6);
+        if (message) message.textContent = "Koordinat berhasil diambil.";
+        if (button) button.disabled = false;
+      }, (error) => {
+        if (message) message.textContent = error.code === 1 ? "Izin lokasi ditolak." : "Koordinat tidak dapat diambil.";
+        if (button) button.disabled = false;
+      }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
+    });
+  }
+
+  function initClientPhoto() {
+    const modal = document.getElementById("clientPhotoModal");
+    const cameraInput = document.getElementById("clientPhotoCameraInput");
+    const fileInput = document.getElementById("clientPhotoFileInput");
+    if (!modal || !cameraInput || !fileInput) return;
+    document.querySelectorAll("[data-client-photo-open]").forEach((button) => button.addEventListener("click", () => openModal("clientPhotoModal")));
+    document.querySelector("[data-client-photo-camera]")?.addEventListener("click", () => cameraInput.click());
+    document.querySelector("[data-client-photo-file]")?.addEventListener("click", () => fileInput.click());
+    const handleFile = async (event) => {
+      const file = event.target?.files?.[0];
+      if (!file) return;
+      const formData = new FormData();
+      if (csrfToken) formData.append("csrf_token", csrfToken);
+      formData.append("avatar", file);
+      try {
+        const response = await fetch("/api/user/profile_photo", { method: "POST", body: formData });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !payload.ok) throw new Error(payload.message || "Upload foto gagal.");
+        const path = payload.path || URL.createObjectURL(file);
+        document.querySelectorAll(".client-pic-avatar, #userAvatar").forEach((element) => { element.style.backgroundImage = `url('${path}')`; });
+        closeModal("clientPhotoModal");
+        notify("Foto profile berhasil diperbarui.", "success");
+      } catch (error) {
+        notify(error.message || "Upload foto gagal.", "error");
       } finally {
-        setLoading(false);
+        cameraInput.value = "";
+        fileInput.value = "";
       }
-    });
-  }
-
-  function escapeHtml(value){
-    return String(value ?? "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
-
-  function patrolPane(){
-    return document.getElementById("patrolAdminPane");
-  }
-
-  function patrolCanManage(){
-    return patrolPane()?.dataset.canManage === "1";
-  }
-
-  function patrolNormalizeScanMode(value){
-    return String(value || "").trim().toLowerCase() === "nfc" ? "nfc" : "qr";
-  }
-
-  function patrolSyncScanModeFields(mode, options = {}){
-    const normalized = patrolNormalizeScanMode(mode);
-    patrolState.scanMode = normalized;
-    const routeForm = document.getElementById("patrolRouteForm");
-    if (routeForm) {
-      routeForm.querySelectorAll("input[name='scan_mode']").forEach((input) => {
-        input.checked = input.value === normalized;
-      });
-      const selfieInput = routeForm.querySelector("[name='require_selfie']");
-      if (selfieInput) {
-        if (normalized === "qr") {
-          selfieInput.checked = true;
-          selfieInput.disabled = true;
-        } else {
-          selfieInput.disabled = false;
-        }
-      }
-    }
-    const ruleNote = document.getElementById("patrol-selfie-rule-note");
-    if (ruleNote) {
-      ruleNote.textContent = normalized === "qr"
-        ? "Mode Barcode: selfie otomatis wajib."
-        : "Mode NFC: selfie boleh wajib atau opsional.";
-    }
-  }
-
-  function patrolSyncGpsFields(enabled, options = {}){
-    const isEnabled = Boolean(enabled);
-    const shouldClear = Boolean(options.clearValues);
-    const rows = document.querySelectorAll("[data-patrol-gps-field='1']");
-    rows.forEach((row) => {
-      row.classList.toggle("is-hidden", !isEnabled);
-      row.querySelectorAll("input, select, textarea").forEach((input) => {
-        input.disabled = !isEnabled;
-        if (!isEnabled && shouldClear) {
-          input.value = "";
-        }
-      });
-    });
-  }
-
-  function patrolSetFeedback(message, type = "muted"){
-    const el = document.getElementById("patrolFeedbackMessage");
-    if (!el) return;
-    el.textContent = message || "";
-    el.classList.toggle("is-error", type === "error");
-    el.classList.toggle("is-success", type === "success");
-    el.classList.toggle("is-muted", type === "muted");
-  }
-
-  function patrolClearEditIdleTimer(){
-    if (patrolState.editIdleTimer) {
-      window.clearTimeout(patrolState.editIdleTimer);
-      patrolState.editIdleTimer = null;
-    }
-    patrolState.editIdleFormId = 0;
-  }
-
-  function patrolScheduleEditIdleTimer(form){
-    if (!form) return;
-    const checkpointId = Number(form.dataset.id || 0);
-    if (!checkpointId) return;
-    patrolClearEditIdleTimer();
-    patrolState.editIdleFormId = checkpointId;
-    patrolState.editIdleTimer = window.setTimeout(async () => {
-      const list = document.getElementById("patrolCheckpointList");
-      if (!list) return;
-      const activeForm = list.querySelector(`.patrol-cp-edit-form[data-id="${checkpointId}"]`);
-      if (!activeForm || activeForm.classList.contains("is-hidden")) return;
-      const saved = await patrolSubmitCheckpointEditForm(activeForm, { autoSave: true });
-      if (saved) {
-        patrolToggleCheckpointEditor(0, false);
-      }
-    }, PATROL_EDIT_IDLE_CLOSE_MS);
-  }
-
-  function patrolFormatDate(value){
-    const raw = (value || "").toString().trim();
-    if (!raw) return "-";
-    const date = new Date(`${raw}T00:00:00`);
-    if (Number.isNaN(date.getTime())) return raw;
-    return date.toLocaleDateString("id-ID", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-    });
-  }
-
-  function patrolFormatDateTime(value){
-    const raw = (value || "").toString().trim();
-    if (!raw) return "-";
-    const iso = raw.includes("T") ? raw : raw.replace(" ", "T");
-    const date = new Date(iso);
-    if (Number.isNaN(date.getTime())) return raw;
-    return date.toLocaleString("id-ID", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  }
-
-  function patrolStatusLabel(status){
-    const normalized = (status || "").toString().trim().toLowerCase();
-    if (normalized === "ongoing") return "Sedang berjalan";
-    if (normalized === "completed") return "Selesai";
-    if (normalized === "invalid") return "Invalid";
-    return "Terhenti";
-  }
-
-  function patrolStatusClass(status){
-    const normalized = (status || "").toString().trim().toLowerCase();
-    if (normalized === "ongoing") return "is-ongoing";
-    if (normalized === "completed") return "is-completed";
-    return "is-stopped";
-  }
-
-  function patrolProgressPercent(done, total){
-    const doneValue = Number(done || 0);
-    const totalValue = Number(total || 0);
-    if (!totalValue || totalValue <= 0) return 0;
-    const percent = Math.round((doneValue / totalValue) * 100);
-    return Math.max(0, Math.min(100, percent));
-  }
-
-  function patrolUpdatePager(pager, page, totalPages){
-    if (!pager) return;
-    const prevBtn = pager.querySelector("[data-page='prev']");
-    const nextBtn = pager.querySelector("[data-page='next']");
-    const info = pager.querySelector("[data-page-info]");
-    if (!totalPages || totalPages <= 1) {
-      pager.style.display = "none";
-      return;
-    }
-    pager.style.display = "flex";
-    if (info) info.textContent = `Page ${page} of ${totalPages}`;
-    if (prevBtn) prevBtn.disabled = page <= 1;
-    if (nextBtn) nextBtn.disabled = page >= totalPages;
-  }
-
-  async function patrolApi(path, options = {}){
-    const method = (options.method || "GET").toUpperCase();
-    const headers = {
-      Accept: "application/json",
     };
-    const fetchOptions = {
-      method,
-      headers,
-    };
-    if (method !== "GET") {
-      headers["Content-Type"] = "application/json";
-      headers["X-CSRF-Token"] = csrfToken;
-      const payload = options.body && typeof options.body === "object"
-        ? { ...options.body, csrf_token: csrfToken }
-        : { csrf_token: csrfToken };
-      fetchOptions.body = JSON.stringify(payload);
-    }
-    const response = await fetch(path, fetchOptions);
-    const payload = await response.json().catch(() => null);
-    if (!response.ok || !payload?.ok) {
-      throw new Error(payload?.message || "Permintaan Guard Tour gagal diproses.");
-    }
-    return payload;
+    cameraInput.addEventListener("change", handleFile);
+    fileInput.addEventListener("change", handleFile);
   }
 
-  function patrolRenderHero(payload){
-    const setup = payload?.setup || {};
-    const route = setup.route || {};
-    const monitoring = payload?.monitoring || {};
-    const counts = monitoring.counts || {};
-    const checkpointCount = Number(setup.checkpoint_count || 0);
-    const checkpointLimit = Number(setup.checkpoint_limit || 30);
-    const checkpointEl = document.getElementById("patrolHeroCheckpointCount");
-    const routeNameEl = document.getElementById("patrolHeroRouteName");
-    const ongoingEl = document.getElementById("patrolHeroOngoing");
-    const completedEl = document.getElementById("patrolHeroCompleted");
-    const stoppedEl = document.getElementById("patrolHeroStopped");
-    const timeEl = document.getElementById("patrolLiveTimestamp");
-    if (checkpointEl) checkpointEl.textContent = `${checkpointCount}/${checkpointLimit}`;
-    if (routeNameEl) routeNameEl.textContent = route.name || "Guard Tour Route";
-    if (ongoingEl) ongoingEl.textContent = String(Number(counts.ongoing || 0));
-    if (completedEl) completedEl.textContent = String(Number(counts.completed || 0));
-    if (stoppedEl) stoppedEl.textContent = String(Number(counts.stopped || 0));
-    if (timeEl) {
-      const now = new Date();
-      timeEl.textContent = `Sinkron terakhir ${now.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
-    }
+  function initKpiMarquee() {
+    document.querySelectorAll(".client-kpi-marquee .client-kpi-track").forEach((track) => {
+      const source = track.querySelector(".client-kpi-grid");
+      if (!source || track.dataset.marqueeReady) return;
+      track.append(source.cloneNode(true));
+      track.dataset.marqueeReady = "1";
+      const pause = () => { track.style.animationPlayState = "paused"; };
+      const resume = () => { track.style.animationPlayState = "running"; };
+      track.addEventListener("pointerenter", pause);
+      track.addEventListener("pointerleave", resume);
+      track.addEventListener("touchstart", pause, { passive: true });
+      track.addEventListener("touchend", () => window.setTimeout(resume, 900), { passive: true });
+    });
   }
 
-  function patrolRenderSetup(payload){
-    const canManage = patrolCanManage();
-    const setup = payload?.setup || {};
-    const route = setup.route || {};
-    const scanMode = patrolNormalizeScanMode(route.scan_mode || patrolState.scanMode || "qr");
-    const activeMarkerLabel = scanMode === "nfc" ? "NFC Tag" : "Barcode";
-    const checkpoints = Array.isArray(setup.checkpoints) ? setup.checkpoints : [];
-    const count = Number(setup.checkpoint_count || checkpoints.length || 0);
-    const limit = Number(setup.checkpoint_limit || 30);
-    const limitReached = Boolean(setup.limit_reached);
-    const routeNameInput = document.getElementById("patrol-route-name");
-    const routeSelect = document.getElementById("patrol-route-select");
-    const checkpointRouteSelect = document.getElementById("patrol-checkpoint-route");
-    const intervalInput = document.getElementById("patrol-min-interval");
-    const strictInput = document.getElementById("patrol-route-strict");
-    const selfieInput = document.getElementById("patrol-route-selfie");
-    const gpsInput = document.getElementById("patrol-route-gps");
-    const gpsEnabled = Boolean(route.require_gps ?? false);
-    const badge = document.getElementById("patrolCheckpointBadge");
-    const heroCount = document.getElementById("patrolHeroCheckpointCount");
-    const submitBtn = document.getElementById("patrolCheckpointSubmitBtn");
-    const limitMessage = document.getElementById("patrolLimitMessage");
-    const list = document.getElementById("patrolCheckpointList");
-    const empty = document.getElementById("patrolCheckpointEmpty");
-    const pager = document.getElementById("patrolCheckpointPagination");
-    const routes = Array.isArray(setup.routes) ? setup.routes : [];
-    if (routeSelect) {
-      const currentRouteId = route.id ? String(route.id) : "";
-      routeSelect.innerHTML = '<option value="">Route baru</option>' + routes.map((item) => (
-        `<option value="${Number(item.id || 0)}">${escapeHtml(item.name || "Guard Tour Route")} / ${escapeHtml(String(item.scan_mode || "qr").toUpperCase())}</option>`
-      )).join("");
-      routeSelect.value = currentRouteId;
-    }
-    if (checkpointRouteSelect) {
-      const currentRouteId = route.id ? String(route.id) : "";
-      checkpointRouteSelect.innerHTML = routes.length
-        ? routes.map((item) => (
-          `<option value="${Number(item.id || 0)}">${escapeHtml(item.name || "Guard Tour Route")}</option>`
-        )).join("")
-        : '<option value="">Pilih route aktif</option>';
-      checkpointRouteSelect.value = currentRouteId || String(routes[0]?.id || "");
-    }
-
-    if (routeNameInput) routeNameInput.value = route.name || "Guard Tour Route";
-    if (intervalInput) intervalInput.value = String(route.min_scan_interval_seconds ?? 45);
-    if (strictInput) strictInput.checked = Boolean(route.strict_mode);
-    if (selfieInput) selfieInput.checked = Boolean(route.require_selfie);
-    if (gpsInput) gpsInput.checked = gpsEnabled;
-    patrolSyncScanModeFields(scanMode);
-    if (badge) badge.textContent = `${count}/${limit}`;
-    if (heroCount) heroCount.textContent = `${count}/${limit}`;
-    patrolState.gpsRequired = gpsEnabled;
-    patrolSyncGpsFields(gpsEnabled);
-
-    if (submitBtn) {
-      submitBtn.disabled = !canManage || limitReached;
-      submitBtn.textContent = limitReached ? "Upgrade ke Pro+" : "Tambah Checkpoint";
-    }
-
-    if (limitMessage) {
-      const customMessage = setup.upgrade_message || "";
-      if (customMessage || limitReached) {
-        const upgradeMessage = customMessage || "Checkpoint maksimal 30 titik. Upgrade ke Pro+ untuk menambah kapasitas.";
-        limitMessage.textContent = `${upgradeMessage} (MOCK CTA: alur upgrade belum tersedia di aplikasi).`;
-        limitMessage.classList.add("is-warning");
-      } else {
-        limitMessage.textContent = "";
-        limitMessage.classList.remove("is-warning");
-      }
-    }
-
-    if (!list || !empty) return;
-    if (!checkpoints.length) {
-      list.innerHTML = "";
-      empty.classList.remove("is-hidden");
-      patrolState.checkpointPage = 1;
-      patrolUpdatePager(pager, 1, 0);
-      return;
-    }
-
-    const checkpointTotalPages = Math.max(1, Math.ceil(checkpoints.length / PATROL_LIST_PAGE_SIZE));
-    if (patrolState.checkpointPage > checkpointTotalPages) {
-      patrolState.checkpointPage = checkpointTotalPages;
-    }
-    if (patrolState.checkpointPage < 1) {
-      patrolState.checkpointPage = 1;
-    }
-    const checkpointStart = (patrolState.checkpointPage - 1) * PATROL_LIST_PAGE_SIZE;
-    const checkpointRows = checkpoints.slice(checkpointStart, checkpointStart + PATROL_LIST_PAGE_SIZE);
-
-    empty.classList.add("is-hidden");
-    list.innerHTML = checkpointRows.map((checkpoint) => {
-      const checkpointId = Number(checkpoint.id || 0);
-      const name = escapeHtml(checkpoint.nama || "-");
-      const sequence = Number(checkpoint.urutan || 0);
-      const qrCode = escapeHtml(checkpoint.qr_code || checkpoint.barcode_code || "");
-      const nfcTag = escapeHtml(checkpoint.nfc_tag || "");
-      const activeMarkerCode = scanMode === "nfc" ? nfcTag : qrCode;
-      const latitudeValue = escapeHtml(
-        checkpoint.latitude === null || checkpoint.latitude === undefined
-          ? ""
-          : String(checkpoint.latitude)
-      );
-      const longitudeValue = escapeHtml(
-        checkpoint.longitude === null || checkpoint.longitude === undefined
-          ? ""
-          : String(checkpoint.longitude)
-      );
-      const radiusValue = escapeHtml(
-        checkpoint.radius_meters === null || checkpoint.radius_meters === undefined
-          ? ""
-          : String(checkpoint.radius_meters)
-      );
-      const gpsEditFields = gpsEnabled ? `
-              <div class="form-row">
-                <label class="label">Latitude</label>
-                <input class="input" name="latitude" type="text" value="${latitudeValue}" placeholder="-6.200000" required />
-              </div>
-              <div class="form-row">
-                <label class="label">Longitude</label>
-                <input class="input" name="longitude" type="text" value="${longitudeValue}" placeholder="106.816666" required />
-              </div>
-              <div class="form-row">
-                <label class="label">Radius (meter)</label>
-                <input class="input" name="radius_meters" type="number" min="1" value="${radiusValue}" placeholder="35" />
-              </div>
-      ` : "";
-      return `
-        <article class="patrol-cp-item" data-checkpoint-id="${checkpointId}" draggable="${canManage ? "true" : "false"}">
-          <div class="patrol-cp-top">
-            <div class="patrol-cp-seq">#${sequence}</div>
-            <div class="patrol-cp-main">
-              <div class="patrol-cp-name">${name}</div>
-              <div class="patrol-cp-meta">${activeMarkerLabel}: ${activeMarkerCode || "-"}</div>
-            </div>
-            ${canManage ? `
-            <div class="patrol-cp-actions">
-              <button class="btn ghost patrol-cp-btn" type="button" data-action="edit-toggle" data-id="${checkpointId}">Edit</button>
-              <button class="btn danger patrol-cp-btn" type="button" data-action="delete" data-id="${checkpointId}">Hapus</button>
-            </div>
-            ` : ""}
-          </div>
-          ${canManage ? `
-          <form class="patrol-cp-edit-form is-hidden" data-edit-form="1" data-id="${checkpointId}">
-            <div class="form-grid">
-              <div class="form-row full">
-                <label class="label">Nama Checkpoint</label>
-                <input class="input" name="name" type="text" value="${name}" required />
-              </div>
-              <div class="form-row">
-                <label class="label">${activeMarkerLabel} (otomatis)</label>
-                <input class="input patrol-marker-readonly" type="text" value="${activeMarkerCode}" readonly />
-              </div>
-              ${gpsEditFields}
-            </div>
-            <div class="patrol-cp-edit-actions">
-              <button class="btn primary" type="submit">Simpan</button>
-              <button class="btn ghost" type="button" data-action="edit-cancel" data-id="${checkpointId}">Batal</button>
-            </div>
-          </form>
-          ` : ""}
-        </article>
-      `;
-    }).join("");
-
-    patrolSyncScanModeFields(scanMode);
-    patrolSyncGpsFields(gpsEnabled);
-    patrolUpdatePager(pager, patrolState.checkpointPage, checkpointTotalPages);
-    patrolBindCheckpointDrag(canManage && checkpointTotalPages === 1);
-  }
-
-  function patrolRenderMonitoring(payload){
-    const monitoring = payload?.monitoring || {};
-    const rows = Array.isArray(monitoring.rows) ? monitoring.rows : [];
-    const list = document.getElementById("patrolMonitoringList");
-    const empty = document.getElementById("patrolMonitoringEmpty");
-    if (!list || !empty) return;
-    if (!rows.length) {
-      list.innerHTML = "";
-      empty.classList.remove("is-hidden");
-      return;
-    }
-    empty.classList.add("is-hidden");
-    list.innerHTML = rows.map((row) => {
-      const done = Number(row.progress_done || 0);
-      const total = Number(row.progress_total || 0);
-      const percent = patrolProgressPercent(done, total);
-      const employee = escapeHtml(row.employee_name || row.employee_email || "-");
-      const email = escapeHtml(row.employee_email || "-");
-      const status = (row.status || "").toString();
-      return `
-        <article class="patrol-monitor-item">
-          <div class="patrol-monitor-top">
-            <div class="patrol-monitor-name">${employee}</div>
-            <span class="patrol-state-badge ${patrolStatusClass(status)}">${patrolStatusLabel(status)}</span>
-          </div>
-          <div class="patrol-monitor-email">${email}</div>
-          <div class="patrol-progress-track">
-            <span style="width:${percent}%"></span>
-          </div>
-          <div class="patrol-monitor-meta">
-            <span>Progress ${done}/${total}</span>
-            <span>Mulai ${patrolFormatDateTime(row.started_at)}</span>
-          </div>
-        </article>
-      `;
-    }).join("");
-  }
-
-  function patrolRenderRecap(payload){
-    const rekap = payload?.rekap || {};
-    const rows = Array.isArray(rekap.rows) ? rekap.rows : [];
-    const total = Number(rekap.total || rows.length || 0);
-    const totalEl = document.getElementById("patrolRecapTotal");
-    const list = document.getElementById("patrolRecapList");
-    const empty = document.getElementById("patrolRecapEmpty");
-    const pager = document.getElementById("patrolRecapPagination");
-    if (totalEl) totalEl.textContent = `${total} sesi`;
-    if (!list || !empty) return;
-    if (!rows.length) {
-      list.innerHTML = "";
-      empty.classList.remove("is-hidden");
-      patrolState.recapPage = 1;
-      patrolUpdatePager(pager, 1, 0);
-      return;
-    }
-    const recapTotalPages = Math.max(1, Math.ceil(rows.length / PATROL_LIST_PAGE_SIZE));
-    if (patrolState.recapPage > recapTotalPages) {
-      patrolState.recapPage = recapTotalPages;
-    }
-    if (patrolState.recapPage < 1) {
-      patrolState.recapPage = 1;
-    }
-    const recapStart = (patrolState.recapPage - 1) * PATROL_LIST_PAGE_SIZE;
-    const recapRows = rows.slice(recapStart, recapStart + PATROL_LIST_PAGE_SIZE);
-    empty.classList.add("is-hidden");
-    list.innerHTML = recapRows.map((row) => {
-      const employee = escapeHtml(row.employee_name || row.employee_email || "-");
-      const progressLabel = `${Number(row.checkpoint_tercapai || 0)} tercapai`;
-      const missedLabel = `${Number(row.checkpoint_terlewat || 0)} terlewat`;
-      const status = (row.status || "").toString();
-      return `
-        <article class="patrol-recap-item">
-          <div class="patrol-recap-top">
-            <div class="patrol-recap-name">${employee}</div>
-            <span class="patrol-state-badge ${patrolStatusClass(status)}">${patrolStatusLabel(status)}</span>
-          </div>
-          <div class="patrol-recap-meta">${patrolFormatDate(row.tanggal_patroli)}</div>
-          <div class="patrol-recap-stats">
-            <span>${progressLabel}</span>
-            <span>${missedLabel}</span>
-          </div>
-          <div class="patrol-recap-time">
-            <span>Mulai: ${patrolFormatDateTime(row.waktu_mulai)}</span>
-            <span>Selesai: ${patrolFormatDateTime(row.waktu_selesai)}</span>
-          </div>
-        </article>
-      `;
-    }).join("");
-    patrolUpdatePager(pager, patrolState.recapPage, recapTotalPages);
-  }
-
-  function patrolRenderStructure(payload){
-    const dataStructure = payload?.data_structure || {};
-    const preview = document.getElementById("patrolStructurePreview");
-    if (!preview) return;
-    const checkpoints = Array.isArray(dataStructure.checkpoints) ? dataStructure.checkpoints.slice(0, 30) : [];
-    const sessions = Array.isArray(dataStructure.patrol_sessions) ? dataStructure.patrol_sessions.slice(0, 80) : [];
-    const logs = Array.isArray(dataStructure.patrol_logs) ? dataStructure.patrol_logs.slice(-120) : [];
-    preview.textContent = JSON.stringify(
-      {
-        checkpoints,
-        patrol_sessions: sessions,
-        patrol_logs: logs,
-      },
-      null,
-      2
-    );
-  }
-
-  function patrolApplyPayload(payload){
-    patrolClearEditIdleTimer();
-    patrolState.payload = payload || {};
-    patrolState.lastSyncAt = Date.now();
-    patrolRenderHero(patrolState.payload);
-    patrolRenderSetup(patrolState.payload);
-    patrolRenderMonitoring(patrolState.payload);
-    patrolRenderRecap(patrolState.payload);
-    patrolRenderStructure(patrolState.payload);
-  }
-
-  function patrolOpsCategoryLabel(value){
-    const normalized = String(value || "").toLowerCase();
-    if (normalized === "gate") return "Gate Log";
-    if (normalized === "incident") return "Insiden";
-    if (normalized === "handover") return "Handover";
-    return "Catatan";
-  }
-
-  function patrolOpsStatusLabel(value){
-    const normalized = String(value || "").toLowerCase();
-    if (normalized === "acknowledged") return "Acknowledged";
-    if (normalized === "reviewed") return "Reviewed";
-    if (normalized === "resolved") return "Resolved";
-    return "Open";
-  }
-
-  function patrolOpsSlaLabel(value){
-    return {
-      waiting_ack: "SLA: Menunggu ack",
-      ack_late: "SLA: Ack terlambat",
-      waiting_resolution: "SLA: Ack on time",
-      resolved_on_time: "SLA: Resolved on time",
-      resolved_late: "SLA: Resolved late",
-    }[String(value || "")] || "";
-  }
-
-  function patrolOpsBuildParams(format){
-    const params = new URLSearchParams();
-    const startInput = document.getElementById("clientPatrolOpsStart");
-    const endInput = document.getElementById("clientPatrolOpsEnd");
-    const categoryInput = document.getElementById("clientPatrolOpsCategory");
-    const scopeInput = document.getElementById("clientPatrolOpsScope");
-    if (startInput?.value) params.set("date_start", startInput.value);
-    if (endInput?.value) params.set("date_end", endInput.value);
-    if (categoryInput?.value) params.set("category", categoryInput.value);
-    if (scopeInput?.value) params.set("scope", scopeInput.value);
-    if (format) params.set("format", format);
-    return params;
-  }
-
-  function patrolOpsSetFeedback(message, tone = "muted"){
-    const feedback = document.getElementById("clientPatrolOpsFeedback");
-    if (!feedback) return;
-    feedback.textContent = message || "";
-    feedback.classList.remove("is-error", "is-success", "is-muted");
-    feedback.classList.add(`is-${tone}`);
-  }
-
-  function patrolOpsRenderReports(summary){
-    const categoryReport = document.getElementById("clientPatrolOpsCategoryReport");
-    const performanceReport = document.getElementById("clientPatrolOpsPerformanceReport");
-    const dailyReport = document.getElementById("clientPatrolOpsDailyReport");
-    const categories = summary?.category_counts || {};
-    if (categoryReport) {
-      categoryReport.innerHTML = ["activity", "gate", "incident", "handover"].map((key) => `
-        <div class="patrol-ops-mini-item">
-          <div class="patrol-ops-mini-top">
-            <strong>${escapeHtml(patrolOpsCategoryLabel(key))}</strong>
-            <span class="panel-badge">${Number(categories[key] || 0)}</span>
-          </div>
-        </div>
-      `).join("");
-    }
-    if (performanceReport) {
-      const performance = Array.isArray(summary?.performance) ? summary.performance : [];
-      performanceReport.innerHTML = performance.length ? performance.map((row) => {
-        const score = Number(row.score || 0);
-        return `
-          <div class="patrol-ops-mini-item">
-            <div class="patrol-ops-mini-top">
-              <strong>${escapeHtml(row.employee_name || row.employee_email || "-")}</strong>
-              <span class="panel-badge">${score}</span>
-            </div>
-            <div class="patrol-ops-meta">Total ${Number(row.total || 0)} - Incident ${Number(row.incident || 0)} - Open ${Number(row.open || 0)}</div>
-            <div class="patrol-ops-score-track"><span style="width:${Math.max(0, Math.min(100, score))}%"></span></div>
-          </div>
-        `;
-      }).join("") : '<div class="empty-state patrol-empty-state">Belum ada data performance.</div>';
-    }
-    if (dailyReport) {
-      const daily = Array.isArray(summary?.daily) ? summary.daily : [];
-      dailyReport.innerHTML = daily.length ? daily.map((row) => `
-        <div class="patrol-ops-mini-item">
-          <div class="patrol-ops-mini-top">
-            <strong>${escapeHtml(row.date || "-")}</strong>
-            <span class="panel-badge">${Number(row.total || 0)}</span>
-          </div>
-          <div class="patrol-ops-meta">Critical ${Number(row.critical || 0)} - Open ${Number(row.open || 0)} - Resolved ${Number(row.resolved || 0)}</div>
-        </div>
-      `).join("") : '<div class="empty-state patrol-empty-state">Belum ada tren harian.</div>';
-    }
-  }
-
-  function patrolOpsRender(payload){
-    const rows = Array.isArray(payload?.data) ? payload.data : [];
-    const summary = payload?.summary || {};
-    const countEl = document.getElementById("clientPatrolOpsCount");
-    const list = document.getElementById("clientPatrolOpsList");
-    const empty = document.getElementById("clientPatrolOpsEmpty");
-    const totalEl = document.getElementById("clientPatrolOpsTotal");
-    const criticalEl = document.getElementById("clientPatrolOpsCritical");
-    const openEl = document.getElementById("clientPatrolOpsOpen");
-    const resolvedEl = document.getElementById("clientPatrolOpsResolved");
-    const criticalOpenEl = document.getElementById("clientPatrolOpsCriticalOpen");
-    const avgResponseEl = document.getElementById("clientPatrolOpsAvgResponse");
-    const lateSlaEl = document.getElementById("clientPatrolOpsLateSla");
-    const meta = payload?.meta || {};
-    if (countEl) {
-      const total = Number(meta.total || summary.total || rows.length || 0);
-      const displayed = Number(meta.displayed || rows.length || 0);
-      countEl.textContent = `Menampilkan ${displayed} dari ${total} data`;
-    }
-    if (totalEl) totalEl.textContent = String(Number(summary.total || 0));
-    if (criticalEl) criticalEl.textContent = String(Number(summary.critical || 0));
-    if (openEl) openEl.textContent = String(Number(summary.open || 0));
-    if (resolvedEl) resolvedEl.textContent = String(Number(summary.resolved || 0));
-    if (criticalOpenEl) criticalOpenEl.textContent = String(Number(summary.critical_open || 0));
-    if (avgResponseEl) avgResponseEl.textContent = `${Number(summary.average_response_minutes || 0).toFixed(1)}m`;
-    if (lateSlaEl) lateSlaEl.textContent = String(Number(summary.late_sla_count || 0));
-    patrolOpsRenderReports(summary);
-    if (!list || !empty) return;
-    if (!rows.length) {
-      list.innerHTML = "";
-      empty.classList.remove("is-hidden");
-      return;
-    }
-    empty.classList.add("is-hidden");
-    list.innerHTML = rows.map((row) => {
-      const photoPath = row.photo_path ? `/static/${String(row.photo_path).replace(/^\/+/, "")}` : "";
-      const hasLocation = row.lat !== null && row.lat !== undefined && row.lng !== null && row.lng !== undefined;
-      const mapUrl = hasLocation ? `https://www.google.com/maps?q=${encodeURIComponent(row.lat)},${encodeURIComponent(row.lng)}` : "";
-      const note = row.note || row.event_type || (Array.isArray(row.checklist) ? row.checklist.join(", ") : "") || "-";
-      const plate = row.vehicle_plate ? ` - ${row.vehicle_plate}` : "";
-      const severity = row.category === "incident" ? ` - ${String(row.severity || "warning").toUpperCase()}` : "";
-      const emergency = row.is_emergency ? " - EMERGENCY" : "";
-      const sla = patrolOpsSlaLabel(row.sla_status);
-      const response = row.response_minutes !== null && row.response_minutes !== undefined ? `Response ${Number(row.response_minutes).toFixed(2)} menit` : "";
-      const resolution = row.resolution_minutes !== null && row.resolution_minutes !== undefined ? `Resolve ${Number(row.resolution_minutes).toFixed(2)} menit` : "";
-      const evidence = [
-        photoPath ? `<a class="btn secondary" href="${escapeHtml(photoPath)}" target="_blank" rel="noopener">Foto</a>` : "",
-        mapUrl ? `<a class="btn secondary" href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener">Map</a>` : "",
-        sla ? `<span class="panel-badge muted">${escapeHtml(sla)}</span>` : "",
-        response ? `<span class="panel-badge muted">${escapeHtml(response)}</span>` : "",
-        resolution ? `<span class="panel-badge muted">${escapeHtml(resolution)}</span>` : "",
-      ].filter(Boolean).join("");
-      const id = Number(row.id || 0);
-      return `
-        <article class="patrol-ops-item">
-          <div class="patrol-ops-top">
-            <div>
-              <div class="patrol-ops-title">${escapeHtml(patrolOpsCategoryLabel(row.category))}${escapeHtml(emergency)}${escapeHtml(plate)}${escapeHtml(severity)}</div>
-              <div class="patrol-ops-meta">${escapeHtml(row.employee_name || row.employee_email || "-")} - ${patrolFormatDateTime(row.created_at)}</div>
-              ${row.acknowledged_at ? `<div class="patrol-ops-meta">Ack ${patrolFormatDateTime(row.acknowledged_at)}${row.resolved_at ? ` - Resolved ${patrolFormatDateTime(row.resolved_at)}` : ""}</div>` : ""}
-            </div>
-            <span class="patrol-ops-status is-${escapeHtml(row.status || "open")}">${escapeHtml(patrolOpsStatusLabel(row.status || "open"))}</span>
-          </div>
-          <div class="patrol-ops-body">${escapeHtml(note)}</div>
-          ${evidence ? `<div class="patrol-ops-evidence">${evidence}</div>` : ""}
-          <div class="patrol-ops-actions">
-            <span class="panel-badge muted">Status: View Only (Official Report)</span>
-            ${row.supervisor_note ? `<span class="patrol-ops-meta">${escapeHtml(row.supervisor_note)}</span>` : ""}
-          </div>
-        </article>
-      `;
-    }).join("");
-  }
-
-  async function patrolOpsLoad({ silent = false } = {}){
-    if (!document.getElementById("patrol-ops-report")) return;
-    if (!silent) patrolOpsSetFeedback("Memuat Patroli Ops...", "muted");
-    try {
-      const params = patrolOpsBuildParams("");
-      const suffix = params.toString() ? `?${params.toString()}` : "";
-      const response = await patrolApi(`/api/client/patrol_ops/events${suffix}`);
-      patrolOpsRender(response || {});
-      const meta = response.meta || {};
-      if (!silent) patrolOpsSetFeedback(`Menampilkan ${Number(meta.displayed || (response.data || []).length)} dari ${Number(meta.total || response.summary?.total || 0)} data.`, "success");
-    } catch (error) {
-      patrolOpsSetFeedback(error.message || "Gagal memuat Patroli Ops.", "error");
-      patrolOpsRender({ data: [], summary: {} });
-    }
-  }
-
-  function patrolOpsExportCsv(){
-    const params = patrolOpsBuildParams("csv");
-    const suffix = params.toString() ? `?${params.toString()}` : "";
-    window.location.href = `/api/client/patrol_ops/events${suffix}`;
-  }
-
-  function patrolToggleCheckpointEditor(checkpointId, shouldOpen){
-    const list = document.getElementById("patrolCheckpointList");
+  function initActivityPagination() {
+    const list = document.getElementById("clientActivityList") || document.querySelector(".content-grid--overview-lower .compact-list");
     if (!list) return;
-    list.querySelectorAll(".patrol-cp-edit-form").forEach((form) => {
-      const currentId = Number(form.dataset.id || 0);
-      const mustOpen = shouldOpen && currentId === checkpointId;
-      form.classList.toggle("is-hidden", !mustOpen);
+    const rows = Array.from(list.querySelectorAll(".compact-list-row"));
+    if (rows.length <= 4) return;
+    let pagination = document.getElementById("clientActivityPagination");
+    if (!pagination) {
+      pagination = document.createElement("div");
+      pagination.id = "clientActivityPagination";
+      pagination.className = "activity-pagination";
+      pagination.setAttribute("aria-label", "Halaman activity");
+      pagination.innerHTML = '<button class="icon-button" type="button" data-activity-page="prev" aria-label="Activity sebelumnya">‹</button><span id="clientActivityPageLabel"></span><button class="icon-button" type="button" data-activity-page="next" aria-label="Activity berikutnya">›</button>';
+      list.after(pagination);
+    }
+    let page = 0;
+    const pageCount = Math.ceil(rows.length / 4);
+    const label = document.getElementById("clientActivityPageLabel");
+    const render = () => {
+      rows.forEach((row, index) => { row.hidden = Math.floor(index / 4) !== page; });
+      if (label) label.textContent = `${page + 1} / ${pageCount}`;
+      document.querySelector('[data-activity-page="prev"]')?.toggleAttribute("disabled", page === 0);
+      document.querySelector('[data-activity-page="next"]')?.toggleAttribute("disabled", page >= pageCount - 1);
+    };
+    document.querySelector('[data-activity-page="prev"]')?.addEventListener("click", () => { page = Math.max(0, page - 1); render(); });
+    document.querySelector('[data-activity-page="next"]')?.addEventListener("click", () => { page = Math.min(pageCount - 1, page + 1); render(); });
+    render();
+  }
+
+  function renderOvertimeRows() {
+    const target = document.getElementById("clientOvertimeRows");
+    if (!target) return;
+    const filter = String(document.getElementById("overtimeStatusFilter")?.value || "").toLowerCase();
+    const rows = filter ? overtimeRows.filter((row) => String(row.status || "").toLowerCase() === filter) : overtimeRows;
+    if (!rows.length) {
+      target.innerHTML = '<tr class="empty-row"><td colspan="6">Tidak ada request lembur pada filter ini.</td></tr>';
+      return;
+    }
+    target.innerHTML = rows.map((row) => {
+      const actions = row.allowed_actions || {};
+      const decisionButtons = [
+        actions.approve ? `<button class="button button-primary button-status" type="button" data-overtime-decision="approve" data-overtime-id="${Number(row.id)}">Approve</button>` : "",
+        actions.reject ? `<button class="button button-ghost button-status" type="button" data-overtime-decision="reject" data-overtime-id="${Number(row.id)}">Reject</button>` : ""
+      ].join("");
+      const actionMessage = actions.approval_routing_active
+        ? "Diproses melalui Approval Routing"
+        : ({ submitted: "Menunggu approver", draft: "Draft · belum diajukan", approved: "Sudah disetujui", rejected: "Ditolak", cancelled: "Dibatalkan" })[String(row.status || "").toLowerCase()] || "Tidak ada aksi";
+      const actionButtons = decisionButtons || `<span class="muted">${escapeHtml(actionMessage)}</span>`;
+      return `<tr data-overtime-row="${Number(row.id)}"><td><strong>${escapeHtml(row.employee_name || row.employee_email || "Employee")}</strong><small>${escapeHtml(row.employee_nip || "-")}</small></td><td>${escapeHtml(row.work_date || "-")}</td><td>${escapeHtml(overtimeTypeLabel(row))}</td><td>${escapeHtml(overtimeDurationLabel(row))}</td><td><span class="status-badge ${statusClass(row.status)}">${escapeHtml(overtimeStatus(row.status))}</span></td><td class="table-actions">${actionButtons}</td></tr>`;
+    }).join("");
+    target.querySelectorAll("[data-overtime-row]").forEach((rowElement) => rowElement.addEventListener("click", (event) => {
+      if (event.target.closest("button")) return;
+      const item = overtimeRows.find((row) => Number(row.id) === Number(rowElement.dataset.overtimeRow));
+      if (item) renderOvertimeDetail(item);
+    }));
+    target.querySelectorAll("[data-overtime-decision]").forEach((button) => button.addEventListener("click", () => {
+      const item = overtimeRows.find((row) => Number(row.id) === Number(button.dataset.overtimeId));
+      if (item) openOvertimeDecision(item, button.dataset.overtimeDecision);
+    }));
+  }
+
+  function renderOvertimeHistory() {
+    const target = document.getElementById("overtimeHistoryList");
+    if (!target) return;
+    if (!overtimeHistoryRows.length) {
+      target.innerHTML = '<div class="empty-state">Belum ada pengajuan lembur yang disetujui pada project ini.</div>';
+      return;
+    }
+    target.innerHTML = overtimeHistoryRows.map((row) => {
+      const periodState = overtimePeriodState(row);
+      return `<button class="overtime-history-item" type="button" data-overtime-history-id="${Number(row.id)}"><span class="overtime-history-item__main"><strong>${escapeHtml(row.employee_name || row.employee_email || "Employee")}</strong><small>${escapeHtml(row.work_date || "-")} · ${escapeHtml(overtimeTypeLabel(row))}</small></span><span class="overtime-history-item__meta"><strong>${escapeHtml(overtimeDurationLabel(row, true))}</strong><span class="status-badge is-success">Approved</span><span class="status-badge ${periodState.className}">${periodState.label}</span></span></button>`;
+    }).join("");
+    target.querySelectorAll("[data-overtime-history-id]").forEach((button) => button.addEventListener("click", () => {
+      const item = overtimeHistoryRows.find((row) => Number(row.id) === Number(button.dataset.overtimeHistoryId));
+      if (item) renderOvertimeDetail(item);
+    }));
+  }
+
+  function overtimeAuthorizationStatus(row) {
+    const status = String(row?.status || "").toLowerCase();
+    const live = String(row?.live_status || row?.lifecycle_stage || "").toLowerCase();
+    if (status === "submitted") return "Menunggu PIC Client";
+    if (live === "in_progress") return "Overtime berjalan";
+    if (live === "over_cap") return "Plafon terlampaui · check-out";
+    if (live === "claim_created") return "Klaim terkirim ke Admin";
+    if (live === "checkout_recorded") return "Check-out tercatat";
+    if (live === "no_overtime") return "Tidak ada kelebihan jam";
+    if (status === "approved") return "Approved · aktif";
+    return status || "-";
+  }
+
+  function renderOvertimeAuthorizations() {
+    const target = document.getElementById("clientOvertimeAuthorizationRows");
+    if (!target) return;
+    const visible = overtimeAuthorizationRows.filter((row) => ["submitted", "approved"].includes(String(row.status || "").toLowerCase()));
+    if (!visible.length) {
+      target.innerHTML = '<tr class="empty-row"><td colspan="5">Tidak ada otorisasi lembur aktif pada Site ini.</td></tr>';
+      return;
+    }
+    target.innerHTML = visible.map((row) => {
+      const actions = row.allowed_actions || {};
+      const actionButtons = [
+        actions.approve ? `<button class="button button-primary button-status" type="button" data-overtime-authorization-decision="approve" data-overtime-authorization-id="${Number(row.id)}">Approve</button>` : "",
+        actions.reject ? `<button class="button button-ghost button-status" type="button" data-overtime-authorization-decision="reject" data-overtime-authorization-id="${Number(row.id)}">Reject</button>` : "",
+      ].join("");
+      const requestCap = Number(row.requested_minutes || 0);
+      const approvedCap = Number(row.approved_minutes || 0);
+      const actual = row.checkout_at ? Number(row.actual_minutes || 0) : Number(row.live_overtime_minutes || 0);
+      const capLabel = row.status === "approved" ? `${overtimeMinutesLabel(approvedCap)} disetujui` : `${overtimeMinutesLabel(requestCap)} diminta`;
+      const overtimeLive = row.status === "approved" ? overtimeMinutesLabel(actual) : "Menunggu approval";
+      const overCap = Number(row.live_over_cap_minutes || row.over_cap_minutes || 0);
+      const capWarning = overCap > 0 ? `<small class="overtime-cap-warning">Melebihi plafon ${escapeHtml(overtimeMinutesLabel(overCap))}; bagian ini tidak dihitung sebagai overtime disetujui.</small>` : "";
+      const statusLabel = overtimeAuthorizationStatus(row);
+      const badgeClass = row.status === "submitted" ? "is-warning" : row.live_status === "over_cap" ? "is-danger" : "is-success";
+      const routeNote = actions.approval_routing_active ? "Diproses melalui Approval Routing" : "";
+      const buttons = actionButtons || `<span class="muted">${escapeHtml(routeNote || statusLabel)}</span>`;
+      return `<tr><td><strong>${escapeHtml(row.employee_name || row.employee_email || "Employee")}</strong><small>${escapeHtml(row.employee_nip || "-")}</small></td><td>${escapeHtml(row.work_date || "-")}<small>${escapeHtml(row.scheduled_start || "--:--")}–${escapeHtml(row.scheduled_end || "--:--")}</small></td><td>${escapeHtml(capLabel)}</td><td><strong>${escapeHtml(overtimeLive)}</strong>${capWarning}</td><td><span class="status-badge ${badgeClass}">${escapeHtml(statusLabel)}</span><div class="table-actions">${buttons}</div></td></tr>`;
+    }).join("");
+    target.querySelectorAll("[data-overtime-authorization-decision]").forEach((button) => button.addEventListener("click", () => {
+      const item = overtimeAuthorizationRows.find((row) => Number(row.id) === Number(button.dataset.overtimeAuthorizationId));
+      if (item) openOvertimeDecision(item, button.dataset.overtimeAuthorizationDecision, "authorization");
+    }));
+  }
+
+  function renderOvertimeDetail(row) {
+    const target = document.getElementById("clientOvertimeDetail");
+    if (!target) return;
+    overtimeSelectedId = Number(row.id);
+    const history = Array.isArray(row.history) ? row.history : [];
+    const historyText = history.length ? history.map((item) => `<div><span>${escapeHtml(overtimeActionLabel(item.action || item.status))}</span><strong>${escapeHtml(item.created_at || "-")}</strong></div>`).join("") : '<div><span>Histori</span><strong>Belum ada catatan</strong></div>';
+    const calculation = row.calculation || {};
+    const approvedCalculation = String(row.status || "").toLowerCase() === "approved" && calculation.eligible_minutes != null
+      ? `<div><span>Durasi hasil kalkulasi</span><strong>${escapeHtml(overtimeMinutesLabel(calculation.eligible_minutes))}</strong></div>`
+      : "";
+    const actions = row.allowed_actions || {};
+    const routingMessage = actions.approval_routing_active
+      ? '<p class="approval-routing-note">Keputusan dilakukan melalui Approval Routing yang aktif.</p>'
+      : "";
+    const periodState = overtimePeriodState(row);
+    const periodDetail = String(row.status || "").toLowerCase() === "approved"
+      ? `<div><span>Periode Overtime</span><strong>${periodState.label}</strong></div>`
+      : "";
+    target.innerHTML = `<span class="eyebrow">Request #${Number(row.id)}</span><h3>${escapeHtml(row.employee_name || row.employee_email || "Employee")}</h3><p>${escapeHtml(row.reason || "Tidak ada alasan yang dicatat.")}</p><div class="detail-list"><div><span>Tanggal kerja</span><strong>${escapeHtml(row.work_date || "-")}</strong></div><div><span>Jenis</span><strong>${escapeHtml(overtimeTypeLabel(row))}</strong></div><div><span>Durasi / personel</span><strong>${escapeHtml(overtimeDurationLabel(row))}</strong></div><div><span>Status</span><strong>${escapeHtml(overtimeStatus(row.status))}</strong></div><div><span>Timesheet</span><strong>#${escapeHtml(row.timesheet_id || "-")}</strong></div>${approvedCalculation}${periodDetail}${historyText}</div>${routingMessage}<div class="approval-actions" data-detail-actions></div>`;
+    const actionTarget = target.querySelector("[data-detail-actions]");
+    if (actions.approve) actionTarget.insertAdjacentHTML("beforeend", `<button class="button button-primary button-status" type="button" data-overtime-decision="approve" data-overtime-id="${Number(row.id)}">Approve</button>`);
+    if (actions.reject) actionTarget.insertAdjacentHTML("beforeend", `<button class="button button-ghost button-status" type="button" data-overtime-decision="reject" data-overtime-id="${Number(row.id)}">Reject</button>`);
+    actionTarget.querySelectorAll("[data-overtime-decision]").forEach((button) => button.addEventListener("click", () => openOvertimeDecision(row, button.dataset.overtimeDecision)));
+  }
+
+  async function loadOvertime(force = false) {
+    if (overtimeLoaded && overtimeHistoryLoaded && overtimeAuthorizationsLoaded && !force) return;
+    const rowsTarget = document.getElementById("clientOvertimeRows");
+    if (!rowsTarget) return;
+    const historyTarget = document.getElementById("overtimeHistoryList");
+    const authorizationTarget = document.getElementById("clientOvertimeAuthorizationRows");
+    const loadInbox = force || !overtimeLoaded;
+    const loadHistory = force || !overtimeHistoryLoaded;
+    const loadAuthorizations = force || !overtimeAuthorizationsLoaded;
+    if (loadInbox) rowsTarget.innerHTML = '<tr class="empty-row"><td colspan="6">Memuat request lembur...</td></tr>';
+    if (loadHistory && historyTarget) historyTarget.innerHTML = '<div class="empty-state">Memuat riwayat lembur...</div>';
+    if (loadAuthorizations && authorizationTarget) authorizationTarget.innerHTML = '<tr class="empty-row"><td colspan="5">Memuat otorisasi lembur...</td></tr>';
+    const results = await Promise.allSettled([
+      loadInbox ? requestJson("/api/overtime/requests?limit=200") : Promise.resolve(null),
+      loadHistory ? requestJson("/api/overtime/requests?status=approved&limit=8") : Promise.resolve(null),
+      loadAuthorizations ? requestJson("/api/overtime/authorizations?limit=100") : Promise.resolve(null)
+    ]);
+    const [inboxResult, historyResult, authorizationResult] = results;
+    if (loadInbox && inboxResult.status === "fulfilled") {
+      overtimeRows = Array.isArray(inboxResult.value?.data) ? inboxResult.value.data : [];
+      overtimeLoaded = true;
+      renderOvertimeStats();
+      renderOvertimeRows();
+      const meta = document.getElementById("overtimeListMeta");
+      if (meta) meta.textContent = `${overtimeRows.length} request · project aktif`;
+    } else if (loadInbox) {
+      const error = inboxResult.reason;
+      overtimeLoaded = false;
+      rowsTarget.innerHTML = `<tr class="empty-row"><td colspan="6">${escapeHtml(error.message || "Gagal memuat request lembur.")}</td></tr>`;
+      const meta = document.getElementById("overtimeListMeta");
+      if (meta) meta.textContent = "Sinkronisasi gagal.";
+    }
+    if (loadHistory && historyTarget && historyResult.status === "fulfilled") {
+      overtimeHistoryRows = Array.isArray(historyResult.value?.data) ? historyResult.value.data : [];
+      overtimeHistoryLoaded = true;
+      renderOvertimeHistory();
+      const historyMeta = document.getElementById("overtimeHistoryMeta");
+      if (historyMeta) historyMeta.textContent = `${overtimeHistoryRows.length} approved terbaru`;
+    } else if (loadHistory && historyTarget) {
+      overtimeHistoryLoaded = false;
+      historyTarget.innerHTML = `<div class="empty-state">${escapeHtml(historyResult.reason?.message || "Riwayat lembur gagal dimuat.")}</div>`;
+      const historyMeta = document.getElementById("overtimeHistoryMeta");
+      if (historyMeta) historyMeta.textContent = "Sinkronisasi gagal.";
+    }
+    if (loadAuthorizations && authorizationTarget && authorizationResult.status === "fulfilled") {
+      overtimeAuthorizationRows = Array.isArray(authorizationResult.value?.data) ? authorizationResult.value.data : [];
+      overtimeAuthorizationsLoaded = true;
+      renderOvertimeAuthorizations();
+      renderOvertimeStats();
+      const meta = document.getElementById("overtimeAuthorizationMeta");
+      if (meta) meta.textContent = `${overtimeAuthorizationRows.length} otorisasi · Site aktif`;
+    } else if (loadAuthorizations && authorizationTarget) {
+      overtimeAuthorizationsLoaded = false;
+      authorizationTarget.innerHTML = `<tr class="empty-row"><td colspan="5">${escapeHtml(authorizationResult.reason?.message || "Otorisasi overtime gagal dimuat.")}</td></tr>`;
+      const meta = document.getElementById("overtimeAuthorizationMeta");
+      if (meta) meta.textContent = "Sinkronisasi gagal.";
+    }
+    if (overtimeSelectedId) {
+      const selected = overtimeRows.find((row) => Number(row.id) === overtimeSelectedId)
+        || overtimeHistoryRows.find((row) => Number(row.id) === overtimeSelectedId);
+      if (selected) renderOvertimeDetail(selected);
+    }
+  }
+
+  function openOvertimeDecision(row, action, kind = "request") {
+    overtimeDecision = { id: Number(row.id), action, kind };
+    const subtitle = document.getElementById("overtimeDecisionSubtitle");
+    const title = document.getElementById("overtimeDecisionTitle");
+    const policyNote = document.getElementById("overtimeDecisionPolicyNote");
+    const submit = document.getElementById("overtimeDecisionSubmit");
+    if (title) title.textContent = action === "approve" ? "Setujui pengajuan lembur" : "Tolak pengajuan lembur";
+    if (policyNote) policyNote.textContent = action === "approve"
+      ? kind === "authorization"
+        ? "Persetujuan menetapkan durasi maksimum. Jam aktual dicatat dari Attendance checkout dan klaim Payroll dibentuk setelah Timesheet approved."
+        : "Approve menjalankan kalkulasi Overtime sesuai policy tenant; Payroll menunggu periode Overtime dikunci."
+      : "Alasan penolakan wajib diisi dan akan masuk ke histori keputusan.";
+    if (subtitle) subtitle.textContent = kind === "authorization"
+      ? `${row.employee_name || row.employee_email || "Employee"} · ${row.work_date || "-"} · batas ${overtimeMinutesLabel(row.requested_minutes)}`
+      : `${row.employee_name || row.employee_email || "Employee"} · ${row.work_date || "-"} · ${overtimeTypeLabel(row)} · ${overtimeDurationLabel(row)}`;
+    if (submit) { submit.textContent = action === "approve" ? "Approve request" : "Reject request"; submit.classList.toggle("button-primary", action === "approve"); }
+    const note = document.getElementById("overtimeDecisionNote");
+    if (note) { note.value = ""; note.required = action === "reject"; }
+    openModal("overtimeDecisionModal");
+  }
+
+  function initOvertime() {
+    document.getElementById("overtimeRefresh")?.addEventListener("click", () => loadOvertime(true));
+    document.getElementById("overtimeReload")?.addEventListener("click", () => loadOvertime(true));
+    document.getElementById("overtimeHistoryReload")?.addEventListener("click", () => loadOvertime(true));
+    document.getElementById("overtimeAuthorizationReload")?.addEventListener("click", () => loadOvertime(true));
+    document.getElementById("overtimeHistoryViewAll")?.addEventListener("click", () => {
+      const filter = document.getElementById("overtimeStatusFilter");
+      if (filter) filter.value = "approved";
+      renderOvertimeRows();
+      document.getElementById("clientOvertimeTable")?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
-    if (!shouldOpen) {
-      patrolClearEditIdleTimer();
-    }
-  }
-
-  async function patrolLoadDashboard({ silent = false, routeId = "" } = {}){
-    if (!patrolPane()) return;
-    if (patrolState.loading) return;
-    patrolState.loading = true;
-    if (!silent) {
-      patrolSetFeedback("Memuat data Guard Tour...", "muted");
-    }
-    try {
-      const suffix = routeId ? `?route_id=${encodeURIComponent(routeId)}` : "";
-      const response = await patrolApi(`/api/client/patrol/dashboard${suffix}`);
-      patrolApplyPayload(response.data || {});
-      await patrolOpsLoad({ silent: true });
-      if (!silent) {
-        patrolSetFeedback("Data Guard Tour berhasil dimuat.", "success");
-      }
-    } catch (error) {
-      patrolSetFeedback(error.message || "Gagal memuat data Guard Tour.", "error");
-    } finally {
-      patrolState.loading = false;
-    }
-  }
-
-  async function patrolSubmitRouteForm(form){
-    if (!form) return;
-    const submitBtn = form.querySelector("button[type='submit']");
-    const scanMode = patrolNormalizeScanMode(
-      form.querySelector("[name='scan_mode']:checked")?.value || patrolState.scanMode || "qr"
-    );
-    const payload = {
-      route_id: (form.querySelector("[name='route_id']")?.value || "").trim(),
-      route_mode: (form.querySelector("[name='route_id']")?.value || "").trim() ? "update" : "new",
-      route_name: (form.querySelector("[name='route_name']")?.value || "").trim(),
-      min_scan_interval_seconds: (form.querySelector("[name='min_scan_interval_seconds']")?.value || "").trim(),
-      scan_mode: scanMode,
-      strict_mode: form.querySelector("[name='strict_mode']")?.checked ? 1 : 0,
-      require_selfie: scanMode === "qr"
-        ? 1
-        : (form.querySelector("[name='require_selfie']")?.checked ? 1 : 0),
-      require_gps: form.querySelector("[name='require_gps']")?.checked ? 1 : 0,
-    };
-    if (submitBtn) submitBtn.disabled = true;
-    patrolSetFeedback("Menyimpan setup patrol...", "muted");
-    try {
-      const response = await patrolApi("/api/client/patrol/route", {
-        method: "POST",
-        body: payload,
-      });
-      patrolApplyPayload(response.data || {});
-      patrolSetFeedback(response.message || "Setup patroli tersimpan.", "success");
-    } catch (error) {
-      patrolSetFeedback(error.message || "Gagal menyimpan setup patroli.", "error");
-    } finally {
-      if (submitBtn) submitBtn.disabled = false;
-    }
-  }
-
-  async function patrolSubmitCheckpointForm(form){
-    if (!form) return;
-    const submitBtn = form.querySelector("button[type='submit']");
-    const gpsRequired = Boolean(document.getElementById("patrol-route-gps")?.checked);
-    const latitude = (form.querySelector("[name='latitude']")?.value || "").trim();
-    const longitude = (form.querySelector("[name='longitude']")?.value || "").trim();
-    const radiusMeters = (form.querySelector("[name='radius_meters']")?.value || "").trim();
-    const payload = {
-      route_id: (form.querySelector("[name='route_id']")?.value || "").trim(),
-      name: (form.querySelector("[name='name']")?.value || "").trim(),
-      latitude: gpsRequired ? latitude : "",
-      longitude: gpsRequired ? longitude : "",
-      radius_meters: gpsRequired ? radiusMeters : "",
-    };
-    if (!payload.name) {
-      patrolSetFeedback("Nama checkpoint wajib diisi.", "error");
-      return;
-    }
-    if (gpsRequired && (!latitude || !longitude)) {
-      patrolSetFeedback("Latitude dan longitude checkpoint wajib diisi saat GPS aktif.", "error");
-      return;
-    }
-    if (submitBtn) submitBtn.disabled = true;
-    patrolSetFeedback("Menambahkan checkpoint...", "muted");
-    try {
-      const response = await patrolApi("/api/client/patrol/checkpoints/create", {
-        method: "POST",
-        body: payload,
-      });
-      form.reset();
-      patrolApplyPayload(response.data || {});
-      patrolSetFeedback(response.message || "Checkpoint berhasil ditambahkan.", "success");
-    } catch (error) {
-      patrolSetFeedback(error.message || "Gagal menambahkan checkpoint.", "error");
-    } finally {
-      if (submitBtn) submitBtn.disabled = false;
-    }
-  }
-
-  async function patrolSubmitCheckpointEditForm(form, options = {}){
-    if (!form) return false;
-    const checkpointId = Number(form.dataset.id || 0);
-    if (!checkpointId) return false;
-    const isAutoSave = Boolean(options.autoSave);
-    const submitBtn = form.querySelector("button[type='submit']");
-    const gpsRequired = Boolean(document.getElementById("patrol-route-gps")?.checked);
-    const latitude = (form.querySelector("[name='latitude']")?.value || "").trim();
-    const longitude = (form.querySelector("[name='longitude']")?.value || "").trim();
-    const radiusMeters = (form.querySelector("[name='radius_meters']")?.value || "").trim();
-    const payload = {
-      name: (form.querySelector("[name='name']")?.value || "").trim(),
-      latitude: gpsRequired ? latitude : "",
-      longitude: gpsRequired ? longitude : "",
-      radius_meters: gpsRequired ? radiusMeters : "",
-    };
-    if (!payload.name) {
-      patrolSetFeedback("Nama checkpoint wajib diisi.", "error");
-      return false;
-    }
-    if (gpsRequired && (!latitude || !longitude)) {
-      patrolSetFeedback("Latitude dan longitude checkpoint wajib diisi saat GPS aktif.", "error");
-      return false;
-    }
-    patrolClearEditIdleTimer();
-    if (submitBtn) submitBtn.disabled = true;
-    patrolSetFeedback(
-      isAutoSave
-        ? "Tidak ada input 10 detik. Menyimpan otomatis..."
-        : "Menyimpan perubahan checkpoint...",
-      "muted"
-    );
-    try {
-      const response = await patrolApi(`/api/client/patrol/checkpoints/${checkpointId}/update`, {
-        method: "POST",
-        body: payload,
-      });
-      patrolApplyPayload(response.data || {});
-      patrolSetFeedback(
-        isAutoSave
-          ? (response.message || "Checkpoint tersimpan otomatis.")
-          : (response.message || "Checkpoint berhasil diperbarui."),
-        "success"
-      );
-      return true;
-    } catch (error) {
-      patrolSetFeedback(
-        isAutoSave
-          ? (error.message || "Simpan otomatis checkpoint gagal.")
-          : (error.message || "Gagal memperbarui checkpoint."),
-        "error"
-      );
-      return false;
-    } finally {
-      if (submitBtn) submitBtn.disabled = false;
-    }
-  }
-
-  async function patrolDeleteCheckpoint(checkpointId){
-    if (!checkpointId) return;
-    if (!window.confirm("Hapus checkpoint ini dari route patroli?")) return;
-    patrolSetFeedback("Menghapus checkpoint...", "muted");
-    try {
-      const response = await patrolApi(`/api/client/patrol/checkpoints/${checkpointId}/delete`, {
-        method: "POST",
-      });
-      patrolApplyPayload(response.data || {});
-      patrolSetFeedback(response.message || "Checkpoint berhasil dihapus.", "success");
-    } catch (error) {
-      patrolSetFeedback(error.message || "Gagal menghapus checkpoint.", "error");
-    }
-  }
-
-  async function patrolPersistCheckpointOrder(){
-    const list = document.getElementById("patrolCheckpointList");
-    if (!list) return;
-    const orderedIds = Array.from(list.querySelectorAll(".patrol-cp-item"))
-      .map((item) => Number(item.dataset.checkpointId || 0))
-      .filter((value) => value > 0);
-    if (!orderedIds.length) return;
-    patrolSetFeedback("Menyimpan urutan checkpoint...", "muted");
-    try {
-      const response = await patrolApi("/api/client/patrol/checkpoints/reorder", {
-        method: "POST",
-        body: { checkpoint_ids: orderedIds },
-      });
-      patrolApplyPayload(response.data || {});
-      patrolSetFeedback(response.message || "Urutan checkpoint berhasil diperbarui.", "success");
-    } catch (error) {
-      patrolSetFeedback(error.message || "Gagal menyimpan urutan checkpoint.", "error");
-      patrolLoadDashboard({ silent: true });
-    }
-  }
-
-  function patrolBindCheckpointDrag(canManage){
-    const list = document.getElementById("patrolCheckpointList");
-    if (!list) return;
-    const items = Array.from(list.querySelectorAll(".patrol-cp-item"));
-    items.forEach((item) => {
-      if (!canManage) {
-        item.draggable = false;
+    document.getElementById("overtimeStatusFilter")?.addEventListener("change", renderOvertimeRows);
+    document.getElementById("overtimeDecisionForm")?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!overtimeDecision) return;
+      const button = document.getElementById("overtimeDecisionSubmit");
+      const note = document.getElementById("overtimeDecisionNote")?.value || "";
+      if (overtimeDecision.action === "reject" && !note.trim()) {
+        document.getElementById("overtimeDecisionNote")?.focus();
+        notify("Alasan penolakan wajib diisi.", "error");
         return;
       }
-      item.draggable = true;
-      item.addEventListener("dragstart", () => {
-        patrolState.dragCheckpointId = Number(item.dataset.checkpointId || 0);
-        item.classList.add("is-dragging");
-      });
-      item.addEventListener("dragend", () => {
-        patrolState.dragCheckpointId = null;
-        item.classList.remove("is-dragging");
-        items.forEach((target) => target.classList.remove("is-dragover"));
-      });
-      item.addEventListener("dragover", (event) => {
-        event.preventDefault();
-        item.classList.add("is-dragover");
-      });
-      item.addEventListener("dragleave", () => {
-        item.classList.remove("is-dragover");
-      });
-      item.addEventListener("drop", async (event) => {
-        event.preventDefault();
-        item.classList.remove("is-dragover");
-        const dragId = patrolState.dragCheckpointId;
-        const targetId = Number(item.dataset.checkpointId || 0);
-        if (!dragId || !targetId || dragId === targetId) return;
-        const dragged = list.querySelector(`.patrol-cp-item[data-checkpoint-id="${dragId}"]`);
-        if (!dragged) return;
-        const rect = item.getBoundingClientRect();
-        const shouldInsertBefore = event.clientY < rect.top + rect.height / 2;
-        if (shouldInsertBefore) {
-          list.insertBefore(dragged, item);
-        } else {
-          list.insertBefore(dragged, item.nextSibling);
-        }
-        await patrolPersistCheckpointOrder();
-      });
-    });
-  }
-
-  function patrolStartPolling(){
-    if (patrolState.pollingHandle) return;
-    patrolState.pollingHandle = window.setInterval(() => {
-      if (swipeIndex !== 4) return;
-      if (document.hidden) return;
-      patrolLoadDashboard({ silent: true });
-    }, 15000);
-  }
-
-  function patrolStopPolling(){
-    if (!patrolState.pollingHandle) return;
-    window.clearInterval(patrolState.pollingHandle);
-    patrolState.pollingHandle = null;
-  }
-
-  function patrolHandleTabChange(){
-    if (!patrolPane()) return;
-    if (swipeIndex === 4) {
-      patrolStartPolling();
-      patrolLoadDashboard({ silent: true });
-    } else {
-      patrolStopPolling();
-    }
-  }
-
-  function initPatrolDashboard(){
-    const root = patrolPane();
-    if (!root || patrolState.initialized) return;
-    patrolState.initialized = true;
-    const routeForm = document.getElementById("patrolRouteForm");
-    const checkpointForm = document.getElementById("patrolCheckpointForm");
-    const checkpointList = document.getElementById("patrolCheckpointList");
-    const checkpointPager = document.getElementById("patrolCheckpointPagination");
-    const refreshBtn = document.getElementById("patrolRefreshBtn");
-    const recapPager = document.getElementById("patrolRecapPagination");
-    const opsApplyBtn = document.getElementById("clientPatrolOpsApply");
-    const opsExportBtn = document.getElementById("clientPatrolOpsExport");
-    const opsList = document.getElementById("clientPatrolOpsList");
-
-    if (refreshBtn) {
-      refreshBtn.addEventListener("click", () => {
-        patrolLoadDashboard({ silent: false });
-      });
-    }
-
-    opsApplyBtn?.addEventListener("click", () => patrolOpsLoad({ silent: false }));
-    opsExportBtn?.addEventListener("click", patrolOpsExportCsv);
-
-    if (checkpointPager) {
-      const prevBtn = checkpointPager.querySelector("[data-page='prev']");
-      const nextBtn = checkpointPager.querySelector("[data-page='next']");
-      prevBtn?.addEventListener("click", () => {
-        if (patrolState.checkpointPage <= 1) return;
-        patrolState.checkpointPage -= 1;
-        patrolRenderSetup(patrolState.payload || {});
-      });
-      nextBtn?.addEventListener("click", () => {
-        patrolState.checkpointPage += 1;
-        patrolRenderSetup(patrolState.payload || {});
-      });
-    }
-
-    if (recapPager) {
-      const prevBtn = recapPager.querySelector("[data-page='prev']");
-      const nextBtn = recapPager.querySelector("[data-page='next']");
-      prevBtn?.addEventListener("click", () => {
-        if (patrolState.recapPage <= 1) return;
-        patrolState.recapPage -= 1;
-        patrolRenderRecap(patrolState.payload || {});
-      });
-      nextBtn?.addEventListener("click", () => {
-        patrolState.recapPage += 1;
-        patrolRenderRecap(patrolState.payload || {});
-      });
-    }
-
-    if (routeForm) {
-      const routeSelect = routeForm.querySelector("[name='route_id']");
-      const scanModeInputs = Array.from(routeForm.querySelectorAll("[name='scan_mode']"));
-      const gpsToggle = routeForm.querySelector("[name='require_gps']");
-      routeSelect?.addEventListener("change", () => {
-        const selected = routeSelect.value;
-        const routes = Array.isArray(patrolState.payload?.setup?.routes) ? patrolState.payload.setup.routes : [];
-        const route = routes.find((item) => String(item.id || "") === String(selected || ""));
-        const routeNameInput = routeForm.querySelector("[name='route_name']");
-        if (!route) {
-          if (routeNameInput) routeNameInput.value = "";
-          patrolSyncScanModeFields("qr", { clearValues: true });
-          if (gpsToggle) {
-            gpsToggle.checked = false;
-            patrolSyncGpsFields(false, { clearValues: true });
-          }
-          return;
-        }
-        patrolLoadDashboard({ silent: true, routeId: selected });
-        if (routeNameInput) routeNameInput.value = route.name || "Guard Tour Route";
-        const intervalInput = routeForm.querySelector("[name='min_scan_interval_seconds']");
-        if (intervalInput) intervalInput.value = String(route.min_scan_interval_seconds ?? 45);
-        const strictInput = routeForm.querySelector("[name='strict_mode']");
-        const selfieInput = routeForm.querySelector("[name='require_selfie']");
-        if (strictInput) strictInput.checked = Boolean(route.strict_mode);
-        if (selfieInput) selfieInput.checked = Boolean(route.require_selfie);
-        if (gpsToggle) {
-          gpsToggle.checked = Boolean(route.require_gps);
-          patrolSyncGpsFields(gpsToggle.checked, { clearValues: !gpsToggle.checked });
-        }
-        patrolSyncScanModeFields(route.scan_mode || "qr");
-      });
-      scanModeInputs.forEach((input) => {
-        input.addEventListener("change", () => {
-          if (!input.checked) return;
-          patrolSyncScanModeFields(input.value, { clearValues: true });
-        });
-      });
-      if (gpsToggle) {
-        gpsToggle.addEventListener("change", () => {
-          patrolState.gpsRequired = Boolean(gpsToggle.checked);
-          patrolSyncGpsFields(gpsToggle.checked, { clearValues: !gpsToggle.checked });
-        });
-        patrolSyncGpsFields(gpsToggle.checked);
-      }
-      patrolSyncScanModeFields(
-        routeForm.querySelector("[name='scan_mode']:checked")?.value || patrolState.scanMode || "qr"
-      );
-      routeForm.addEventListener("submit", async (event) => {
-        event.preventDefault();
-        await patrolSubmitRouteForm(routeForm);
-      });
-    }
-
-    if (checkpointForm) {
-      checkpointForm.addEventListener("submit", async (event) => {
-        event.preventDefault();
-        await patrolSubmitCheckpointForm(checkpointForm);
-      });
-    }
-
-    if (checkpointList) {
-      checkpointList.addEventListener("click", async (event) => {
-        const button = event.target.closest("button[data-action]");
-        if (!button) return;
-        const action = button.dataset.action || "";
-        const checkpointId = Number(button.dataset.id || 0);
-        if (action === "edit-toggle") {
-          patrolToggleCheckpointEditor(checkpointId, true);
-          const list = document.getElementById("patrolCheckpointList");
-          const targetForm = list?.querySelector(`.patrol-cp-edit-form[data-id="${checkpointId}"]`);
-          const nameInput = targetForm?.querySelector("[name='name']");
-          if (nameInput) {
-            nameInput.focus();
-            const valueLength = String(nameInput.value || "").length;
-            nameInput.setSelectionRange(valueLength, valueLength);
-          }
-          patrolScheduleEditIdleTimer(targetForm || null);
-          return;
-        }
-        if (action === "edit-cancel") {
-          patrolToggleCheckpointEditor(0, false);
-          return;
-        }
-        if (action === "delete") {
-          await patrolDeleteCheckpoint(checkpointId);
-        }
-      });
-
-      checkpointList.addEventListener("submit", async (event) => {
-        const form = event.target.closest("form[data-edit-form='1']");
-        if (!form) return;
-        event.preventDefault();
-        await patrolSubmitCheckpointEditForm(form);
-      });
-
-      checkpointList.addEventListener("input", (event) => {
-        const form = event.target.closest("form[data-edit-form='1']");
-        if (!form || form.classList.contains("is-hidden")) return;
-        patrolScheduleEditIdleTimer(form);
-      });
-    }
-
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden) return;
-      if (swipeIndex === 4) {
-        patrolLoadDashboard({ silent: true });
-      }
-    });
-
-    window.addEventListener("beforeunload", patrolStopPolling);
-  }
-
-  function payrollPane(){
-    return document.getElementById("payroll");
-  }
-
-  function payrollCanManage(){
-    return payrollPane()?.dataset.canManagePayroll === "1";
-  }
-
-  function payrollEnabled(){
-    return payrollPane()?.dataset.payrollEnabled === "1";
-  }
-
-  function payrollSiteId(){
-    return payrollPane()?.dataset.siteId || "";
-  }
-
-  function payrollCurrentPeriod(){
-    const input = document.getElementById("clientPayrollPeriod");
-    if (input?.value) return input.value;
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-  }
-
-  function payrollFormatMoney(value){
-    const number = Number(value || 0);
-    return number.toLocaleString("id-ID", { maximumFractionDigits: 0 });
-  }
-
-  function payrollStatusClass(status){
-    const normalized = String(status || "draft").toLowerCase();
-    if (normalized === "approved") return "ok";
-    if (normalized === "draft") return "pending";
-    return "muted";
-  }
-
-  function payrollSchemeLabel(scheme){
-    return scheme === "FULL_MONTHLY_DEDUCTION" ? "Full Monthly" : "Prorated";
-  }
-
-  function payrollRecordBreakdown(row){
-    return row?.breakdown || {};
-  }
-
-  function payrollSetPercent(id, meterId, value){
-    const pct = Math.max(0, Math.min(100, Number(value || 0)));
-    const label = document.getElementById(id);
-    const meter = document.getElementById(meterId);
-    if (label) label.textContent = `${Math.round(pct)}%`;
-    if (meter) meter.style.width = `${pct}%`;
-  }
-
-  function payrollSetMessage(text, type){
-    const el = document.getElementById("clientPayrollMessage");
-    if (!el) return;
-    el.textContent = text || "";
-    el.classList.toggle("is-error", type === "error");
-    el.classList.toggle("is-success", type === "success");
-  }
-
-  async function payrollApi(path, options = {}){
-    const method = (options.method || "GET").toUpperCase();
-    const headers = { Accept: "application/json" };
-    const fetchOptions = { method, headers };
-    if (method !== "GET") {
-      headers["Content-Type"] = "application/json";
-      headers["X-CSRF-Token"] = csrfToken;
-      fetchOptions.body = JSON.stringify({ ...(options.body || {}), csrf_token: csrfToken });
-    }
-    const response = await fetch(path, fetchOptions);
-    const payload = await response.json().catch(() => null);
-    if (!response.ok || !payload?.ok) {
-      throw new Error(payload?.message || "Permintaan payroll gagal diproses.");
-    }
-    return payload;
-  }
-
-  function payrollRenderSummary(rows){
-    const totalPayroll = rows.reduce((sum, row) => sum + Number(row.total_gaji || 0), 0);
-    const totalAllowance = rows.reduce((sum, row) => sum + Number(row.tunjangan || 0), 0);
-    const totalDeduction = rows.reduce((sum, row) => (
-      sum
-      + Number(row.potongan_telat || 0)
-      + Number(row.potongan_absen || 0)
-      + Number(row.potongan_lain || 0)
-    ), 0);
-    const pendingCount = rows.filter((row) => String(row.status || "draft").toLowerCase() !== "approved").length;
-    const totalEl = document.getElementById("clientPayrollTotal");
-    const metaEl = document.getElementById("clientPayrollMeta");
-    const allowanceEl = document.getElementById("clientPayrollAllowance");
-    const deductionEl = document.getElementById("clientPayrollDeduction");
-    const pendingEl = document.getElementById("clientPayrollPending");
-    const noteApproval = document.getElementById("clientPayrollNoteApproval");
-    const noteSync = document.getElementById("clientPayrollNoteSync");
-    const grossTotal = rows.reduce((sum, row) => sum + Number(payrollRecordBreakdown(row).gross ?? row.gross_salary ?? 0), 0);
-    const overtimeTotal = rows.reduce((sum, row) => sum + Number(payrollRecordBreakdown(row).overtime?.amount || 0), 0);
-    const denominator = Math.max(1, grossTotal + totalAllowance + overtimeTotal);
-    if (totalEl) totalEl.textContent = payrollFormatMoney(totalPayroll);
-    if (metaEl) metaEl.textContent = `${rows.length} pegawai`;
-    if (allowanceEl) allowanceEl.textContent = payrollFormatMoney(totalAllowance);
-    if (deductionEl) deductionEl.textContent = payrollFormatMoney(totalDeduction);
-    if (pendingEl) pendingEl.textContent = `${pendingCount} slip`;
-    if (noteApproval) {
-      noteApproval.textContent = rows.length
-        ? `${pendingCount} slip masih draft, ${rows.length - pendingCount} slip approved.`
-        : "Belum ada data payroll.";
-    }
-    if (noteSync) {
-      noteSync.textContent = `Periode ${payrollCurrentPeriod()} mengikuti schedule payroll policy site.`;
-    }
-    payrollSetPercent("clientPayrollBasePct", "clientPayrollBaseMeter", (grossTotal / denominator) * 100);
-    payrollSetPercent("clientPayrollOvertimePct", "clientPayrollOvertimeMeter", (overtimeTotal / denominator) * 100);
-    payrollSetPercent("clientPayrollAllowancePct", "clientPayrollAllowanceMeter", (totalAllowance / denominator) * 100);
-    payrollSetPercent("clientPayrollDeductionPct", "clientPayrollDeductionMeter", (totalDeduction / Math.max(1, grossTotal + totalAllowance)) * 100);
-  }
-
-  function payrollRenderRows(rows){
-    const tbody = document.getElementById("clientPayrollRows");
-    if (!tbody) return;
-    if (!rows.length) {
-      tbody.innerHTML = '<tr><td colspan="3" class="muted">Belum ada payroll untuk periode ini.</td></tr>';
-      return;
-    }
-    tbody.innerHTML = rows.map((row) => {
-      const id = Number(row.id || 0);
-      const status = String(row.status || "draft");
-      const approved = status.toLowerCase() === "approved";
-      const breakdown = payrollRecordBreakdown(row);
-      const statutory = Number(breakdown.bpjs?.employee_total || 0) + Number(breakdown.tax?.monthly_tax || 0);
-      const extra = Number(breakdown.thr?.amount || 0) + Number(breakdown.overtime?.amount || 0);
-      const actionButtons = [
-        `<button class="mini-btn" type="button" data-payroll-action="detail" data-id="${id}">Detail</button>`,
-      ];
-      if (payrollCanManage() && !approved) {
-        actionButtons.push(`<button class="mini-btn" type="button" data-payroll-action="approve" data-id="${id}">Approve</button>`);
-      }
-      if (payrollCanManage() && !approved) {
-        actionButtons.push(`<button class="mini-btn" type="button" data-payroll-action="adjust" data-id="${id}">Edit</button>`);
-      }
-      return `
-        <tr>
-          <td>
-            <div class="contact-stack">
-              <span>${escapeHtml(row.employee_name || row.employee_email || "-")}</span>
-              <span class="muted">${escapeHtml(row.employee_email || "-")}</span>
-            </div>
-          </td>
-          <td>
-            <div class="contact-stack">
-              <span>${escapeHtml(row.period || payrollCurrentPeriod())}</span>
-              <span class="muted">${escapeHtml(row.period_start || "-")} - ${escapeHtml(row.period_end || "-")}</span>
-              <span class="muted">Pay ${escapeHtml(row.pay_date || "-")} | ${row.payroll_schedule === "MID_MONTH" ? "Tengah Bulan" : "Akhir Bulan"}</span>
-              <span class="muted">${payrollSchemeLabel(row.payroll_scheme)}</span>
-              <span class="muted">Net Rp ${payrollFormatMoney(row.total_gaji)} | BPJS/PPh Rp ${payrollFormatMoney(statutory)} | THR/OT Rp ${payrollFormatMoney(extra)}</span>
-            </div>
-          </td>
-          <td>
-            <div class="contact-stack">
-              <span class="status-pill ${payrollStatusClass(status)}">${escapeHtml(status)}</span>
-              <span class="payroll-row-actions">${actionButtons.join("")}</span>
-            </div>
-          </td>
-        </tr>
-      `;
-    }).join("");
-  }
-
-  async function payrollLoad({ silent = false } = {}){
-    const root = payrollPane();
-    if (!root || payrollState.loading) return;
-    payrollState.loading = true;
-    if (!silent) payrollSetMessage("Memuat payroll...");
-    try {
-      const period = payrollCurrentPeriod();
-      const params = new URLSearchParams({ period });
-      const siteId = payrollSiteId();
-      if (siteId) params.set("site_id", siteId);
-      const status = document.getElementById("clientPayrollStatusFilter")?.value || "";
-      if (status) params.set("status", status);
-      const payload = await payrollApi(`/api/payroll/list?${params.toString()}`);
-      const rows = Array.isArray(payload.data) ? payload.data : [];
-      payrollState.rows = rows;
-      payrollRenderSummary(rows);
-      payrollRenderRows(rows);
-      payrollSetMessage(rows.length ? `Payroll ${period} tersinkron.` : `Belum ada payroll untuk ${period}.`, rows.length ? "success" : "");
-    } catch (err) {
-      payrollRenderSummary([]);
-      payrollRenderRows([]);
-      payrollSetMessage(err.message || "Gagal memuat payroll.", "error");
-    } finally {
-      payrollState.loading = false;
-    }
-  }
-
-  async function payrollGenerate(form){
-    const period = payrollCurrentPeriod();
-    const body = {
-      period,
-      employee_email: form.querySelector("[name='employee_email']")?.value || "",
-      salary_base: Number(form.querySelector("[name='salary_base']")?.value || 0),
-      potongan_telat_rate: Number(form.querySelector("[name='potongan_telat_rate']")?.value || 50000),
-      potongan_absen_rate: Number(form.querySelector("[name='potongan_absen_rate']")?.value || 100000),
-    };
-    await payrollApi("/api/payroll/generate", { method: "POST", body });
-    form.reset();
-    const late = document.getElementById("clientPayrollLateRate");
-    const absent = document.getElementById("clientPayrollAbsentRate");
-    if (late) late.value = "50000";
-    if (absent) absent.value = "100000";
-    await payrollLoad({ silent: true });
-    payrollSetMessage("Payroll berhasil dibuat.", "success");
-  }
-
-  async function payrollApplyLatestInput(employeeEmail){
-    const email = String(employeeEmail || "").trim();
-    if (!email) return;
-    const params = new URLSearchParams({ employee_email: email });
-    const siteId = payrollSiteId();
-    if (siteId) params.set("site_id", siteId);
-    const payload = await payrollApi(`/api/payroll/latest-input?${params.toString()}`);
-    const latest = payload.data || {};
-    const salary = document.getElementById("clientPayrollSalary");
-    const late = document.getElementById("clientPayrollLateRate");
-    const absent = document.getElementById("clientPayrollAbsentRate");
-    if (salary && latest.salary_base) salary.value = Number(latest.salary_base || 0);
-    if (late && latest.potongan_telat_rate) late.value = Number(latest.potongan_telat_rate || 50000);
-    if (absent && latest.potongan_absen_rate) absent.value = Number(latest.potongan_absen_rate || 100000);
-    if (latest.period) {
-      payrollSetMessage(`Input terakhir ${latest.period} dipakai sebagai default.`, "success");
-    }
-  }
-
-  async function payrollApprove(id){
-    await payrollApi(`/api/payroll/${id}/approve`, { method: "POST", body: {} });
-    await payrollLoad({ silent: true });
-    payrollSetMessage("Payroll approved.", "success");
-  }
-
-  async function payrollAdjust(id){
-    const record = payrollState.rows.find((row) => Number(row.id || 0) === Number(id));
-    if (!record) return;
-    const deductionRaw = window.prompt("Potongan lain", String(Number(record.potongan_lain || 0)));
-    if (deductionRaw === null) return;
-    const allowanceRaw = window.prompt("Tunjangan", String(Number(record.tunjangan || 0)));
-    if (allowanceRaw === null) return;
-    await payrollApi(`/api/payroll/${id}/update`, {
-      method: "POST",
-      body: {
-        potongan_lain: Number(deductionRaw || 0),
-        tunjangan: Number(allowanceRaw || 0),
-      },
-    });
-    await payrollLoad({ silent: true });
-    payrollSetMessage("Payroll diperbarui.", "success");
-  }
-
-  function payrollBreakdownDetail(record){
-    const breakdown = record.breakdown || {};
-    if (!Object.keys(breakdown).length) return "";
-    const deductions = breakdown.deductions || {};
-    const parts = [
-      `Gross: Rp ${payrollFormatMoney(breakdown.gross ?? record.gross_salary)}`,
-      `Basic: Rp ${payrollFormatMoney(breakdown.basic_salary?.salary_base ?? record.salary_base)}`,
-      `Rate harian: Rp ${payrollFormatMoney(breakdown.basic_salary?.daily_rate ?? record.daily_rate)}`,
-      `Potongan attendance: Rp ${payrollFormatMoney(Number(deductions.potongan_telat || 0) + Number(deductions.potongan_absen || 0))}`,
-      `Potongan lain: Rp ${payrollFormatMoney(deductions.custom?.total ?? record.potongan_lain)}`,
-      `Tunjangan: Rp ${payrollFormatMoney(breakdown.allowances?.total ?? record.tunjangan)}`,
-    ];
-    if (Number(breakdown.bpjs?.employee_total || 0) > 0) {
-      parts.push(`BPJS employee: Rp ${payrollFormatMoney(breakdown.bpjs.employee_total)}`);
-    }
-    if (Number(breakdown.bpjs?.company_total || 0) > 0) {
-      parts.push(`BPJS company: Rp ${payrollFormatMoney(breakdown.bpjs.company_total)}`);
-    }
-    if (Number(breakdown.tax?.monthly_tax || 0) > 0) {
-      parts.push(`PPh21 estimasi: Rp ${payrollFormatMoney(breakdown.tax.monthly_tax)}`);
-    }
-    if (Number(breakdown.thr?.amount || 0) > 0) {
-      parts.push(`THR: Rp ${payrollFormatMoney(breakdown.thr.amount)}`);
-    }
-    if (Number(breakdown.overtime?.amount || 0) > 0) {
-      parts.push(`Overtime: Rp ${payrollFormatMoney(breakdown.overtime.amount)}`);
-    }
-    parts.push(`Net: Rp ${payrollFormatMoney(breakdown.net ?? record.total_gaji)}`);
-    return parts.join(" | ");
-  }
-
-  function payrollDryRunLabel(key){
-    const labels = {
-      working_days: "Working",
-      attendance_days: "Hadir",
-      late_days: "Telat",
-      absent_days: "Absen",
-      under_minimum_work_days: "Kurang Minimum",
-      leave_days: "Leave",
-      off_days: "Off",
-    };
-    return labels[key] || String(key || "").replace(/_/g, " ");
-  }
-
-  function payrollDryRunDetail(record){
-    const dryRun = record.work_plan_dry_run || {};
-    const workPlan = dryRun.work_plan || {};
-    const diff = dryRun.diff || {};
-    if (!dryRun.enabled) return "";
-    const keys = ["working_days", "attendance_days", "late_days", "absent_days", "under_minimum_work_days", "leave_days", "off_days"]
-      .filter((key) => Object.prototype.hasOwnProperty.call(diff, key));
-    const hasCritical = ["working_days", "late_days", "absent_days", "under_minimum_work_days", "off_days"]
-      .some((key) => Object.prototype.hasOwnProperty.call(diff, key));
-    const diffItems = keys.length
-      ? keys.map((key) => {
-          const item = diff[key] || {};
-          const delta = Number(item.delta || 0);
-          const deltaText = delta > 0 ? `+${delta}` : String(delta);
-          return `
-            <div>
-              <span>${escapeHtml(payrollDryRunLabel(key))}</span>
-              <strong>${Number(item.baseline || 0)} -> ${Number(item.work_plan || 0)} (${deltaText})</strong>
-            </div>
-          `;
-        }).join("")
-      : '<div><span>Status</span><strong>Tidak ada diff</strong></div>';
-    return `
-      <div class="payroll-dry-run-preview ${hasCritical ? "" : "ok"}">
-        <div class="payroll-dry-run-preview-head">
-          <strong>Work Plan Dry-Run</strong>
-          <span>${hasCritical ? "Review Needed" : "No Critical Diff"}</span>
-        </div>
-        <div class="muted">Official source: ${record.official_calculation_source === "approved_timesheet_and_overtime" ? "Canonical Timesheet + Overtime" : record.official_calculation_source === "work_plan" ? "Work Plan (legacy)" : "Baseline (legacy)"}. Work plan history: scheduled ${Number(workPlan.scheduled_work_days || 0)}, roster ${Number(workPlan.roster_source_days || 0)}, fallback ${Number(workPlan.assignment_fallback_days || 0)}, off ${Number(workPlan.off_days || 0)}.</div>
-        <div class="payroll-dry-run-diff">${diffItems}</div>
-      </div>
-    `;
-  }
-
-  function payrollShowDetail(id){
-    const record = payrollState.rows.find((row) => Number(row.id || 0) === Number(id));
-    if (!record) return;
-    const breakdown = payrollRecordBreakdown(record);
-    const deductions = breakdown.deductions || {};
-    const detailRoot = document.getElementById("clientPayrollSlipDetail");
-    const rows = [
-      ["Gross", breakdown.gross ?? record.gross_salary],
-      ["Allowance", breakdown.allowances?.total ?? record.tunjangan],
-      ["THR", breakdown.thr?.amount || 0],
-      ["Overtime", breakdown.overtime?.amount || 0],
-      ["Potongan attendance", Number(deductions.potongan_telat || 0) + Number(deductions.potongan_absen || 0) + Number(deductions.potongan_under_minimum_work || record.potongan_under_minimum_work || 0)],
-      ["Potongan lain", deductions.custom?.total ?? record.potongan_lain],
-      ["BPJS employee", breakdown.bpjs?.employee_total || 0],
-      ["BPJS company", breakdown.bpjs?.company_total || 0],
-      ["PPh21 estimasi", breakdown.tax?.monthly_tax || 0],
-      ["Net salary", breakdown.net ?? record.total_gaji],
-    ];
-    if (detailRoot) {
-      detailRoot.innerHTML = `
-        <div class="note-title">Slip Detail - ${escapeHtml(record.employee_name || record.employee_email || "-")}</div>
-        <div class="muted">${escapeHtml(record.period || "-")} | ${escapeHtml(record.period_start || "-")} - ${escapeHtml(record.period_end || "-")} | Official ${record.official_calculation_source === "approved_timesheet_and_overtime" ? "Canonical Timesheet + Overtime" : record.official_calculation_source === "work_plan" ? "Work Plan (legacy)" : "Baseline (legacy)"}</div>
-        <div class="payroll-slip-grid">
-          ${rows.map(([label, value]) => `
-            <div class="payroll-slip-item">
-              <span>${escapeHtml(label)}</span>
-              <strong>Rp ${payrollFormatMoney(value)}</strong>
-            </div>
-          `).join("")}
-        </div>
-        ${breakdown.tax?.disclaimer ? `<p class="muted">${escapeHtml(breakdown.tax.disclaimer)}</p>` : ""}
-        ${payrollDryRunDetail(record)}
-      `;
-    }
-    payrollSetMessage("Detail slip payroll ditampilkan.", "success");
-  }
-
-  function payrollExportCsv(){
-    const rows = payrollState.rows || [];
-    if (!rows.length) {
-      payrollSetMessage("Tidak ada data payroll untuk export.", "error");
-      return;
-    }
-    const headers = ["Pegawai", "Email", "Periode", "Attendance Period", "Pay Date", "Schedule", "Scheme", "Official Source", "Gaji Pokok", "Gross", "Hadir", "Telat", "Absen", "Kurang Minimum", "Leave", "Work Plan Working", "Work Plan Late", "Work Plan Absent", "Work Plan Under Minimum", "Work Plan Off", "Roster Source", "Assignment Fallback", "Work Plan Diff", "Potongan Telat", "Potongan Absen", "Potongan Kurang Minimum", "Potongan Lain", "Tunjangan", "BPJS Employee", "BPJS Company", "PPh21 Estimasi", "THR", "Overtime", "Net", "Status"];
-    const csvRows = rows.map((row) => {
-      const breakdown = row.breakdown || {};
-      const dryRun = row.work_plan_dry_run || {};
-      const workPlan = dryRun.work_plan || {};
-      const diff = dryRun.diff || {};
-      return [
-        row.employee_name || "",
-        row.employee_email || "",
-        row.period || "",
-        `${row.period_start || ""} - ${row.period_end || ""}`,
-        row.pay_date || "",
-        row.payroll_schedule || "MONTH_END",
-        row.payroll_scheme || "PRORATED_ATTENDANCE",
-        row.official_calculation_source || "attendance_summary_by_cycle",
-        row.salary_base || 0,
-        breakdown.gross ?? row.gross_salary ?? 0,
-        row.attendance_days || 0,
-        row.late_days || 0,
-        row.absent_days || 0,
-        row.under_minimum_work_days || 0,
-        row.leave_days || 0,
-        workPlan.working_days ?? "",
-        workPlan.late_days ?? "",
-        workPlan.absent_days ?? "",
-        workPlan.under_minimum_work_days ?? "",
-        workPlan.off_days ?? "",
-        workPlan.roster_source_days ?? "",
-        workPlan.assignment_fallback_days ?? "",
-        Object.keys(diff).join("|"),
-        row.potongan_telat || 0,
-        row.potongan_absen || 0,
-        row.potongan_under_minimum_work || breakdown.deductions?.potongan_under_minimum_work || 0,
-        row.potongan_lain || 0,
-        row.tunjangan || 0,
-        breakdown.bpjs?.employee_total || 0,
-        breakdown.bpjs?.company_total || 0,
-        breakdown.tax?.monthly_tax || 0,
-        breakdown.thr?.amount || 0,
-        breakdown.overtime?.amount || 0,
-        row.total_gaji || 0,
-        row.status || "draft",
-      ];
-    });
-    const csv = [headers, ...csvRows]
-      .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
-      .join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `payroll-${payrollCurrentPeriod()}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-  }
-
-  function payrollHandleTabChange(){
-    if (swipeIndex !== 5) return;
-    payrollLoad({ silent: true });
-  }
-
-  function initPayrollDashboard(){
-    const root = payrollPane();
-    if (!root || payrollState.initialized) return;
-    payrollState.initialized = true;
-    const periodInput = document.getElementById("clientPayrollPeriod");
-    const statusFilter = document.getElementById("clientPayrollStatusFilter");
-    const form = document.getElementById("clientPayrollGenerateForm");
-    const rows = document.getElementById("clientPayrollRows");
-    const refresh = document.getElementById("clientPayrollRefresh");
-    const exportBtn = document.getElementById("clientPayrollExport");
-    const noteDetail = document.getElementById("clientPayrollNoteDetail");
-    const employeeInput = document.getElementById("clientPayrollEmployee");
-    const lateRate = document.getElementById("clientPayrollLateRate");
-    const absentRate = document.getElementById("clientPayrollAbsentRate");
-    const now = new Date();
-    if (periodInput && !periodInput.value) {
-      periodInput.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-    }
-    periodInput?.addEventListener("change", () => payrollLoad({ silent: false }));
-    statusFilter?.addEventListener("change", () => payrollLoad({ silent: false }));
-    refresh?.addEventListener("click", () => payrollLoad({ silent: false }));
-    exportBtn?.addEventListener("click", payrollExportCsv);
-    noteDetail?.addEventListener("click", () => payrollLoad({ silent: false }));
-    employeeInput?.addEventListener("change", async () => {
+      if (button) button.disabled = true;
       try {
-        await payrollApplyLatestInput(employeeInput.value);
-      } catch (err) {
-        payrollSetMessage(err.message || "Gagal mengambil input payroll terakhir.", "error");
+        const base = overtimeDecision.kind === "authorization" ? "/api/overtime/authorizations" : "/api/overtime/requests";
+        await requestJson(`${base}/${overtimeDecision.id}/${overtimeDecision.action}`, { method: "POST", body: JSON.stringify({ note }) });
+        closeModal("overtimeDecisionModal");
+        notify("Keputusan overtime berhasil disimpan.", "success");
+        overtimeDecision = null;
+        await loadOvertime(true);
+      } catch (error) {
+        notify(error.code === "approval_routing_required" ? "Request ini wajib diputuskan melalui Approval Routing." : (error.message || "Keputusan overtime gagal disimpan."), "error");
+      } finally {
+        if (button) button.disabled = false;
       }
     });
-    form?.addEventListener("submit", async (event) => {
+  }
+
+  function initCapabilityForm() {
+    const form = document.getElementById("clientCapabilityForm");
+    if (!form) return;
+    form.addEventListener("submit", async (event) => {
       event.preventDefault();
+      const message = document.getElementById("clientCapabilityMessage");
+      const button = document.getElementById("clientCapabilitySaveBtn");
+      const capabilities = {};
+      form.querySelectorAll("[data-client-cap-toggle]").forEach((input) => { if (input.name) capabilities[input.name] = Boolean(input.checked); });
+      if (button) button.disabled = true;
+      if (message) message.textContent = "Menyimpan Employee Capability...";
       try {
-        await payrollGenerate(form);
-      } catch (err) {
-        payrollSetMessage(err.message || "Gagal generate payroll.", "error");
-      }
+        const payload = await requestJson("/api/admin/employee-capabilities/settings", { method: "POST", body: JSON.stringify({ scope_type: "SITE", site_id: Number(form.dataset.siteId || body.dataset.siteId || 0), effective_from: form.dataset.effectiveFrom || "", status: "active", capabilities, expected_revision: form.dataset.revision ? Number(form.dataset.revision) : null }) });
+        if (payload.data?.revision !== undefined) form.dataset.revision = String(payload.data.revision);
+        if (message) { message.textContent = payload.message || "Employee Capability berhasil disimpan."; message.className = "inline-message is-success"; }
+      } catch (error) {
+        if (message) { message.textContent = error.message || "Employee Capability gagal disimpan."; message.className = "inline-message is-error"; }
+      } finally { if (button) button.disabled = false; }
     });
-    rows?.addEventListener("click", async (event) => {
-      const button = event.target.closest("button[data-payroll-action]");
-      if (!button) return;
-      const id = Number(button.dataset.id || 0);
-      if (!id) return;
+  }
+
+  function initPasswordForm() {
+    const form = document.getElementById("changePasswordForm");
+    if (!form) return;
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const message = document.getElementById("changePasswordMessage");
+      const data = Object.fromEntries(new FormData(form).entries());
+      if (data.new_password !== data.new_password2) { if (message) message.textContent = "Konfirmasi password baru tidak sama."; return; }
       try {
-        if (button.dataset.payrollAction === "detail") payrollShowDetail(id);
-        if (button.dataset.payrollAction === "approve") await payrollApprove(id);
-        if (button.dataset.payrollAction === "adjust") await payrollAdjust(id);
-      } catch (err) {
-        payrollSetMessage(err.message || "Aksi payroll gagal.", "error");
+        const payload = await requestJson("/api/auth/change_password", { method: "POST", body: JSON.stringify(data) });
+        if (message) { message.textContent = payload.message || "Password berhasil diperbarui."; message.className = "inline-message is-success"; }
+        form.reset();
+      } catch (error) {
+        if (message) { message.textContent = error.message || "Password gagal diperbarui."; message.className = "inline-message is-error"; }
       }
     });
   }
 
-  function initEmployeeActionMenus(){
-    const menus = Array.from(document.querySelectorAll(".employee-actions"));
-    if (!menus.length) return;
-    const profileModal = document.getElementById("employeeProfileModal");
-    const profileSubtitle = profileModal?.querySelector("#employeeProfileSubtitle");
-    const profileFields = profileModal ? Array.from(profileModal.querySelectorAll("[data-employee-profile]")) : [];
-    const editModal = document.getElementById("employeeEditModal");
-    const editSubtitle = editModal?.querySelector("#employeeEditSubtitle");
-    const editForm = document.getElementById("employeeEditForm");
-    const editInputs = {
-      nip: editForm?.querySelector("#employeeEditNip"),
-      name: editForm?.querySelector("#employeeEditName"),
-      email: editForm?.querySelector("#employeeEditEmail"),
-      noHp: editForm?.querySelector("#employeeEditPhone"),
-      address: editForm?.querySelector("#employeeEditAddress"),
-      gender: editForm?.querySelector("#employeeEditGender"),
-      statusNikah: editForm?.querySelector("#employeeEditMarital"),
-      notes: editForm?.querySelector("#employeeEditNotes"),
-    };
-    const datasetKey = (key) => `employee${key.charAt(0).toUpperCase()}${key.slice(1)}`;
-    const datasetValue = (menu, key) => (menu?.dataset[datasetKey(key)] || "").trim();
-    const panelOrigins = new Map();
-    const menuPanels = new Map();
-    const formatProfileValue = (key, value) => {
-      if (!value) return "-";
-      if (key === "status") {
-        return value === "1" ? "Aktif" : "Nonaktif";
-      }
-      return value;
-    };
-    const getPanelForMenu = (menu) => {
-      if (!menu) return null;
-      const cached = menuPanels.get(menu);
-      if (cached) return cached;
-      const found = menu.querySelector(".employee-menu");
-      if (found) {
-        menuPanels.set(menu, found);
-        return found;
-      }
-      return null;
-    };
-    const restorePanel = (menu) => {
-      const panel = getPanelForMenu(menu);
-      if (!panel) return;
-      const origin = panelOrigins.get(panel);
-      if (origin && panel.parentElement !== origin) {
-        origin.appendChild(panel);
-      }
-      panel.classList.remove("is-open", "is-floating");
-      panel.style.position = "";
-      panel.style.top = "";
-      panel.style.left = "";
-      panel.style.right = "";
-      panel.style.bottom = "";
-      panel.style.minWidth = "";
-    };
-    const closeAllMenus = () => {
-      menus.forEach((menu) => {
-        menu.classList.remove("is-open");
-        const toggle = menu.querySelector(".employee-menu-toggle");
-        if (toggle) toggle.setAttribute("aria-expanded", "false");
-        restorePanel(menu);
-      });
-    };
-    const positionFloatingPanel = (panel, anchorRect) => {
-      if (!panel || !anchorRect) return;
-      panel.style.position = "fixed";
-      panel.style.top = "0px";
-      panel.style.left = "0px";
-      panel.style.right = "auto";
-      panel.style.bottom = "auto";
-      panel.style.minWidth = `${Math.max(180, anchorRect.width)}px`;
-      const panelWidth = panel.offsetWidth || 220;
-      const panelHeight = panel.offsetHeight || 120;
-      const margin = 8;
-      let left = anchorRect.right - panelWidth;
-      if (left < margin) left = margin;
-      if (left + panelWidth > window.innerWidth - margin) {
-        left = Math.max(margin, window.innerWidth - panelWidth - margin);
-      }
-      let top = anchorRect.bottom + margin;
-      if (top + panelHeight > window.innerHeight - margin) {
-        top = anchorRect.top - panelHeight - margin;
-      }
-      if (top < margin) top = margin;
-      panel.style.left = `${Math.round(left)}px`;
-      panel.style.top = `${Math.round(top)}px`;
-    };
-    const openFloatingMenu = (menu) => {
-      const toggle = menu.querySelector(".employee-menu-toggle");
-      const panel = getPanelForMenu(menu);
-      if (!toggle || !panel) return;
-      const isOpen = panel.classList.contains("is-open");
-      closeAllMenus();
-      if (isOpen) return;
-      if (!panelOrigins.has(panel)) {
-        panelOrigins.set(panel, menu);
-      }
-      menu.classList.add("is-open");
-      toggle.setAttribute("aria-expanded", "true");
-      panel.classList.add("is-open", "is-floating");
-      if (panel.parentElement !== document.body) {
-        document.body.appendChild(panel);
-      }
-      const anchorRect = toggle.getBoundingClientRect();
-      positionFloatingPanel(panel, anchorRect);
-    };
-    const fillProfileModal = (menu) => {
-      if (!profileModal) return;
-      const name = datasetValue(menu, "name") || "-";
-      const email = datasetValue(menu, "email") || "-";
-      if (profileSubtitle) {
-        profileSubtitle.textContent = `${name} • ${email}`;
-      }
-      profileFields.forEach((field) => {
-        const key = field.dataset.employeeProfile || "";
-        const rawValue = key === "status" ? datasetValue(menu, "isActive") : datasetValue(menu, key);
-        field.textContent = formatProfileValue(key, rawValue);
-      });
-    };
-    const fillEditForm = (menu) => {
-      if (!editForm) return;
-      const employeeId = datasetValue(menu, "id");
-      const name = datasetValue(menu, "name") || "-";
-      const email = datasetValue(menu, "email") || "-";
-      editForm.action = `/client/employees/${employeeId}/update`;
-      editInputs.nip && (editInputs.nip.value = datasetValue(menu, "nip") || datasetValue(menu, "nik"));
-      editInputs.name && (editInputs.name.value = datasetValue(menu, "name"));
-      editInputs.email && (editInputs.email.value = datasetValue(menu, "email"));
-      editInputs.noHp && (editInputs.noHp.value = datasetValue(menu, "noHp"));
-      editInputs.address && (editInputs.address.value = datasetValue(menu, "address"));
-      editInputs.gender && (editInputs.gender.value = datasetValue(menu, "gender") || "");
-      editInputs.statusNikah && (editInputs.statusNikah.value = datasetValue(menu, "statusNikah") || "");
-      editInputs.notes && (editInputs.notes.value = datasetValue(menu, "notes"));
-      if (editSubtitle) {
-        editSubtitle.textContent = `${name} • ${email}`;
-      }
-    };
-    menus.forEach((menu) => {
-      const toggle = menu.querySelector(".employee-menu-toggle");
-      const panel = getPanelForMenu(menu);
-      toggle?.addEventListener("click", (event) => {
-        event.stopPropagation();
-        openFloatingMenu(menu);
-      });
-      menu.addEventListener("click", (event) => event.stopPropagation());
-      panel?.addEventListener("click", (event) => event.stopPropagation());
-      menu.querySelectorAll("[data-employee-action]").forEach((button) => {
-        button.addEventListener("click", () => {
-          const action = button.dataset.employeeAction;
-          if (action === "profile") {
-            fillProfileModal(menu);
-          } else if (action === "edit") {
-            fillEditForm(menu);
-          }
-          closeAllMenus();
-        });
-      });
-    });
-    document.addEventListener("click", closeAllMenus);
-    document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        closeAllMenus();
-      }
-    });
-    window.addEventListener("resize", closeAllMenus);
-    document.addEventListener("scroll", closeAllMenus, true);
+  /* Compatibility-only archival shape: no Payroll calculation is executed by Client Dashboard v2.
+     Canonical Timesheet + Overtime remains the only official source for downstream Payroll. */
+  function payrollDryRunDetail(record) {
+    const officialSource = "approved_timesheet_and_overtime"; // Official Source
+    const workPlan = record?.work_plan || {};
+    return { official_source: officialSource, label: "Work Plan Working", under_minimum_work_days: Number(workPlan.under_minimum_work_days || 0), deduction_label: "Potongan Kurang Minimum" };
   }
 
-  document.addEventListener("DOMContentLoaded", () => {
-    initSwipe();
-    initGps();
-    initSiteLocationPicker();
-    initHeaderClock();
-    initHeaderDate();
-    initAttendanceDate();
-    initDatePickers();
-    initAttendancePresenceToggle();
-    initChangePassword();
-    initEmployeeAssignmentForm();
-    initEmployeeActionMenus();
+  function init() {
+    initNavigation();
     initModals();
-    initCollapsiblePanels();
-    initEmployeeTablePagination();
-    initAttendanceTablePagination();
-    initAttendanceReportToggle();
-    initAttendanceRangeReport();
-    initPatrolDashboard();
-    initPayrollDashboard();
-    const clientCapabilityForm = document.getElementById("clientCapabilityForm");
-    if (clientCapabilityForm) {
-      clientCapabilityForm.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const msgEl = document.getElementById("clientCapabilityMessage");
-        const saveBtn = document.getElementById("clientCapabilitySaveBtn");
-        const siteId = Number(clientCapabilityForm.dataset.siteId || "0");
-        const effectiveFrom = clientCapabilityForm.dataset.effectiveFrom || "";
-        const revisionRaw = clientCapabilityForm.dataset.revision || "";
-        const capabilities = {};
-        clientCapabilityForm.querySelectorAll("[data-client-cap-toggle]").forEach((input) => {
-          if (input.name) {
-            capabilities[input.name] = Boolean(input.checked);
-          }
-        });
-        if (saveBtn) saveBtn.disabled = true;
-        if (msgEl) msgEl.textContent = "Menyimpan Employee Capability...";
-        try {
-          const res = await fetch("/api/admin/employee-capabilities/settings", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "X-CSRF-Token": csrfToken,
-            },
-            body: JSON.stringify({
-              scope_type: "SITE",
-              site_id: siteId,
-              effective_from: effectiveFrom,
-              status: "active",
-              capabilities,
-              expected_revision: revisionRaw ? Number(revisionRaw) : null,
-            }),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok || !data.ok) {
-            if (msgEl) msgEl.textContent = data.message || "Gagal menyimpan Employee Capability.";
-            return;
-          }
-          const newRevision = data.data?.revision;
-          if (newRevision !== undefined && newRevision !== null) {
-            clientCapabilityForm.dataset.revision = String(newRevision);
-          }
-          if (msgEl) msgEl.textContent = data.message || "Employee Capability site berhasil diperbarui.";
-        } catch (_err) {
-          if (msgEl) msgEl.textContent = "Terjadi kesalahan jaringan saat menyimpan Employee Capability.";
-        } finally {
-          if (saveBtn) saveBtn.disabled = false;
-        }
-      });
-    }
-    try {
-      localStorage.removeItem(tabStorageKey);
-    } catch (e) {}
-    go(Number.isFinite(initialTabFromPage) ? initialTabFromPage : 0);
-  });
+    initHeaderClock();
+    initSiteCoordinates();
+    initClientPhoto();
+    initKpiMarquee();
+    initActivityPagination();
+    initLanguageSwitch();
+    initEmployeeDirectory();
+    initAttendance();
+    initOvertime();
+    initCapabilityForm();
+    initPasswordForm();
+    document.querySelectorAll("[data-client-work-tab]").forEach((button) => button.addEventListener("click", () => {
+      const tab = button.dataset.clientWorkTab;
+      document.querySelectorAll("[data-client-work-tab]").forEach((item) => { item.classList.toggle("is-active", item === button); item.setAttribute("aria-selected", item === button ? "true" : "false"); });
+      document.querySelectorAll("[data-client-work-panel]").forEach((panel) => { panel.hidden = panel.dataset.clientWorkPanel !== tab; });
+    }));
+    window.ClientDashboard = { setPage: setActivePage, refreshOvertime: () => loadOvertime(true), payrollDryRunDetail };
+  }
+
+  document.addEventListener("DOMContentLoaded", init, { once: true });
 })();

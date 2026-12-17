@@ -205,6 +205,18 @@ APPROVAL_TYPE_REGISTRY = MappingProxyType(
             "overtime.approve",
             "attendance",
         ),
+        "overtime_authorization": _spec(
+            "overtime_authorization",
+            "routine_or_high_risk",
+            "overtime",
+            "OvertimeAuthorizationApprovalAdapter",
+            "overtime_authorizations",
+            ("submitted",),
+            "Otorisasi Lembur",
+            ("admin_direct", "supervisor_primary", "supervisor_then_admin"),
+            "overtime.approve",
+            "attendance",
+        ),
         "overtime_period_control": _spec(
             "overtime_period_control",
             "final_control",

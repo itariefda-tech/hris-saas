@@ -136,7 +136,7 @@ files cover newer domains.
 | Communication | Chat, thread, announcement, notification, incident | communication tables and route helpers | User, Site, Patrol | Communication page and APIs | ACTIVE-PARTIAL/add-on gated |
 | Patrol & Guard Tour | Route/checkpoint/tour/scan/log/incident operations | `patrol_*`; Patrol owner | Employee, Assignment, Site | Admin, Client, Employee V2 | ACTIVE-PARTIAL/add-on gated |
 | Approval Routing & Supervisor | Optional routing, delegation, SLA, takeover and adapters | `approval_*`; `services/approval_routing/` | Leave, Attendance, Movement, Timesheet, Overtime | Supervisor workspace/Admin routing | ACTIVE-PARTIAL, default-off routing |
-| Client Portal | Client-scoped Site, Employee, attendance, policy, user, payroll operations | Mixed shared helpers and direct legacy writers; lifecycle/delete mutations fail closed | Organization, Employee, Attendance, Payroll | `/dashboard/client` | LEGACY/CONTAINED; create/profile parity remains P2 |
+| Client Portal | Client-scoped Site, Employee, attendance, policy, user, Work Time approval, payroll links | v2 project-centric shell over shared/canonical APIs; legacy lifecycle writers remain contained and fail closed | Organization, Employee, Attendance, Timesheet/Overtime, Payroll | `/dashboard/client` | ACTIVE-PARTIAL; UI v2, create/profile parity and rollout gates remain P2 |
 | Android Mobile Adapter | Token/session/bootstrap/receipt API only | `mobile_*`; `services/mobile_api.py` | Auth, Employee | `/api/v1/mobile` | BACKEND-ONLY, default-off |
 
 ## 5. Canonical dependency and ownership chain
@@ -483,7 +483,7 @@ This table lists operator-visible screens and groups data-only GET endpoints sep
 | Danru Shift Swap Approvals | `/dashboard/employee/shift-swap/danru-approvals` | `shift_swap.danru_approvals_view` | `dashboard/employee_shift_swap_danru.html` | Employee with Danru mandate & Site delegation enabled | ACTIVE |
 | Dashboard Employee V1 | `/dashboard/pegawai` | `dashboard_employee` | `dashboard/employee.html` + `dashboard/dsbev1/*.html` | Employee | ACTIVE |
 | Employee Enterprise/V2 | `/dashboard/pegawai-enterprise...` | enterprise endpoints | V2 group templates/partials | Employee + feature/add-on | ACTIVE-PARTIAL |
-| Client dashboard | `/dashboard/client` | `dashboard_client` | `dashboard/client.html` | Client roles/scopes | LEGACY/ACTIVE-PARTIAL |
+| Client dashboard | `/dashboard/client` | `dashboard_client` | `dashboard/client.html` + `client_dashboard.css/js` | Client roles/scopes | ACTIVE-PARTIAL; v2 UI, backend/approval rollout remains gated |
 
 GET endpoints returning JSON, CSV/XLSX, files, partial HTML, or redirect are inventoried
 under their route/API family below and are not counted as distinct full screens.
@@ -589,7 +589,7 @@ concrete action/detail rules registered in `app.url_map`, not an invented wildca
 | GET/POST | `/dashboard/admin/approval-routing...` | routing admin Blueprint | Approval | `approval.routing.manage` | Admin routing UI; ACTIVE-PARTIAL |
 | GET/POST | `/api/admin/{attendance-regularizations,timesheets}/approvals...` | callback adapters | Approval/source domain | approval permissions + source guards | Supervisor/Admin; ACTIVE-PARTIAL |
 | GET/POST | `/dashboard/employee/duty-coverage/approvals`, `/api/employee/duty-coverage/approvals...` | employee coverage Blueprint | Duty Coverage | exact linked Employee/session | Employee decision UI; ACTIVE-PARTIAL |
-| GET/POST | `/dashboard/client`, `/client/...`, `/api/client/...` | Client adapter handlers | Client Portal | Client role + Client/Site scope | Legacy client UI; LEGACY/ACTIVE-PARTIAL |
+| GET/POST | `/dashboard/client`, `/client/...`, `/api/client/...` | Client adapter handlers | Client Portal | Client role + Client/Site scope | v2 client UI; legacy adapter paths remain ACTIVE-PARTIAL |
 | GET | `/dashboard/pegawai...`, `/api/employee/dashboard-v2...` | Employee dashboard handlers | Employee Portal | Employee identity/provisioning + feature gates | Employee UI; ACTIVE-PARTIAL |
 | GET/POST | `/api/user/{profile_photo,theme}` | User settings | Auth/Employee | authenticated current user | Employee/global UI; ACTIVE |
 | GET/POST | `/dashboard/admin/{settings,billing,contract,qr,communication}...` | admin support handlers | Platform/support domains | admin permission + add-on/module | Admin UI; ACTIVE-PARTIAL |

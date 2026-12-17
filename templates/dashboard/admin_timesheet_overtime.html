@@ -658,6 +658,12 @@
         <div class="tso-coverage-list" data-tso-policy-list style="margin-top:16px;"><div class="muted">Memuat policy...</div></div>
       </section>
 
+      <section class="tso-card project-table-card" data-tso-authorizations>
+        <div class="tso-card-head"><div><h3>Otorisasi overtime dari Client</h3><div class="muted">Ringkasan pengajuan dan persetujuan PIC Client. Jam aktual bersumber dari Attendance checkout; klaim masuk ke Payroll setelah Timesheet approved.</div></div><div class="tso-actions"><button class="btn secondary" type="button" data-tso-authorization-refresh>Refresh</button></div></div>
+        <div class="project-table-wrap"><table class="project-table"><thead><tr><th>Employee · Jadwal</th><th>Tanggal</th><th>Persetujuan Client</th><th>Aktual checkout</th><th>Plafon disetujui</th><th>Jam aktual OT</th><th>Owner berikutnya</th></tr></thead><tbody data-tso-authorization-body><tr><td colspan="7" class="muted" style="text-align:center;padding:20px;">Memuat otorisasi overtime...</td></tr></tbody></table></div>
+        <p class="muted" data-tso-authorization-meta>Data otorisasi mengikuti tenant dan Site aktif.</p>
+      </section>
+
       <section class="tso-card project-form-card" data-tso-coverage-policy>
         <div class="tso-card-head"><div><h3>Policy Kompensasi Penggantian</h3><div class="muted">Owner tetap Overtime. {{ 'Parent policy hanya dari Project ini.' if project_context else 'Scope Client/Site mengikuti parent policy;' }} fallback maksimum 480 menit dan 24 hari.</div></div></div>
         <form class="tso-form-grid tso-overtime-policy-grid tso-form" data-tso-coverage-policy-form>
@@ -1335,6 +1341,47 @@
     }).join('') : '<div class="muted">Belum ada evidence kompensasi pada scope ini.</div>';
     if (requestedEvidenceId) requestAnimationFrame(() => list.querySelector(`[data-coverage-evidence-id="${requestedEvidenceId}"]`)?.focus());
   }
+  const minutesLabel = (value) => {
+    const minutes = Math.max(0, Number(value || 0));
+    const hours = Math.floor(minutes / 60);
+    const remainder = minutes % 60;
+    return hours && remainder ? `${hours} jam ${remainder} menit` : hours ? `${hours} jam` : `${remainder} menit`;
+  };
+  function authorizationStageLabel(item) {
+    const stage = String(item.lifecycle_stage || item.live_status || '').toLowerCase();
+    return ({
+      awaiting_approval: 'Menunggu PIC Client',
+      awaiting_checkout: 'Approved · menunggu akhir shift',
+      in_progress: 'Overtime berjalan',
+      over_cap: 'Melewati plafon · perlu checkout',
+      checkout_recorded: 'Checkout tercatat',
+      no_overtime: 'Checkout sesuai jadwal',
+      claim_created: 'Klaim Payroll terbentuk',
+      claim_conflict: 'Perlu rekonsiliasi Admin',
+      policy_blocked: 'Terblokir policy Overtime',
+    })[stage] || stage || item.status || '-';
+  }
+  async function loadOvertimeAuthorizations() {
+    const target = root.querySelector('[data-tso-authorization-body]');
+    if (!target) return;
+    target.innerHTML = '<tr><td colspan="7" class="muted" style="text-align:center;padding:20px;">Memuat otorisasi overtime...</td></tr>';
+    try {
+      const rows = await api('/api/overtime/authorizations?limit=100');
+      const items = Array.isArray(rows) ? rows : [];
+      target.innerHTML = items.length ? items.map((item) => {
+        const approved = String(item.status || '').toLowerCase() === 'approved';
+        const used = item.checkout_at ? item.actual_minutes : item.live_overtime_minutes;
+        const cap = Number(item.approved_minutes || item.requested_minutes || 0);
+        const stage = authorizationStageLabel(item);
+        const owner = item.claim_request_id ? `Overtime #${item.claim_request_id} · Payroll setelah lock` : approved ? 'Timesheet · menunggu approval' : 'Client PIC · keputusan';
+        return `<tr><td><strong>${esc(item.employee_name || item.employee_email || 'Employee')}</strong><small>${esc(item.employee_nip || '-')} · ${esc(item.scheduled_start || '--:--')}–${esc(item.scheduled_end || '--:--')}</small></td><td>${esc(item.work_date || '-')}</td><td>${statusBadge(approved ? 'approved' : item.status)}<small>${esc(stage)}</small></td><td>${esc(item.checkout_at || (item.checkout_event_id ? 'Tercatat' : 'Belum check-out'))}</td><td>${approved ? minutesLabel(cap) : minutesLabel(item.requested_minutes)}</td><td>${approved ? minutesLabel(used) : '—'}${Number(item.live_over_cap_minutes || item.over_cap_minutes || 0) > 0 ? `<small class="tso-note is-error">Di atas plafon: ${minutesLabel(item.live_over_cap_minutes || item.over_cap_minutes)}</small>` : ''}</td><td>${esc(owner)}${item.claim?.calculation ? `<small>Eligible ${esc(minutesLabel(item.claim.calculation.eligible_minutes))} · ${esc(formatAmount(item.claim.calculation.estimated_amount))}</small>` : ''}</td></tr>`;
+      }).join('') : '<tr><td colspan="7" class="muted" style="text-align:center;padding:20px;">Belum ada pengajuan otorisasi overtime.</td></tr>';
+      const meta = root.querySelector('[data-tso-authorization-meta]');
+      if (meta) meta.textContent = `${items.length} otorisasi · data kanonis dari Overtime dan Attendance`;
+    } catch (error) {
+      target.innerHTML = `<tr><td colspan="7" class="muted" style="text-align:center;padding:20px;">${esc(error.message || 'Otorisasi overtime tidak dapat dimuat.')}</td></tr>`;
+    }
+  }
   async function loadCoverageWorkspace() {
     if (mode !== 'overtime') return;
     try {
@@ -1765,6 +1812,7 @@
   });
   root.querySelectorAll('[data-tso-refresh]').forEach((button) => button.addEventListener('click', loadTimesheets));
   root.querySelector('[data-tso-coverage-refresh]')?.addEventListener('click', loadCoverageWorkspace);
+  root.querySelector('[data-tso-authorization-refresh]')?.addEventListener('click', loadOvertimeAuthorizations);
   root.querySelector('[data-tso-status-filter]').addEventListener('change', renderList);
 
   updatePeriodDisplay();
@@ -1783,7 +1831,7 @@
       try { const item = await api('/api/overtime/requests/' + encodeURIComponent(initialScope.get('request_id'))); selectedId = item.timesheet_id; }
       catch (error) { setStatus(error.message, false); return; }
     }
-    await Promise.all([loadTimesheets(), loadCoverageWorkspace()]);
+    await Promise.all([loadTimesheets(), loadCoverageWorkspace(), loadOvertimeAuthorizations()]);
   };
   initialize();
 })();

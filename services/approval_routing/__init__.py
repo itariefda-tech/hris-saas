@@ -21,6 +21,7 @@ from .absence_coverage import (
 from .attendance_regularization import AttendanceRegularizationApprovalAdapter
 from .timesheet_period import TimesheetPeriodApprovalAdapter
 from .overtime_request import OvertimeRequestApprovalAdapter
+from .overtime_authorization import OvertimeAuthorizationApprovalAdapter
 from .employee_movement import EmployeeMovementApprovalAdapter, EmployeeRehireApprovalAdapter
 from .supervisor_inbox import SupervisorApprovalInbox
 
@@ -30,6 +31,7 @@ __all__ = [
     "AttendanceRegularizationApprovalAdapter",
     "TimesheetPeriodApprovalAdapter",
     "OvertimeRequestApprovalAdapter",
+    "OvertimeAuthorizationApprovalAdapter",
     "EmployeeMovementApprovalAdapter",
     "EmployeeRehireApprovalAdapter",
     "SupervisorApprovalInbox",

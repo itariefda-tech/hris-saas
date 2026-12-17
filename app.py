@@ -4301,6 +4301,14 @@ def create_app() -> Flask:
         if not (dashboard_policy.get("guard_tour") or dashboard_policy.get("patrol_ops")) and initial_pane == 4:
             initial_pane = 0
         tenant_id_for_cap = _resolve_tenant_id_for_user(user) or _resolve_tenant_id_for_client(client_id)
+        tenant_row = _get_tenant_by_id(tenant_id_for_cap) if tenant_id_for_cap else None
+        tenant_display_name = (
+            _row_get(tenant_row, "name")
+            or _row_get(tenant_row, "company_name")
+            or _row_get(tenant_row, "company_code")
+            or "Tenant"
+        )
+        client_pic = _client_dashboard_pic(user, client_id)
         capability_catalog = [
             {
                 "key": key,
@@ -4343,6 +4351,8 @@ def create_app() -> Flask:
             "dashboard/client.html",
             user=user,
             client=client,
+            tenant_display_name=tenant_display_name,
+            client_pic=client_pic,
             site=site,
             available_sites=available_sites,
             theme=user.theme,
@@ -8687,6 +8697,112 @@ def create_app() -> Flask:
         except ValueError as exc:
             return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
         return jsonify(ok=True, data=payload, total=len(payload)), 200
+
+    @app.route("/api/overtime/authorizations", methods=["GET"])
+    def overtime_authorization_list():
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        forbidden = _require_api_role(
+            user,
+            ADMIN_ROLES | CLIENT_ROLES | EMPLOYEE_ROLES | {"supervisor", "manager_operational"},
+        )
+        if forbidden:
+            return forbidden
+        try:
+            limit = int(request.args.get("limit") or 100)
+            payload = _list_overtime_authorizations(
+                user,
+                status=request.args.get("status"),
+                limit=limit,
+                **project_work_time_adapter.scope_kwargs(),
+            )
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
+        return jsonify(ok=True, data=payload, total=len(payload)), 200
+
+    @app.route("/api/overtime/authorizations", methods=["POST"])
+    def overtime_authorization_create():
+        user = _current_user()
+        forbidden = _require_api_role(user, EMPLOYEE_ROLES)
+        if forbidden:
+            return forbidden
+        data = _get_json()
+        try:
+            requested_minutes = int(data.get("requested_minutes") or 0)
+        except (TypeError, ValueError):
+            return jsonify(ok=False, message="Durasi lembur tidak valid.", code="invalid_overtime_minutes"), 400
+        try:
+            payload = _create_overtime_authorization(
+                work_date=data.get("work_date"),
+                requested_minutes=requested_minutes,
+                reason=data.get("reason"),
+                actor=user,
+                idempotency_key=request.headers.get("Idempotency-Key") or data.get("idempotency_key"),
+            )
+        except PermissionError:
+            return _json_forbidden()
+        except ValueError as exc:
+            reason = str(exc)
+            messages = {
+                "overtime_authorization_schedule_unavailable": "Pengajuan hanya bisa dibuat dari jadwal aktif Employee Roster yang valid.",
+                "overtime_authorization_today_only": "Pengajuan lembur dibuat saat Employee bertugas pada hari yang sama.",
+                "overtime_authorization_checkin_required": "Check-in hari ini wajib tercatat sebelum mengajukan overtime.",
+                "overtime_authorization_already_checked_out": "Pengajuan overtime tidak dapat dibuat setelah check-out.",
+                "overtime_authorization_exceeds_policy_maximum": "Durasi melebihi batas harian policy Overtime pada Site ini.",
+                "overtime_authorization_already_exists": "Sudah ada pengajuan atau persetujuan lembur untuk jadwal ini.",
+                "overtime_policy_missing": "Policy Overtime aktif belum tersedia untuk Site ini.",
+                "overtime_reason_required": "Alasan lembur wajib diisi.",
+            }
+            return jsonify(ok=False, code=reason, reason=reason, message=messages.get(reason, "Pengajuan overtime tidak dapat dibuat.")), 409
+        return jsonify(ok=True, data=payload), 200 if payload.get("idempotent") else 201
+
+    @app.route("/api/overtime/authorizations/<int:authorization_id>/<action>", methods=["POST"])
+    def overtime_authorization_transition(authorization_id: int, action: str):
+        action_key = str(action or "").strip().lower()
+        if action_key not in {"approve", "reject", "cancel"}:
+            return jsonify(ok=False, message="Aksi otorisasi Overtime tidak valid."), 404
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        try:
+            existing = _get_overtime_authorization(authorization_id, actor=user)
+        except PermissionError:
+            return _json_forbidden()
+        if not existing:
+            return jsonify(ok=False, message="Otorisasi Overtime tidak ditemukan."), 404
+        if action_key in {"approve", "reject"}:
+            forbidden = _require_api_role(user, ADMIN_ROLES | CLIENT_ROLES)
+            if forbidden:
+                return forbidden
+            if not _approver_can_handle(user, existing.get("employee_email") or ""):
+                return _json_forbidden()
+            if existing.get("allowed_actions", {}).get("approval_routing_active"):
+                return jsonify(ok=False, code="approval_routing_required", message="Keputusan ini wajib dilakukan melalui Approval Routing."), 409
+        else:
+            denied = _require_self_or_admin_scope(
+                user, existing.get("employee_user_id"), existing.get("employee_email"), strict=True
+            )
+            if denied:
+                return denied
+        try:
+            payload = _transition_overtime_authorization(
+                authorization_id,
+                action=action_key.upper(),
+                actor=user,
+                note=_get_json().get("note"),
+            )
+        except PermissionError:
+            return _json_forbidden()
+        except ValueError as exc:
+            reason = str(exc)
+            messages = {
+                "approval_routing_required": "Keputusan ini wajib dilakukan melalui Approval Routing.",
+                "overtime_rejection_reason_required": "Alasan penolakan wajib diisi.",
+                "overtime_authorization_checkout_already_recorded": "Persetujuan sebelum checkout sudah tidak dapat dibuat. Catat overtime aktual melalui alur rekonsiliasi Work Time.",
+            }
+            return jsonify(ok=False, code=reason, reason=reason, message=messages.get(reason, "Status otorisasi tidak dapat diperbarui.")), 409
+        return jsonify(ok=True, data=payload), 200
 
     @app.route("/api/overtime/requests", methods=["POST"])
     def overtime_request_create():
@@ -17429,6 +17545,47 @@ def _client_site_context(user: User | None) -> tuple[int, int, dict, dict]:
     return client_id, site_id, _normalize_site_shift_config(dict(site_row)), client
 
 
+def _client_dashboard_site_id(user: User | None) -> int | None:
+    """Return the currently selected, mapped Site for Client dashboard APIs."""
+    if not user or user.role not in CLIENT_ROLES:
+        return None
+    client_id = int(_client_user_client_id(user) or 0)
+    if not client_id:
+        return None
+    allowed_site_ids = {
+        int(mapped_site_id)
+        for mapped_site_id in _client_user_site_ids(user.id, client_id)
+        if (
+            (mapped_site := _get_site_by_id(mapped_site_id))
+            and int(_row_get(mapped_site, "client_id") or 0) == client_id
+            and int(_row_get(mapped_site, "is_active") or 0) == 1
+        )
+    }
+    selected_raw = session.get("client_active_site_id") if has_request_context() else None
+    try:
+        selected_site_id = int(selected_raw or 0)
+    except (TypeError, ValueError):
+        selected_site_id = 0
+    if selected_site_id in allowed_site_ids:
+        return selected_site_id
+    try:
+        legacy_site_id = int(user.site_id or 0)
+    except (TypeError, ValueError):
+        legacy_site_id = 0
+    if legacy_site_id in allowed_site_ids:
+        return legacy_site_id
+    return min(allowed_site_ids) if allowed_site_ids else None
+
+
+def _assert_client_dashboard_site_scope(actor: User | None, site_id: int | None) -> None:
+    """Keep Client dashboard reads/actions inside its selected Site context."""
+    if not actor or actor.role not in CLIENT_ROLES or not site_id:
+        return
+    selected_site_id = _client_dashboard_site_id(actor)
+    if not selected_site_id or int(site_id) != int(selected_site_id):
+        raise PermissionError("client_dashboard_site_scope_denied")
+
+
 def _require_hr_or_client_admin(user: User | None) -> None:
     if not user or user.role not in ADMIN_ROLES | {"client_admin"}:
         abort(403)
@@ -19874,6 +20031,43 @@ def _client_users_for_site(client_id: int, site_id: int) -> list[dict]:
     finally:
         conn.close()
     return []
+
+
+def _client_dashboard_pic(user: User, client_id: int) -> dict:
+    """Resolve the logged-in Client PIC from canonical Client contacts."""
+    fallback = {
+        "name": user.name or user.email or "Client PIC",
+        "title": "Client PIC",
+        "email": user.email or "",
+        "phone": "",
+    }
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "client_contacts"):
+            return fallback
+        row = conn.execute(
+            """
+            SELECT name, title, phone, email
+            FROM client_contacts
+            WHERE client_id = ?
+              AND (user_id = ? OR lower(COALESCE(email, '')) = lower(?))
+            ORDER BY CASE WHEN user_id = ? THEN 0 ELSE 1 END,
+                     is_primary DESC, id ASC
+            LIMIT 1
+            """,
+            (int(client_id), int(user.id), user.email or "", int(user.id)),
+        ).fetchone()
+        if not row:
+            return fallback
+        payload = dict(row)
+        return {
+            "name": payload.get("name") or fallback["name"],
+            "title": payload.get("title") or fallback["title"],
+            "email": payload.get("email") or fallback["email"],
+            "phone": payload.get("phone") or fallback["phone"],
+        }
+    finally:
+        conn.close()
 
 
 def _ensure_client_superadmin_user(
@@ -47216,6 +47410,85 @@ def _ensure_overtime_schema(conn: sqlite3.Connection) -> None:
     )
     conn.execute(
         """
+        CREATE TABLE IF NOT EXISTS overtime_authorizations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            request_key TEXT NOT NULL UNIQUE,
+            idempotency_key TEXT NOT NULL UNIQUE,
+            approval_revision INTEGER NOT NULL DEFAULT 1,
+            tenant_id INTEGER NOT NULL,
+            employee_id INTEGER NOT NULL,
+            employee_user_id INTEGER,
+            employee_email TEXT,
+            assignment_id INTEGER,
+            client_id INTEGER,
+            site_id INTEGER,
+            roster_id INTEGER NOT NULL,
+            shift_id INTEGER,
+            work_date TEXT NOT NULL,
+            scheduled_start TEXT NOT NULL,
+            scheduled_end TEXT NOT NULL,
+            is_overnight INTEGER NOT NULL DEFAULT 0,
+            timezone TEXT NOT NULL DEFAULT 'Asia/Jakarta',
+            requested_minutes INTEGER NOT NULL,
+            approved_minutes INTEGER NOT NULL DEFAULT 0,
+            reason TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'submitted'
+                CHECK(status IN ('submitted', 'approved', 'rejected', 'cancelled')),
+            lifecycle_stage TEXT NOT NULL DEFAULT 'awaiting_approval'
+                CHECK(lifecycle_stage IN (
+                    'awaiting_approval', 'awaiting_checkout', 'in_progress',
+                    'checkout_recorded', 'over_cap', 'no_overtime',
+                    'claim_created', 'claim_conflict', 'policy_blocked'
+                )),
+            checkout_event_id INTEGER,
+            checkout_at TEXT,
+            observed_minutes INTEGER NOT NULL DEFAULT 0,
+            actual_minutes INTEGER NOT NULL DEFAULT 0,
+            over_cap_minutes INTEGER NOT NULL DEFAULT 0,
+            claim_request_id INTEGER,
+            source_snapshot_json TEXT NOT NULL,
+            submitted_by_user_id INTEGER,
+            submitted_by_email TEXT,
+            submitted_at TEXT NOT NULL,
+            approved_by_user_id INTEGER,
+            approved_by_email TEXT,
+            approved_at TEXT,
+            rejected_by_user_id INTEGER,
+            rejected_by_email TEXT,
+            rejected_at TEXT,
+            rejection_reason TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY (claim_request_id) REFERENCES overtime_requests(id) ON DELETE RESTRICT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_overtime_authorization_active_roster
+        ON overtime_authorizations(employee_id, work_date, roster_id)
+        WHERE status IN ('submitted', 'approved')
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS overtime_authorization_histories (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            authorization_id INTEGER NOT NULL,
+            action TEXT NOT NULL,
+            from_status TEXT,
+            to_status TEXT NOT NULL,
+            actor_user_id INTEGER,
+            actor_email TEXT,
+            note TEXT,
+            metadata_json TEXT,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (authorization_id) REFERENCES overtime_authorizations(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        """
         CREATE TABLE IF NOT EXISTS overtime_coverage_compensation_policies (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             overtime_policy_id INTEGER NOT NULL,
@@ -47470,6 +47743,9 @@ def _ensure_overtime_schema(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_overtime_requests_employee_date ON overtime_requests(employee_id, work_date, status)")
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_overtime_request_coverage_evidence ON overtime_requests(coverage_evidence_id) WHERE coverage_evidence_id IS NOT NULL")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_overtime_requests_tenant_status ON overtime_requests(tenant_id, status, work_date)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_overtime_authorizations_scope_status ON overtime_authorizations(tenant_id, client_id, site_id, status, work_date)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_overtime_authorizations_employee_date ON overtime_authorizations(employee_id, work_date, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_overtime_authorization_history ON overtime_authorization_histories(authorization_id, created_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_overtime_calculations_active ON overtime_calculations(overtime_request_id, is_active)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_overtime_histories_request ON overtime_histories(overtime_request_id, created_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_overtime_period_lock_active ON overtime_period_locks(timesheet_id, is_active, status)")
@@ -48811,6 +49087,7 @@ def _get_timesheet(timesheet_id: int, actor: User | None = None) -> dict | None:
         if not row:
             return None
         _assert_timesheet_actor_scope(actor, int(row["tenant_id"]))
+        _assert_client_dashboard_site_scope(actor, int(row["site_id"] or 0))
         return _timesheet_row_payload(conn, row)
     finally:
         conn.commit()
@@ -48892,9 +49169,10 @@ def _list_timesheets(
                 return []
             clauses.append("client_id = ?")
             params.append(actor.client_id)
-            if actor.site_id:
+            active_site_id = _client_dashboard_site_id(actor)
+            if active_site_id:
                 clauses.append("site_id = ?")
-                params.append(actor.site_id)
+                params.append(active_site_id)
         elif actor.role in {"supervisor", "manager_operational"} and actor.site_id:
             clauses.append("site_id = ?")
             params.append(actor.site_id)
@@ -49465,6 +49743,10 @@ def _transition_timesheet(
             actor=actor,
             note=note_value or None,
         )
+        if action_key == "APPROVE":
+            _materialize_overtime_authorizations_for_timesheet(
+                conn, timesheet_id=int(timesheet_id), actor=actor
+            )
         if action_key == "SUBMIT":
             _start_timesheet_approval_routing_with_conn(conn, timesheet_id=timesheet_id, actor=actor)
         if commit:
@@ -49612,6 +49894,112 @@ def _overtime_history(
             _now_ts(),
         ),
     )
+
+
+def _overtime_authorization_history(
+    conn: sqlite3.Connection,
+    *,
+    authorization_id: int,
+    action: str,
+    from_status: str | None,
+    to_status: str,
+    actor: User | None,
+    note: str | None = None,
+    metadata: dict | None = None,
+) -> None:
+    conn.execute(
+        """
+        INSERT INTO overtime_authorization_histories (
+            authorization_id, action, from_status, to_status, actor_user_id,
+            actor_email, note, metadata_json, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            int(authorization_id), action, from_status, to_status,
+            int(actor.id or 0) or None if actor else None,
+            actor.email if actor else None,
+            note,
+            json.dumps(metadata or {}, ensure_ascii=True, sort_keys=True),
+            _now_ts(),
+        ),
+    )
+
+
+def _overtime_event_local_datetime(value: object, timezone_name: str | None) -> datetime | None:
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    try:
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    zone_name = str(timezone_name or "Asia/Jakarta").strip() or "Asia/Jakarta"
+    try:
+        zone = ZoneInfo(zone_name)
+    except (ZoneInfoNotFoundError, ValueError):
+        zone = ZoneInfo("Asia/Jakarta")
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=zone)
+    return parsed.astimezone(zone)
+
+
+def _overtime_elapsed_after_schedule(
+    *,
+    work_date: str,
+    scheduled_start: str,
+    scheduled_end: str,
+    is_overnight: bool,
+    checkin_at: datetime | None,
+    checkout_at: datetime | None,
+) -> int:
+    if checkout_at is None:
+        return 0
+    date_value = _normalize_date_input(work_date)
+    start_minute = _parse_hhmm(scheduled_start)
+    end_minute = _parse_hhmm(scheduled_end)
+    if not date_value or start_minute is None or end_minute is None:
+        return 0
+    base_date = datetime.strptime(date_value, "%Y-%m-%d").date()
+    scheduled_end_abs = end_minute + (1440 if is_overnight or end_minute <= start_minute else 0)
+
+    def relative_minutes(stamp: datetime | None) -> int | None:
+        if stamp is None:
+            return None
+        return (stamp.date() - base_date).days * 1440 + stamp.hour * 60 + stamp.minute
+
+    checkout_abs = relative_minutes(checkout_at)
+    checkin_abs = relative_minutes(checkin_at)
+    if checkout_abs is None:
+        return 0
+    if checkin_abs is not None and checkout_abs < checkin_abs:
+        checkout_abs += 1440
+    overtime_start = max(scheduled_end_abs, checkin_abs if checkin_abs is not None else scheduled_end_abs)
+    return max(0, checkout_abs - overtime_start)
+
+
+def _overtime_authorization_attendance_events(
+    conn: sqlite3.Connection, authorization: sqlite3.Row | dict
+) -> tuple[dict | None, dict | None]:
+    if not _table_exists(conn, "attendance_events"):
+        return None, None
+    rows = conn.execute(
+        """
+        SELECT id, event_type, event_time
+        FROM attendance_events
+        WHERE tenant_id = ? AND employee_id = ? AND work_date = ?
+          AND lower(event_type) IN ('checkin', 'checkout')
+          AND lower(COALESCE(event_status, 'raw')) NOT IN ('rejected', 'voided', 'deleted')
+        ORDER BY event_time, id
+        """,
+        (
+            int(_row_get(authorization, "tenant_id") or 0),
+            int(_row_get(authorization, "employee_id") or 0),
+            str(_row_get(authorization, "work_date") or ""),
+        ),
+    ).fetchall()
+    checkins = [dict(row) for row in rows if str(row["event_type"]).lower() == "checkin"]
+    checkouts = [dict(row) for row in rows if str(row["event_type"]).lower() == "checkout"]
+    return (checkins[0] if checkins else None), (checkouts[-1] if checkouts else None)
 
 
 def _active_overtime_period_lock(conn: sqlite3.Connection, timesheet_id: int) -> sqlite3.Row | None:
@@ -50381,13 +50769,18 @@ def _pp35_overtime_calculation(
 def _overtime_evidence_minutes(entry: sqlite3.Row | dict, snapshot: dict) -> int:
     scheduled_start = _parse_hhmm(_row_get(entry, "scheduled_start"))
     scheduled_end = _parse_hhmm(_row_get(entry, "scheduled_end"))
+    actual_checkin = _parse_hhmm(_row_get(entry, "actual_checkin"))
     actual_checkout = _parse_hhmm(_row_get(entry, "actual_checkout"))
     if scheduled_start is not None and scheduled_end is not None and actual_checkout is not None:
         scheduled_end_abs = scheduled_end + (1440 if scheduled_end <= scheduled_start else 0)
+        checkin_abs = actual_checkin
+        if checkin_abs is not None and scheduled_end_abs >= 1440 and checkin_abs < scheduled_start:
+            checkin_abs += 1440
         checkout_abs = actual_checkout
         if scheduled_end_abs >= 1440 and checkout_abs < scheduled_start:
             checkout_abs += 1440
-        return max(0, checkout_abs - scheduled_end_abs)
+        overtime_start_abs = max(scheduled_end_abs, checkin_abs if checkin_abs is not None else scheduled_end_abs)
+        return max(0, checkout_abs - overtime_start_abs)
     day_type = str(snapshot.get("day_type") or "").lower()
     attendance_status = str(_row_get(entry, "attendance_status") or "").lower()
     if day_type in {"holiday", "rest_day", "off_day"} or attendance_status == "off_day":
@@ -50395,8 +50788,51 @@ def _overtime_evidence_minutes(entry: sqlite3.Row | dict, snapshot: dict) -> int
     return 0
 
 
-def _overtime_request_payload(conn: sqlite3.Connection, row: sqlite3.Row | dict) -> dict:
+def _overtime_request_payload(
+    conn: sqlite3.Connection,
+    row: sqlite3.Row | dict,
+    employee_cache: dict[tuple[int, int], dict | None] | None = None,
+) -> dict:
     payload = dict(row)
+    employee_id = int(payload.get("employee_id") or 0)
+    tenant_id = int(payload.get("tenant_id") or 0)
+    employee_key = (tenant_id, employee_id)
+    employee = (
+        employee_cache.get(employee_key)
+        if employee_cache is not None and employee_key in employee_cache
+        else None
+    )
+    if employee_cache is None or employee_key not in employee_cache:
+        employee_row = conn.execute(
+            """
+            SELECT name, employee_number
+            FROM employees
+            WHERE id = ? AND tenant_id = ?
+            LIMIT 1
+            """,
+            (employee_id, tenant_id),
+        ).fetchone()
+        employee = dict(employee_row) if employee_row else None
+        if employee_cache is not None:
+            employee_cache[employee_key] = employee
+    payload["employee_name"] = str(employee["name"] or "") if employee else ""
+    payload["employee_nip"] = str(employee["employee_number"] or "") if employee else ""
+    period_lock = conn.execute(
+        """
+        SELECT status, lock_version
+        FROM overtime_period_locks
+        WHERE timesheet_id = ? AND is_active = 1
+        ORDER BY lock_version DESC, id DESC
+        LIMIT 1
+        """,
+        (int(payload.get("timesheet_id") or 0),),
+    ).fetchone()
+    payload["overtime_period_status"] = (
+        str(period_lock["status"] or "open") if period_lock else "open"
+    )
+    payload["overtime_period_lock_version"] = (
+        int(period_lock["lock_version"] or 0) if period_lock else 0
+    )
     payload["source_snapshot"] = _safe_json_loads(payload.pop("source_snapshot_json", None), {})
     calculation_row = conn.execute(
         """
@@ -50876,6 +51312,830 @@ def _evaluate_overtime_request_with_conn(
     return dict(conn.execute("SELECT * FROM overtime_calculations WHERE id = ?", (calculation_id,)).fetchone())
 
 
+def _overtime_authorization_payload(
+    conn: sqlite3.Connection,
+    row: sqlite3.Row | dict,
+    actor: User | None = None,
+) -> dict:
+    payload = dict(row)
+    employee = conn.execute(
+        "SELECT name, employee_number FROM employees WHERE id = ? AND tenant_id = ? LIMIT 1",
+        (int(payload.get("employee_id") or 0), int(payload.get("tenant_id") or 0)),
+    ).fetchone()
+    payload["employee_name"] = str(_row_get(employee, "name") or "")
+    payload["employee_nip"] = str(_row_get(employee, "employee_number") or "")
+    payload["approved_until"] = None
+    if str(payload.get("status") or "").lower() == "approved":
+        scheduled_start = _parse_hhmm(payload.get("scheduled_start"))
+        scheduled_end = _parse_hhmm(payload.get("scheduled_end"))
+        if scheduled_start is not None and scheduled_end is not None:
+            try:
+                start_date = datetime.strptime(str(payload["work_date"]), "%Y-%m-%d").date()
+                end_abs = scheduled_end + (
+                    1440 if int(payload.get("is_overnight") or 0) == 1 or scheduled_end <= scheduled_start else 0
+                )
+                approved_until = datetime.combine(start_date, datetime.min.time()) + timedelta(minutes=end_abs + int(payload.get("approved_minutes") or 0))
+                payload["approved_until"] = approved_until.isoformat(timespec="minutes")
+            except (TypeError, ValueError):
+                payload["approved_until"] = None
+    payload["source_snapshot"] = _safe_json_loads(payload.pop("source_snapshot_json", None), {})
+    payload["history"] = []
+    for history_row in conn.execute(
+        "SELECT * FROM overtime_authorization_histories WHERE authorization_id = ? ORDER BY id",
+        (int(payload["id"]),),
+    ).fetchall():
+        history = dict(history_row)
+        history["metadata"] = _safe_json_loads(history.pop("metadata_json", None), {})
+        payload["history"].append(history)
+
+    checkin_event, checkout_event = _overtime_authorization_attendance_events(conn, row)
+    payload["live_overtime_minutes"] = 0
+    payload["live_over_cap_minutes"] = 0
+    payload["live_status"] = str(payload.get("lifecycle_stage") or "awaiting_approval")
+    if str(payload.get("status") or "").lower() == "approved":
+        if checkout_event:
+            payload["live_status"] = str(payload.get("lifecycle_stage") or "checkout_recorded")
+        elif checkin_event:
+            timezone_name = str(payload.get("timezone") or "Asia/Jakarta")
+            now_local = _attendance_local_now(timezone_name)
+            checkin_at = _overtime_event_local_datetime(checkin_event.get("event_time"), timezone_name)
+            observed_now = _overtime_elapsed_after_schedule(
+                work_date=str(payload.get("work_date") or ""),
+                scheduled_start=str(payload.get("scheduled_start") or ""),
+                scheduled_end=str(payload.get("scheduled_end") or ""),
+                is_overnight=bool(int(payload.get("is_overnight") or 0)),
+                checkin_at=checkin_at,
+                checkout_at=now_local,
+            )
+            approved = max(0, int(payload.get("approved_minutes") or 0))
+            payload["live_overtime_minutes"] = min(observed_now, approved)
+            payload["live_over_cap_minutes"] = max(0, observed_now - approved)
+            if payload["live_over_cap_minutes"] > 0:
+                payload["live_status"] = "over_cap"
+            elif payload["live_overtime_minutes"] > 0:
+                payload["live_status"] = "in_progress"
+            else:
+                payload["live_status"] = "awaiting_checkout"
+        else:
+            payload["live_status"] = "awaiting_checkout"
+    payload["allowed_actions"] = _overtime_authorization_allowed_actions(payload, actor)
+    claim_id = int(payload.get("claim_request_id") or 0)
+    if claim_id:
+        claim = conn.execute("SELECT * FROM overtime_requests WHERE id = ?", (claim_id,)).fetchone()
+        payload["claim"] = _overtime_request_payload(conn, claim) if claim else None
+    else:
+        payload["claim"] = None
+    return payload
+
+
+def _overtime_authorization_allowed_actions(payload: dict, actor: User | None) -> dict[str, bool]:
+    status = str(payload.get("status") or "").lower()
+    if not actor:
+        return {"approve": False, "reject": False, "cancel": False, "approval_routing_active": False}
+    is_approver = actor.role in ADMIN_ROLES | {"client_admin", "client_supervisor"}
+    can_handle = bool(is_approver and _approver_can_handle(
+        actor, payload.get("employee_email") or "", payload
+    ))
+    same_employee = (
+        int(payload.get("employee_user_id") or 0) == int(actor.id or 0)
+        or str(payload.get("employee_email") or "").strip().lower() == str(actor.email or "").strip().lower()
+    )
+    routing_active = bool(payload.get("approval_routing_active"))
+    return {
+        "approve": can_handle and status == "submitted" and not routing_active,
+        "reject": can_handle and status == "submitted" and not routing_active,
+        "cancel": bool((same_employee or actor.role in ADMIN_ROLES) and status == "submitted"),
+        "approval_routing_active": routing_active,
+    }
+
+
+def _overtime_authorization_active_routing_with_conn(conn: sqlite3.Connection, authorization_id: int) -> bool:
+    row = conn.execute(
+        "SELECT tenant_id, request_key FROM overtime_authorizations WHERE id = ?",
+        (int(authorization_id),),
+    ).fetchone()
+    if not row:
+        return False
+    return conn.execute(
+        """SELECT 1 FROM approval_instances WHERE tenant_id = ? AND approval_type = 'overtime_authorization'
+           AND domain_reference = ? AND routing_status IN ('ACTIVE', 'BLOCKED') LIMIT 1""",
+        (int(row["tenant_id"]), str(row["request_key"])),
+    ).fetchone() is not None
+
+
+def _overtime_authorization_routing_runtime_with_conn(conn: sqlite3.Connection, actor: User):
+    if not has_app_context() or not _bool_setting(
+        current_app.config.get(APPROVAL_ROUTING_ENABLED_CONFIG), False
+    ):
+        return None
+    tenant_id = _timesheet_actor_tenant_id(actor)
+    if not tenant_id:
+        return None
+    from services.approval_routing import OvertimeAuthorizationApprovalAdapter
+
+    return OvertimeAuthorizationApprovalAdapter(conn, int(tenant_id), feature_enabled=True), {
+        "user_id": int(actor.id), "tenant_id": int(tenant_id), "role": actor.role,
+        "permissions": set(),
+    }
+
+
+def _start_overtime_authorization_routing_with_conn(
+    conn: sqlite3.Connection, *, request_key: str, actor: User
+) -> dict | None:
+    runtime = _overtime_authorization_routing_runtime_with_conn(conn, actor)
+    if not runtime:
+        return None
+    adapter, routing_actor = runtime
+    return adapter.start(request_key, actor=routing_actor)
+
+
+def _overtime_authorization_routing_decision_command(
+    authorization_row: dict, *, actor: User, note: str | None
+):
+    authorization_id = int(authorization_row.get("id") or 0)
+    expected_revision = int(authorization_row.get("approval_revision") or 1)
+
+    def command(conn: sqlite3.Connection, decision: str) -> dict:
+        current = conn.execute(
+            "SELECT approval_revision FROM overtime_authorizations WHERE id = ?",
+            (authorization_id,),
+        ).fetchone()
+        if not current or int(current["approval_revision"] or 0) != expected_revision:
+            from services.approval_routing import ApprovalRoutingError
+
+            raise ApprovalRoutingError(
+                "approval_stale_revision", "Otorisasi lembur telah berubah. Muat ulang sebelum memutuskan.", 409
+            )
+        updated = _transition_overtime_authorization(
+            authorization_id,
+            action="APPROVE" if decision == "APPROVE" else "REJECT",
+            actor=actor,
+            note=note,
+            conn=conn,
+            commit=False,
+            routing_decision=True,
+        )
+        from services.approval_routing.foundation import material_checksum
+        from services.approval_routing.overtime_authorization import OvertimeAuthorizationApprovalAdapter
+
+        return {
+            "committed": True,
+            "domain_status": str(updated["status"]),
+            "domain_revision": int(updated["approval_revision"]),
+            "material_checksum": material_checksum(OvertimeAuthorizationApprovalAdapter.material(updated)),
+        }
+
+    return command
+
+
+def _get_overtime_authorization(authorization_id: int, actor: User | None = None) -> dict | None:
+    conn = _db_connect()
+    try:
+        _ensure_overtime_schema(conn)
+        row = conn.execute(
+            "SELECT * FROM overtime_authorizations WHERE id = ?",
+            (int(authorization_id),),
+        ).fetchone()
+        if not row:
+            return None
+        _assert_timesheet_actor_scope(actor, int(row["tenant_id"]))
+        _assert_client_dashboard_site_scope(actor, int(row["site_id"] or 0))
+        payload = _overtime_authorization_payload(conn, row, actor)
+        payload["allowed_actions"]["approval_routing_active"] = _overtime_authorization_active_routing_with_conn(
+            conn, int(authorization_id)
+        )
+        payload["allowed_actions"]["approve"] = payload["allowed_actions"]["approve"] and not payload["allowed_actions"]["approval_routing_active"]
+        payload["allowed_actions"]["reject"] = payload["allowed_actions"]["reject"] and not payload["allowed_actions"]["approval_routing_active"]
+        return payload
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _list_overtime_authorizations(
+    actor: User,
+    *,
+    status: str | None = None,
+    limit: int = 100,
+    project_site_id: int | None = None,
+) -> list[dict]:
+    conn = _db_connect()
+    try:
+        _ensure_overtime_schema(conn)
+        clauses = ["1 = 1"]
+        params: list[object] = []
+        tenant_id = _timesheet_actor_tenant_id(actor)
+        if tenant_id:
+            clauses.append("tenant_id = ?")
+            params.append(int(tenant_id))
+        if actor.role in EMPLOYEE_ROLES:
+            clauses.append("(employee_user_id = ? OR lower(employee_email) = ?)")
+            params.extend([int(actor.id), actor.email.strip().lower()])
+        elif actor.role in CLIENT_ROLES:
+            if not actor.client_id:
+                return []
+            clauses.append("client_id = ?")
+            params.append(int(actor.client_id))
+            active_site_id = _client_dashboard_site_id(actor)
+            if not active_site_id:
+                return []
+            clauses.append("site_id = ?")
+            params.append(int(active_site_id))
+        elif actor.role in {"supervisor", "manager_operational"}:
+            if actor.site_id:
+                clauses.append("site_id = ?")
+                params.append(int(actor.site_id))
+            else:
+                clauses.append("1 = 0")
+        if project_site_id is not None:
+            clauses.append("site_id = ?")
+            params.append(int(project_site_id))
+        status_key = str(status or "").strip().lower()
+        if status_key:
+            if status_key not in {"submitted", "approved", "rejected", "cancelled"}:
+                raise ValueError("invalid_overtime_authorization_status")
+            clauses.append("status = ?")
+            params.append(status_key)
+        bounded_limit = max(1, min(int(limit or 100), 200))
+        rows = conn.execute(
+            f"""SELECT * FROM overtime_authorizations WHERE {' AND '.join(clauses)}
+                ORDER BY work_date DESC, id DESC LIMIT ?""",
+            (*params, bounded_limit),
+        ).fetchall()
+        payloads = []
+        for row in rows:
+            payload = _overtime_authorization_payload(conn, row, actor)
+            active_routing = _overtime_authorization_active_routing_with_conn(conn, int(row["id"]))
+            payload["allowed_actions"]["approval_routing_active"] = active_routing
+            if active_routing:
+                payload["allowed_actions"]["approve"] = False
+                payload["allowed_actions"]["reject"] = False
+            payloads.append(payload)
+        return payloads
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _create_overtime_authorization(
+    *,
+    work_date: str | None,
+    requested_minutes: int,
+    reason: str | None,
+    actor: User,
+    idempotency_key: str | None = None,
+) -> dict:
+    if actor.role not in EMPLOYEE_ROLES:
+        raise PermissionError("overtime_authorization_employee_only")
+    requested_date = _normalize_date_input(work_date)
+    reason_value = str(reason or "").strip()
+    try:
+        requested_value = int(requested_minutes)
+    except (TypeError, ValueError):
+        raise ValueError("invalid_overtime_minutes")
+    if requested_value < 30 or requested_value > 1440 or requested_value % 30 != 0:
+        raise ValueError("invalid_overtime_minutes")
+    if not reason_value:
+        raise ValueError("overtime_reason_required")
+    if len(reason_value) > 1000:
+        raise ValueError("overtime_reason_too_long")
+    employee = _employee_for_user(actor, only_active=False)
+    if not employee:
+        raise ValueError("employee_not_found")
+    employee_id = int(_row_get(employee, "id") or 0)
+    tenant_id = int(_row_get(employee, "tenant_id") or _resolve_tenant_id_for_user(actor) or 0)
+    if not employee_id or not tenant_id:
+        raise ValueError("employee_scope_unavailable")
+    conn = _db_connect()
+    try:
+        _ensure_overtime_schema(conn)
+        work_plan = _resolve_employee_work_plan_with_conn(
+            conn, int(actor.id), requested_date, employee_id=employee_id
+        )
+        date_key = str(work_plan.get("date") or _attendance_business_date_for_user(actor))
+        business_date = _attendance_business_date_for_user(actor)
+        if requested_date and requested_date != business_date:
+            raise ValueError("overtime_authorization_today_only")
+        if date_key != business_date:
+            work_plan = _resolve_employee_work_plan_with_conn(
+                conn, int(actor.id), business_date, employee_id=employee_id
+            )
+            date_key = str(work_plan.get("date") or business_date)
+        contract = _work_plan_contract(work_plan)
+        provenance = work_plan.get("resolution_provenance") if isinstance(work_plan.get("resolution_provenance"), dict) else {}
+        roster_id = int(provenance.get("roster_id") or 0)
+        if not work_plan.get("ready") or not roster_id or work_plan.get("is_off_day"):
+            raise ValueError("overtime_authorization_schedule_unavailable")
+        if not contract.get("scheduled_start") or not contract.get("scheduled_end"):
+            raise ValueError("overtime_authorization_schedule_unavailable")
+        site_id = int(work_plan.get("site_id") or 0)
+        client_id = int(work_plan.get("client_id") or 0)
+        plan_tenant = int(work_plan.get("tenant_id") or 0)
+        if not site_id or not client_id or plan_tenant != tenant_id:
+            raise PermissionError("overtime_authorization_scope_denied")
+        site = _get_site_by_id(site_id)
+        if not site or int(_row_get(site, "tenant_id") or 0) != tenant_id or int(_row_get(site, "client_id") or 0) != client_id:
+            raise PermissionError("overtime_authorization_scope_denied")
+        timezone_name = str(work_plan.get("timezone") or "Asia/Jakarta")
+        today_local = _attendance_local_now(timezone_name).date().isoformat()
+        if date_key != today_local:
+            raise ValueError("overtime_authorization_today_only")
+        checkin_event, checkout_event = _overtime_authorization_attendance_events(
+            conn,
+            {"tenant_id": tenant_id, "employee_id": employee_id, "work_date": date_key},
+        )
+        if not checkin_event:
+            raise ValueError("overtime_authorization_checkin_required")
+        checkin_at = _overtime_event_local_datetime(checkin_event.get("event_time"), timezone_name)
+        now_local = _attendance_local_now(timezone_name)
+        if checkin_at is None or checkin_at > now_local:
+            raise ValueError("overtime_authorization_checkin_required")
+        if checkout_event:
+            raise ValueError("overtime_authorization_already_checked_out")
+        policy = _resolve_overtime_policy(
+            conn,
+            tenant_id=tenant_id,
+            client_id=client_id,
+            site_id=site_id,
+            work_date=date_key,
+        )
+        if not policy:
+            raise ValueError("overtime_policy_missing")
+        maximum_minutes = max(1, min(1440, int(_row_get(policy, "maximum_daily_minutes") or 240)))
+        if requested_value > maximum_minutes:
+            raise ValueError("overtime_authorization_exceeds_policy_maximum")
+        key_material = str(idempotency_key or secrets.token_urlsafe(24)).strip()[:160]
+        request_key = "overtime_authorization_" + hashlib.sha256(
+            f"{tenant_id}:{actor.id}:{key_material}".encode("utf-8")
+        ).hexdigest()[:40]
+        conn.execute("BEGIN IMMEDIATE")
+        existing = conn.execute(
+            "SELECT * FROM overtime_authorizations WHERE idempotency_key = ?",
+            (key_material,),
+        ).fetchone()
+        if existing:
+            payload = _overtime_authorization_payload(conn, existing, actor)
+            payload["idempotent"] = True
+            conn.commit()
+            return payload
+        active = conn.execute(
+            """SELECT * FROM overtime_authorizations WHERE employee_id = ? AND work_date = ?
+               AND roster_id = ? AND status IN ('submitted', 'approved') LIMIT 1""",
+            (employee_id, date_key, roster_id),
+        ).fetchone()
+        if active:
+            raise ValueError("overtime_authorization_already_exists")
+        now = _now_ts()
+        source_snapshot = {
+            "roster_id": roster_id,
+            "assignment_id": int(work_plan.get("assignment_id") or 0) or None,
+            "shift_id": int(work_plan.get("shift_id") or 0) or None,
+            "scheduled_start": contract.get("scheduled_start"),
+            "scheduled_end": contract.get("scheduled_end"),
+            "is_overnight": bool(contract.get("is_overnight")),
+            "timezone": timezone_name,
+            "client_id": client_id,
+            "site_id": site_id,
+        }
+        conn.execute(
+            """INSERT INTO overtime_authorizations (
+                request_key, idempotency_key, tenant_id, employee_id, employee_user_id,
+                employee_email, assignment_id, client_id, site_id, roster_id, shift_id,
+                work_date, scheduled_start, scheduled_end, is_overnight, timezone,
+                requested_minutes, reason, status, lifecycle_stage, source_snapshot_json,
+                submitted_by_user_id, submitted_by_email, submitted_at, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted',
+                      'awaiting_approval', ?, ?, ?, ?, ?, ?)""",
+            (
+                request_key, key_material, tenant_id, employee_id, int(actor.id),
+                str(actor.email or ""), int(work_plan.get("assignment_id") or 0) or None,
+                client_id, site_id, roster_id, int(work_plan.get("shift_id") or 0) or None,
+                date_key, str(contract["scheduled_start"]), str(contract["scheduled_end"]),
+                int(bool(contract.get("is_overnight"))), timezone_name, requested_value,
+                reason_value, json.dumps(source_snapshot, ensure_ascii=True, sort_keys=True),
+                int(actor.id), str(actor.email or ""), now, now, now,
+            ),
+        )
+        authorization_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        authorization = conn.execute(
+            "SELECT * FROM overtime_authorizations WHERE id = ?", (authorization_id,)
+        ).fetchone()
+        _overtime_authorization_history(
+            conn, authorization_id=authorization_id, action="SUBMIT", from_status=None,
+            to_status="submitted", actor=actor, note=reason_value,
+            metadata={"requested_minutes": requested_value, "roster_id": roster_id},
+        )
+        _start_overtime_authorization_routing_with_conn(
+            conn, request_key=request_key, actor=actor
+        )
+        conn.commit()
+        payload = _overtime_authorization_payload(
+            conn, conn.execute("SELECT * FROM overtime_authorizations WHERE id = ?", (authorization_id,)).fetchone(), actor
+        )
+        payload["idempotent"] = False
+        return payload
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _transition_overtime_authorization(
+    authorization_id: int,
+    *,
+    action: str,
+    actor: User,
+    note: str | None = None,
+    conn: sqlite3.Connection | None = None,
+    commit: bool = True,
+    routing_decision: bool = False,
+) -> dict:
+    owns_connection = conn is None
+    if conn is None:
+        conn = _db_connect()
+    action_key = str(action or "").strip().upper()
+    note_value = str(note or "").strip()
+    try:
+        _ensure_overtime_schema(conn)
+        row = conn.execute(
+            "SELECT * FROM overtime_authorizations WHERE id = ?", (int(authorization_id),)
+        ).fetchone()
+        if not row:
+            raise ValueError("overtime_authorization_not_found")
+        _assert_timesheet_actor_scope(actor, int(row["tenant_id"]))
+        _assert_client_dashboard_site_scope(actor, int(row["site_id"] or 0))
+        current = str(row["status"] or "").lower()
+        if action_key in {"APPROVE", "REJECT"}:
+            if actor.role not in ADMIN_ROLES | {"client_admin", "client_supervisor"}:
+                raise PermissionError("overtime_authorization_approver_required")
+            if actor.role == "supervisor" and (
+                not routing_decision or not _tenant_user_has_permission(actor, "overtime.approve")
+            ):
+                raise PermissionError("overtime_authorization_approver_required")
+            if not _approver_can_handle(actor, row["employee_email"] or "", dict(row)):
+                raise PermissionError("overtime_authorization_scope_denied")
+            if not routing_decision and _overtime_authorization_active_routing_with_conn(conn, authorization_id):
+                raise ValueError("approval_routing_required")
+            if action_key == "APPROVE":
+                _checkin_event, checkout_event = _overtime_authorization_attendance_events(conn, row)
+                if checkout_event:
+                    raise ValueError("overtime_authorization_checkout_already_recorded")
+            target = "approved" if action_key == "APPROVE" else "rejected"
+        elif action_key == "CANCEL":
+            same_employee = (
+                int(row["employee_user_id"] or 0) == int(actor.id or 0)
+                or str(row["employee_email"] or "").strip().lower() == str(actor.email or "").strip().lower()
+            )
+            if not same_employee and actor.role not in ADMIN_ROLES:
+                raise PermissionError("overtime_authorization_scope_denied")
+            target = "cancelled"
+        else:
+            raise ValueError("invalid_overtime_authorization_transition")
+        if current != "submitted":
+            raise ValueError("invalid_overtime_authorization_transition")
+        if action_key == "REJECT" and not note_value:
+            raise ValueError("overtime_rejection_reason_required")
+        now = _now_ts()
+        fields = ["status = ?", "approval_revision = approval_revision + 1", "updated_at = ?"]
+        values: list[object] = [target, now]
+        if action_key == "APPROVE":
+            fields.extend([
+                "approved_minutes = requested_minutes", "approved_by_user_id = ?",
+                "approved_by_email = ?", "approved_at = ?", "lifecycle_stage = 'awaiting_checkout'",
+            ])
+            values.extend([int(actor.id), str(actor.email or ""), now])
+        elif action_key == "REJECT":
+            fields.extend([
+                "rejected_by_user_id = ?", "rejected_by_email = ?", "rejected_at = ?",
+                "rejection_reason = ?", "lifecycle_stage = 'awaiting_approval'",
+            ])
+            values.extend([int(actor.id), str(actor.email or ""), now, note_value])
+        else:
+            fields.append("lifecycle_stage = 'awaiting_approval'")
+        values.append(int(authorization_id))
+        conn.execute(
+            f"UPDATE overtime_authorizations SET {', '.join(fields)} WHERE id = ?", tuple(values)
+        )
+        _overtime_authorization_history(
+            conn, authorization_id=authorization_id, action=action_key,
+            from_status=current, to_status=target, actor=actor,
+            note=note_value or None,
+            metadata={"approved_minutes": int(row["requested_minutes"]) if action_key == "APPROVE" else None},
+        )
+        if action_key == "APPROVE":
+            updated_row = conn.execute(
+                "SELECT * FROM overtime_authorizations WHERE id = ?", (int(authorization_id),)
+            ).fetchone()
+            _capture_overtime_authorization_checkout_with_conn(conn, updated_row)
+        if commit:
+            conn.commit()
+        updated = conn.execute(
+            "SELECT * FROM overtime_authorizations WHERE id = ?", (int(authorization_id),)
+        ).fetchone()
+        return _overtime_authorization_payload(conn, updated, actor)
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        if owns_connection:
+            conn.close()
+
+
+def _capture_overtime_authorization_checkout_with_conn(
+    conn: sqlite3.Connection, authorization: sqlite3.Row | dict
+) -> dict | None:
+    checkin_event, checkout_event = _overtime_authorization_attendance_events(conn, authorization)
+    if not checkout_event:
+        return None
+    timezone_name = str(_row_get(authorization, "timezone") or "Asia/Jakarta")
+    checkout_at = _overtime_event_local_datetime(checkout_event.get("event_time"), timezone_name)
+    checkin_at = _overtime_event_local_datetime(checkin_event.get("event_time"), timezone_name) if checkin_event else None
+    observed = _overtime_elapsed_after_schedule(
+        work_date=str(_row_get(authorization, "work_date") or ""),
+        scheduled_start=str(_row_get(authorization, "scheduled_start") or ""),
+        scheduled_end=str(_row_get(authorization, "scheduled_end") or ""),
+        is_overnight=bool(int(_row_get(authorization, "is_overnight") or 0)),
+        checkin_at=checkin_at,
+        checkout_at=checkout_at,
+    )
+    approved = max(0, int(_row_get(authorization, "approved_minutes") or 0))
+    actual = min(observed, approved)
+    stage = "no_overtime" if actual <= 0 else ("over_cap" if observed > approved else "checkout_recorded")
+    now = _now_ts()
+    conn.execute(
+        """UPDATE overtime_authorizations SET checkout_event_id = ?, checkout_at = ?,
+           observed_minutes = ?, actual_minutes = ?, over_cap_minutes = ?, lifecycle_stage = ?, updated_at = ?
+           WHERE id = ? AND status = 'approved' AND checkout_event_id IS NULL""",
+        (
+            int(checkout_event.get("id") or 0) or None,
+            checkout_at.isoformat() if checkout_at else str(checkout_event.get("event_time") or ""),
+            observed, actual, max(0, observed - approved), stage, now,
+            int(_row_get(authorization, "id") or 0),
+        ),
+    )
+    if int(_row_get(authorization, "id") or 0):
+        _overtime_authorization_history(
+            conn, authorization_id=int(_row_get(authorization, "id")),
+            action="CHECKOUT_RECORDED", from_status="approved", to_status="approved",
+            actor=None, note=None,
+            metadata={
+                "attendance_event_id": int(checkout_event.get("id") or 0) or None,
+                "observed_minutes": observed,
+                "actual_minutes": actual,
+                "approved_minutes": approved,
+                "lifecycle_stage": stage,
+            },
+        )
+    return {"observed_minutes": observed, "actual_minutes": actual, "lifecycle_stage": stage}
+
+
+def _record_overtime_authorization_checkout_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    attendance_event_id: int | None,
+    employee_id: int | None,
+    tenant_id: int | None,
+    work_date: str,
+) -> int:
+    if not attendance_event_id or not employee_id or not tenant_id or not _table_exists(conn, "overtime_authorizations"):
+        return 0
+    event = conn.execute(
+        "SELECT * FROM attendance_events WHERE id = ? AND tenant_id = ? AND employee_id = ? AND lower(event_type) = 'checkout'",
+        (int(attendance_event_id), int(tenant_id), int(employee_id)),
+    ).fetchone()
+    if not event:
+        return 0
+    _ensure_overtime_schema(conn)
+    authorizations = conn.execute(
+        """SELECT * FROM overtime_authorizations WHERE tenant_id = ? AND employee_id = ?
+           AND work_date = ? AND status = 'approved' AND checkout_event_id IS NULL
+           AND lifecycle_stage = 'awaiting_checkout'""",
+        (int(tenant_id), int(employee_id), str(work_date)),
+    ).fetchall()
+    processed = 0
+    for authorization in authorizations:
+        _capture_overtime_authorization_checkout_with_conn(conn, authorization)
+        processed += 1
+    return processed
+
+
+def _materialize_overtime_authorizations_for_timesheet(
+    conn: sqlite3.Connection, *, timesheet_id: int, actor: User | None
+) -> int:
+    _ensure_overtime_schema(conn)
+    timesheet = conn.execute(
+        "SELECT * FROM timesheets WHERE id = ? AND is_active = 1 AND status = 'approved' AND locked_at IS NOT NULL",
+        (int(timesheet_id),),
+    ).fetchone()
+    if not timesheet:
+        return 0
+    pending_checkouts = conn.execute(
+        """SELECT a.* FROM overtime_authorizations a
+           JOIN timesheet_entries e ON e.timesheet_id = ? AND e.work_date = a.work_date
+           WHERE a.tenant_id = ? AND a.employee_id = ? AND a.status = 'approved'
+             AND a.checkout_event_id IS NULL
+             AND a.lifecycle_stage = 'awaiting_checkout'
+           ORDER BY a.work_date, a.id""",
+        (int(timesheet_id), int(timesheet["tenant_id"]), int(timesheet["employee_id"])),
+    ).fetchall()
+    for pending_authorization in pending_checkouts:
+        _capture_overtime_authorization_checkout_with_conn(conn, pending_authorization)
+    authorizations = conn.execute(
+        """SELECT a.*, e.id AS entry_id, e.attendance_calculation_id,
+                  e.source_snapshot_json AS entry_snapshot_json,
+                  e.scheduled_start AS entry_scheduled_start,
+                  e.scheduled_end AS entry_scheduled_end,
+                  e.actual_checkin AS entry_actual_checkin,
+                  e.actual_checkout AS entry_actual_checkout,
+                  e.net_work_minutes AS entry_net_work_minutes,
+                  e.attendance_status AS entry_attendance_status
+           FROM overtime_authorizations a
+           JOIN timesheet_entries e ON e.timesheet_id = ? AND e.work_date = a.work_date
+           WHERE a.tenant_id = ? AND a.employee_id = ? AND a.status = 'approved'
+             AND a.checkout_event_id IS NOT NULL AND a.actual_minutes > 0
+             AND a.claim_request_id IS NULL
+             AND a.lifecycle_stage IN ('checkout_recorded', 'over_cap', 'policy_blocked')
+           ORDER BY a.work_date, a.id""",
+        (int(timesheet_id), int(timesheet["tenant_id"]), int(timesheet["employee_id"])),
+    ).fetchall()
+    created = 0
+    for authorization in authorizations:
+        entry_snapshot = _safe_json_loads(authorization["entry_snapshot_json"], {})
+        timesheet_observed_minutes = _overtime_evidence_minutes(
+            {
+                "scheduled_start": authorization["entry_scheduled_start"],
+                "scheduled_end": authorization["entry_scheduled_end"],
+                "actual_checkin": authorization["entry_actual_checkin"],
+                "actual_checkout": authorization["entry_actual_checkout"],
+                "net_work_minutes": authorization["entry_net_work_minutes"],
+                "attendance_status": authorization["entry_attendance_status"],
+            },
+            entry_snapshot,
+        )
+        approved_minutes = max(0, int(authorization["approved_minutes"] or 0))
+        finalized_actual_minutes = min(timesheet_observed_minutes, approved_minutes)
+        finalized_over_cap_minutes = max(0, timesheet_observed_minutes - approved_minutes)
+        finalized_stage = (
+            "no_overtime" if finalized_actual_minutes <= 0
+            else "over_cap" if finalized_over_cap_minutes > 0
+            else "checkout_recorded"
+        )
+        prior_observed_minutes = int(authorization["observed_minutes"] or 0)
+        prior_actual_minutes = int(authorization["actual_minutes"] or 0)
+        prior_over_cap_minutes = int(authorization["over_cap_minutes"] or 0)
+        if (
+            prior_observed_minutes != timesheet_observed_minutes
+            or prior_actual_minutes != finalized_actual_minutes
+            or prior_over_cap_minutes != finalized_over_cap_minutes
+        ):
+            conn.execute(
+                """UPDATE overtime_authorizations SET observed_minutes = ?, actual_minutes = ?,
+                   over_cap_minutes = ?, lifecycle_stage = ?, updated_at = ? WHERE id = ?""",
+                (
+                    timesheet_observed_minutes, finalized_actual_minutes,
+                    finalized_over_cap_minutes, finalized_stage, _now_ts(),
+                    int(authorization["id"]),
+                ),
+            )
+            _overtime_authorization_history(
+                conn,
+                authorization_id=int(authorization["id"]),
+                action="TIMESHEET_EVIDENCE_RECONCILED",
+                from_status="approved",
+                to_status="approved",
+                actor=actor,
+                note="Actual overtime diselaraskan dengan snapshot Timesheet yang disahkan.",
+                metadata={
+                    "prior_observed_minutes": prior_observed_minutes,
+                    "prior_actual_minutes": prior_actual_minutes,
+                    "prior_over_cap_minutes": prior_over_cap_minutes,
+                    "observed_minutes": timesheet_observed_minutes,
+                    "actual_minutes": finalized_actual_minutes,
+                    "over_cap_minutes": finalized_over_cap_minutes,
+                    "timesheet_id": int(timesheet_id),
+                    "timesheet_entry_id": int(authorization["entry_id"]),
+                },
+            )
+        if finalized_actual_minutes <= 0:
+            continue
+        entry_site = int(entry_snapshot.get("site_id") or entry_snapshot.get("work_plan_snapshot", {}).get("site_id") or 0)
+        if entry_site and entry_site != int(authorization["site_id"] or 0):
+            conn.execute(
+                "UPDATE overtime_authorizations SET lifecycle_stage = 'claim_conflict', updated_at = ? WHERE id = ?",
+                (_now_ts(), int(authorization["id"])),
+            )
+            continue
+        period = _active_overtime_period_lock(conn, int(timesheet_id))
+        if period and str(period["status"] or "").lower() == "locked":
+            conn.execute(
+                "UPDATE overtime_authorizations SET lifecycle_stage = 'claim_conflict', updated_at = ? WHERE id = ?",
+                (_now_ts(), int(authorization["id"])),
+            )
+            continue
+        existing = conn.execute(
+            "SELECT id FROM overtime_requests WHERE timesheet_id = ? AND work_date = ? AND overtime_type = 'hours' LIMIT 1",
+            (int(timesheet_id), str(authorization["work_date"])),
+        ).fetchone()
+        if existing:
+            conn.execute(
+                "UPDATE overtime_authorizations SET lifecycle_stage = 'claim_conflict', updated_at = ? WHERE id = ?",
+                (_now_ts(), int(authorization["id"])),
+            )
+            continue
+        request_key = _overtime_request_key(int(timesheet_id), str(authorization["work_date"]), "hours")
+        now = _now_ts()
+        source_snapshot = {
+            "timesheet_id": int(timesheet_id),
+            "timesheet_version": int(timesheet["timesheet_version"] or 0),
+            "timesheet_entry_id": int(authorization["entry_id"]),
+            "attendance_calculation_id": int(authorization["attendance_calculation_id"]),
+            "work_date": str(authorization["work_date"]),
+            "overtime_type": "hours",
+            "overtime_category": "shift_extension",
+            "evidence_source": "attendance",
+            "authorization_id": int(authorization["id"]),
+            "authorization_key": str(authorization["request_key"]),
+            "approved_minutes": int(authorization["approved_minutes"] or 0),
+            "actual_minutes_at_checkout": finalized_actual_minutes,
+            "observed_minutes_at_checkout": timesheet_observed_minutes,
+            "over_cap_minutes_at_checkout": finalized_over_cap_minutes,
+        }
+        savepoint = f"overtime_auth_claim_{int(authorization['id'])}"
+        conn.execute(f"SAVEPOINT {savepoint}")
+        try:
+            conn.execute(
+                """INSERT INTO overtime_requests (
+                    request_key, contract_version, tenant_id, timesheet_id, timesheet_entry_id,
+                    employee_id, employee_user_id, employee_email, assignment_id, client_id, site_id,
+                    work_date, requested_minutes, overtime_type, overtime_category, evidence_source,
+                    reason, status, source_snapshot_json, submitted_by_user_id, submitted_by_email,
+                    submitted_at, approved_by_user_id, approved_by_email, approved_at, locked_at,
+                    created_by_user_id, created_by_email, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'hours', 'shift_extension', 'attendance',
+                          ?, 'approved', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    request_key, OVERTIME_VERSION, int(authorization["tenant_id"]), int(timesheet_id),
+                    int(authorization["entry_id"]), int(authorization["employee_id"]),
+                    authorization["employee_user_id"], authorization["employee_email"],
+                    authorization["assignment_id"], authorization["client_id"], authorization["site_id"],
+                    authorization["work_date"], approved_minutes,
+                    f"Otorisasi Client #{int(authorization['id'])}: {authorization['reason']}",
+                    json.dumps(source_snapshot, ensure_ascii=True, sort_keys=True),
+                    authorization["submitted_by_user_id"], authorization["submitted_by_email"],
+                    authorization["submitted_at"], authorization["approved_by_user_id"],
+                    authorization["approved_by_email"], authorization["approved_at"], now,
+                    authorization["submitted_by_user_id"], authorization["submitted_by_email"], now, now,
+                ),
+            )
+            request_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+            request_row = conn.execute("SELECT * FROM overtime_requests WHERE id = ?", (request_id,)).fetchone()
+            calculation = _evaluate_overtime_request_with_conn(conn, request_row, actor=actor)
+            if str(calculation.get("eligibility_status") or "") != "eligible" or int(calculation.get("eligible_minutes") or 0) <= 0:
+                raise ValueError("overtime_request_ineligible")
+            conn.execute(
+                "UPDATE overtime_calculations SET lifecycle_status = 'approved', locked_at = ? WHERE id = ?",
+                (now, int(calculation["id"])),
+            )
+            conn.execute(
+                "UPDATE overtime_requests SET locked_at = ?, updated_at = ? WHERE id = ?",
+                (now, now, request_id),
+            )
+            _overtime_history(
+                conn, entity_type="overtime_request", entity_id=request_id,
+                overtime_request_id=request_id, timesheet_id=int(timesheet_id),
+                action="MATERIALIZE_CLIENT_AUTHORIZATION", from_status=None,
+                to_status="approved", actor=actor,
+                note=f"Otorisasi Client #{int(authorization['id'])}",
+                metadata={"authorization_id": int(authorization["id"]), "calculation_id": int(calculation["id"])},
+            )
+            conn.execute(
+                "UPDATE overtime_authorizations SET claim_request_id = ?, lifecycle_stage = 'claim_created', updated_at = ? WHERE id = ?",
+                (request_id, now, int(authorization["id"])),
+            )
+            _overtime_authorization_history(
+                conn, authorization_id=int(authorization["id"]), action="CLAIM_CREATED",
+                from_status="approved", to_status="approved", actor=actor,
+                metadata={"overtime_request_id": request_id, "calculation_id": int(calculation["id"])},
+            )
+            conn.execute(f"RELEASE SAVEPOINT {savepoint}")
+            created += 1
+        except Exception as exc:
+            conn.execute(f"ROLLBACK TO SAVEPOINT {savepoint}")
+            conn.execute(f"RELEASE SAVEPOINT {savepoint}")
+            stage = "policy_blocked" if str(exc) in {"overtime_request_ineligible", "overtime_policy_missing"} else "claim_conflict"
+            conn.execute(
+                "UPDATE overtime_authorizations SET lifecycle_stage = ?, updated_at = ? WHERE id = ?",
+                (stage, _now_ts(), int(authorization["id"])),
+            )
+            _overtime_authorization_history(
+                conn, authorization_id=int(authorization["id"]), action="CLAIM_BLOCKED",
+                from_status="approved", to_status="approved", actor=actor,
+                note=str(exc), metadata={"timesheet_id": int(timesheet_id), "stage": stage},
+            )
+    return created
+
+
 def _create_overtime_request(
     *,
     timesheet_id: int,
@@ -51125,6 +52385,7 @@ def _get_overtime_request(request_id: int, actor: User | None = None) -> dict | 
         if not row:
             return None
         _assert_timesheet_actor_scope(actor, int(row["tenant_id"]))
+        _assert_client_dashboard_site_scope(actor, int(row["site_id"] or 0))
         payload = _overtime_request_payload(conn, row)
         payload["allowed_actions"] = _overtime_request_allowed_actions(conn, payload, actor)
         return payload
@@ -51162,9 +52423,10 @@ def _list_overtime_requests(
                 return []
             clauses.append("client_id = ?")
             params.append(actor.client_id)
-            if actor.site_id:
+            active_site_id = _client_dashboard_site_id(actor)
+            if active_site_id:
                 clauses.append("site_id = ?")
-                params.append(actor.site_id)
+                params.append(active_site_id)
         elif actor.role in {"supervisor", "manager_operational"} and actor.site_id:
             clauses.append("site_id = ?")
             params.append(actor.site_id)
@@ -51188,8 +52450,9 @@ def _list_overtime_requests(
             tuple(params),
         ).fetchall()
         payloads = []
+        employee_cache: dict[tuple[int, int], dict | None] = {}
         for row in rows:
-            payload = _overtime_request_payload(conn, row)
+            payload = _overtime_request_payload(conn, row, employee_cache)
             payload["allowed_actions"] = _overtime_request_allowed_actions(conn, payload, actor)
             payloads.append(payload)
         return payloads
@@ -51203,10 +52466,14 @@ def _overtime_request_allowed_actions(
 ) -> dict[str, bool]:
     status = str(payload.get("status") or "").lower()
     is_admin = bool(actor and actor.role in ADMIN_ROLES | {"client_admin", "client_supervisor"})
+    approval_routing_active = bool(
+        is_admin
+        and _overtime_has_active_routing_with_conn(conn, int(payload.get("id") or 0))
+    )
     can_decide = bool(
         is_admin
         and _approver_can_handle(actor, payload.get("employee_email") or "")
-        and not _overtime_has_active_routing_with_conn(conn, int(payload.get("id") or 0))
+        and not approval_routing_active
     )
     can_self_or_admin = bool(
         actor
@@ -51222,6 +52489,7 @@ def _overtime_request_allowed_actions(
         "approve": can_decide and status == "submitted",
         "reject": can_decide and status == "submitted",
         "cancel": can_self_or_admin and status in {"draft", "submitted"},
+        "approval_routing_active": approval_routing_active,
     }
 
 
@@ -51245,6 +52513,7 @@ def _transition_overtime_request(
         if not row:
             raise ValueError("overtime_request_not_found")
         _assert_timesheet_actor_scope(actor, int(row["tenant_id"]))
+        _assert_client_dashboard_site_scope(actor, int(row["site_id"] or 0))
         _assert_overtime_period_open(conn, int(row["timesheet_id"]))
         current = str(row["status"] or "").lower()
         transitions = {
@@ -51378,6 +52647,7 @@ def _transition_overtime_period(
         if not timesheet:
             raise ValueError("approved_timesheet_required")
         _assert_timesheet_actor_scope(actor, int(timesheet["tenant_id"]))
+        _assert_client_dashboard_site_scope(actor, int(timesheet["site_id"] or 0))
         active = _active_overtime_period_lock(conn, timesheet_id)
         current = str(active["status"] or "").lower() if active else "open"
         if action_key == "LOCK":
@@ -86262,6 +87532,19 @@ def _create_attendance_record(
             )
             canonical_writer_event = _attendance_event_contract_from_payload(event_payload, context=canonical_context)
             canonical_writer_event_id = _insert_attendance_event_contract_with_conn(conn, canonical_writer_event)
+            if action == ATTENDANCE_ACTION_CHECKOUT and canonical_writer_event_id:
+                try:
+                    _record_overtime_authorization_checkout_with_conn(
+                        conn,
+                        attendance_event_id=canonical_writer_event_id,
+                        employee_id=int(employee_id or 0) or None,
+                        tenant_id=int(tenant_id or 0) or None,
+                        work_date=date_value,
+                    )
+                except Exception:
+                    logging.getLogger("overtime.authorization").exception(
+                        "Unable to capture approved Overtime authorization on canonical checkout"
+                    )
     finally:
         conn.commit()
         conn.close()
@@ -109974,14 +111257,14 @@ def _supervisor_workspace_availability(user: User) -> dict:
     granted = {key for key in required if _tenant_user_has_permission(user, key)}
     domain_permissions = {
         key
-        for key in ("leave.approve", "duty_coverage.approve")
+        for key in ("leave.approve", "duty_coverage.approve", "overtime.approve")
         if _tenant_user_has_permission(user, key)
     }
     if granted != required or not domain_permissions:
         return {
             "ready": False,
             "code": "workspace_permission_missing",
-            "message": "Akses Workspace Persetujuan belum dilengkapi oleh Admin tenant.",
+        "message": "Akses Workspace Persetujuan belum dilengkapi oleh Admin tenant.",
         }
     return {"ready": True, "code": "ready", "message": "Workspace Persetujuan siap."}
 
@@ -110000,14 +111283,15 @@ def _supervisor_approval_runtime():
             "approval.routine.decide",
             "leave.approve",
             "duty_coverage.approve",
+            "overtime.approve",
         )
         if _tenant_user_has_permission(user, key)
     }
     if not {"approval.workspace.view", "approval.routine.decide"} <= permission_keys:
         abort(403)
-    if not permission_keys & {"leave.approve", "duty_coverage.approve"}:
+    if not permission_keys & {"leave.approve", "duty_coverage.approve", "overtime.approve"}:
         abort(403)
-    from services.approval_routing import DirectLeaveSupervisorApprovalAdapter, DutyCoveragePlannedApprovalAdapter, SupervisorApprovalInbox
+    from services.approval_routing import DirectLeaveSupervisorApprovalAdapter, DutyCoveragePlannedApprovalAdapter, OvertimeAuthorizationApprovalAdapter, SupervisorApprovalInbox
 
     conn = _db_connect()
     actor = {
@@ -110017,6 +111301,7 @@ def _supervisor_approval_runtime():
     return SupervisorApprovalInbox(conn, int(tenant_id), feature_enabled=True), {
         "leave_absence": DirectLeaveSupervisorApprovalAdapter(conn, int(tenant_id), feature_enabled=True),
         "duty_coverage_planned": DutyCoveragePlannedApprovalAdapter(conn, int(tenant_id), feature_enabled=True, identity_secret=str(current_app.secret_key or "")),
+        "overtime_authorization": OvertimeAuthorizationApprovalAdapter(conn, int(tenant_id), feature_enabled=True),
     }, actor
 
 
@@ -110088,13 +111373,26 @@ def supervisor_api_bp() -> Blueprint:
             payload = _get_json()
             task = inbox.detail_for_supervisor(task_key, actor=actor)
             adapter = adapters[task["approval_type"]]
-            result = adapter.decide(
-                task_key, decision=str(payload.get("decision") or ""),
-                expected_routing_revision=payload.get("expected_routing_revision"),
-                expected_domain_revision=payload.get("expected_domain_revision"),
-                request_key=str(payload.get("request_key") or ""),
-                reason_code=payload.get("reason_code"), note=payload.get("note"), actor=actor,
-            )
+            if task["approval_type"] == "overtime_authorization":
+                result = adapter.decide(
+                    task_key,
+                    domain_command_factory=lambda authorization: _overtime_authorization_routing_decision_command(
+                        authorization, actor=_current_user(), note=payload.get("note")
+                    ),
+                    decision=str(payload.get("decision") or ""),
+                    expected_routing_revision=payload.get("expected_routing_revision"),
+                    expected_domain_revision=payload.get("expected_domain_revision"),
+                    request_key=str(payload.get("request_key") or ""),
+                    reason_code=payload.get("reason_code"), note=payload.get("note"), actor=actor,
+                )
+            else:
+                result = adapter.decide(
+                    task_key, decision=str(payload.get("decision") or ""),
+                    expected_routing_revision=payload.get("expected_routing_revision"),
+                    expected_domain_revision=payload.get("expected_domain_revision"),
+                    request_key=str(payload.get("request_key") or ""),
+                    reason_code=payload.get("reason_code"), note=payload.get("note"), actor=actor,
+                )
             inbox.conn.commit()
             return jsonify(ok=True, data=result), 200
         except Exception as error:

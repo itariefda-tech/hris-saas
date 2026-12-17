@@ -451,26 +451,184 @@
     localizeRegTypeOptions();
   });
 
-  // ── Overtime mock form (Client Dashboard integration pending) ─────────────
+  // ── Overtime authorization and live progress ──────────────────────────────
   const overtimeForm = document.getElementById("dsbOvertimeForm");
-  const overtimeMockNotice = document.getElementById("overtimeMockNotice");
+  const overtimeSheetStatus = document.getElementById("dsbOvertimeSheetStatus");
+  const overtimeSubmit = document.getElementById("btnOvertimeSubmit");
   const overtimeClose = document.getElementById("btnOvertimeClose");
+  const overtimeHistoryPanel = document.getElementById("dsbOvertimeHistoryPanel");
+  const overtimeBadge = document.getElementById("dsbOvertimeActiveBadge");
+  const overtimeRowsTarget = overtimeHistoryPanel?.querySelector(".story-list") || null;
+  let overtimeAuthorizationRows = [];
+
+  function overtimeDuration(minutes) {
+    const total = Math.max(0, Number(minutes || 0));
+    const hours = Math.floor(total / 60);
+    const remainder = total % 60;
+    return hours && remainder ? `${hours} jam ${remainder} menit` : hours ? `${hours} jam` : `${remainder} menit`;
+  }
+
+  function overtimeAuthorizationLabel(row) {
+    const status = String(row.status || "").toLowerCase();
+    const stage = String(row.live_status || row.lifecycle_stage || "").toLowerCase();
+    if (status === "submitted") return "Menunggu approval PIC Client";
+    if (stage === "in_progress") return "Overtime berjalan";
+    if (stage === "over_cap") return "Batas disetujui tercapai · segera checkout";
+    if (stage === "claim_created") return "Jam aktual dikirim ke Admin";
+    if (stage === "checkout_recorded") return "Checkout tercatat · menunggu Timesheet";
+    if (stage === "no_overtime") return "Tidak ada kelebihan setelah jadwal";
+    if (status === "approved") return "Approved · aktif pada jadwal ini";
+    if (status === "rejected") return "Ditolak Client PIC";
+    if (status === "cancelled") return "Dibatalkan";
+    return status || "-";
+  }
+
+  function showOvertimeBadge(rows) {
+    if (!overtimeBadge) return;
+    const active = rows.find((row) => String(row.status || "").toLowerCase() === "approved" && !row.checkout_at);
+    if (!active) {
+      overtimeBadge.hidden = true;
+      return;
+    }
+    const title = overtimeBadge.querySelector("[data-dsb-overtime-badge-title]");
+    const detail = overtimeBadge.querySelector("[data-dsb-overtime-badge-detail]");
+    const stage = String(active.live_status || active.lifecycle_stage || "").toLowerCase();
+    const actual = Number(active.live_overtime_minutes || 0);
+    const overCap = Number(active.live_over_cap_minutes || 0);
+    if (title) title.textContent = stage === "over_cap" ? "Batas overtime disetujui sudah tercapai" : stage === "in_progress" ? "Overtime berjalan · disetujui Client" : "Overtime disetujui Client";
+    if (detail) {
+      const capText = `Plafon ${overtimeDuration(active.approved_minutes)}${active.approved_until ? ` sampai ${String(active.approved_until).replace("T", " ")}` : ""}.`;
+      detail.textContent = stage === "over_cap"
+        ? `${capText} Sudah melebihi plafon ${overtimeDuration(overCap)}; segera checkout. Waktu di atas plafon tidak dihitung sebagai overtime disetujui.`
+        : stage === "in_progress"
+          ? `${capText} Berjalan ${overtimeDuration(actual)}. Checkout saat pekerjaan selesai.`
+          : `Persetujuan aktif untuk maksimum ${overtimeDuration(active.approved_minutes)}. Setelah jadwal selesai, lanjutkan pekerjaan sesuai arahan lalu checkout saat selesai.`;
+    }
+    overtimeBadge.hidden = false;
+  }
+
+  function renderOvertimeAuthorizations(rows) {
+    if (!overtimeRowsTarget) return;
+    if (!rows.length) {
+      overtimeRowsTarget.innerHTML = '<div class="muted">Belum ada pengajuan overtime.</div>';
+      return;
+    }
+    overtimeRowsTarget.replaceChildren();
+    rows.forEach((row) => {
+      const card = document.createElement("article");
+      card.className = "story-item";
+      const heading = document.createElement("div");
+      heading.className = "story-row";
+      const title = document.createElement("strong");
+      title.textContent = `Otorisasi lembur · ${row.work_date || "-"}`;
+      const status = document.createElement("span");
+      status.className = `badge ${row.status === "approved" ? "badge-approved" : row.status === "rejected" || row.status === "cancelled" ? "badge-rejected" : "badge-pending"}`;
+      status.textContent = overtimeAuthorizationLabel(row);
+      heading.append(title, status);
+      const schedule = document.createElement("small");
+      schedule.className = "meta";
+      schedule.textContent = `Jadwal ${row.scheduled_start || "--:--"}–${row.scheduled_end || "--:--"} · diminta ${overtimeDuration(row.requested_minutes)}${row.status === "approved" ? ` · plafon ${overtimeDuration(row.approved_minutes)}` : ""}`;
+      const actual = document.createElement("small");
+      actual.className = "meta";
+      actual.textContent = row.checkout_at
+        ? `Check-out ${row.checkout_at} · overtime aktual disetujui ${overtimeDuration(row.actual_minutes)}${Number(row.over_cap_minutes || 0) ? ` · lebih plafon ${overtimeDuration(row.over_cap_minutes)}` : ""}`
+        : row.status === "approved" ? `Waktu overtime berjalan ${overtimeDuration(row.live_overtime_minutes)} · silakan checkout saat pekerjaan selesai.` : `Arahan PIC: ${row.reason || "-"}`;
+      card.append(heading, schedule, actual);
+      if (row.claim_request_id) {
+        const claim = document.createElement("small");
+        claim.className = "meta";
+        claim.textContent = `Terkirim ke Admin sebagai klaim Overtime #${row.claim_request_id}.`;
+        card.appendChild(claim);
+      }
+      if (row.allowed_actions?.cancel) {
+        const actionRow = document.createElement("div");
+        actionRow.className = "story-row";
+        const cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.className = "btn secondary";
+        cancel.textContent = "Batalkan pengajuan";
+        cancel.addEventListener("click", () => transitionOvertimeAuthorization(row.id, "cancel", cancel));
+        actionRow.appendChild(cancel);
+        card.appendChild(actionRow);
+      }
+      overtimeRowsTarget.appendChild(card);
+    });
+  }
+
+  async function loadOvertimeAuthorizations() {
+    if (!overtimeRowsTarget && !overtimeBadge) return;
+    if (overtimeRowsTarget) overtimeRowsTarget.innerHTML = '<div class="muted">Memuat riwayat overtime...</div>';
+    try {
+      const response = await fetch("/api/overtime/authorizations?limit=100", { credentials: "same-origin" });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok || !json.ok) throw new Error(json.message || "Riwayat overtime gagal dimuat.");
+      overtimeAuthorizationRows = Array.isArray(json.data) ? json.data : [];
+      renderOvertimeAuthorizations(overtimeAuthorizationRows);
+      showOvertimeBadge(overtimeAuthorizationRows);
+    } catch (error) {
+      if (overtimeRowsTarget) overtimeRowsTarget.innerHTML = `<div class="muted">${error.message || "Riwayat overtime gagal dimuat."}</div>`;
+      if (overtimeBadge) overtimeBadge.hidden = true;
+    }
+  }
+
+  async function transitionOvertimeAuthorization(id, action, button) {
+    if (button) button.disabled = true;
+    try {
+      const response = await fetch(`/api/overtime/authorizations/${Number(id)}/${action}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken() },
+        body: JSON.stringify({}),
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok || !json.ok) throw new Error(json.message || "Status overtime gagal diperbarui.");
+      showRegToast("success", json.message || "Pengajuan overtime dibatalkan.", { target: overtimeSheetStatus });
+      await loadOvertimeAuthorizations();
+    } catch (error) {
+      showRegToast("error", error.message || "Status overtime gagal diperbarui.", { target: overtimeSheetStatus });
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
   overtimeClose?.addEventListener("click", () => window.DSBEV1RequestToggle?.close?.());
-  overtimeForm?.addEventListener("reset", () => {
-    window.setTimeout(() => {
-      if (overtimeMockNotice) overtimeMockNotice.className = "presence-toast";
-    }, 0);
-  });
-  overtimeForm?.addEventListener("submit", (event) => {
+  overtimeForm?.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const isId = currentUiLanguage() === "id";
-    if (overtimeMockNotice) {
-      overtimeMockNotice.className = "presence-toast info show";
-      overtimeMockNotice.textContent = isId
-        ? "Form lembur tersimpan sebagai mock. Integrasi pengiriman ke Dashboard Client belum aktif."
-        : "Overtime form is mock-only. Submission to the Client Dashboard is not active yet.";
+    const hours = Number(document.getElementById("overtimeHours")?.value || 0);
+    const reason = (document.getElementById("overtimeReason")?.value || "").trim();
+    if (!Number.isFinite(hours) || hours < 0.5 || hours > 24 || !reason) {
+      showRegToast("error", "Isi durasi 0,5–24 jam dan arahan PIC Client.", { target: overtimeSheetStatus });
+      return;
+    }
+    if (overtimeSubmit) { overtimeSubmit.disabled = true; overtimeSubmit.textContent = "Mengirim..."; }
+    showRegToast("info", "Mengirim pengajuan overtime ke Client PIC...", { target: overtimeSheetStatus });
+    try {
+      const idempotencyKey = window.crypto?.randomUUID?.() || `dsbev1-overtime-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      const response = await fetch("/api/overtime/authorizations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken(), "Idempotency-Key": idempotencyKey },
+        body: JSON.stringify({ requested_minutes: Math.round(hours * 60), reason }),
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok || !json.ok) throw new Error(json.message || "Pengajuan overtime gagal dikirim.");
+      overtimeForm.reset();
+      showRegToast("success", "Pengajuan terkirim. Tunggu persetujuan PIC Client sebelum menghitung overtime.", { target: overtimeSheetStatus });
+      await loadOvertimeAuthorizations();
+      window.DSBEV1RequestToggle?.close?.();
+    } catch (error) {
+      showRegToast("error", error.message || "Pengajuan overtime gagal dikirim.", { target: overtimeSheetStatus });
+    } finally {
+      if (overtimeSubmit) { overtimeSubmit.disabled = false; overtimeSubmit.textContent = "Kirim ke PIC Client"; }
     }
   });
+  window.addEventListener("dsbev1:request-panel-selected", (event) => {
+    if (event.detail?.key === "overtime") loadOvertimeAuthorizations();
+  });
+  window.addEventListener("dsbev1:history-panel-selected", (event) => {
+    if (event.detail?.key === "overtime") loadOvertimeAuthorizations();
+  });
+  window.addEventListener("visibilitychange", () => { if (!document.hidden) loadOvertimeAuthorizations(); });
+  window.setInterval(loadOvertimeAuthorizations, 60_000);
+  loadOvertimeAuthorizations();
 
   // ── Read-Only Payslip (Payroll My) ─────────────────────────────────────────
   const payslipPeriod = document.getElementById("dsbPayslipPeriod");

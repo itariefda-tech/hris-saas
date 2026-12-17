@@ -80,6 +80,9 @@ prove otherwise.
   optional layered adapter; canonical Roster/Duty Coverage contracts remain.
 - [Outsource Site Operations Workspace](active-roadmaps/site-operations-workspace-outsource.md)
   — **DRAFT** proposal; no runtime availability claim.
+- [Client Dashboard v2 Rebuild](active-roadmaps/client-dashboard-rebuild.md)
+  — **ACTIVE** project-centric UI shell and selected-Site Work Time approval inbox;
+  browser/UAT and broader Client lifecycle parity remain open.
 - [Bulk Operations Workspace](active-roadmaps/bulk-operations-workspace.md)
   — **ACTIVE** cross-domain orchestration roadmap; Phase 0 and Employee Batch 1
   (workspace, memory staging, uniform-size preview/apply) are locally verified.
