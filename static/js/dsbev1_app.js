@@ -467,6 +467,16 @@
     bodyEl.setAttribute("data-dsbev1-active-tab", String(swipeIndex));
     syncTabOrb({ animate: Boolean(options.animate ?? (previousIndex !== swipeIndex)) });
 
+    if (previousIndex !== swipeIndex) {
+      document.querySelectorAll("[data-collapsible]").forEach((card) => {
+        card.classList.add("is-collapsed");
+        card.querySelector("[data-collapse-toggle]")?.setAttribute("aria-expanded", "false");
+      });
+      if (typeof selectHomePanel === "function" && !options.preserveHomePanel) {
+        selectHomePanel("schedule", { scrollToCard: false });
+      }
+    }
+
     if (swipeIndex !== 1) {
       if (leaveSheet?.open) leaveSheet.close();
       if (leaveDetailModal?.open) leaveDetailModal.close();
@@ -887,8 +897,17 @@
     reader.onload = () => {
       const dataUrl = reader.result || "";
       if (selfiePreview) {
-        selfiePreview.src = dataUrl;
-        selfiePreview.style.display = "block";
+        const records = legacyAttendanceState?.records || [];
+        const checkin = records.find((row) => row.action === "checkin");
+        const checkout = records.find((row) => row.action === "checkout");
+        const isOnDuty = Boolean(checkin && !checkout);
+        if (isOnDuty) {
+          selfiePreview.src = dataUrl;
+          selfiePreview.style.display = "block";
+        } else {
+          selfiePreview.style.display = "none";
+          selfiePreview.removeAttribute("src");
+        }
       }
       const cardPrev = document.getElementById("selfieCardPreview");
       const emptyState = document.getElementById("selfieEmptyState");
@@ -1134,6 +1153,23 @@
       profileDutyBadge.setAttribute("aria-label", `Status tugas: ${dutyText}`);
     }
     if (profileDutyLabel) profileDutyLabel.textContent = dutyText;
+
+    const kpiSelfieLabel = document.getElementById("kpiSelfieDutyLabel");
+    if (kpiSelfieLabel) kpiSelfieLabel.textContent = dutyText;
+    if (selfiePreview) {
+      if (isOnDuty) {
+        const checkinSelfieUrl = checkin?.selfie_url || "";
+        if (checkinSelfieUrl) {
+          selfiePreview.src = checkinSelfieUrl;
+          selfiePreview.style.display = "block";
+        } else if (selfiePreview.getAttribute("src")) {
+          selfiePreview.style.display = "block";
+        }
+      } else {
+        selfiePreview.style.display = "none";
+        selfiePreview.removeAttribute("src");
+      }
+    }
 
     const pillTitle = document.getElementById("presencePillTitle");
     const recordedTime = document.getElementById("presenceRecordedTime");
@@ -1933,6 +1969,114 @@
   });
 
   let homeInfoActiveRoomId = 0;
+  const homeInfoModuleButtons = Array.from(document.querySelectorAll("[data-home-info-module]"));
+  const homeInfoModuleCards = Array.from(document.querySelectorAll("[data-home-info-module-card]"));
+
+  function selectHomeInfoModule(moduleKey) {
+    if (!moduleKey) return;
+    homeInfoModuleButtons.forEach((button) => {
+      const active = button.dataset.homeInfoModule === moduleKey;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-selected", active ? "true" : "false");
+      button.tabIndex = active ? 0 : -1;
+    });
+    homeInfoModuleCards.forEach((card) => {
+      const active = card.dataset.homeInfoModuleCard === moduleKey;
+      card.hidden = !active;
+      card.setAttribute("aria-hidden", active ? "false" : "true");
+    });
+  }
+
+  homeInfoModuleButtons.forEach((button) => {
+    button.addEventListener("click", () => selectHomeInfoModule(button.dataset.homeInfoModule));
+  });
+  selectHomeInfoModule("registration");
+
+  function formatInfoCurrency(value) {
+    const amount = Number(value || 0);
+    if (!Number.isFinite(amount)) return "Rp 0";
+    return new Intl.NumberFormat("id-ID", {
+      style: "currency",
+      currency: "IDR",
+      maximumFractionDigits: 0,
+    }).format(amount);
+  }
+
+  function setInfoModuleStatus(element, label, tone = "info") {
+    if (!element) return;
+    element.textContent = label;
+    element.className = `badge badge-${tone}`;
+  }
+
+  function formatInfoDate(value) {
+    const raw = String(value || "").slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return "-";
+    return raw.split("-").reverse().join("/");
+  }
+
+  function renderHomeOnboardingInfo(response) {
+    const registrationStatus = document.getElementById("homeInfoRegistrationStatus");
+    const registrationBalance = document.getElementById("homeInfoRegistrationBalance");
+    const registrationInstallment = document.getElementById("homeInfoRegistrationInstallment");
+    const registrationDocs = document.getElementById("homeInfoRegistrationDocs");
+    const registrationNote = document.getElementById("homeInfoRegistrationNote");
+    const logisticsStatus = document.getElementById("homeInfoLogisticsStatus");
+    const logisticsItems = document.getElementById("homeInfoLogisticsItems");
+    const logisticsInduction = document.getElementById("homeInfoLogisticsInduction");
+    const logisticsDate = document.getElementById("homeInfoLogisticsDate");
+    const logisticsNote = document.getElementById("homeInfoLogisticsNote");
+
+    const data = response?.ok ? response.data?.data : null;
+    const checklist = data?.found ? (data.checklist || {}) : null;
+    if (!checklist) {
+      setInfoModuleStatus(registrationStatus, "Belum ada", "info");
+      setInfoModuleStatus(logisticsStatus, "Belum ada", "info");
+      if (registrationNote) registrationNote.textContent = data?.message || "Belum ada data registrasi.";
+      if (logisticsNote) logisticsNote.textContent = data?.message || "Belum ada data logistics.";
+      if (registrationBalance) registrationBalance.textContent = "-";
+      if (registrationInstallment) registrationInstallment.textContent = "-";
+      if (registrationDocs) registrationDocs.textContent = "-";
+      if (logisticsItems) logisticsItems.textContent = "-";
+      if (logisticsInduction) logisticsInduction.textContent = "-";
+      if (logisticsDate) logisticsDate.textContent = "-";
+      return;
+    }
+
+    const fee = checklist.registration_fee || {};
+    const docs = Array.isArray(checklist.admin_docs) ? checklist.admin_docs : [];
+    const checkedDocs = docs.filter((doc) => Number(doc.is_checked) === 1).length;
+    const items = Array.isArray(checklist.logistics_items) ? checklist.logistics_items : [];
+    const requestedItems = items.filter((item) => Number(item.quantity || 0) > 0);
+    const receivedItems = requestedItems.filter((item) => String(item.received_status || "").toUpperCase() === "RECEIVED");
+    const completeness = String(checklist.completeness_status || "").toUpperCase();
+    const complete = completeness === "LENGKAP";
+    const inductionPassed = Number(checklist.operational_induction_passed) === 1;
+    const shortageItems = Array.isArray(checklist.shortage_items) ? checklist.shortage_items : [];
+
+    if (registrationBalance) registrationBalance.textContent = formatInfoCurrency(fee.remaining_balance);
+    if (registrationInstallment) registrationInstallment.textContent = formatInfoCurrency(fee.monthly_installment);
+    if (registrationDocs) registrationDocs.textContent = `${checkedDocs}/${docs.length || 0}`;
+    setInfoModuleStatus(
+      registrationStatus,
+      String(fee.status || checklist.status || "Aktif").replace(/_/g, " "),
+      String(fee.status || "").toUpperCase() === "SYNCED_PAYROLL" ? "approved" : "info",
+    );
+    if (registrationNote) {
+      registrationNote.textContent = fee.deduction_start_period
+        ? `Potongan mulai periode ${fee.deduction_start_period}.`
+        : "Rincian biaya registrasi dari checklist kepegawaian.";
+    }
+
+    if (logisticsItems) logisticsItems.textContent = `${receivedItems.length}/${requestedItems.length}`;
+    if (logisticsInduction) logisticsInduction.textContent = inductionPassed ? "Lulus" : "Belum";
+    if (logisticsDate) logisticsDate.textContent = formatInfoDate(checklist.form_date);
+    setInfoModuleStatus(logisticsStatus, complete ? "Lengkap" : "Kurang", complete ? "approved" : "pending");
+    if (logisticsNote) {
+      logisticsNote.textContent = shortageItems.length
+        ? `Kurang: ${shortageItems.slice(0, 2).join(", ")}${shortageItems.length > 2 ? " dan lainnya" : ""}`
+        : "Status perlengkapan dan induksi operasional.";
+    }
+  }
 
   async function loadHomeInfoPanel() {
     const annList = document.getElementById("homeInfoAnnouncementList");
@@ -1941,6 +2085,9 @@
     const chatModeNote = document.getElementById("homeInfoChatModeNote");
     const infoBadge = document.getElementById("homeInfoUnreadBadge");
     const twoWayAllowed = hasLegacyCapability("chat");
+
+    const onboardingRes = await safeFetch("/api/onboarding-logistics/me");
+    renderHomeOnboardingInfo(onboardingRes);
 
     if (chatForm) chatForm.hidden = !twoWayAllowed;
     if (chatModeNote) {
@@ -2066,7 +2213,7 @@
       loadHomeInfoPanel();
     }
     if (opts.scrollToCard && panelKey !== "schedule") {
-      const anchorEl = document.getElementById("homeStatusStrip") || activeCard;
+      const anchorEl = document.getElementById("homeQuickActions") || activeCard;
       if (anchorEl) {
         window.requestAnimationFrame(() => {
           anchorEl.scrollIntoView({ behavior: "smooth", block: "start" });

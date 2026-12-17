@@ -1,5 +1,6 @@
 import sqlite3
 import threading
+from pathlib import Path
 import pytest
 from werkzeug.serving import make_server
 
@@ -32,6 +33,7 @@ def test_dsbev1_renders_mobile_hris_frame_isolated_from_admin_and_v2(employee_v2
         v1_resp = client.get("/dashboard/pegawai")
         assert v1_resp.status_code == 200
         v1_html = v1_resp.get_data(as_text=True)
+        app_js = (Path(__file__).resolve().parents[1] / "static/js/dsbev1_app.js").read_text(encoding="utf-8")
 
         assert "css/dsbev1_theme.css" in v1_html
         assert "css/dsbev1_mobile.css" in v1_html
@@ -64,6 +66,13 @@ def test_dsbev1_renders_mobile_hris_frame_isolated_from_admin_and_v2(employee_v2
         assert 'data-home-panel="report"' in v1_html
         assert 'data-home-panel-card="presence"' in v1_html
         assert 'data-home-panel-card="info"' in v1_html
+        assert 'id="homeInfoRegistrationCard"' in v1_html
+        assert 'id="homeInfoLogisticsCard"' in v1_html
+        assert 'data-home-info-module="registration"' in v1_html
+        assert 'data-home-info-module="logistics"' in v1_html
+        assert 'id="homeQuickActions"' in v1_html
+        assert 'homeQuickActions' in app_js
+        assert '/api/onboarding-logistics/me' in app_js
         assert 'id="badgeStatusMethod"' in v1_html
         assert 'id="presenceViewToggle"' in v1_html
         assert 'id="leaveHistoryToggle"' in v1_html
@@ -178,6 +187,14 @@ def test_dsbev1_mobile_hris_shell_browser_layout_and_flows(employee_v2_db, width
             assert report_bounds["startRight"] <= report_bounds["endLeft"] + 1
             assert abs(report_bounds["startTop"] - report_bounds["endTop"]) <= 2
 
+            # Informasi uses one shared card surface with a left/right toggle
+            page.locator('[data-home-panel="info"]').click()
+            page.locator("#homeInfoRegistrationCard").wait_for(state="visible")
+            assert page.locator("#homeInfoLogisticsCard").is_hidden()
+            page.locator('[data-home-info-module="logistics"]').click()
+            page.locator("#homeInfoLogisticsCard").wait_for(state="visible")
+            assert page.locator("#homeInfoRegistrationCard").is_hidden()
+
             # Switch to Requests/Izin tab (pane 1) and submit regularization via modal
             page.locator('#floatingNav [data-tab="1"]').click()
             page.locator("#dsbRegularizationCard").wait_for(state="visible")
@@ -190,6 +207,7 @@ def test_dsbev1_mobile_hris_shell_browser_layout_and_flows(employee_v2_db, width
             page.locator("#dsbRegTime").fill("17:30")
             page.locator("#dsbRegReason").fill("Lupa check-out mobile UAT")
             page.locator("#btnRegSubmit").click()
+            page.locator('#reg-story-card [data-collapse-toggle]').click()
             page.locator("#dsbRegList .story-item").first.wait_for(state="visible")
             page.locator("#dsbRegList .story-item").first.click()
             page.locator("#regDetailModal").wait_for(state="visible")
@@ -197,13 +215,16 @@ def test_dsbev1_mobile_hris_shell_browser_layout_and_flows(employee_v2_db, width
             page.locator("#regDetailClose").click()
 
             # Toggle shared history to Jaga on pane 1
+            page.locator('#leave-story-card [data-collapse-toggle]').click()
             page.locator('#leaveHistoryToggle [data-history-tab="jaga"]').click()
             page.locator("#dsbShiftSwapList").wait_for(state="visible")
 
-            # Switch to Profile tab (pane 5)
+            # Switch to Profile tab (pane 5) -> resets collapsibles and home panel to Jadwal
             page.locator('#floatingNav [data-tab="5"]').click()
             page.locator("#dsbSelfieGalleryCard").wait_for(state="visible")
             assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+            assert page.locator("#leave-story-card").evaluate("el => el.classList.contains('is-collapsed')")
+            assert page.locator('[data-home-panel="schedule"]').evaluate("el => el.classList.contains('is-selected')")
 
             assert page_errors == []
             context.close()

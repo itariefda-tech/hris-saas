@@ -85,12 +85,8 @@
         <span class="hris-stat__label" data-i18n="employee.selfie">Selfie</span>
       </div>
       <div class="selfie-box">
-        <label class="selfie-pick" for="selfieFile" aria-label="Ambil selfie" title="Ambil foto selfie">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 7a2 2 0 0 1 2-2h3l1-2h6l1 2h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Zm9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z" fill="currentColor"/>
-          </svg>
-        </label>
-        <img id="selfiePreview" class="preview selfie-preview" alt="" />
+        <span class="hris-stat__meta" id="kpiSelfieDutyLabel">offduty</span>
+        <img id="selfiePreview" class="preview selfie-preview" alt="Selfie presensi" />
         <input type="file" id="selfieFile" class="is-hidden" accept="image/*" capture="user" />
       </div>
     </article>
@@ -136,7 +132,7 @@
   </section>
 
   {# 4-Tile Mobile HRIS Quick Actions (Jadwal, Presensi, Selfie, Laporan) #}
-  <section class="hris-quick-grid" aria-label="Layanan cepat HRIS">
+  <section class="hris-quick-grid" id="homeQuickActions" aria-label="Layanan cepat HRIS">
     <button class="hris-quick-tile is-selected" type="button" data-home-panel="schedule" data-legacy-section="legacySchedule" aria-pressed="true">
       <span class="hris-quick-tile__icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none"><path d="M12 6v6l4 2m6-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
@@ -361,6 +357,47 @@
             <input class="input" id="homeInfoChatInput" type="text" maxlength="500" placeholder="Tulis balasan ke tim / admin..." />
             <button class="btn primary full" id="homeInfoChatSendBtn" type="submit">Kirim Pesan</button>
           </form>
+        </div>
+
+        <div id="homeInfoOnboarding" aria-label="Informasi registrasi dan logistik">
+          <div class="dsbev1-info-module-toggle" role="tablist" aria-label="Pilih informasi kepegawaian">
+            <button type="button" class="dsbev1-info-module-toggle__button is-active" data-home-info-module="registration" role="tab" aria-selected="true" aria-controls="homeInfoRegistrationCard">Registrasi</button>
+            <button type="button" class="dsbev1-info-module-toggle__button" data-home-info-module="logistics" role="tab" aria-selected="false" aria-controls="homeInfoLogisticsCard">Logistics</button>
+          </div>
+
+          <div class="dsbev1-info-module-stage">
+          <article class="dsbev1-info-module-card" id="homeInfoRegistrationCard" data-home-info-module-card="registration" role="tabpanel">
+            <div class="dsbev1-info-module-card__head">
+              <div>
+                <span class="dsbev1-info-module-card__eyebrow">Administrasi</span>
+                <h3 class="hris-card__title" id="homeInfoRegistrationTitle">Registrasi</h3>
+              </div>
+              <span class="badge badge-info" id="homeInfoRegistrationStatus">Memuat</span>
+            </div>
+            <dl class="dsbev1-info-facts">
+              <div><dt>Sisa biaya</dt><dd id="homeInfoRegistrationBalance">-</dd></div>
+              <div><dt>Cicilan / bulan</dt><dd id="homeInfoRegistrationInstallment">-</dd></div>
+              <div><dt>Dokumen</dt><dd id="homeInfoRegistrationDocs">-</dd></div>
+            </dl>
+            <p class="muted dsbev1-info-module-card__note" id="homeInfoRegistrationNote">Memuat data registrasi...</p>
+          </article>
+
+          <article class="dsbev1-info-module-card" id="homeInfoLogisticsCard" data-home-info-module-card="logistics" role="tabpanel" hidden>
+            <div class="dsbev1-info-module-card__head">
+              <div>
+                <span class="dsbev1-info-module-card__eyebrow">Perlengkapan kerja</span>
+                <h3 class="hris-card__title" id="homeInfoLogisticsTitle">Logistics</h3>
+              </div>
+              <span class="badge badge-info" id="homeInfoLogisticsStatus">Memuat</span>
+            </div>
+            <dl class="dsbev1-info-facts">
+              <div><dt>Item diterima</dt><dd id="homeInfoLogisticsItems">-</dd></div>
+              <div><dt>Induksi</dt><dd id="homeInfoLogisticsInduction">-</dd></div>
+              <div><dt>Tanggal form</dt><dd id="homeInfoLogisticsDate">-</dd></div>
+            </dl>
+            <p class="muted dsbev1-info-module-card__note" id="homeInfoLogisticsNote">Memuat data logistics...</p>
+          </article>
+          </div>
         </div>
       </div>
     </section>
