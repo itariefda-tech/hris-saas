@@ -5,7 +5,7 @@ status: ACTIVE
 module: patrol-ops
 owner: patrol-ops
 last_verified: 2026-12-15
-verified_against_commit: working-tree
+verified_against_commit: d828718e
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/roadmap_patroli_Ops.md
   - docs/90-ARCHIVE/legacy-documentation/roadmap_fix-patroli_ops.md
@@ -14,6 +14,10 @@ code_references:
   - templates/dashboard/admin_guard_tour.html
   - templates/dashboard/admin_patroli_ops.html
   - templates/dashboard/employee_v2_page.html
+  - templates/dashboard/employee.html
+  - templates/dashboard/dsbev1/_tab_field_ops.html
+  - static/css/dsbev1_patrol_ops.css
+  - static/js/dsbev1_patrol_ops.js
   - static/js/employee_v2_pages.js
   - static/js/employee_v2_patrol_ops.js
   - tests/test_operational_workflow_continuity.py
@@ -23,6 +27,7 @@ code_references:
   - tests/test_guard_tour_p2.py
   - tests/test_guard_tour_p3.py
   - tests/test_guard_tour_p4.py
+  - tests/test_dsbev1_mobile_frame.py
   - static/js/employee_v2_patrol_map.js
 ---
 
@@ -31,6 +36,21 @@ code_references:
 Patrol Ops is an optional, module-gated vertical covering patrol routes, checkpoints, tours/sessions/scans/logs, reports, incidents, and operational events. Employee identity and SaaS tenant/module/permission gates remain external owners.
 
 Status is `PARTIAL`: active routes, tables, and tests exist, but production/device/add-on rollout evidence is not implied by local code.
+
+## DSBEV1 Patrol Ops Surface (2026-12-17)
+
+DSBEV1 now exposes the Patrol Ops capability as a scoped field-operations surface. This is intentionally separate from Guard Tour: no route/checkpoint/tour/scan workflow is added to DSBEV1 by this change.
+
+The worker-facing flow follows the operational patrol baseline of post-order adherence, initial/routine observation, handover, gate/access logging, objective incident reporting, escalation for critical events, equipment readiness, and evidence capture. Normal conditions are reportable so a completed shift has an auditable operational record, not only exceptions.
+
+The DSBEV1 client connects only to the existing Patrol Ops contracts:
+
+| Flow | Method | Endpoint | Scope / persistence |
+| --- | --- | --- | --- |
+| Load today timeline and site summary | `GET` | `/api/patrol_ops/timeline` | Current employee assignment/site; reads `patrol_operational_events` and derived report metrics |
+| Create patrol, handover, gate, incident, or evidence event | `POST` | `/api/patrol_ops/create` | Active assignment/site; writes the event and report atomically, with client-request idempotency |
+
+The UI sends `client_request_id`, CSRF, device time, optional evidence, and GPS coordinates for critical/emergency incidents when available. Server-side add-on, role, assignment-period, tenant/site, validation, upload, and incident-escalation rules remain authoritative. Employee DSBEV1 does not receive admin status-update or CSV-export actions; those remain Admin Patrol Ops responsibilities.
 
 ## Canonical Behavior & Recent Verified Updates (2026-12-15)
 

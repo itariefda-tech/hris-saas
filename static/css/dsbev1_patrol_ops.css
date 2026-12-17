@@ -1,0 +1,308 @@
+/* DSBEV1 Patrol Ops — field log, escalation, handover, and evidence surface. */
+
+.dsbev1-patrol-ops-pane {
+  gap: 12px;
+}
+
+.dsbev1-patrol-ops-hero,
+.dsbev1-patrol-ops-workspace,
+.dsbev1-patrol-timeline-card {
+  overflow: clip;
+}
+
+.dsbev1-patrol-ops-eyebrow {
+  display: block;
+  margin-block-end: 4px;
+  color: var(--app-primary);
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.dsbev1-patrol-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dsbev1-patrol-kpi {
+  position: relative;
+  display: flex;
+  min-block-size: 66px;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 5px;
+  overflow: hidden;
+  padding: 11px 12px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-md);
+  background: var(--app-surface-2);
+}
+
+.dsbev1-patrol-kpi::before {
+  position: absolute;
+  inset: 0 0 auto;
+  block-size: 3px;
+  content: "";
+  background: var(--app-strip-blue);
+}
+
+.dsbev1-patrol-kpi--amber::before { background: var(--app-strip-amber); }
+.dsbev1-patrol-kpi--green::before { background: var(--app-strip-green); }
+.dsbev1-patrol-kpi--red::before { background: linear-gradient(90deg, #ef4444, #f87171); }
+.dsbev1-patrol-kpi--purple::before { background: var(--app-strip-purple); }
+
+.dsbev1-patrol-kpi span {
+  color: var(--app-muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.dsbev1-patrol-kpi strong {
+  color: var(--app-text);
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.dsbev1-patrol-standard-note {
+  display: block;
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.dsbev1-patrol-standard-note strong {
+  color: var(--app-info-text);
+}
+
+.dsbev1-patrol-ops-workspace,
+.dsbev1-patrol-timeline-card {
+  gap: 10px;
+}
+
+.btn.btn-compact {
+  min-block-size: 36px;
+  padding: 6px 10px;
+  font-size: 11px;
+}
+
+.dsbev1-patrol-action-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dsbev1-patrol-action-grid .btn {
+  min-block-size: 40px;
+  padding: 7px 8px;
+  font-size: 11.5px;
+}
+
+.dsbev1-patrol-action-grid .btn.is-active {
+  border-color: transparent;
+  background: var(--app-primary-gradient);
+  color: #ffffff;
+  box-shadow: var(--app-shadow-primary);
+}
+
+.dsbev1-patrol-form-stack {
+  min-inline-size: 0;
+}
+
+.dsbev1-patrol-form[hidden] {
+  display: none !important;
+}
+
+.dsbev1-patrol-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-md);
+  background: color-mix(in srgb, var(--app-surface-2) 78%, var(--app-primary-soft));
+}
+
+.dsbev1-patrol-form__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dsbev1-patrol-form__head strong {
+  display: block;
+  color: var(--app-text);
+  font-size: 13px;
+}
+
+.dsbev1-patrol-form__head .muted {
+  display: block;
+  margin-block-start: 3px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.dsbev1-patrol-form__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dsbev1-patrol-field {
+  display: flex;
+  min-inline-size: 0;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--app-muted);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: .02em;
+  text-transform: uppercase;
+}
+
+.dsbev1-patrol-field .input {
+  inline-size: 100%;
+  box-sizing: border-box;
+  min-block-size: 40px;
+  border-radius: var(--app-radius-sm);
+  font-size: 12.5px;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.dsbev1-patrol-field textarea.input {
+  min-block-size: 82px;
+  resize: vertical;
+}
+
+.dsbev1-patrol-field input[type="file"].input {
+  padding: 9px 10px;
+}
+
+.dsbev1-patrol-checklist {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-surface-2);
+}
+
+.dsbev1-patrol-checklist legend {
+  padding: 0 4px;
+  color: var(--app-muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.dsbev1-patrol-checklist label,
+.dsbev1-patrol-emergency-toggle {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: row;
+  gap: 7px;
+  color: var(--app-text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: normal;
+  line-height: 1.35;
+  text-transform: none;
+}
+
+.dsbev1-patrol-checklist input,
+.dsbev1-patrol-emergency-toggle input {
+  flex: 0 0 auto;
+  inline-size: 16px;
+  block-size: 16px;
+  margin: 0;
+  accent-color: var(--app-primary);
+}
+
+.dsbev1-patrol-emergency-toggle {
+  padding: 9px 10px;
+  border: 1px solid color-mix(in srgb, var(--app-danger) 40%, var(--app-border));
+  border-radius: var(--app-radius-sm);
+  background: var(--app-danger-soft);
+  color: var(--app-danger-text);
+}
+
+.dsbev1-patrol-status {
+  min-block-size: 18px;
+  margin: 0;
+  color: var(--app-muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.dsbev1-patrol-status.is-success { color: var(--app-success-text); }
+.dsbev1-patrol-status.is-error { color: var(--app-danger-text); }
+.dsbev1-patrol-status.is-info { color: var(--app-info-text); }
+
+.dsbev1-patrol-timeline {
+  display: flex;
+  min-block-size: 50px;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dsbev1-patrol-timeline__item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--app-border);
+  border-inline-start: 3px solid var(--app-primary);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-surface-2);
+}
+
+.dsbev1-patrol-timeline__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--app-muted);
+  font-size: 10.5px;
+  font-weight: 750;
+}
+
+.dsbev1-patrol-timeline__title {
+  color: var(--app-text);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.dsbev1-patrol-timeline__note {
+  color: var(--app-text-secondary);
+  font-size: 11.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.dsbev1-patrol-timeline__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+@media (min-width: 560px) {
+  .dsbev1-patrol-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 360px) {
+  .dsbev1-patrol-form__grid,
+  .dsbev1-patrol-checklist {
+    grid-template-columns: 1fr;
+  }
+}

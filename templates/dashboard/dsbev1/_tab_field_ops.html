@@ -1,0 +1,259 @@
+{# Guard Tour remains deferred in DSBEV1; Patrol Ops is installed below as a separate surface. #}
+<section class="app-view swipe-pane" data-pane="2" aria-label="Patrol / Guard Tour"{% if not legacy_capabilities.guard_tour %} hidden{% else %} inert{% endif %} data-dsbev1-pane="guard-tour">
+  <section class="hris-card">
+    <div class="hris-skipped-box">
+      <span class="badge warning">Deferred Module</span>
+      <h1 class="hris-card__title">Guard Tour</h1>
+      <p class="muted">
+        Desain halaman Guard Tour sengaja dikesampingkan pada rangka mobile Dashboard Employee V1 (DSBEV1).
+      </p>
+      {% if employee_access_summary and employee_access_summary.employee_dashboard_enterprise_enabled %}
+      <a class="btn primary full" href="{{ url_for('dashboard_employee_enterprise_guardtur') }}">Buka Guard Tour V2</a>
+      {% endif %}
+    </div>
+  </section>
+</section>
+
+<section class="app-view swipe-pane" data-pane="3" aria-label="Patroli Operasional"{% if not legacy_capabilities.patrol_ops %} hidden{% else %} inert{% endif %} data-dsbev1-pane="patrol-ops">
+  <section class="hris-card dsbev1-patrol-ops-hero">
+    <div class="hris-card__head">
+      <div>
+        <span class="dsbev1-patrol-ops-eyebrow">PATROLI OPERASIONAL</span>
+        <h1 class="hris-card__title">Patroli Ops</h1>
+        <p class="hris-card__sub">Observe, catat, eskalasi, dan serah-terima secara terukur.</p>
+      </div>
+      <span class="badge info" data-dsb-patrol-readiness>Siap dicatat</span>
+    </div>
+    <div class="dsbev1-patrol-kpis" aria-label="Ringkasan Patroli Ops hari ini">
+      <div class="dsbev1-patrol-kpi dsbev1-patrol-kpi--blue">
+        <span>Total log</span>
+        <strong data-dsb-patrol-kpi="total">0</strong>
+      </div>
+      <div class="dsbev1-patrol-kpi dsbev1-patrol-kpi--amber">
+        <span>Open</span>
+        <strong data-dsb-patrol-kpi="open">0</strong>
+      </div>
+      <div class="dsbev1-patrol-kpi dsbev1-patrol-kpi--green">
+        <span>Gate</span>
+        <strong data-dsb-patrol-kpi="gate">0</strong>
+      </div>
+      <div class="dsbev1-patrol-kpi dsbev1-patrol-kpi--red">
+        <span>Insiden</span>
+        <strong data-dsb-patrol-kpi="incident">0</strong>
+      </div>
+      <div class="dsbev1-patrol-kpi dsbev1-patrol-kpi--purple">
+        <span>Critical open</span>
+        <strong data-dsb-patrol-kpi="critical_open">0</strong>
+      </div>
+      <div class="dsbev1-patrol-kpi dsbev1-patrol-kpi--green">
+        <span>Evidence</span>
+        <strong data-dsb-patrol-kpi="evidence">0</strong>
+      </div>
+    </div>
+    <div class="hris-banner hris-banner--info dsbev1-patrol-standard-note" role="note">
+      <strong>Standar lapangan:</strong>
+      ikuti post order, cek area dan akses, catat kondisi normal maupun exception, lalu eskalasi insiden sesuai tingkat risiko.
+    </div>
+  </section>
+
+  <section class="hris-card dsbev1-patrol-ops-workspace" data-dsb-patrol-ops>
+    <div class="hris-card__head">
+      <div>
+        <h2 class="hris-card__title">Buat catatan operasional</h2>
+        <p class="hris-card__sub">Satu log untuk satu kejadian atau rangkaian tugas yang selesai.</p>
+      </div>
+      <button class="btn secondary btn-compact" type="button" data-dsb-patrol-refresh aria-label="Muat ulang timeline">Muat ulang</button>
+    </div>
+
+    <div class="dsbev1-patrol-action-grid" role="group" aria-label="Jenis catatan patroli">
+      <button class="btn secondary is-active" type="button" data-dsb-patrol-open="activity">Catat ronde</button>
+      <button class="btn secondary" type="button" data-dsb-patrol-open="handover">Handover</button>
+      <button class="btn secondary" type="button" data-dsb-patrol-open="gate">Gate log</button>
+      <button class="btn secondary" type="button" data-dsb-patrol-open="incident">Insiden</button>
+      <button class="btn secondary" type="button" data-dsb-patrol-open="evidence">Evidence</button>
+    </div>
+
+    <div class="dsbev1-patrol-form-stack">
+      <form class="dsbev1-patrol-form" data-dsb-patrol-form="activity" data-category="activity">
+        <input type="hidden" name="category" value="activity" />
+        <input type="hidden" name="event_type" value="routine_patrol" />
+        <div class="dsbev1-patrol-form__head">
+          <div>
+            <strong>Catat ronde / observasi</strong>
+            <span class="muted">Log juga kondisi normal agar coverage shift dapat diaudit.</span>
+          </div>
+        </div>
+        <label class="dsbev1-patrol-field">
+          <span>Area / post</span>
+          <input class="input" name="patrol_area" maxlength="160" placeholder="Contoh: perimeter timur" required />
+        </label>
+        <label class="dsbev1-patrol-field">
+          <span>Hasil observasi</span>
+          <textarea class="input" name="note" rows="3" maxlength="2000" placeholder="Pintu, lampu, fire exit, aktivitas, atau kondisi aman..." required></textarea>
+        </label>
+        <label class="dsbev1-patrol-field">
+          <span>Foto / dokumen (opsional)</span>
+          <input class="input" type="file" name="photo" accept="image/*,video/*,application/pdf" />
+        </label>
+        <button class="btn primary full" type="submit">Simpan catatan ronde</button>
+        <p class="dsbev1-patrol-status" data-dsb-patrol-form-status role="status" aria-live="polite"></p>
+      </form>
+
+      <form class="dsbev1-patrol-form" data-dsb-patrol-form="handover" data-category="handover" hidden>
+        <input type="hidden" name="category" value="handover" />
+        <input type="hidden" name="event_type" value="handover" />
+        <div class="dsbev1-patrol-form__head">
+          <div>
+            <strong>Handover dinas</strong>
+            <span class="muted">Serahkan kondisi area, pending issue, dan kesiapan peralatan.</span>
+          </div>
+        </div>
+        <label class="dsbev1-patrol-field">
+          <span>Kondisi area</span>
+          <input class="input" name="area_condition" maxlength="240" placeholder="Contoh: perimeter aman, akses terkunci" />
+        </label>
+        <label class="dsbev1-patrol-field">
+          <span>Pending issue</span>
+          <input class="input" name="pending_issue" maxlength="240" placeholder="Kosongkan jika tidak ada" />
+        </label>
+        <fieldset class="dsbev1-patrol-checklist">
+          <legend>Kesiapan peralatan</legend>
+          <label><input type="checkbox" value="HT: Ready" data-dsb-patrol-check /> HT / radio</label>
+          <label><input type="checkbox" value="Senter: Ready" data-dsb-patrol-check /> Senter</label>
+          <label><input type="checkbox" value="Kunci: Ready" data-dsb-patrol-check /> Kunci / access card</label>
+        </fieldset>
+        <label class="dsbev1-patrol-field">
+          <span>Catatan handover</span>
+          <textarea class="input" name="note" rows="3" maxlength="2000" placeholder="Catatan singkat untuk petugas berikutnya"></textarea>
+        </label>
+        <button class="btn primary full" type="submit">Simpan handover</button>
+        <p class="dsbev1-patrol-status" data-dsb-patrol-form-status role="status" aria-live="polite"></p>
+      </form>
+
+      <form class="dsbev1-patrol-form" data-dsb-patrol-form="gate" data-category="gate" hidden>
+        <input type="hidden" name="category" value="gate" />
+        <div class="dsbev1-patrol-form__head">
+          <div>
+            <strong>Gate log / visitor</strong>
+            <span class="muted">Catat arah masuk/keluar dan identitas kendaraan atau visitor.</span>
+          </div>
+        </div>
+        <div class="dsbev1-patrol-form__grid">
+          <label class="dsbev1-patrol-field">
+            <span>Jenis</span>
+            <select class="input" name="event_type">
+              <option value="visitor">Visitor</option>
+              <option value="vehicle">Kendaraan</option>
+              <option value="goods">Barang / delivery</option>
+            </select>
+          </label>
+          <label class="dsbev1-patrol-field">
+            <span>Arah</span>
+            <select class="input" name="direction" required>
+              <option value="in">Masuk</option>
+              <option value="out">Keluar</option>
+            </select>
+          </label>
+        </div>
+        <label class="dsbev1-patrol-field">
+          <span>Nama visitor / driver</span>
+          <input class="input" name="visitor_name" maxlength="160" placeholder="Nama sesuai log gate" />
+        </label>
+        <div class="dsbev1-patrol-form__grid">
+          <label class="dsbev1-patrol-field">
+            <span>Plat nomor</span>
+            <input class="input" name="vehicle_plate" maxlength="24" placeholder="B 1234 CD" />
+          </label>
+          <label class="dsbev1-patrol-field">
+            <span>Jenis kendaraan</span>
+            <input class="input" name="vehicle_type" maxlength="80" placeholder="Mobil / motor" />
+          </label>
+        </div>
+        <label class="dsbev1-patrol-field">
+          <span>Catatan</span>
+          <textarea class="input" name="note" rows="2" maxlength="1000" placeholder="Tujuan, perusahaan, atau keterangan lain"></textarea>
+        </label>
+        <button class="btn primary full" type="submit">Simpan gate log</button>
+        <p class="dsbev1-patrol-status" data-dsb-patrol-form-status role="status" aria-live="polite"></p>
+      </form>
+
+      <form class="dsbev1-patrol-form" data-dsb-patrol-form="incident" data-category="incident" hidden>
+        <input type="hidden" name="category" value="incident" />
+        <div class="dsbev1-patrol-form__head">
+          <div>
+            <strong>Insiden &amp; eskalasi</strong>
+            <span class="muted">Tulis fakta objektif: apa, kapan, di mana, tindakan awal, dan siapa yang diberi tahu.</span>
+          </div>
+        </div>
+        <div class="dsbev1-patrol-form__grid">
+          <label class="dsbev1-patrol-field">
+            <span>Jenis insiden</span>
+            <select class="input" name="event_type">
+              <option value="security">Keamanan</option>
+              <option value="hazard">Hazard / kondisi unsafe</option>
+              <option value="medical">Medis</option>
+              <option value="fire">Kebakaran</option>
+              <option value="emergency">Emergency</option>
+            </select>
+          </label>
+          <label class="dsbev1-patrol-field">
+            <span>Severity</span>
+            <select class="input" name="severity" required>
+              <option value="warning">Warning</option>
+              <option value="high">High</option>
+              <option value="critical">Critical</option>
+            </select>
+          </label>
+        </div>
+        <label class="dsbev1-patrol-field">
+          <span>Lokasi / post</span>
+          <input class="input" name="location" maxlength="240" placeholder="Contoh: gerbang timur / loading dock" required />
+        </label>
+        <label class="dsbev1-patrol-field dsbev1-patrol-emergency-toggle">
+          <input type="checkbox" name="is_emergency" value="1" />
+          <span>Tandai sebagai emergency dan minta eskalasi segera</span>
+        </label>
+        <label class="dsbev1-patrol-field">
+          <span>Deskripsi dan tindakan awal</span>
+          <textarea class="input" name="note" rows="4" maxlength="2000" placeholder="Fakta kejadian, kondisi korban/area, tindakan aman, dan notifikasi..." required></textarea>
+        </label>
+        <button class="btn primary full" type="submit">Kirim laporan insiden</button>
+        <p class="dsbev1-patrol-status" data-dsb-patrol-form-status role="status" aria-live="polite"></p>
+      </form>
+
+      <form class="dsbev1-patrol-form" data-dsb-patrol-form="evidence" data-category="activity" hidden>
+        <input type="hidden" name="category" value="activity" />
+        <input type="hidden" name="event_type" value="evidence" />
+        <div class="dsbev1-patrol-form__head">
+          <div>
+            <strong>Evidence operasional</strong>
+            <span class="muted">Lampirkan foto, video, atau PDF yang relevan dengan aktivitas shift.</span>
+          </div>
+        </div>
+        <label class="dsbev1-patrol-field">
+          <span>Keterangan evidence</span>
+          <textarea class="input" name="note" rows="3" maxlength="2000" placeholder="Apa yang dibuktikan dan di area mana?" required></textarea>
+        </label>
+        <label class="dsbev1-patrol-field">
+          <span>File evidence</span>
+          <input class="input" type="file" name="photo" accept="image/*,video/*,application/pdf" required />
+        </label>
+        <button class="btn primary full" type="submit">Simpan evidence</button>
+        <p class="dsbev1-patrol-status" data-dsb-patrol-form-status role="status" aria-live="polite"></p>
+      </form>
+    </div>
+  </section>
+
+  <section class="hris-card dsbev1-patrol-timeline-card">
+    <div class="hris-card__head">
+      <div>
+        <h2 class="hris-card__title">Timeline shift</h2>
+        <p class="hris-card__sub">Log milik Anda pada site aktif untuk hari kerja berjalan.</p>
+      </div>
+      <span class="badge" data-dsb-patrol-timeline-date>{{ today_key|default('Hari ini') }}</span>
+    </div>
+    <div class="dsbev1-patrol-timeline" data-dsb-patrol-timeline aria-live="polite">
+      <p class="muted">Memuat timeline...</p>
+    </div>
+  </section>
+</section>
