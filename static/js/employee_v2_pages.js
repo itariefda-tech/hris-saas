@@ -1130,7 +1130,15 @@ function init(){
     }
     stopCamera();
     try {
-      cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: cameraFacing }, audio: false });
+      cameraStream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: cameraFacing },
+          width: { ideal: 960, max: 1280 },
+          height: { ideal: 720, max: 960 },
+          aspectRatio: { ideal: 4 / 3 },
+        },
+        audio: false,
+      });
       video.srcObject = cameraStream;
       await video.play();
       video.classList.toggle("is-user-facing", cameraFacing === "user");
