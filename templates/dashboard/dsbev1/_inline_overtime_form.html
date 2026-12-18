@@ -2,16 +2,36 @@
   <div class="dsb-inline-request__head">
     <div>
       <h2 class="dsb-sheet__title" id="overtimeSheetTitle" data-i18n="employee.overtime_form_title">Pengajuan Overtime</h2>
-      <p class="muted dsb-inline-request__hint">Catat arahan verbal PIC Client dan durasi maksimum yang diminta. PIC Client meninjau melalui Dashboard Client.</p>
     </div>
     <button class="dsb-sheet__close" id="btnOvertimeClose" type="button" aria-label="Tutup form lembur">&times;</button>
   </div>
   <form id="dsbOvertimeForm" class="stack">
+    <div class="dsb-overtime-kind-toggle" role="group" aria-label="Jenis lembur">
+      <button class="btn primary is-active" type="button" data-overtime-kind="hours" aria-pressed="true">Tambahan jam</button>
+      <button class="btn secondary" type="button" data-overtime-kind="duty" aria-pressed="false">1 hari duty</button>
+    </div>
+    <div id="overtimeHoursFields">
     <label class="form-row">
       <span class="label">Maksimum tambahan waktu (jam)</span>
       <input class="input" id="overtimeHours" name="overtime_hours" type="number" min="0.5" max="24" step="0.5" required />
       <small class="muted">Jam aktual dihitung otomatis dari akhir roster hingga Attendance checkout, maksimal sesuai persetujuan Client dan policy Overtime.</small>
     </label>
+    </div>
+    <div id="overtimeDutyFields" hidden>
+      <label class="form-row">
+        <span class="label">Tanggal duty tambahan</span>
+        <input class="input" id="overtimeDutyDate" name="duty_work_date" type="date" disabled />
+      </label>
+      <label class="form-row">
+        <span class="label">Mode duty</span>
+        <select class="input" id="overtimeDutyMode" name="duty_mode" disabled>
+          <option value="">Pilih mode</option>
+          <option value="replacement">Penggantian</option>
+          <option value="addition">Penambahan personel</option>
+        </select>
+        <small class="muted">PIC Client memilih pegawai/shift saat menyetujui. Roster dibuat setelah approval.</small>
+      </label>
+    </div>
     <label class="form-row">
       <span class="label" data-i18n="employee.overtime_reason">Arahan PIC / alasan lembur</span>
       <textarea class="input" id="overtimeReason" name="overtime_reason" rows="3" maxlength="1000" placeholder="Nama PIC, pekerjaan yang perlu diselesaikan, dan konteks arahan verbal" required></textarea>

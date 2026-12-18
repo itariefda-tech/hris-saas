@@ -1,0 +1,94 @@
+<section class="app-view swipe-pane" data-pane="2" aria-label="Guard Tour"{% if not legacy_capabilities.guard_tour %} hidden{% else %} inert{% endif %} data-dsbev1-pane="guard-tour">
+  <section class="hris-card dsbev1-guard-tour-hero">
+    <div class="hris-card__head">
+      <div>
+        <span class="dsbev1-guard-tour-eyebrow">PATROLI TERJADWAL</span>
+        <h1 class="hris-card__title">Guard Tour</h1>
+        <p class="hris-card__sub">Selesaikan ronde sesuai urutan, waktu, dan validasi route.</p>
+      </div>
+      <button class="btn secondary btn-compact dsbev1-guard-tour-icon" type="button" data-gt-refresh aria-label="Muat ulang Guard Tour" title="Muat ulang">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 7v5h-5M4 17v-5h5M5.64 5.64A9 9 0 0 1 20 12M4 12a9 9 0 0 0 14.36 6.36" /></svg>
+      </button>
+    </div>
+    <div class="dsbev1-guard-tour-kpis" aria-label="Ringkasan Guard Tour">
+      <div class="dsbev1-guard-tour-kpi"><span>Status ronde</span><strong data-gt-kpi="status">Memuat</strong></div>
+      <div class="dsbev1-guard-tour-kpi"><span>Checkpoint</span><strong data-gt-kpi="progress">0 / 0</strong></div>
+      <div class="dsbev1-guard-tour-kpi"><span>Ronde shift</span><strong data-gt-kpi="round">0 / 0</strong></div>
+    </div>
+  </section>
+
+  <section class="hris-card dsbev1-guard-tour-card">
+    <div class="hris-card__head">
+      <div><h2 class="hris-card__title">Ronde aktif</h2><p class="hris-card__sub dsbev1-guard-tour-one-line" data-gt-site>Site dan jadwal mengikuti Assignment aktif.</p></div>
+    </div>
+    <div class="dsbev1-guard-tour-toolbar">
+      <label class="dsbev1-guard-tour-field"><span>Route</span><select class="input" data-gt-route><option value="">Memuat route...</option></select></label>
+      <div class="dsbev1-guard-tour-route-meta" data-gt-route-meta></div>
+      <button class="btn primary" type="button" data-gt-start disabled>Mulai ronde</button>
+    </div>
+    <div class="dsbev1-guard-tour-live-row">
+      <strong data-gt-timer>Standby</strong><span data-gt-gps-status>Menyiapkan GPS...</span>
+    </div>
+    <div class="dsbev1-guard-tour-map" id="dsbev1GuardTourMap" role="img" aria-label="Peta route dan lokasi Guard Tour"></div>
+    <div class="dsbev1-guard-tour-progress" aria-label="Progres ronde"><span data-gt-progress-bar></span></div>
+    <p class="dsbev1-guard-tour-status" data-gt-status role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="hris-card dsbev1-guard-tour-card">
+    <div class="hris-card__head"><div><h2 class="hris-card__title">Checkpoint</h2><p class="hris-card__sub dsbev1-guard-tour-one-line">Ikuti urutan dan jarak validasi yang ditetapkan.</p></div></div>
+    <ol class="dsbev1-guard-tour-checkpoints" data-gt-checkpoints><li class="muted">Memuat checkpoint...</li></ol>
+  </section>
+
+  <section class="hris-card dsbev1-guard-tour-card">
+    <div class="hris-card__head"><div><h2 class="hris-card__title">Catat scan</h2><p class="hris-card__sub dsbev1-guard-tour-one-line">Scan harus online; validasi server tetap berlaku.</p></div></div>
+    <form class="dsbev1-guard-tour-scan" data-gt-scan>
+      <label class="dsbev1-guard-tour-field"><span>QR / UID NFC checkpoint berikutnya</span><input class="input" name="scan_data" data-gt-scan-data autocomplete="off" placeholder="Scan atau masukkan kode checkpoint" required /></label>
+      <div class="dsbev1-guard-tour-scan-actions">
+        <button class="btn secondary" type="button" data-gt-camera>Scan QR dengan kamera</button>
+        <button class="btn secondary" type="button" data-gt-nfc>Tap NFC</button>
+      </div>
+      <video class="dsbev1-guard-tour-camera" data-gt-video playsinline muted hidden aria-label="Kamera scanner QR"></video>
+      <label class="dsbev1-guard-tour-field" data-gt-selfie-wrap hidden><span>Selfie wajib sesuai kebijakan route</span><input class="input" type="file" name="selfie" accept="image/*" capture="user" data-gt-selfie /></label>
+      <label class="dsbev1-guard-tour-field"><span>Catatan (opsional)</span><textarea class="input" name="note" rows="2" maxlength="500" placeholder="Keterangan checkpoint"></textarea></label>
+      <button class="btn primary full" type="submit" data-gt-submit disabled>Simpan scan checkpoint</button>
+      <p class="dsbev1-guard-tour-status" data-gt-scan-status role="status" aria-live="polite"></p>
+    </form>
+  </section>
+
+  <section class="hris-card dsbev1-guard-tour-card">
+    <div class="hris-card__head"><div><h2 class="hris-card__title">Riwayat &amp; laporan</h2><p class="hris-card__sub dsbev1-guard-tour-one-line">Riwayat ini juga masuk ke Monitoring Guard Tour Admin.</p></div></div>
+    <div class="dsbev1-guard-tour-report-toolbar">
+      <label class="dsbev1-guard-tour-field"><span>Dari</span><input class="input" type="date" data-gt-date-from /></label>
+      <label class="dsbev1-guard-tour-field"><span>Sampai</span><input class="input" type="date" data-gt-date-to /></label>
+      <button class="btn secondary" type="button" data-gt-export>Unduh CSV</button>
+    </div>
+    <div class="dsbev1-guard-tour-history" data-gt-scans></div>
+    <div class="dsbev1-guard-tour-history" data-gt-history></div>
+  </section>
+
+  {% if legacy_capabilities.guard_tour_setup %}
+  <section class="hris-card dsbev1-guard-tour-card">
+    <div class="hris-card__head"><div><h2 class="hris-card__title">Ajukan setup route</h2><p class="hris-card__sub dsbev1-guard-tour-one-line">Permintaan menunggu persetujuan Admin/Superadmin sebelum diterapkan.</p></div></div>
+    <form class="dsbev1-guard-tour-setup" data-gt-setup>
+      <label class="dsbev1-guard-tour-field"><span>Jenis permintaan</span><select class="input" name="setup_action" data-gt-setup-action><option value="route">Route baru + checkpoint pertama</option><option value="checkpoint">Checkpoint pada route</option></select></label>
+      <label class="dsbev1-guard-tour-field" data-gt-setup-route-select hidden><span>Route tujuan</span><select class="input" name="route_id" data-gt-setup-route></select></label>
+      <label class="dsbev1-guard-tour-field" data-gt-route-name><span>Nama route</span><input class="input" name="route_name" maxlength="120" placeholder="Contoh: Patroli Area Gudang" /></label>
+      <label class="dsbev1-guard-tour-field"><span>Nama checkpoint</span><input class="input" name="checkpoint_name" maxlength="120" required placeholder="Contoh: Pintu loading" /></label>
+      <div class="dsbev1-guard-tour-form-grid" data-gt-new-route-options>
+        <label class="dsbev1-guard-tour-field"><span>Metode scan</span><select class="input" name="scan_mode"><option value="qr">QR Code</option><option value="nfc">NFC</option></select></label>
+        <label class="dsbev1-guard-tour-field"><span>Ronde per shift (1–24)</span><input class="input" type="number" name="rounds_per_shift" min="1" max="24" value="1" /></label>
+        <label class="dsbev1-guard-tour-field"><span>Jarak antar ronde (menit)</span><input class="input" type="number" name="round_interval_minutes" min="0" max="720" value="0" /></label>
+        <label class="dsbev1-guard-tour-field"><span>Batas SLA (menit)</span><input class="input" type="number" name="sla_window_minutes" min="0" max="720" value="0" /></label>
+        <label class="dsbev1-guard-tour-field"><span>Radius (meter)</span><input class="input" type="number" name="radius_meters" min="5" max="50" value="15" /></label>
+      </div>
+      <div class="dsbev1-guard-tour-checks" data-gt-new-route-options><label><input type="checkbox" name="require_gps" value="1" checked data-gt-require-gps /> Validasi GPS</label><label><input type="checkbox" name="require_selfie" value="1" /> Wajib selfie</label><label><input type="checkbox" name="strict_mode" value="1" /> Urutan ketat</label></div>
+      <button class="btn secondary" type="button" data-gt-capture-setup-gps>Ambil koordinat lokasi saat ini</button>
+      <input type="hidden" name="latitude" data-gt-latitude /><input type="hidden" name="longitude" data-gt-longitude />
+      <label class="dsbev1-guard-tour-field"><span>Catatan untuk Admin</span><textarea class="input" name="notes" rows="2" maxlength="500"></textarea></label>
+      <button class="btn primary full" type="submit">Kirim pengajuan setup</button>
+      <p class="dsbev1-guard-tour-status" data-gt-setup-status role="status" aria-live="polite"></p>
+    </form>
+    <div class="dsbev1-guard-tour-history" data-gt-setup-requests></div>
+  </section>
+  {% endif %}
+</section>

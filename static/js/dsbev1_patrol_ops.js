@@ -270,11 +270,12 @@
     }
   }
 
-  function switchForm(key) {
-    qsa("[data-dsb-patrol-open]").forEach((button) => {
+  function switchForm(key, card) {
+    if (!card) return;
+    card.querySelectorAll("[data-dsb-patrol-open]").forEach((button) => {
       button.classList.toggle("is-active", button.dataset.dsbPatrolOpen === key);
     });
-    qsa("[data-dsb-patrol-form]").forEach((form) => {
+    card.querySelectorAll("[data-dsb-patrol-form]").forEach((form) => {
       form.toggleAttribute("hidden", form.dataset.dsbPatrolForm !== key);
     });
   }
@@ -283,7 +284,9 @@
     if (initialized) return;
     initialized = true;
     qsa("[data-dsb-patrol-open]").forEach((button) => {
-      button.addEventListener("click", () => switchForm(button.dataset.dsbPatrolOpen || "activity"));
+      button.addEventListener("click", () => {
+        switchForm(button.dataset.dsbPatrolOpen || "activity", button.closest("[data-dsb-patrol-card]"));
+      });
     });
     qsa("[data-dsb-patrol-form]").forEach((form) => {
       form.addEventListener("submit", (event) => {
@@ -292,7 +295,8 @@
       });
     });
     qs("[data-dsb-patrol-refresh]")?.addEventListener("click", () => loadTimeline());
-    switchForm("activity");
+    switchForm("incident", qs('[data-dsb-patrol-card="primary"]'));
+    switchForm("gate", qs('[data-dsb-patrol-card="support"]'));
     if (hasCapability()) loadTimeline({ silent: true });
   }
 

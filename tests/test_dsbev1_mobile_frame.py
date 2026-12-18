@@ -117,7 +117,7 @@ def test_dsbev1_renders_mobile_hris_frame_isolated_from_admin_and_v2(employee_v2
         assert "dsbev1_" not in v2_html
 
 
-def test_dsbev1_mobile_patrol_ops_surface_and_guard_tour_boundary(employee_v2_db):
+def test_dsbev1_mobile_patrol_ops_and_guard_tour_surfaces(employee_v2_db):
     _seed_employee_v2_data(employee_v2_db)
     _enable_employee_dashboard_v2_security_addons()
     app = presensi.create_app()
@@ -125,7 +125,13 @@ def test_dsbev1_mobile_patrol_ops_surface_and_guard_tour_boundary(employee_v2_db
     with app.test_client() as client:
         assert _login_employee(client).status_code == 200
         html = client.get("/dashboard/pegawai").get_data(as_text=True)
-        assert "Desain halaman Guard Tour sengaja dikesampingkan pada rangka mobile Dashboard Employee V1 (DSBEV1)" in html
+        assert 'data-dsbev1-pane="guard-tour"' in html
+        assert 'data-gt-scan' in html
+        assert 'data-gt-checkpoints' in html
+        assert 'data-gt-setup-requests' in html
+        assert 'js/dsbev1_guard_tour.js' in html
+        assert 'css/dsbev1_guard_tour.css' in html
+        assert "Desain halaman Guard Tour sengaja dikesampingkan pada rangka mobile Dashboard Employee V1 (DSBEV1)" not in html
         assert "Desain halaman Patrol Ops sengaja dikesampingkan pada rangka mobile Dashboard Employee V1 (DSBEV1)" not in html
         assert 'data-dsb-patrol-ops' in html
         assert 'data-dsb-patrol-form="activity"' in html
@@ -215,6 +221,7 @@ def test_dsbev1_patrol_ops_browser_form_persists_and_refreshes_timeline(employee
             page.on("pageerror", lambda err: page_errors.append(str(err)))
             page.goto(base + "/dashboard/pegawai", wait_until="domcontentloaded")
             page.locator('#floatingNav [data-tab="3"]').click()
+            page.locator('[data-dsb-patrol-open="activity"]').click()
             activity_form = page.locator('[data-dsb-patrol-form="activity"]')
             activity_form.wait_for(state="visible")
             activity_form.locator('input[name="patrol_area"]').fill("Perimeter Timur")

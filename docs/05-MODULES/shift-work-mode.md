@@ -725,7 +725,9 @@ pasangan dalam Site yang sama melalui mobile app atau web dashboard (`employee_v
 Workflow persetujuan didukung oleh arsitektur delegasi mandat dan fallback:
 1. **Delegasi Mandat ke Danru**: Pengaturan per-Site (`shift_swap_site_settings.danru_delegation_enabled`)
    mengizinkan Komandan Regu (Danru / Supervisor lapangan) memproses permohonan anggota di
-   workspace persetujuan Danru (`/dashboard/employee/shift-swap/danru-approvals`).
+   dashboard Employee V1, tab Izin, dengan KPI tiga kolom dan daftar pengaju yang dapat
+   disetujui tanpa meninggalkan halaman. Workspace Danru terpisah tetap tersedia sebagai
+   jalur kompatibilitas.
 2. **Superadmin Approval & Fallback Takeover**: Tab "Tukar Jaga" di Manual Approvals
    (`/dashboard/admin/approvals`) menyediakan toggle switch delegasi per-Site serta tabel antrian
    lengkap. Jika toggle dinonaktifkan (OFF) atau permohonan membutuhkan penanganan langsung,

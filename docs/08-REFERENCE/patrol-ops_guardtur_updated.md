@@ -4,8 +4,8 @@ document_type: reference
 status: ACTIVE
 module: patrol-ops
 owner: patrol-ops
-last_verified: 2026-12-15
-verified_against_commit: d04d6b96
+last_verified: 2026-12-18
+verified_against_commit: worktree
 supersedes: []
 code_references:
   - app.py
@@ -14,6 +14,9 @@ code_references:
   - templates/dashboard/admin_guard_tour.html
   - templates/dashboard/admin_patroli_ops.html
   - templates/dashboard/employee_v2_page.html
+  - templates/dashboard/dsbev1/_tab_guard_tour.html
+  - static/js/dsbev1_guard_tour.js
+  - static/css/dsbev1_guard_tour.css
   - templates/dashboard/employee_v2_patrol_group.html
   - static/js/employee_v2.js
   - static/js/employee_v2_pages.js
@@ -39,6 +42,12 @@ Dokumen kanonikal utama modul tetap berada pada [patrol-ops.md](../05-MODULES/pa
 ---
 
 ## 1. Knowledge & Pencapaian Terbaru (Baseline)
+
+### 1.0 Status Integrasi DSBEV1 (2026-12-18)
+
+Guard Tour kini tersedia langsung di pane 2 Dashboard Employee V1. Surface V1 memakai API Guard Tour session yang sama dengan V2, menyimpan ronde/scan ke tabel kanonis yang dipantau Admin/Superadmin, dan mengikuti batas Site, Assignment, shift, attendance, serta Employee Capability yang sama. Kemampuan V1 mencakup status dan mulai ronde, scan QR/NFC dengan validasi GPS/selfie route, peta Leaflet/checkpoint, timer ronde/SLA, riwayat, CSV employee-scoped, dan request setup route/checkpoint dengan approval Admin. Web V1 memerlukan koneksi; offline sync tetap melalui native Android Priority 1.
+
+Panel `/dashboard/admin/guard-tour` tetap menjadi konsol konfigurasi, approval, monitoring, dan laporan untuk seluruh client. V1 tidak menulis salinan data lain; perubahan muncul pada dashboard Admin melalui domain `patrol_routes`, `patrol_tours`, `patrol_scans`, dan `guard_tour_setup_requests` yang sudah ada.
 
 ### 1.1 Admin Executive Cockpit & Shared Project Scope Filter
 - Halaman global `/dashboard/admin/guard-tour` ([admin_guard_tour.html](../../templates/dashboard/admin_guard_tour.html)) dan `/dashboard/admin/patroli-ops` ([admin_patroli_ops.html](../../templates/dashboard/admin_patroli_ops.html)) telah diseragamkan ke tema **Executive Cockpit** modern (Light & Dark Mode token, KPI grid 4-kolom, toolbar filter terpadu, tabel operasional ber-border modern).
@@ -128,8 +137,8 @@ Secara standar industri (aplikasi seperti *TrackTik, GuardPro, QR-Patrol, TrackF
   - Indikator target/progres ronde (`Ronde X/Y`) dan batas waktu SLA (`due_at`) sudah ditambahkan di Prioritas 2, namun baris `Signal: Timer` di tabel Active Team belum menjalankan *live elapsed/countdown ticker* per detik.
 - **Export Report Employee Hanya Teks Placeholder** *(Masuk Prioritas 4)*:
   - Pada panel `guardtur_report` tertulis *"AI recommendation dan export PDF/Excel mengikuti integrasi report enterprise"* — belum ada tombol unduh laporan/CSV/PDF maupun detail riwayat per scan (waktu, jarak GPS, status valid/rejected, catatan per titik).
-- **Guard Setup Request Terikat ke Izin Fitur Utama** *(Masuk Prioritas 3/4)*:
-  - `employee_guard_tour_setup_request` memakai guard `ADDON_PATROL`, tetapi belum ada permission granular khusus di Employee Capability untuk membedakan **"boleh menjalankan patroli"** vs **"boleh mengajukan setup route/checkpoint"** (padahal keterangan UI menyebut *Default employee disabled*).
+- **Catatan konsolidasi setup request**:
+  - Permission granular `patrol.guard_tour_setup` sudah tersedia pada Employee Capability untuk V1/V2. Endpoint request memeriksa keputusan eksplisit capability tersebut dan Admin/Superadmin menyetujui request melalui inbox setup Guard Tour.
 
 ---
 

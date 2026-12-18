@@ -478,6 +478,8 @@
     const status = String(row?.status || "").toLowerCase();
     const live = String(row?.live_status || row?.lifecycle_stage || "").toLowerCase();
     if (status === "submitted") return "Menunggu PIC Client";
+    if (row?.authorization_type === "duty" && live === "claim_created") return "Duty tercatat · menunggu payroll";
+    if (row?.authorization_type === "duty" && status === "approved") return "Roster duty dibuat";
     if (live === "in_progress") return "Overtime berjalan";
     if (live === "over_cap") return "Plafon terlampaui · check-out";
     if (live === "claim_created") return "Klaim terkirim ke Admin";
@@ -514,6 +516,19 @@
       const buttons = actionButtons || `<span class="muted">${escapeHtml(routeNote || statusLabel)}</span>`;
       return `<tr><td><strong>${escapeHtml(row.employee_name || row.employee_email || "Employee")}</strong><small>${escapeHtml(row.employee_nip || "-")}</small></td><td>${escapeHtml(row.work_date || "-")}<small>${escapeHtml(row.scheduled_start || "--:--")}–${escapeHtml(row.scheduled_end || "--:--")}</small></td><td>${escapeHtml(capLabel)}</td><td><strong>${escapeHtml(overtimeLive)}</strong>${capWarning}</td><td><span class="status-badge ${badgeClass}">${escapeHtml(statusLabel)}</span><div class="table-actions">${buttons}</div></td></tr>`;
     }).join("");
+    target.querySelectorAll("tr").forEach((tr, index) => {
+      const row = visible[index];
+      if (!row || row.authorization_type !== "duty") return;
+      const cells = tr.querySelectorAll("td");
+      const mode = row.duty_mode_label || (row.duty_mode === "replacement" ? "Penggantian" : "Penambahan personel");
+      if (cells[1]?.querySelector("small")) cells[1].querySelector("small").textContent = row.duty_shift_name
+        ? row.duty_shift_name + " " + (row.duty_shift_start || "") + "–" + (row.duty_shift_end || "")
+        : "Shift ditetapkan PIC saat approval";
+      if (cells[2]) cells[2].textContent = "1 hari duty · " + mode;
+      if (cells[3]) cells[3].textContent = row.generated_roster_id
+        ? "Roster #" + Number(row.generated_roster_id) + " dibuat"
+        : "Menunggu pilihan PIC";
+    });
     target.querySelectorAll("[data-overtime-authorization-decision]").forEach((button) => button.addEventListener("click", () => {
       const item = overtimeAuthorizationRows.find((row) => Number(row.id) === Number(button.dataset.overtimeAuthorizationId));
       if (item) openOvertimeDecision(item, button.dataset.overtimeAuthorizationDecision, "authorization");
@@ -610,7 +625,7 @@
   }
 
   function openOvertimeDecision(row, action, kind = "request") {
-    overtimeDecision = { id: Number(row.id), action, kind };
+    overtimeDecision = { id: Number(row.id), action, kind, row };
     const subtitle = document.getElementById("overtimeDecisionSubtitle");
     const title = document.getElementById("overtimeDecisionTitle");
     const policyNote = document.getElementById("overtimeDecisionPolicyNote");
@@ -627,6 +642,42 @@
     if (submit) { submit.textContent = action === "approve" ? "Approve request" : "Reject request"; submit.classList.toggle("button-primary", action === "approve"); }
     const note = document.getElementById("overtimeDecisionNote");
     if (note) { note.value = ""; note.required = action === "reject"; }
+    const dutyFields = document.getElementById("overtimeDutyApprovalFields");
+    const dutySelect = document.getElementById("overtimeDutyApprovalTarget");
+    const dutyLabel = document.getElementById("overtimeDutyApprovalLabel");
+    const dutyHelp = document.getElementById("overtimeDutyApprovalHelp");
+    const isDutyApproval = kind === "authorization" && row.authorization_type === "duty" && action === "approve";
+    if (dutyFields) dutyFields.hidden = !isDutyApproval;
+    if (dutySelect) {
+      dutySelect.disabled = !isDutyApproval;
+      dutySelect.required = isDutyApproval;
+      dutySelect.dataset.dutySelection = row.duty_mode === "replacement" ? "replacement" : "shift";
+      if (row.duty_mode === "replacement") {
+        if (dutyLabel) dutyLabel.textContent = "Pegawai yang roster/shift-nya digantikan";
+        if (dutyHelp) dutyHelp.textContent = "Shift requester mengikuti roster pegawai ini; ketidakhadirannya tetap dicatat terpisah.";
+        const candidates = row.duty_options?.replacement_candidates || [];
+        if (dutyHelp && !candidates.length) dutyHelp.textContent = "Tidak ada roster Employee yang dapat dipilih pada tanggal ini. Pengajuan perlu ditinjau sebelum approval.";
+        dutySelect.innerHTML = '<option value="">Pilih pegawai dengan roster aktif</option>' + candidates.map((item) =>
+          '<option value="' + Number(item.employee_id) + '">' + escapeHtml(item.name) + ' (' + escapeHtml(item.nip || "-") + ') · ' + escapeHtml(item.shift_name) + ' ' + escapeHtml(item.start_time || "") + "–" + escapeHtml(item.end_time || "") + '</option>'
+        ).join("");
+      } else {
+        if (dutyLabel) dutyLabel.textContent = "Shift Site untuk penambahan personel";
+        if (dutyHelp) dutyHelp.textContent = "Roster tambahan pemohon dibuat pada tanggal duty setelah approval.";
+        const shifts = row.duty_options?.site_shifts || [];
+        if (dutyHelp && !shifts.length) dutyHelp.textContent = "Tidak ada Shift Site aktif yang tersedia untuk tanggal ini.";
+        dutySelect.innerHTML = '<option value="">Pilih Shift Site aktif</option>' + shifts.map((item) =>
+          '<option value="' + Number(item.id) + '">' + escapeHtml(item.name) + ' · ' + escapeHtml(item.start_time || "") + "–" + escapeHtml(item.end_time || "") + '</option>'
+        ).join("");
+      }
+    }
+    if (kind === "authorization" && row.authorization_type === "duty") {
+      if (subtitle) subtitle.textContent = (row.employee_name || row.employee_email || "Employee") + " · " + (row.work_date || "-") + " · " + (row.duty_mode_label || "1 hari duty");
+      if (policyNote) policyNote.textContent = action === "approve"
+        ? (row.duty_mode === "replacement"
+          ? "Pilih pegawai yang memiliki roster pada tanggal tersebut. Shift pemohon mengikuti shift roster itu; pegawai yang absen tetap tidak diubah."
+          : "Pilih Shift Site aktif. Setelah approval, sistem membuat roster satu hari untuk pemohon.")
+        : "Alasan penolakan wajib diisi dan tercatat pada histori otorisasi duty.";
+    }
     openModal("overtimeDecisionModal");
   }
 
@@ -654,8 +705,20 @@
       }
       if (button) button.disabled = true;
       try {
+        const payload = { note };
+        const dutyTarget = document.getElementById("overtimeDutyApprovalTarget");
+        if (overtimeDecision.kind === "authorization" && overtimeDecision.row?.authorization_type === "duty" && overtimeDecision.action === "approve") {
+          if (!dutyTarget?.value) {
+            dutyTarget?.focus();
+            notify("Pilih pegawai pengganti atau Shift Site untuk duty ini.", "error");
+            if (button) button.disabled = false;
+            return;
+          }
+          if (dutyTarget.dataset.dutySelection === "replacement") payload.duty_target_employee_id = Number(dutyTarget.value);
+          else payload.duty_shift_id = Number(dutyTarget.value);
+        }
         const base = overtimeDecision.kind === "authorization" ? "/api/overtime/authorizations" : "/api/overtime/requests";
-        await requestJson(`${base}/${overtimeDecision.id}/${overtimeDecision.action}`, { method: "POST", body: JSON.stringify({ note }) });
+        await requestJson(`${base}/${overtimeDecision.id}/${overtimeDecision.action}`, { method: "POST", body: JSON.stringify(payload) });
         closeModal("overtimeDecisionModal");
         notify("Keputusan overtime berhasil disimpan.", "success");
         overtimeDecision = null;

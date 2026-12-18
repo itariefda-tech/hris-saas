@@ -193,6 +193,59 @@
   }
   btnShiftSwapRefresh?.addEventListener("click", loadShiftSwapHistory);
 
+  const danruCard = document.querySelector("[data-dsbev1-danru-card]");
+  danruCard?.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-dsbev1-danru-action]");
+    if (!button) return;
+    const action = button.dataset.dsbev1DanruAction;
+    const requestId = Number(button.dataset.requestId || 0);
+    if (!requestId || !["approve", "reject"].includes(action)) return;
+    let note = "";
+    if (action === "reject") {
+      note = (window.prompt("Alasan penolakan Tukar Jaga:") || "").trim();
+      if (!note) return;
+    } else if (!window.confirm("Setujui permohonan Tukar Jaga ini?")) {
+      return;
+    }
+
+    const row = button.closest("[data-dsbev1-danru-request]");
+    const status = danruCard.querySelector("[data-dsbev1-danru-status]");
+    danruCard.querySelectorAll("[data-dsbev1-danru-action]").forEach((item) => { item.disabled = true; });
+    if (status) status.textContent = "Menyimpan keputusan...";
+    try {
+      const response = await fetch(`/api/employee/shift-swap/danru/${requestId}/${action}`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken() },
+        body: JSON.stringify({ note }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.ok) throw new Error(result.message || "Keputusan Tukar Jaga gagal disimpan.");
+
+      row?.remove();
+      danruCard.querySelectorAll("[data-dsbev1-danru-action]").forEach((item) => { item.disabled = false; });
+      const pending = danruCard.querySelector('[data-dsbev1-danru-kpi="pending"]');
+      const decided = danruCard.querySelector(`[data-dsbev1-danru-kpi="${action === "approve" ? "approved" : "rejected"}"]`);
+      if (pending) pending.textContent = String(Math.max(0, Number(pending.textContent) - 1));
+      if (decided) decided.textContent = String(Number(decided.textContent || 0) + 1);
+      const pendingBadge = danruCard.querySelector("[data-dsbev1-danru-pending]");
+      if (pendingBadge && pending) pendingBadge.textContent = `${pending.textContent} Menunggu`;
+      if (!danruCard.querySelector("[data-dsbev1-danru-request]")) {
+        const empty = document.createElement("div");
+        empty.className = "hris-banner hris-banner--info";
+        empty.textContent = "Belum ada pengajuan Tukar Jaga yang menunggu persetujuan.";
+        danruCard.querySelector("[data-dsbev1-danru-list]")?.append(empty);
+      }
+      if (status) status.textContent = result.message || "Keputusan tersimpan.";
+      const profileButton = document.getElementById("btnProfileNotif");
+      if (profileButton) profileButton.dataset.danruPending = pending?.textContent || "0";
+      window.dispatchEvent(new CustomEvent("dsbev1:notifications-refresh"));
+    } catch (error) {
+      if (status) status.textContent = error.message || "Keputusan Tukar Jaga gagal disimpan.";
+      danruCard.querySelectorAll("[data-dsbev1-danru-action]").forEach((item) => { item.disabled = false; });
+    }
+  });
+
   window.addEventListener("dsbev1:history-panel-selected", (event) => {
     if (event.detail?.key === "shift") loadShiftSwapHistory();
     if (event.detail?.key === "regularization") loadRegularizations();
@@ -459,6 +512,17 @@
   const overtimeHistoryPanel = document.getElementById("dsbOvertimeHistoryPanel");
   const overtimeBadge = document.getElementById("dsbOvertimeActiveBadge");
   const overtimeRowsTarget = overtimeHistoryPanel?.querySelector(".story-list") || null;
+  const overtimeHoursFields = document.getElementById("overtimeHoursFields");
+  const overtimeDutyFields = document.getElementById("overtimeDutyFields");
+  const overtimeDutyDate = document.getElementById("overtimeDutyDate");
+  const overtimeDutyMode = document.getElementById("overtimeDutyMode");
+  if (overtimeDutyDate) {
+    const now = new Date();
+    const localDate = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
+    overtimeDutyDate.min = localDate;
+    overtimeDutyDate.value = localDate;
+  }
+  let overtimeAuthorizationType = "hours";
   let overtimeAuthorizationRows = [];
 
   function overtimeDuration(minutes) {
@@ -471,6 +535,10 @@
   function overtimeAuthorizationLabel(row) {
     const status = String(row.status || "").toLowerCase();
     const stage = String(row.live_status || row.lifecycle_stage || "").toLowerCase();
+    if (row.authorization_type === "duty" && stage === "claim_created") return "Duty tercatat · dikirim ke Admin";
+    if (row.authorization_type === "duty" && stage === "no_overtime") return "Duty tanpa menit kerja di Timesheet";
+    if (row.authorization_type === "duty" && status === "approved") return "Roster duty dibuat · tunggu jadwal";
+    if (row.authorization_type === "duty" && status === "submitted") return "Menunggu approval PIC Client";
     if (status === "submitted") return "Menunggu approval PIC Client";
     if (stage === "in_progress") return "Overtime berjalan";
     if (stage === "over_cap") return "Batas disetujui tercapai · segera checkout";
@@ -485,7 +553,7 @@
 
   function showOvertimeBadge(rows) {
     if (!overtimeBadge) return;
-    const active = rows.find((row) => String(row.status || "").toLowerCase() === "approved" && !row.checkout_at);
+    const active = rows.find((row) => row.authorization_type !== "duty" && String(row.status || "").toLowerCase() === "approved" && !row.checkout_at);
     if (!active) {
       overtimeBadge.hidden = true;
       return;
@@ -520,17 +588,21 @@
       const heading = document.createElement("div");
       heading.className = "story-row";
       const title = document.createElement("strong");
-      title.textContent = `Otorisasi lembur · ${row.work_date || "-"}`;
+      title.textContent = `${row.authorization_type === "duty" ? "Lembur 1 hari duty" : "Tambahan jam"} · ${row.work_date || "-"}`;
       const status = document.createElement("span");
       status.className = `badge ${row.status === "approved" ? "badge-approved" : row.status === "rejected" || row.status === "cancelled" ? "badge-rejected" : "badge-pending"}`;
       status.textContent = overtimeAuthorizationLabel(row);
       heading.append(title, status);
       const schedule = document.createElement("small");
       schedule.className = "meta";
-      schedule.textContent = `Jadwal ${row.scheduled_start || "--:--"}–${row.scheduled_end || "--:--"} · diminta ${overtimeDuration(row.requested_minutes)}${row.status === "approved" ? ` · plafon ${overtimeDuration(row.approved_minutes)}` : ""}`;
+      schedule.textContent = row.authorization_type === "duty"
+        ? `${row.duty_mode_label || (row.duty_mode === "replacement" ? "Penggantian" : "Penambahan personel")}${row.duty_shift_name ? ` · Shift ${row.duty_shift_name} ${row.duty_shift_start || ""}–${row.duty_shift_end || ""}` : ""}${row.replacement_employee_name ? ` · menggantikan ${row.replacement_employee_name}` : ""}`
+        : `Jadwal ${row.scheduled_start || "--:--"}–${row.scheduled_end || "--:--"} · diminta ${overtimeDuration(row.requested_minutes)}${row.status === "approved" ? ` · plafon ${overtimeDuration(row.approved_minutes)}` : ""}`;
       const actual = document.createElement("small");
       actual.className = "meta";
-      actual.textContent = row.checkout_at
+      actual.textContent = row.authorization_type === "duty"
+        ? (row.generated_roster_id ? `Roster tambahan #${row.generated_roster_id} dibuat setelah approval.` : `Alasan: ${row.reason || "-"}`)
+        : row.checkout_at
         ? `Check-out ${row.checkout_at} · overtime aktual disetujui ${overtimeDuration(row.actual_minutes)}${Number(row.over_cap_minutes || 0) ? ` · lebih plafon ${overtimeDuration(row.over_cap_minutes)}` : ""}`
         : row.status === "approved" ? `Waktu overtime berjalan ${overtimeDuration(row.live_overtime_minutes)} · silakan checkout saat pekerjaan selesai.` : `Arahan PIC: ${row.reason || "-"}`;
       card.append(heading, schedule, actual);
@@ -591,33 +663,66 @@
   }
 
   overtimeClose?.addEventListener("click", () => window.DSBEV1RequestToggle?.close?.());
+  document.querySelectorAll("[data-overtime-kind]").forEach((button) => button.addEventListener("click", () => {
+    overtimeAuthorizationType = button.dataset.overtimeKind === "duty" ? "duty" : "hours";
+    document.querySelectorAll("[data-overtime-kind]").forEach((item) => {
+      const selected = item === button;
+      item.classList.toggle("is-active", selected);
+      item.classList.toggle("primary", selected);
+      item.classList.toggle("secondary", !selected);
+      item.setAttribute("aria-pressed", selected ? "true" : "false");
+    });
+    const isDuty = overtimeAuthorizationType === "duty";
+    if (overtimeHoursFields) overtimeHoursFields.hidden = isDuty;
+    if (overtimeDutyFields) overtimeDutyFields.hidden = !isDuty;
+    const reasonField = document.getElementById("overtimeReason");
+    const reasonLabel = reasonField?.closest(".form-row")?.querySelector(".label");
+    if (reasonLabel) reasonLabel.textContent = isDuty ? "Alasan duty tambahan" : "Arahan PIC / alasan lembur";
+    if (reasonField) reasonField.placeholder = isDuty
+      ? "Jelaskan kebutuhan duty tambahan dan konteks penugasan"
+      : "Nama PIC, pekerjaan yang perlu diselesaikan, dan konteks arahan verbal";
+    const hoursInput = document.getElementById("overtimeHours");
+    if (hoursInput) { hoursInput.disabled = isDuty; hoursInput.required = !isDuty; }
+    if (overtimeDutyDate) { overtimeDutyDate.disabled = !isDuty; overtimeDutyDate.required = isDuty; }
+    if (overtimeDutyMode) { overtimeDutyMode.disabled = !isDuty; overtimeDutyMode.required = isDuty; }
+    if (overtimeSubmit) overtimeSubmit.textContent = isDuty ? "Kirim pengajuan duty" : "Kirim ke PIC Client";
+  }));
   overtimeForm?.addEventListener("submit", async (event) => {
     event.preventDefault();
     const hours = Number(document.getElementById("overtimeHours")?.value || 0);
     const reason = (document.getElementById("overtimeReason")?.value || "").trim();
-    if (!Number.isFinite(hours) || hours < 0.5 || hours > 24 || !reason) {
-      showRegToast("error", "Isi durasi 0,5–24 jam dan arahan PIC Client.", { target: overtimeSheetStatus });
+    const dutyDate = String(overtimeDutyDate?.value || "");
+    const dutyMode = String(overtimeDutyMode?.value || "");
+    if ((overtimeAuthorizationType === "hours" && (!Number.isFinite(hours) || hours < 0.5 || hours > 24))
+      || (overtimeAuthorizationType === "duty" && (!dutyDate || !["replacement", "addition"].includes(dutyMode))) || !reason) {
+      showRegToast("error", overtimeAuthorizationType === "duty"
+        ? "Pilih tanggal duty, mode duty, dan alasan pengajuan."
+        : "Isi durasi 0,5–24 jam dan arahan PIC Client.", { target: overtimeSheetStatus });
       return;
     }
     if (overtimeSubmit) { overtimeSubmit.disabled = true; overtimeSubmit.textContent = "Mengirim..."; }
     showRegToast("info", "Mengirim pengajuan overtime ke Client PIC...", { target: overtimeSheetStatus });
     try {
       const idempotencyKey = window.crypto?.randomUUID?.() || `dsbev1-overtime-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      const body = overtimeAuthorizationType === "duty"
+        ? { authorization_type: "duty", work_date: dutyDate, duty_mode: dutyMode, reason }
+        : { authorization_type: "hours", requested_minutes: Math.round(hours * 60), reason };
       const response = await fetch("/api/overtime/authorizations", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken(), "Idempotency-Key": idempotencyKey },
-        body: JSON.stringify({ requested_minutes: Math.round(hours * 60), reason }),
+        body: JSON.stringify(body),
       });
       const json = await response.json().catch(() => ({}));
       if (!response.ok || !json.ok) throw new Error(json.message || "Pengajuan overtime gagal dikirim.");
       overtimeForm.reset();
-      showRegToast("success", "Pengajuan terkirim. Tunggu persetujuan PIC Client sebelum menghitung overtime.", { target: overtimeSheetStatus });
+      showRegToast("success", overtimeAuthorizationType === "duty" ? "Pengajuan duty terkirim. Tunggu approval PIC sebelum roster dibuat." : "Pengajuan terkirim. Tunggu persetujuan PIC Client sebelum menghitung overtime.", { target: overtimeSheetStatus });
       await loadOvertimeAuthorizations();
       window.DSBEV1RequestToggle?.close?.();
+      document.querySelector('[data-overtime-kind="hours"]')?.click();
     } catch (error) {
       showRegToast("error", error.message || "Pengajuan overtime gagal dikirim.", { target: overtimeSheetStatus });
     } finally {
-      if (overtimeSubmit) { overtimeSubmit.disabled = false; overtimeSubmit.textContent = "Kirim ke PIC Client"; }
+      if (overtimeSubmit) { overtimeSubmit.disabled = false; overtimeSubmit.textContent = overtimeAuthorizationType === "duty" ? "Kirim pengajuan duty" : "Kirim ke PIC Client"; }
     }
   });
   window.addEventListener("dsbev1:request-panel-selected", (event) => {

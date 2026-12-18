@@ -32,7 +32,7 @@
       <button class="dsbev1-info-module-toggle__button" type="button" id="btnOpenLeaveSheet" data-dsb-request-toggle="leave" role="tab" aria-selected="false" aria-controls="leaveSheet"{% if not legacy_leave_request_enabled or not legacy_leave_types %} disabled{% endif %}>Izin</button>
       <button class="dsbev1-info-module-toggle__button" type="button" data-dsb-request-toggle="overtime" role="tab" aria-selected="false" aria-controls="overtimeSheet" data-i18n="employee.request_overtime">Lembur</button>
       <button class="dsbev1-info-module-toggle__button" type="button" id="btnOpenRegSheet" data-dsb-request-toggle="regularization" role="tab" aria-selected="false" aria-controls="regSheet">Koreksi</button>
-      <button class="dsbev1-info-module-toggle__button" type="button" data-dsb-request-toggle="shift" data-dsb-open-shift-swap role="tab" aria-selected="false" aria-controls="modal-employee-shift-swap-legacy">Tukar Jaga</button>
+      <button class="dsbev1-info-module-toggle__button" type="button" data-dsb-request-toggle="shift" data-dsb-open-shift-swap role="tab" aria-selected="false" aria-controls="modal-employee-shift-swap-legacy">Tukarjaga</button>
     </div>
     <div class="dsbev1-request-stage">
       {% include "dashboard/dsbev1/_inline_leave_form.html" %}
@@ -66,7 +66,7 @@
       <button class="dsbev1-info-module-toggle__button" type="button" data-dsb-history-toggle="leave" role="tab" aria-selected="true" aria-controls="dsbLeaveHistoryPanel" data-i18n="employee.history_leave">Izin</button>
       <button class="dsbev1-info-module-toggle__button" type="button" data-dsb-history-toggle="overtime" role="tab" aria-selected="false" aria-controls="dsbOvertimeHistoryPanel" data-i18n="employee.history_overtime">Lembur</button>
       <button class="dsbev1-info-module-toggle__button" type="button" data-dsb-history-toggle="regularization" role="tab" aria-selected="false" aria-controls="dsbRegularizationHistoryPanel" data-i18n="employee.history_correction">Koreksi</button>
-      <button class="dsbev1-info-module-toggle__button" type="button" data-dsb-history-toggle="shift" role="tab" aria-selected="false" aria-controls="dsbShiftHistoryPanel" data-i18n="employee.history_shift">Tukar Jaga</button>
+      <button class="dsbev1-info-module-toggle__button" type="button" data-dsb-history-toggle="shift" role="tab" aria-selected="false" aria-controls="dsbShiftHistoryPanel" data-i18n="employee.history_shift">Tukarjaga</button>
     </div>
     <div class="dsbev1-request-stage dsbev1-history-stage">
       <div id="dsbLeaveHistoryPanel" data-dsb-history-panel="leave" role="tabpanel" aria-label="Riwayat izin">
@@ -91,16 +91,44 @@
   </section>
 
   {% if danru_approval and danru_approval.enabled %}
-  <a href="{{ danru_approval.url }}" class="hris-danru-card" data-dsbev1-danru-card>
-    <span>
-      <strong>Approval Tukar Jaga</strong>
-      <small>Persetujuan pertukaran dinas anggota regu Anda</small>
-    </span>
-    {% if danru_approval.pending_count > 0 %}
-    <span class="hris-danru-badge hris-danru-badge--urgent">{{ danru_approval.pending_count }} Antrean</span>
-    {% else %}
-    <span class="hris-danru-badge">0 Antrean</span>
-    {% endif %}
-  </a>
+  <section class="hris-card dsbev1-danru-approval" aria-label="Approval Tukar Jaga" data-dsbev1-danru-card>
+    <div class="hris-card__head">
+      <div>
+        <h2 class="hris-card__title">Approval Tukar Jaga</h2>
+        <p class="hris-card__sub">Tinjau pengajuan anggota regu tanpa meninggalkan Employee V1.</p>
+      </div>
+      <span class="badge warning" data-dsbev1-danru-pending>{{ danru_approval.pending_count }} Menunggu</span>
+    </div>
+    {% set danru_kpis = danru_approval.kpis|default({}) %}
+    <div class="dsbev1-danru-kpi-grid" aria-label="Ringkasan approval Tukar Jaga">
+      <div class="dsbev1-danru-kpi"><span>Menunggu</span><strong data-dsbev1-danru-kpi="pending">{{ danru_kpis.pending|default(danru_approval.pending_count, true) }}</strong></div>
+      <div class="dsbev1-danru-kpi"><span>Disetujui</span><strong data-dsbev1-danru-kpi="approved">{{ danru_kpis.approved|default(0) }}</strong></div>
+      <div class="dsbev1-danru-kpi"><span>Ditolak</span><strong data-dsbev1-danru-kpi="rejected">{{ danru_kpis.rejected|default(0) }}</strong></div>
+    </div>
+    <div class="dsbev1-danru-list" data-dsbev1-danru-list>
+      {% for item in danru_approval['items']|default([], true) %}
+      <article class="dsbev1-danru-request" data-dsbev1-danru-request data-request-id="{{ item.id }}">
+        <div class="dsbev1-danru-request__head">
+          <div><strong>{{ item.requester_name or "Pegawai" }}</strong><small>{{ item.requester_nip or "-" }} · {{ item.request_number }}</small></div>
+          <span class="badge warning">Menunggu persetujuan</span>
+        </div>
+        <div class="dsbev1-danru-request__details">
+          <span><b>Rekan tukar</b>{{ item.counterpart_name or "-" }} ({{ item.counterpart_nip or "-" }})</span>
+          <span><b>Tanggal dinas</b>{{ item.requester_date or "-" }} · {{ item.requester_shift_name or "-" }} {{ item.requester_shift_time or "" }}</span>
+          <span><b>Tanggal rekan</b>{{ item.counterpart_date or "-" }} · {{ item.counterpart_shift_name or "-" }} {{ item.counterpart_shift_time or "" }}</span>
+          <span><b>Lokasi</b>{{ item.site_name or "-" }}</span>
+        </div>
+        {% if item.reason and item.reason != "-" %}<p class="dsbev1-danru-request__reason">{{ item.reason }}</p>{% endif %}
+        <div class="dsbev1-danru-request__actions">
+          <button class="btn primary" type="button" data-dsbev1-danru-action="approve" data-request-id="{{ item.id }}">Setujui</button>
+          <button class="btn secondary" type="button" data-dsbev1-danru-action="reject" data-request-id="{{ item.id }}">Tolak</button>
+        </div>
+      </article>
+      {% else %}
+      <div class="hris-banner hris-banner--info" data-dsbev1-danru-empty>Belum ada pengajuan Tukar Jaga yang menunggu persetujuan.</div>
+      {% endfor %}
+    </div>
+    <p class="dsbev1-danru-status" data-dsbev1-danru-status role="status" aria-live="polite"></p>
+  </section>
   {% endif %}
 </section>

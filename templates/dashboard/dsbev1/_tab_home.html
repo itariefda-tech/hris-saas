@@ -28,7 +28,6 @@
         title="Notifikasi"
         data-danru-enabled="{{ '1' if danru_approval and danru_approval.enabled else '0' }}"
         data-danru-pending="{{ danru_approval.pending_count if danru_approval and danru_approval.enabled else 0 }}"
-        data-danru-url="{{ danru_approval.url if danru_approval and danru_approval.enabled else '' }}"
       >
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path d="M15 17H5l1.4-1.4A2 2 0 0 0 7 14.2V10a5 5 0 0 1 10 0v4.2a2 2 0 0 0 .6 1.4L19 17h-4Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>

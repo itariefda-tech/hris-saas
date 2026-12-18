@@ -1,4 +1,5 @@
 import json
+from datetime import date, timedelta
 
 import pytest
 
@@ -177,6 +178,48 @@ def test_client_approved_cap_is_captured_at_checkout_and_materialized_after_time
     authority = presensi._approved_overtime_for_timesheet(sheet["id"], actor=pic)
     assert authority["approved_minutes"] == 120
     assert authority["estimated_amount"] == pytest.approx(300000)
+
+
+def test_pic_approval_of_duty_authorization_materializes_requester_roster(tmp_path, monkeypatch):
+    employee, pic, today, _plan, _policy = _prepare_authorization_db(tmp_path, monkeypatch)
+    duty_date = (date.fromisoformat(today) + timedelta(days=1)).isoformat()
+    authorization = presensi._create_overtime_duty_authorization(
+        work_date=duty_date,
+        duty_mode="addition",
+        reason="PIC menyetujui tambahan satu hari duty.",
+        actor=employee,
+        idempotency_key="dsbev1-duty-approval-001",
+    )
+    assert authorization["status"] == "submitted"
+    assert authorization["authorization_type"] == "duty"
+    assert authorization["generated_roster_id"] is None
+
+    conn = presensi._db_connect()
+    try:
+        assert conn.execute(
+            "SELECT 1 FROM employee_rosters WHERE employee_id = ? AND roster_date = ?",
+            (50500, duty_date),
+        ).fetchone() is None
+    finally:
+        conn.close()
+
+    approved = presensi._transition_overtime_authorization(
+        authorization["id"], action="APPROVE", actor=pic, duty_shift_id=50600,
+    )
+    assert approved["status"] == "approved"
+    assert approved["generated_roster_id"]
+    conn = presensi._db_connect()
+    try:
+        roster = conn.execute(
+            "SELECT employee_id, site_id, shift_id, source, source_reference FROM employee_rosters WHERE id = ?",
+            (approved["generated_roster_id"],),
+        ).fetchone()
+        assert roster is not None
+        assert (roster["employee_id"], roster["site_id"], roster["shift_id"]) == (50500, 50300, 50600)
+        assert roster["source"] == "overtime_authorization"
+        assert roster["source_reference"]
+    finally:
+        conn.close()
 
 
 def test_overtime_authorization_fails_closed_without_checkin_or_policy(tmp_path, monkeypatch):

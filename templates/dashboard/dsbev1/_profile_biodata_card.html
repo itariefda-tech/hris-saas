@@ -2,26 +2,123 @@
 <div class="hris-card__head">
   <div>
     <h2 class="hris-card__title">Profil Kepegawaian</h2>
-    <p class="hris-card__sub">Identitas &amp; penempatan operasional Anda</p>
+    <p class="hris-card__sub">Data pegawai, penempatan, dan dokumen terunggah</p>
   </div>
-  <span class="badge success">{{ "Aktif" if has_employee_record else "Draft" }}</span>
+  <div class="dsbev1-profile-card__actions">
+    <span class="badge success">{{ "Aktif" if has_employee_record else "Draft" }}</span>
+    <button class="dsbev1-profile-expand" type="button" data-dsbev1-profile-toggle aria-controls="dsbev1EmployeeProfileDetails" aria-expanded="false" aria-label="Tampilkan seluruh profil kepegawaian" title="Tampilkan seluruh profil">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" /></svg>
+    </button>
+  </div>
 </div>
 
-<dl class="legacy-facts">
-  <dt>Nama</dt>
-  <dd>{{ employee.name if employee and employee.name else (user.name if user and user.name else "-") }}</dd>
-  <dt>NIP</dt>
-  <dd>{{ employee.employee_number if employee and employee.employee_number else "-" }}</dd>
-  <dt>Email</dt>
-  <dd>{{ user.email }}</dd>
-  <dt>No HP</dt>
-  <dd>{{ employee.no_hp if employee and employee.no_hp else "-" }}</dd>
-  <dt>{{ employee_scope_display.primary_label if employee_scope_display else "Perusahaan" }}</dt>
-  <dd>{{ employee_scope_display.primary_value if employee_scope_display else "-" }}</dd>
-  <dt>{{ employee_scope_display.secondary_label if employee_scope_display else "Lokasi Kerja" }}</dt>
-  <dd>{{ employee_scope_display.secondary_value if employee_scope_display else "-" }}</dd>
-  <dt>Jabatan</dt>
-  <dd>{{ active_assignment.position_name if active_assignment and active_assignment.position_name else (employee.position if employee and employee.position else "-") }}</dd>
-  <dt>Paket</dt>
-  <dd>{{ employee_access_summary.package_label if employee_access_summary else "Standard" }}</dd>
-</dl>
+<div class="dsbev1-profile-card__content" id="dsbev1EmployeeProfileDetails" data-dsbev1-profile-content>
+  <dl class="legacy-facts" data-dsbev1-profile-summary>
+    <dt>Nama</dt>
+    <dd>{{ employee.name if employee and employee.name else (user.name if user and user.name else "-") }}</dd>
+    <dt>NIP</dt>
+    <dd>{{ employee.employee_number if employee and employee.employee_number else "-" }}</dd>
+    <dt>Email</dt>
+    <dd>{{ user.email }}</dd>
+    <dt>No HP</dt>
+    <dd>{{ employee.no_hp if employee and employee.no_hp else "-" }}</dd>
+    <dt>{{ employee_scope_display.primary_label if employee_scope_display else "Perusahaan" }}</dt>
+    <dd>{{ employee_scope_display.primary_value if employee_scope_display else "-" }}</dd>
+    <dt>{{ employee_scope_display.secondary_label if employee_scope_display else "Lokasi Kerja" }}</dt>
+    <dd>{{ employee_scope_display.secondary_value if employee_scope_display else "-" }}</dd>
+    <dt>Jabatan</dt>
+    <dd>{{ active_assignment.position_name if active_assignment and active_assignment.position_name else (employee.position if employee and employee.position else "-") }}</dd>
+    <dt>Dokumen terunggah</dt>
+    <dd data-dsbev1-document-count>{{ employee_profile_card.document_count|default(0) if employee_profile_card else 0 }}</dd>
+  </dl>
+
+  {% if employee_profile_card and employee_profile_card.unavailable %}
+  <div class="hris-banner hris-banner--warning" role="status">Detail profil lengkap belum dapat dimuat. Ringkasan pegawai tetap tersedia.</div>
+  {% else %}
+  <div class="dsbev1-profile-detail-sections">
+    {% for section in employee_profile_card.sections|default([]) %}
+    <section class="dsbev1-profile-detail-section" data-dsbev1-profile-section{% if section.title == "Identitas dan data pribadi" %} data-dsbev1-profile-primary{% endif %}>
+      <h3>{{ section.title }}</h3>
+      {% if section.fields %}
+      <dl class="legacy-facts dsbev1-profile-detail-facts">
+        {% for item in section.fields %}
+        <dt>{{ item.label }}</dt>
+        <dd>{{ item.value }}</dd>
+        {% endfor %}
+      </dl>
+      {% endif %}
+      {% if section.title == "Dokumen terunggah" %}
+      <div class="dsbev1-profile-document-list" data-dsbev1-profile-document-list>
+        {% for item in section.records %}
+        <article class="dsbev1-profile-detail-record" data-dsbev1-document-record>
+          <strong>{{ item.title }}</strong>
+          {% if item.details %}<span>{{ item.details|join(' · ') }}</span>{% endif %}
+        </article>
+        {% else %}
+        <p class="dsbev1-profile-detail-empty" data-dsbev1-document-empty>Belum ada dokumen yang dilengkapi.</p>
+        {% endfor %}
+      </div>
+      {% if employee_profile_card.can_upload_documents %}
+      <form class="dsbev1-profile-document-form" data-dsbev1-document-upload method="post" action="{{ url_for('employee_profile_document_upload') }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <h4>Lengkapi dokumen</h4>
+        <p class="dsbev1-profile-document-help">Pilih jenis dokumen dan unggah PDF atau foto. Berkas disimpan privat; profil hanya menampilkan status kelengkapannya.</p>
+        <div class="dsbev1-profile-document-fields">
+          <div class="dsbev1-profile-document-field dsbev1-profile-document-type">
+            <label for="dsbev1DocumentTypeToggle">Jenis dokumen</label>
+            <button class="input dsbev1-document-type-toggle" id="dsbev1DocumentTypeToggle" type="button" data-dsbev1-document-type-toggle aria-haspopup="listbox" aria-expanded="false" aria-controls="dsbev1DocumentTypeList">
+              <span data-dsbev1-document-type-label>Pilih jenis dokumen</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" /></svg>
+            </button>
+            <div class="dsbev1-document-type-panel" id="dsbev1DocumentTypePanel" data-dsbev1-document-type-panel hidden>
+              <label class="sr-only" for="dsbev1DocumentTypeSearch">Cari jenis dokumen</label>
+              <input class="input" id="dsbev1DocumentTypeSearch" type="search" placeholder="Cari dokumen..." data-dsbev1-document-type-search autocomplete="off" />
+              <div class="dsbev1-document-type-options" id="dsbev1DocumentTypeList" role="listbox" aria-label="Jenis dokumen" data-dsbev1-document-type-options>
+                {% for option in employee_profile_card.document_types|default([]) %}
+                <button type="button" role="option" aria-selected="false" data-dsbev1-document-option data-code="{{ option.code }}" data-label="{{ option.label }}">{{ option.label }}</button>
+                {% endfor %}
+              </div>
+              <p class="dsbev1-document-type-empty" data-dsbev1-document-type-empty hidden>Jenis dokumen tidak ditemukan.</p>
+            </div>
+            <input type="hidden" name="document_type" value="" data-dsbev1-document-type-value required />
+          </div>
+          <div class="dsbev1-profile-document-field">
+            <label for="dsbev1DocumentName">Nama / judul dokumen</label>
+            <input class="input" id="dsbev1DocumentName" name="document_name" type="text" maxlength="160" placeholder="Otomatis mengikuti jenis dokumen" data-dsbev1-document-name />
+            <small data-dsbev1-document-name-help>Untuk Lain-lain, tuliskan nama dokumennya.</small>
+          </div>
+          <div class="dsbev1-profile-document-field">
+            <label for="dsbev1DocumentNumber">Nomor dokumen (opsional)</label>
+            <input class="input" id="dsbev1DocumentNumber" name="document_number" type="text" maxlength="120" />
+          </div>
+          <div class="dsbev1-profile-document-field">
+            <label for="dsbev1DocumentExpiry">Berlaku sampai (opsional)</label>
+            <input class="input" id="dsbev1DocumentExpiry" name="expiry_date" type="date" />
+          </div>
+          <div class="dsbev1-profile-document-field dsbev1-profile-document-file">
+            <label for="dsbev1DocumentFile">Berkas (PDF/JPG/PNG/WEBP, maks. 10 MB)</label>
+            <input class="input" id="dsbev1DocumentFile" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" required data-dsbev1-document-file />
+            <small data-dsbev1-document-file-name>Belum ada berkas dipilih.</small>
+          </div>
+        </div>
+        <button class="btn primary dsbev1-profile-document-submit" type="submit" data-dsbev1-document-submit>Unggah dokumen</button>
+        <p class="dsbev1-profile-document-status" data-dsbev1-document-status role="status" aria-live="polite"></p>
+      </form>
+      {% endif %}
+      {% elif section.records %}
+      <div class="dsbev1-profile-detail-records">
+        {% for item in section.records %}
+        <article class="dsbev1-profile-detail-record">
+          <strong>{{ item.title }}</strong>
+          {% if item.details %}<span>{{ item.details|join(' · ') }}</span>{% endif %}
+        </article>
+        {% endfor %}
+      </div>
+      {% elif not section.fields %}
+      <p class="dsbev1-profile-detail-empty">Belum ada data terekam.</p>
+      {% endif %}
+    </section>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>

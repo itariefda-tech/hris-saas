@@ -44,7 +44,7 @@ Halaman modul legacy Policies pada Work Rules telah dieliminasi dan seluruh peng
 | Payroll | FUNCTIONAL — OPERATOR/POLICY ACCEPTANCE PENDING | [payroll.md](05-MODULES/payroll.md) | Existing Payroll preserves locked Timesheet/Overtime authority. Setup Policy directly updates `sites.payroll_calculation_scheme` and persists versioned configuration revisions officially in the database, directly active for calculation readiness. Official PPU BPJS 2026 setup uses Project minimum wage/NPP/risk defaults and Employee reported wages/participation snapshots, validates Employee Finance and feeds Generate with versioned BPJS calculation. Official PPh21 TER/annual reconciliation and Project/Employee setup are installed and verified by automated tests. Compensation rates follow approval lifecycle, and Generate produces payroll record drafts for operator review prior to final Approve. |
 | PKWT | PARTIAL | [pkwt.md](05-MODULES/pkwt.md) | Exact Employee identity and period containment exist; target-environment operation remains. |
 | Reporting | PARTIAL | [reporting.md](05-MODULES/reporting.md) | Read-only projections/exports exist; each report still requires parity with its domain owner. |
-| Patrol Ops | PARTIAL / ADD-ON | [patrol-ops.md](05-MODULES/patrol-ops.md) | Optional guarded add-on exists; production evidence remains explicit. |
+| Patrol Ops & Guard Tour | PARTIAL / ADD-ON | [patrol-ops.md](05-MODULES/patrol-ops.md) | Guard Tour is connected to Employee V1/V2, Android, and Admin/Superadmin on the canonical patrol domain; production/device acceptance remains explicit. |
 
 ## Excluded WIP
 

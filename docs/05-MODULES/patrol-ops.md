@@ -4,8 +4,8 @@ document_type: canonical
 status: ACTIVE
 module: patrol-ops
 owner: patrol-ops
-last_verified: 2026-12-15
-verified_against_commit: d828718e
+last_verified: 2026-12-18
+verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/roadmap_patroli_Ops.md
   - docs/90-ARCHIVE/legacy-documentation/roadmap_fix-patroli_ops.md
@@ -15,8 +15,11 @@ code_references:
   - templates/dashboard/admin_patroli_ops.html
   - templates/dashboard/employee_v2_page.html
   - templates/dashboard/employee.html
+  - templates/dashboard/dsbev1/_tab_guard_tour.html
   - templates/dashboard/dsbev1/_tab_field_ops.html
   - static/css/dsbev1_patrol_ops.css
+  - static/css/dsbev1_guard_tour.css
+  - static/js/dsbev1_guard_tour.js
   - static/js/dsbev1_patrol_ops.js
   - static/js/employee_v2_pages.js
   - static/js/employee_v2_patrol_ops.js
@@ -39,9 +42,11 @@ Status is `PARTIAL`: active routes, tables, and tests exist, but production/devi
 
 ## DSBEV1 Patrol Ops Surface (2026-12-17)
 
-DSBEV1 now exposes the Patrol Ops capability as a scoped field-operations surface. This is intentionally separate from Guard Tour: no route/checkpoint/tour/scan workflow is added to DSBEV1 by this change.
+DSBEV1 exposes Patrol Ops and Guard Tour as separate, scoped field-operations surfaces. Guard Tour uses the existing patrol routes, checkpoints, tours, scans, setup-request workflow, and employee capability gates; it does not create a parallel data owner.
 
 The worker-facing flow follows the operational patrol baseline of post-order adherence, initial/routine observation, handover, gate/access logging, objective incident reporting, escalation for critical events, equipment readiness, and evidence capture. Normal conditions are reportable so a completed shift has an auditable operational record, not only exceptions.
+
+DSBEV1 uses separate cards and form stages for **Operasional utama** (Insiden, Evidence, Catat ronde) and **Operasional pelengkap** (Gate, Handover). Each card stage switches only its own forms; Insiden and Gate are the initial open forms. Their grids are fixed at three and two columns, respectively. The primary card uses an icon-only timeline refresh control.
 
 The DSBEV1 client connects only to the existing Patrol Ops contracts:
 
@@ -52,12 +57,18 @@ The DSBEV1 client connects only to the existing Patrol Ops contracts:
 
 The UI sends `client_request_id`, CSRF, device time, optional evidence, and GPS coordinates for critical/emergency incidents when available. Server-side add-on, role, assignment-period, tenant/site, validation, upload, and incident-escalation rules remain authoritative. Employee DSBEV1 does not receive admin status-update or CSV-export actions; those remain Admin Patrol Ops responsibilities.
 
-## Canonical Behavior & Recent Verified Updates (2026-12-15)
+## DSBEV1 Guard Tour Surface (2026-12-18)
+
+Employee V1 pane 2 now uses the same session APIs and canonical patrol domain as Employee V2 and the Admin/Superadmin console. It loads the employee's assignment/shift-filtered route, supports start and scan, shows ordered checkpoint state, multi-round progress, SLA timer, GPS accuracy/distance and Leaflet route map, and submits route policy requirements including selfie and GPS. QR camera scanning and Web NFC are used where the browser supports them; manual scanner/UID input remains available. Browser V1 is online-only; native Android remains the offline-capable Priority 1 client.
+
+Employee V1 can download its employee-scoped CSV scan report and, when `patrol.guard_tour_setup` permits, submit and review route/checkpoint setup requests. The Admin/Superadmin Guard Tour console receives those requests for approval and monitors V1/V2/Android activity from the same `patrol_tours` and `patrol_scans` records. Setup route requests include rounds-per-shift, interval, SLA, scan method, GPS/selfie policy, radius, and checkpoint coordinates. Site scope, approval, route/shift eligibility, scan proof, and validation stay server-authoritative.
+
+## Canonical Behavior & Recent Verified Updates (2026-12-18)
 
 - **Admin UI & Shared Project Scope**:
   - `/dashboard/admin/guard-tour` and `/dashboard/admin/patroli-ops` use the Executive Cockpit UI and mount the shared project scope filter (`_project_scope_filter.html` + `global_project_filter.js`) at the top without duplicate client/site selectors.
-- **Employee Capability -> Employee Dashboard V2 & Mobile Bootstrap**:
-  - Explicit Admin Employee Capability settings (`patrol.guard_tour`, `patrol.ops` saved with `setting_id != None` and `setting_source_type == None`) are authoritative immediately on Employee Dashboard V2 (`capabilities`, `nav`, `facilities`, direct-entry page guards, and `/api/patrol/*`, `/api/patrol_ops/*` returning `409 CAPABILITY_DISABLED` when OFF) without requiring tenant cutover first.
+- **Employee Capability -> Employee Dashboards & Mobile Bootstrap**:
+  - Explicit Admin Employee Capability settings (`patrol.guard_tour`, `patrol.guard_tour_setup`, `patrol.ops` saved with `setting_id != None` and `setting_source_type == None`) are authoritative immediately on Employee Dashboard V1/V2 (`capabilities`, `nav`, `facilities`, direct-entry page guards, and `/api/patrol/*`, `/api/patrol_ops/*` returning `409 CAPABILITY_DISABLED` when OFF) without requiring tenant cutover first.
   - `/api/v1/mobile/bootstrap` exposes `patrol.guard_tour` and `patrol.ops` (with underscore aliases) in `authorization.capabilities`.
 - **Guard Tour & Patroli Ops V2 End-to-End Persistence**:
   - `guardtur` Start Patrol binding is scoped to Guard Tour (`G`), `submitPatrolScan` normalizes `gps` mode to `qr`, and `area_checks` + `note` persist in `patrol_scans` (`checklist_json`, `note`) and surface in `/api/patrol/status` alongside `progress.pending` and `progress.missed`.

@@ -74,11 +74,19 @@ def test_setup_request_domain_separation_and_admin_approval_without_leave_pollut
             "checkpoint_name": "CP Awal P3",
             "scan_mode": "qr",
             "require_selfie": False,
+            "require_gps": False,
+            "rounds_per_shift": 3,
+            "round_interval_minutes": 8,
+            "sla_window_minutes": 25,
             "notes": "Mohon acc rute baru",
         },
     )
     assert req_resp.status_code == 200
     setup_req_id = req_resp.get_json()["data"]["id"]
+    my_requests = client.get("/api/employee/guard_tour/setup/requests")
+    assert my_requests.status_code == 200
+    assert my_requests.get_json()["data"]["items"][0]["id"] == setup_req_id
+    assert my_requests.get_json()["data"]["items"][0]["status"] == "pending"
 
     # Confirm leave_requests was NOT polluted
     conn = sqlite3.connect(presensi.DB_PATH)
@@ -108,9 +116,10 @@ def test_setup_request_domain_separation_and_admin_approval_without_leave_pollut
 
     conn = sqlite3.connect(presensi.DB_PATH)
     try:
-        route_row = conn.execute("SELECT require_selfie FROM patrol_routes WHERE name = 'Rute Baru P3' AND is_active = 1").fetchone()
+        route_row = conn.execute("SELECT require_selfie, rounds_per_shift, round_interval_minutes, sla_window_minutes FROM patrol_routes WHERE name = 'Rute Baru P3' AND is_active = 1").fetchone()
         cp_row = conn.execute("SELECT id FROM patrol_checkpoints WHERE name = 'CP Awal P3' AND is_active = 1").fetchone()
         assert route_row is not None and int(route_row[0]) == 0
+        assert tuple(map(int, route_row[1:])) == (3, 8, 25)
         assert cp_row is not None
     finally:
         conn.close()

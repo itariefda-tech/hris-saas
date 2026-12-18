@@ -61,6 +61,13 @@ class EmployeePermissionChecker:
         self._assert_tenant_scope(normalized, employee_tenant_id)
         return normalized
 
+    def assert_can_upload_own_document(self, actor: Any, *, employee_tenant_id: int | None = None) -> EmployeeActor:
+        normalized = EmployeeActor.from_obj(actor)
+        if "employee.document.upload.self" not in normalized.permissions:
+            raise EmployeeServiceForbidden("Role tidak memiliki permission untuk mengunggah dokumen milik sendiri.")
+        self._assert_tenant_scope(normalized, employee_tenant_id)
+        return normalized
+
     def assert_can_view_restricted(self, actor: Any, *, employee_tenant_id: int | None = None) -> EmployeeActor:
         normalized = EmployeeActor.from_obj(actor)
         if not normalized.has_any(EMPLOYEE_RESTRICTED_PERMISSIONS):

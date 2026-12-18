@@ -283,6 +283,175 @@
     }
   }
 
+  function initEmployeeProfileCard() {
+    const card = document.querySelector("[data-dsbev1-profile-card]");
+    const content = card?.querySelector("[data-dsbev1-profile-content]");
+    const toggle = card?.querySelector("[data-dsbev1-profile-toggle]");
+    if (!card || !content || !toggle) return;
+
+    const setExpanded = (expanded) => {
+      card.classList.toggle("is-expanded", expanded);
+      card.classList.toggle("is-collapsed", !expanded);
+      toggle.setAttribute("aria-expanded", String(expanded));
+      toggle.setAttribute("aria-label", expanded ? "Ringkas profil kepegawaian" : "Tampilkan seluruh profil kepegawaian");
+      toggle.title = expanded ? "Ringkas profil" : "Tampilkan seluruh profil";
+    };
+
+    setExpanded(false);
+    toggle.addEventListener("click", () => setExpanded(toggle.getAttribute("aria-expanded") !== "true"));
+  }
+
+  function initEmployeeProfileDocuments() {
+    const form = document.querySelector("[data-dsbev1-document-upload]");
+    if (!form) return;
+
+    const pickerToggle = form.querySelector("[data-dsbev1-document-type-toggle]");
+    const pickerPanel = form.querySelector("[data-dsbev1-document-type-panel]");
+    const search = form.querySelector("[data-dsbev1-document-type-search]");
+    const options = Array.from(form.querySelectorAll("[data-dsbev1-document-option]"));
+    const emptyOptions = form.querySelector("[data-dsbev1-document-type-empty]");
+    const selectedType = form.querySelector("[data-dsbev1-document-type-value]");
+    const selectedLabel = form.querySelector("[data-dsbev1-document-type-label]");
+    const nameInput = form.querySelector("[data-dsbev1-document-name]");
+    const nameHelp = form.querySelector("[data-dsbev1-document-name-help]");
+    const fileInput = form.querySelector("[data-dsbev1-document-file]");
+    const fileName = form.querySelector("[data-dsbev1-document-file-name]");
+    const submit = form.querySelector("[data-dsbev1-document-submit]");
+    const status = form.querySelector("[data-dsbev1-document-status]");
+    const documentList = document.querySelector("[data-dsbev1-profile-document-list]");
+    const documentCount = document.querySelector("[data-dsbev1-document-count]");
+    let autoName = "";
+
+    const closePicker = () => {
+      if (!pickerPanel || !pickerToggle) return;
+      pickerPanel.hidden = true;
+      pickerToggle.setAttribute("aria-expanded", "false");
+    };
+    const setSelection = (option) => {
+      const code = option?.dataset.code || "";
+      const label = option?.dataset.label || "";
+      selectedType.value = code;
+      selectedLabel.textContent = label || "Pilih jenis dokumen";
+      pickerToggle.dataset.selectedLabel = label;
+      options.forEach((item) => item.setAttribute("aria-selected", String(item === option)));
+      status.textContent = "";
+      const isOther = code === "other";
+      nameInput.required = isOther;
+      nameInput.placeholder = isOther ? "Contoh: Kartu vaksin" : "Otomatis mengikuti jenis dokumen";
+      nameHelp.textContent = isOther ? "Nama dokumen wajib diisi untuk Lain-lain." : "Untuk Lain-lain, tuliskan nama dokumennya.";
+      if (autoName && nameInput.value === autoName) nameInput.value = "";
+      autoName = isOther ? "" : label;
+      if (!isOther && !nameInput.value) nameInput.value = label;
+      closePicker();
+      pickerToggle.focus();
+    };
+    const filterOptions = () => {
+      const query = (search?.value || "").trim().toLocaleLowerCase("id");
+      let visible = 0;
+      options.forEach((option) => {
+        const matches = `${option.dataset.label || ""} ${option.dataset.code || ""}`.toLocaleLowerCase("id").includes(query);
+        option.hidden = !matches;
+        if (matches) visible += 1;
+      });
+      if (emptyOptions) emptyOptions.hidden = visible > 0;
+    };
+
+    pickerToggle?.addEventListener("click", () => {
+      const opening = pickerPanel.hidden;
+      pickerPanel.hidden = !opening;
+      pickerToggle.setAttribute("aria-expanded", String(opening));
+      if (opening) {
+        filterOptions();
+        search?.focus();
+      }
+    });
+    search?.addEventListener("input", filterOptions);
+    options.forEach((option) => option.addEventListener("click", () => setSelection(option)));
+    fileInput?.addEventListener("change", () => {
+      fileName.textContent = fileInput.files?.[0]?.name || "Belum ada berkas dipilih.";
+    });
+    document.addEventListener("click", (event) => {
+      if (!form.contains(event.target)) closePicker();
+    });
+    form.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && pickerPanel && !pickerPanel.hidden) {
+        closePicker();
+        pickerToggle.focus();
+      }
+    });
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!selectedType.value) {
+        status.textContent = "Pilih jenis dokumen terlebih dahulu.";
+        status.dataset.tone = "error";
+        pickerToggle.focus();
+        return;
+      }
+      if (selectedType.value === "other" && !nameInput.value.trim()) {
+        status.textContent = "Isi nama dokumen untuk pilihan Lain-lain.";
+        status.dataset.tone = "error";
+        nameInput.focus();
+        return;
+      }
+      if (!fileInput.files?.length) {
+        status.textContent = "Pilih berkas dokumen terlebih dahulu.";
+        status.dataset.tone = "error";
+        fileInput.focus();
+        return;
+      }
+
+      const formData = new FormData(form);
+      if (csrfToken && !formData.has("csrf_token")) formData.append("csrf_token", csrfToken);
+      submit.disabled = true;
+      status.dataset.tone = "info";
+      status.textContent = "Mengunggah dokumen...";
+      const result = await safeFetch(form.action, {
+        method: "POST",
+        headers: csrfToken ? { "X-CSRF-Token": csrfToken } : {},
+        body: formData,
+      });
+      submit.disabled = false;
+      if (!result.ok) {
+        status.dataset.tone = "error";
+        status.textContent = result.message || "Dokumen belum berhasil diunggah. Silakan coba lagi.";
+        return;
+      }
+
+      const row = result.data?.data || {};
+      const label = pickerToggle.dataset.selectedLabel || row.document_type || "Dokumen";
+      const details = [
+        label,
+        "Belum diverifikasi",
+        row.uploaded_at ? `Diunggah ${row.uploaded_at}` : "Baru diunggah",
+        row.expiry_date ? `Berlaku sampai ${row.expiry_date}` : "",
+      ].filter(Boolean).join(" · ");
+      const record = document.createElement("article");
+      record.className = "dsbev1-profile-detail-record";
+      record.dataset.dsbev1DocumentRecord = "";
+      const title = document.createElement("strong");
+      title.textContent = row.document_name || label;
+      const detail = document.createElement("span");
+      detail.textContent = details;
+      record.append(title, detail);
+      documentList?.querySelector("[data-dsbev1-document-empty]")?.remove();
+      documentList?.prepend(record);
+      if (documentCount) documentCount.textContent = String((Number(documentCount.textContent) || 0) + 1);
+
+      form.reset();
+      selectedType.value = "";
+      selectedLabel.textContent = "Pilih jenis dokumen";
+      options.forEach((option) => option.setAttribute("aria-selected", "false"));
+      delete pickerToggle.dataset.selectedLabel;
+      nameInput.required = false;
+      nameInput.placeholder = "Otomatis mengikuti jenis dokumen";
+      nameHelp.textContent = "Untuk Lain-lain, tuliskan nama dokumennya.";
+      fileName.textContent = "Belum ada berkas dipilih.";
+      autoName = "";
+      status.dataset.tone = "success";
+      status.textContent = "Dokumen tersimpan di profil kepegawaian.";
+    });
+  }
+
   function installDialogLightDismiss() {
     if ("closedBy" in HTMLDialogElement.prototype) return;
     const isOutside = (e, dialog) => {
@@ -1329,6 +1498,14 @@
 
   function applyEmployeeCapabilities(capabilitiesMap, explicitLeaveTypes) {
     const capMap = capabilitiesMap && typeof capabilitiesMap === "object" ? capabilitiesMap : null;
+    if (capMap && ("patrol.guard_tour" in capMap || "patrol.guard_tour_setup" in capMap)) {
+      const nextLegacy = { ...legacyCapabilities };
+      if ("patrol.guard_tour" in capMap) nextLegacy.guard_tour = Boolean(capMap["patrol.guard_tour"]?.enabled);
+      if ("patrol.guard_tour_setup" in capMap) nextLegacy.guard_tour_setup = Boolean(capMap["patrol.guard_tour_setup"]?.enabled);
+      if (nextLegacy.guard_tour !== legacyCapabilities.guard_tour || nextLegacy.guard_tour_setup !== legacyCapabilities.guard_tour_setup) {
+        setLegacyCapabilities(nextLegacy);
+      }
+    }
     const leaveRequestEnabled = capMap && "leave.request" in capMap
       ? Boolean(capMap["leave.request"]?.enabled)
       : Boolean(legacyCapabilities?.leave ?? true);
@@ -1888,7 +2065,6 @@
   function renderProfileNotifications() {
     const danruEnabled = btnProfileNotif?.dataset?.danruEnabled === "1";
     const danruPending = Math.max(0, Number(btnProfileNotif?.dataset?.danruPending || 0));
-    const danruUrl = btnProfileNotif?.dataset?.danruUrl || "/dashboard/employee/shift-swap/danru";
     const total = notifCommState.chatUnread + notifCommState.announcementUnread + (danruEnabled ? danruPending : 0);
 
     if (profileNotifBadge) {
@@ -1898,7 +2074,7 @@
     if (!notifSheetList) return;
     const items = [];
     if (danruEnabled && danruPending > 0) {
-      items.push(`<a class="story-item" href="${danruUrl}"><strong>Approval Tukar Jaga</strong><div class="meta">${danruPending} permohonan menunggu persetujuan</div></a>`);
+      items.push(`<button type="button" class="story-item" data-notif-tab="1"><strong>Approval Tukar Jaga</strong><div class="meta">${danruPending} permohonan menunggu persetujuan</div></button>`);
     }
     if (notifCommState.announcementUnread > 0) {
       items.push(`<button type="button" class="story-item" data-notif-tab="4"><strong>Pengumuman</strong><div class="meta">${notifCommState.announcementUnread} pengumuman belum dibaca</div></button>`);
@@ -1914,6 +2090,7 @@
       });
     });
   }
+  window.addEventListener("dsbev1:notifications-refresh", renderProfileNotifications);
 
   btnProfileNotif?.addEventListener("click", () => {
     go(0);
@@ -2626,6 +2803,8 @@
     installDialogLightDismiss();
     initTheme();
     initProfile();
+    initEmployeeProfileCard();
+    initEmployeeProfileDocuments();
     startClock();
     initMethodChips();
     initLegacySectionLinks();

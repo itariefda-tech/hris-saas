@@ -220,6 +220,33 @@ the existing `overtime_requests` lifecycle because an approved Timesheet does no
    follows the effective Overtime policy and Payroll profile. It is not capped to monthly
    salary, and it is not a Client invoice tariff.
 
+### One-day duty authorization before shift
+
+One-day duty is requested by the Employee before the duty date. The Employee selects only
+the date, **Penggantian** or **Penambahan personel**, and the reason. The request is an
+authorization in overtime_authorizations; it is not an Attendance record or payable
+claim. The Employee must have exactly one active Assignment at the canonical Site on that
+date, an active Overtime policy, no working roster for that date (or an editable Off
+roster), and no Attendance event. A published, locked, finalized, or Attendance-used
+roster is not changed.
+
+The Client PIC approves before the selected Shift starts and makes the roster choice in
+the approval. For **Penggantian**, the PIC selects an Employee who has a valid Site roster
+for that date; the requesting Employee receives that roster's Shift. The selected
+Employee's roster is not changed and their absence remains an Attendance concern. For
+**Penambahan personel**, the PIC selects an active Shift scoped to that Site. Approval and
+roster creation/update run in one transaction; employee_rosters remains the canonical
+schedule owner and stores the authorization as provenance. The Admin/Superadmin view is
+read-only and does not create a second roster.
+
+The requester then uses normal Attendance check-in/out against the generated roster.
+Only after final Attendance and an approved, locked Timesheet does Overtime materialize
+the one-day duty claim. Timesheet net work minutes and the effective Overtime policy
+establish eligible time and amount. The request is visible to the Admin for period-end
+collection; Payroll still requires the canonical approved Timesheet, approved/locked
+Overtime, and locked Overtime period. A duty date with no recorded work does not create
+a payable claim.
+
 The authorization is auditable through `overtime_authorizations` and
 `overtime_authorization_histories`; checkout evidence remains in canonical
 `attendance_events`, and the eventual payable claim remains in canonical
@@ -244,9 +271,11 @@ reason records the PIC's verbal instruction and operational context.
 `hours` represents additional work minutes. `duty` represents one Employee's additional
 duty; `duty_replacement` and `duty_reinforcement` distinguish replacement coverage from
 additional personnel. Client review actions are rendered from backend `allowed_actions`.
-When Approval Routing is active, direct Client approval is unavailable and the request
-must be decided through that routing instance. Approve evaluates and locks the Overtime
-calculation; Payroll consumes it only after the Overtime period is locked.
+For the existing Timesheet-based Overtime request lifecycle, an active Approval Routing
+instance owns the decision. One-day pre-duty authorization is the explicit exception:
+the scoped Client PIC approves it directly so roster materialization is atomic with that
+approval. The Admin/Superadmin monitors and collects the eventual claim for period-end
+Payroll; the generated roster remains owned by employee_rosters.
 
 The Client Dashboard's approved-history card is a read-only projection of these same
 requests. Each row includes the active Overtime period state so the reviewer can distinguish

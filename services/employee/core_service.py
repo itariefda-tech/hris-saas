@@ -4275,6 +4275,15 @@ class DocumentService(_BaseEmployeeService):
     def create_document(self, actor: Any, employee_id: int, payload: dict) -> dict:
         tenant_id = self._employee_tenant_id(employee_id)
         actor_user = self.permission_checker.assert_can_manage(actor, employee_tenant_id=tenant_id)
+        return self._create_document_for_actor(actor_user, employee_id, payload)
+
+    def create_self_document(self, actor: Any, employee_id: int, payload: dict) -> dict:
+        """Create a document after the caller has been resolved to this Employee by the app."""
+        tenant_id = self._employee_tenant_id(employee_id)
+        actor_user = self.permission_checker.assert_can_upload_own_document(actor, employee_tenant_id=tenant_id)
+        return self._create_document_for_actor(actor_user, employee_id, payload)
+
+    def _create_document_for_actor(self, actor_user: Any, employee_id: int, payload: dict) -> dict:
         clean = validate_document_metadata(payload)
         values = asdict(clean)
         values["document_type_id"] = self._document_type_id(clean.document_type)

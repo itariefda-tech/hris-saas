@@ -25,8 +25,9 @@
 
   {# [MOBILE THEME OVERRIDE] Override dsbev1_theme.css variables or inject external paid mobile HRIS skin below dsbev1_mobile.css #}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dsbev1_theme.css', v='dsbev1-mobile-20261217k') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/dsbev1_mobile.css', v='dsbev1-mobile-20261217k') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/dsbev1_patrol_ops.css', v='dsbev1-patrol-ops-20261217a') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dsbev1_mobile.css', v='dsbev1-mobile-20261218g') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dsbev1_guard_tour.css', v='dsbev1-guard-tour-20261218a') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dsbev1_patrol_ops.css', v='dsbev1-patrol-ops-20261218a') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/floating_notifications.css') }}?v={{ boot_id|default('') }}" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   {# [MOBILE EXTERNAL SKIN SLOT] Place optional external CSS skin/overrides here so @layer tokens & component tokens cascade cleanly #}
@@ -57,6 +58,7 @@
       <div class="app-stage" data-dsbev1-region="stage">
         {% include "dashboard/dsbev1/_tab_home.html" %}
         {% include "dashboard/dsbev1/_tab_requests.html" %}
+        {% include "dashboard/dsbev1/_tab_guard_tour.html" %}
         {% include "dashboard/dsbev1/_tab_field_ops.html" %}
         {% include "dashboard/dsbev1/_tab_comm.html" %}
         {% include "dashboard/dsbev1/_tab_profile.html" %}
@@ -71,10 +73,11 @@
 
   <script src="{{ url_for('static', filename='js/i18n.js') }}"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <script src="{{ url_for('static', filename='js/dsbev1_app.js', v='dsbev1-mobile-20261217k') }}"></script>
-  <script src="{{ url_for('static', filename='js/dsbev1_patrol_ops.js', v='dsbev1-patrol-ops-20261217a') }}"></script>
+  <script src="{{ url_for('static', filename='js/dsbev1_app.js', v='dsbev1-mobile-20261218g') }}"></script>
+  <script src="{{ url_for('static', filename='js/dsbev1_guard_tour.js', v='dsbev1-guard-tour-20261218a') }}"></script>
+  <script src="{{ url_for('static', filename='js/dsbev1_patrol_ops.js', v='dsbev1-patrol-ops-20261218a') }}"></script>
   <script src="{{ url_for('static', filename='js/dsbev1_comm.js', v='dsbev1-mobile-20261217k') }}"></script>
-  <script src="{{ url_for('static', filename='js/dsbev1_ess.js', v='dsbev1-mobile-20261217k') }}"></script>
+  <script src="{{ url_for('static', filename='js/dsbev1_ess.js', v='dsbev1-mobile-20261218f') }}"></script>
   <script src="{{ url_for('static', filename='js/change_password.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dashboard_back_guard.js') }}"></script>
   <script src="{{ url_for('static', filename='js/settings_sync.js') }}?v={{ boot_id|default('') }}"></script>

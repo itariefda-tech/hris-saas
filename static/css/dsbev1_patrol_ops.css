@@ -22,7 +22,7 @@
 
 .dsbev1-patrol-kpis {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -90,10 +90,47 @@
   font-size: 11px;
 }
 
+.dsbev1-patrol-workspaces {
+  display: grid;
+  gap: 10px;
+}
+
+.dsbev1-patrol-one-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dsbev1-patrol-refresh {
+  display: grid;
+  inline-size: 36px;
+  min-inline-size: 36px;
+  block-size: 36px;
+  place-items: center;
+  padding: 0;
+}
+
+.dsbev1-patrol-refresh svg {
+  inline-size: 18px;
+  block-size: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
 .dsbev1-patrol-action-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+}
+
+.dsbev1-patrol-action-grid--primary {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.dsbev1-patrol-action-grid--support {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .dsbev1-patrol-action-grid .btn {
@@ -292,12 +329,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
-}
-
-@media (min-width: 560px) {
-  .dsbev1-patrol-kpis {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 360px) {
