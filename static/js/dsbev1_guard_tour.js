@@ -64,7 +64,7 @@
     if (select) {
       select.replaceChildren();
       if (!routes.length) {
-        const option = new Option("Belum ada route untuk shift ini", "");
+        const option = new Option("Tidak ada route aktif", "");
         select.add(option);
       } else {
         routes.forEach((route) => select.add(new Option(`${route.name} · ${Number(route.checkpoint_count || 0)} titik`, String(route.id))));

@@ -21,6 +21,7 @@
 .dsbev1-guard-tour-card { margin-top: 14px; }
 .dsbev1-guard-tour-one-line { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
 .dsbev1-guard-tour-toolbar, .dsbev1-guard-tour-report-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; }
+.dsbev1-guard-tour-toolbar [data-gt-start] { min-inline-size: max-content; white-space: nowrap; }
 .dsbev1-guard-tour-field { display: flex; min-width: 0; flex-direction: column; gap: 6px; }
 .dsbev1-guard-tour-field .input { width: 100%; min-height: 40px; border-radius: 10px; border: 1.5px solid var(--border); font-size: 13.5px; }
 .dsbev1-guard-tour-route-meta { grid-column: 1 / -1; color: var(--muted); font-size: 12px; line-height: 1.4; }

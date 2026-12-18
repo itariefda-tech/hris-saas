@@ -760,7 +760,9 @@
     const activeAction = legacyAttendanceState?.active_action || "checkin";
     const readiness = legacyAttendanceState?.readiness?.[activeAction] || null;
     const requirements = readiness?.requires || {};
-    const hasSelfie = Boolean(selfieFile?.files?.length) && selfiePreview?.style?.display !== "none";
+    // The duty-profile preview is intentionally hidden before check-in; it must
+    // not be used as proof that a newly captured attendance selfie is missing.
+    const hasSelfie = Boolean(selfieFile?.files?.length);
     const hasQr = Boolean(qrData?.value?.trim());
     const contextReady = legacyContextReady(readiness);
     const localEvidenceReady = Boolean(
@@ -770,13 +772,10 @@
         (!requirements.qr || hasQr)
     );
     const serverReady = Boolean(attendanceStateAvailable && readiness?.ready);
-    const planSummary = readiness?.work_plan_summary || {};
-    const shiftReady = Boolean(
-      !planSummary.is_off_day &&
-        planSummary.shift_name &&
-        planSummary.shift_name !== "Belum ada shift"
-    );
-    const ready = serverReady && shiftReady && localEvidenceReady && contextReady && !attendanceSubmitting;
+    // The server readiness decision already resolves the canonical dated roster,
+    // including Off/overnight and publication rules. Do not add a second gate
+    // based on the display-only shift summary, which can lag or be incomplete.
+    const ready = serverReady && localEvidenceReady && contextReady && !attendanceSubmitting;
     const blocker = readiness?.blockers?.[0]?.message || "Status presensi belum dapat diverifikasi. Coba lagi.";
 
     if (presenceStatusTitle) {
