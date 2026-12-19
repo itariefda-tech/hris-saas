@@ -653,13 +653,29 @@
           <div class="tso-field"><label>Multiplier holiday (jam)</label><input class="input" name="holiday_multiplier" type="number" min="0" step="0.1" value="2" required /></div>
           <div class="tso-field"><label>Multiplier rest day (duty)</label><input class="input" name="rest_day_multiplier" type="number" min="0" step="0.1" value="2" required /></div>
           <div class="tso-field"><label>Multiplier holiday (duty)</label><input class="input" name="holiday_duty_multiplier" type="number" min="0" step="0.1" value="2" required /></div>
+          <div class="tso-policy-postcheckout-box" data-tso-postcheckout-box>
+            <div class="tso-policy-postcheckout-head">
+              <div>
+                <label class="tso-policy-postcheckout-toggle">
+                  <input type="checkbox" name="allow_post_checkout_approval" data-tso-postcheckout-toggle />
+                  <span>Izinkan approval lembur setelah check-out</span>
+                </label>
+                <div class="tso-policy-postcheckout-help">Checkout terlambat saja tidak membuat pengajuan lembur. Employee harus mengajukan pekerjaan tambahan secara eksplisit.</div>
+              </div>
+              <span class="tso-badge" data-tso-postcheckout-state>OFF</span>
+            </div>
+            <div class="tso-policy-postcheckout-fields" data-tso-postcheckout-fields hidden>
+              <div class="tso-field"><label>Batas pengajuan (hari)</label><input class="input" name="post_checkout_max_days" type="number" min="1" max="31" value="3" /></div>
+              <div class="tso-field"><label>SLA review Client (jam)</label><input class="input" name="post_checkout_sla_hours" type="number" min="1" max="720" value="48" /></div>
+            </div>
+          </div>
           <div class="tso-actions"><button class="btn primary" type="submit" data-tso-policy-submit>Simpan Policy</button><button class="btn secondary" type="button" data-tso-policy-cancel hidden>Batal Edit</button></div>
         </form>
         <div class="tso-coverage-list" data-tso-policy-list style="margin-top:16px;"><div class="muted">Memuat policy...</div></div>
       </section>
 
       <section class="tso-card project-table-card" data-tso-authorizations>
-        <div class="tso-card-head"><div><h3>Otorisasi overtime dari Client</h3><div class="muted">Ringkasan approval jam dan duty. Duty membuat roster setelah approval; kehadiran, Timesheet, dan klaim payroll tetap mengikuti alur canonical.</div></div><div class="tso-actions"><button class="btn secondary" type="button" data-tso-authorization-refresh>Refresh</button></div></div>
+        <div class="tso-card-head"><div><h3>Otorisasi overtime dari Client</h3><div class="muted">Ringkasan read-only pre-checkout, post-checkout, dan duty. Duty membuat roster setelah approval; kehadiran, Timesheet, dan klaim payroll tetap mengikuti alur canonical.</div></div><div class="tso-actions"><select class="input" data-tso-authorization-timing aria-label="Filter tipe otorisasi" style="min-width:170px;"><option value="">Semua tipe</option><option value="pre_checkout">Pre-checkout</option><option value="post_checkout">Post-checkout</option><option value="duty">Duty</option></select><button class="btn secondary" type="button" data-tso-authorization-refresh>Refresh</button></div></div>
         <div class="project-table-wrap"><table class="project-table"><thead><tr><th>Employee · Jadwal</th><th>Tanggal</th><th>Persetujuan Client</th><th>Roster duty / checkout</th><th>Plafon disetujui</th><th>Jam aktual OT</th><th>Owner berikutnya</th></tr></thead><tbody data-tso-authorization-body><tr><td colspan="7" class="muted" style="text-align:center;padding:20px;">Memuat otorisasi overtime...</td></tr></tbody></table></div>
         <p class="muted" data-tso-authorization-meta>Data otorisasi mengikuti tenant dan Site aktif.</p>
       </section>
@@ -1313,7 +1329,11 @@
     list.innerHTML = parentPolicies.length ? parentPolicies.map((item) => {
       const isPp35 = item.calculation_mode === 'GOVERNMENT_PP35';
       const modeText = isPp35 ? `PP 35/2021 (${esc(item.pp35_work_pattern || '5_days')})` : `Custom (${esc(item.weekday_multiplier)}x / ${esc(item.holiday_multiplier)}x / ${esc(item.rest_day_multiplier)}x)`;
-      return `<article class="tso-coverage-item" style="padding:10px 12px; gap:6px;"><div class="tso-coverage-head" style="align-items:center;"><div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;"><strong>${esc(item.name)}</strong><span class="muted" style="font-size:12px;">${esc(scopeLabel(item))}</span>${statusBadge(item.status)}</div><div class="tso-actions" style="gap:4px;"><button class="btn secondary" type="button" data-tso-policy-edit="${esc(item.id)}" title="Edit Policy" aria-label="Edit Policy" style="padding:4px 7px;">${iconEditSvg}</button><button class="btn danger" type="button" data-tso-policy-delete="${esc(item.id)}" title="Hapus Policy" aria-label="Hapus Policy" style="padding:4px 7px;">${iconDeleteSvg}</button></div></div><div class="tso-coverage-meta" style="font-size:12px;"><span>${esc(item.policy_version || '-')}</span><span>Efektif ${esc(item.effective_from)}</span><span>${modeText}</span><span>Min ${esc(item.minimum_eligible_minutes)}m · Bulat ${esc(item.rounding_minutes)}m · Maks ${esc(item.maximum_daily_minutes)}m</span></div></article>`;
+      const postCheckoutOn = Boolean(Number(item.allow_post_checkout_approval || 0));
+      const postCheckoutText = postCheckoutOn
+        ? `Post-checkout ON (${esc(item.post_checkout_max_days ?? 3)} hari · SLA ${esc(item.post_checkout_sla_hours ?? 48)}j)`
+        : 'Post-checkout OFF';
+      return `<article class="tso-coverage-item" style="padding:10px 12px; gap:6px;"><div class="tso-coverage-head" style="align-items:center;"><div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;"><strong>${esc(item.name)}</strong><span class="muted" style="font-size:12px;">${esc(scopeLabel(item))}</span>${statusBadge(item.status)}</div><div class="tso-actions" style="gap:4px;"><button class="btn secondary" type="button" data-tso-policy-edit="${esc(item.id)}" title="Edit Policy" aria-label="Edit Policy" style="padding:4px 7px;">${iconEditSvg}</button><button class="btn danger" type="button" data-tso-policy-delete="${esc(item.id)}" title="Hapus Policy" aria-label="Hapus Policy" style="padding:4px 7px;">${iconDeleteSvg}</button></div></div><div class="tso-coverage-meta" style="font-size:12px;"><span>${esc(item.policy_version || '-')}</span><span>Efektif ${esc(item.effective_from)}</span><span>${modeText}</span><span>Min ${esc(item.minimum_eligible_minutes)}m · Bulat ${esc(item.rounding_minutes)}m · Maks ${esc(item.maximum_daily_minutes)}m</span><span>${postCheckoutText}</span></div></article>`;
     }).join('') : '<div class="muted">Belum ada Overtime Policy pada scope ini.</div>';
   }
   function renderCoveragePolicies() {
@@ -1364,17 +1384,38 @@
   async function loadOvertimeAuthorizations() {
     const target = root.querySelector('[data-tso-authorization-body]');
     if (!target) return;
+    const timingFilter = root.querySelector('[data-tso-authorization-timing]')?.value || '';
+    const query = timingFilter ? `&approval_timing=${encodeURIComponent(timingFilter)}` : '';
     target.innerHTML = '<tr><td colspan="7" class="muted" style="text-align:center;padding:20px;">Memuat otorisasi overtime...</td></tr>';
     try {
-      const rows = await api('/api/overtime/authorizations?limit=100');
+      const rows = await api(`/api/overtime/authorizations?limit=100${query}`);
       const items = Array.isArray(rows) ? rows : [];
       target.innerHTML = items.length ? items.map((item) => {
         const approved = String(item.status || '').toLowerCase() === 'approved';
-        const used = item.checkout_at ? item.actual_minutes : item.live_overtime_minutes;
+        const isPostCheckout = String(item.approval_timing || 'pre_checkout').toLowerCase() === 'post_checkout';
+        const used = isPostCheckout ? (item.observed_minutes || item.actual_minutes) : (item.checkout_at ? item.actual_minutes : item.live_overtime_minutes);
         const cap = Number(item.approved_minutes || item.requested_minutes || 0);
         const stage = authorizationStageLabel(item);
+        const timingBadge = item.authorization_type === 'duty'
+          ? '<span class="tso-badge">Duty</span>'
+          : isPostCheckout
+            ? '<span class="tso-badge" style="background:rgba(37,99,235,0.12);color:#1d4ed8;">Post-checkout</span>'
+            : '<span class="tso-badge">Pre-checkout</span>';
+        const warnBadges = [
+          item.exceeds_policy_max ? '<span class="tso-badge" style="background:rgba(245,158,11,0.18);color:#b45309;">Over Policy Max</span>' : '',
+          item.is_overdue ? '<span class="tso-badge" style="background:rgba(239,68,68,0.16);color:#b91c1c;">Overdue SLA</span>' : '',
+        ].filter(Boolean).join(' ');
+        const policySnap = item.policy_version ? `<small>Policy: ${esc(item.policy_version)}</small>` : '';
+        const instrInfo = isPostCheckout && item.instructed_by_name
+          ? `<small>Instruksi: ${esc(item.instructed_by_name)} (${esc(item.instructed_by_role || '-')} · ${esc(item.instruction_channel || '-')})</small>`
+          : '';
+        const decisionInfo = approved && item.approved_by_email
+          ? `<small>Disetujui: ${esc(item.approved_by_email)}${item.approved_at ? ' · ' + esc(item.approved_at) : ''}</small>`
+          : String(item.status || '').toLowerCase() === 'rejected' && item.rejected_by_email
+            ? `<small>Ditolak: ${esc(item.rejected_by_email)}${item.rejection_reason ? ' · ' + esc(item.rejection_reason) : ''}</small>`
+            : '';
         const owner = item.claim_request_id ? `Overtime #${item.claim_request_id} · Payroll setelah lock` : approved ? 'Timesheet · menunggu approval' : 'Client PIC · keputusan';
-        return `<tr><td><strong>${esc(item.employee_name || item.employee_email || 'Employee')}</strong><small>${esc(item.employee_nip || '-')} · ${esc(item.scheduled_start || '--:--')}–${esc(item.scheduled_end || '--:--')}</small></td><td>${esc(item.work_date || '-')}</td><td>${statusBadge(approved ? 'approved' : item.status)}<small>${esc(stage)}</small></td><td>${esc(item.checkout_at || (item.checkout_event_id ? 'Tercatat' : 'Belum check-out'))}</td><td>${approved ? minutesLabel(cap) : minutesLabel(item.requested_minutes)}</td><td>${approved ? minutesLabel(used) : '—'}${Number(item.live_over_cap_minutes || item.over_cap_minutes || 0) > 0 ? `<small class="tso-note is-error">Di atas plafon: ${minutesLabel(item.live_over_cap_minutes || item.over_cap_minutes)}</small>` : ''}</td><td>${esc(owner)}${item.claim?.calculation ? `<small>Eligible ${esc(minutesLabel(item.claim.calculation.eligible_minutes))} · ${esc(formatAmount(item.claim.calculation.estimated_amount))}</small>` : ''}</td></tr>`;
+        return `<tr><td><strong>${esc(item.employee_name || item.employee_email || 'Employee')}</strong><div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;">${timingBadge}${warnBadges}</div><small>${esc(item.employee_nip || '-')} · ${esc(item.scheduled_start || '--:--')}–${esc(item.scheduled_end || '--:--')}</small>${instrInfo}${policySnap}</td><td>${esc(item.work_date || '-')}</td><td>${statusBadge(approved ? 'approved' : item.status)}<small>${esc(stage)}</small>${decisionInfo}</td><td>${esc(item.checkout_at || (item.checkout_event_id ? 'Tercatat' : 'Belum check-out'))}</td><td>${isPostCheckout ? (approved ? minutesLabel(cap) : 'Menunggu full') : (approved ? minutesLabel(cap) : minutesLabel(item.requested_minutes))}</td><td>${isPostCheckout || approved ? minutesLabel(used) : '—'}${Number(item.live_over_cap_minutes || item.over_cap_minutes || 0) > 0 ? `<small class="tso-note is-error">Di atas plafon: ${minutesLabel(item.live_over_cap_minutes || item.over_cap_minutes)}</small>` : ''}</td><td>${esc(owner)}${item.claim?.calculation ? `<small>Eligible ${esc(minutesLabel(item.claim.calculation.eligible_minutes))} · ${esc(formatAmount(item.claim.calculation.estimated_amount))}</small>` : ''}</td></tr>`;
       }).join('') : '<tr><td colspan="7" class="muted" style="text-align:center;padding:20px;">Belum ada pengajuan otorisasi overtime.</td></tr>';
       target.querySelectorAll('tr').forEach((tr, index) => {
         const item = items[index];
@@ -1697,6 +1738,18 @@
     }
   });
 
+  const syncPostCheckoutFields = () => {
+    const toggle = root.querySelector('[data-tso-postcheckout-toggle]');
+    const fields = root.querySelector('[data-tso-postcheckout-fields]');
+    const stateBadge = root.querySelector('[data-tso-postcheckout-state]');
+    const enabled = Boolean(toggle?.checked);
+    if (fields) fields.hidden = !enabled;
+    if (stateBadge) {
+      stateBadge.textContent = enabled ? 'ON' : 'OFF';
+      stateBadge.classList.toggle('is-success', enabled);
+    }
+  };
+  root.querySelector('[data-tso-postcheckout-toggle]')?.addEventListener('change', syncPostCheckoutFields);
   root.querySelector('[data-tso-calc-mode]')?.addEventListener('change', (event) => {
     const isPp35 = event.target.value === 'GOVERNMENT_PP35';
     root.querySelectorAll('[data-tso-pp35-group]').forEach((el) => { el.style.display = isPp35 ? '' : 'none'; });
@@ -1710,6 +1763,10 @@
     form.reset();
     const startVal = initialScope.get('period_start') || new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10);
     if (form.elements.effective_from) form.elements.effective_from.value = startVal;
+    if (form.elements.allow_post_checkout_approval) form.elements.allow_post_checkout_approval.checked = false;
+    if (form.elements.post_checkout_max_days) form.elements.post_checkout_max_days.value = 3;
+    if (form.elements.post_checkout_sla_hours) form.elements.post_checkout_sla_hours.value = 48;
+    syncPostCheckoutFields();
     root.querySelectorAll('[data-tso-pp35-group]').forEach((el) => { el.style.display = 'none'; });
     const submitBtn = root.querySelector('[data-tso-policy-submit]');
     if (submitBtn) submitBtn.textContent = 'Simpan Policy';
@@ -1743,6 +1800,10 @@
       ['name', 'effective_from', 'calculation_mode', 'pp35_salary_basis', 'pp35_work_pattern', 'minimum_eligible_minutes', 'rounding_minutes', 'maximum_daily_minutes', 'weekday_multiplier', 'holiday_multiplier', 'rest_day_multiplier', 'holiday_duty_multiplier'].forEach((k) => {
         if (form.elements[k] && item[k] !== undefined && item[k] !== null) form.elements[k].value = item[k];
       });
+      if (form.elements.allow_post_checkout_approval) form.elements.allow_post_checkout_approval.checked = Boolean(Number(item.allow_post_checkout_approval || 0));
+      if (form.elements.post_checkout_max_days) form.elements.post_checkout_max_days.value = item.post_checkout_max_days ?? 3;
+      if (form.elements.post_checkout_sla_hours) form.elements.post_checkout_sla_hours.value = item.post_checkout_sla_hours ?? 48;
+      syncPostCheckoutFields();
       const isPp35 = (item.calculation_mode || 'CUSTOM') === 'GOVERNMENT_PP35';
       root.querySelectorAll('[data-tso-pp35-group]').forEach((el) => { el.style.display = isPp35 ? '' : 'none'; });
       const submitBtn = root.querySelector('[data-tso-policy-submit]');
@@ -1799,6 +1860,9 @@
     event.preventDefault();
     const data = jsonForm(event.currentTarget);
     ['minimum_eligible_minutes', 'rounding_minutes', 'maximum_daily_minutes', 'weekday_multiplier', 'rest_day_multiplier', 'holiday_multiplier', 'holiday_duty_multiplier'].forEach((key) => data[key] = Number(data[key]));
+    data.allow_post_checkout_approval = Boolean(event.currentTarget.elements.allow_post_checkout_approval?.checked);
+    data.post_checkout_max_days = Number(data.post_checkout_max_days || 3);
+    data.post_checkout_sla_hours = Number(data.post_checkout_sla_hours || 48);
     try {
       const url = editingPolicyId ? `/api/overtime/policies/${encodeURIComponent(editingPolicyId)}` : '/api/overtime/policies';
       const method = editingPolicyId ? 'PUT' : 'POST';
@@ -1831,6 +1895,7 @@
   root.querySelectorAll('[data-tso-refresh]').forEach((button) => button.addEventListener('click', loadTimesheets));
   root.querySelector('[data-tso-coverage-refresh]')?.addEventListener('click', loadCoverageWorkspace);
   root.querySelector('[data-tso-authorization-refresh]')?.addEventListener('click', loadOvertimeAuthorizations);
+  root.querySelector('[data-tso-authorization-timing]')?.addEventListener('change', loadOvertimeAuthorizations);
   root.querySelector('[data-tso-status-filter]').addEventListener('change', renderList);
 
   updatePeriodDisplay();

@@ -9,6 +9,7 @@
     <div class="dsb-overtime-kind-toggle" role="group" aria-label="Jenis lembur">
       <button class="btn primary is-active" type="button" data-overtime-kind="hours" aria-pressed="true">Tambahan jam</button>
       <button class="btn secondary" type="button" data-overtime-kind="duty" aria-pressed="false">1 hari duty</button>
+      <button class="btn secondary" type="button" data-overtime-kind="post_checkout" aria-pressed="false" hidden>Setelah Check-out</button>
     </div>
     <div id="overtimeHoursFields">
     <label class="form-row">
@@ -30,6 +31,50 @@
           <option value="addition">Penambahan personel</option>
         </select>
         <small class="muted">PIC Client memilih pegawai/shift saat menyetujui. Roster dibuat setelah approval.</small>
+      </label>
+    </div>
+    <div id="overtimePostCheckoutFields" hidden>
+      <label class="form-row">
+        <span class="label">Tanggal lembur aktual</span>
+        <select class="input" id="overtimePostCheckoutDate" name="post_checkout_work_date" disabled>
+          <option value="">Pilih tanggal check-out</option>
+        </select>
+      </label>
+      <div class="dsb-postcheckout-evidence" id="overtimePostCheckoutEvidence" hidden>
+        <div class="dsb-postcheckout-evidence__grid">
+          <div><span>Jadwal</span><strong data-pc-schedule>-</strong></div>
+          <div><span>Durasi aktual</span><strong data-pc-observed>-</strong></div>
+          <div><span>Check-in</span><strong data-pc-checkin>-</strong></div>
+          <div><span>Check-out</span><strong data-pc-checkout>-</strong></div>
+        </div>
+        <div class="dsb-postcheckout-note is-warn" data-pc-max-warning hidden></div>
+        <div class="dsb-postcheckout-note is-error" data-pc-blocker hidden></div>
+      </div>
+      <label class="dsb-postcheckout-confirm">
+        <input type="checkbox" id="overtimePostCheckoutConfirm" name="employee_instruction_confirmed" disabled />
+        <span>Saya menyatakan pekerjaan tambahan ini dilakukan atas instruksi atasan / PIC Client.</span>
+      </label>
+      <div class="dsb-postcheckout-row">
+        <label class="form-row">
+          <span class="label">Nama pemberi instruksi</span>
+          <input class="input" id="overtimeInstructedByName" name="instructed_by_name" type="text" maxlength="160" placeholder="Nama atasan / PIC Client" disabled />
+        </label>
+        <label class="form-row">
+          <span class="label">Jabatan / peran</span>
+          <input class="input" id="overtimeInstructedByRole" name="instructed_by_role" type="text" maxlength="120" placeholder="Supervisor / PIC / Danru" disabled />
+        </label>
+      </div>
+      <label class="form-row">
+        <span class="label">Kanal instruksi</span>
+        <select class="input" id="overtimeInstructionChannel" name="instruction_channel" disabled>
+          <option value="">Pilih kanal</option>
+          <option value="verbal">Verbal / langsung</option>
+          <option value="whatsapp">WhatsApp</option>
+          <option value="email">Email</option>
+          <option value="memo">Memo / surat tugas</option>
+          <option value="lainnya">Lainnya</option>
+        </select>
+        <small class="muted">Approval Client bersifat penuh atas durasi aktual (all-or-nothing) tanpa mengubah jam absensi.</small>
       </label>
     </div>
     <label class="form-row">

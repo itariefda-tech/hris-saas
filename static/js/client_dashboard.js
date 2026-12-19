@@ -491,8 +491,44 @@
 
   function renderOvertimeAuthorizations() {
     const target = document.getElementById("clientOvertimeAuthorizationRows");
+    const postCheckoutTarget = document.getElementById("clientOvertimePostCheckoutRows");
+    const postCheckoutRows = overtimeAuthorizationRows.filter((row) => String(row.approval_timing || "pre_checkout").toLowerCase() === "post_checkout");
+    const preCheckoutRows = overtimeAuthorizationRows.filter((row) => String(row.approval_timing || "pre_checkout").toLowerCase() !== "post_checkout");
+    if (postCheckoutTarget) {
+      const visiblePc = postCheckoutRows.filter((row) => ["submitted", "approved", "rejected"].includes(String(row.status || "").toLowerCase()));
+      const pcMeta = document.getElementById("overtimePostCheckoutMeta");
+      const pendingPc = postCheckoutRows.filter((row) => String(row.status || "").toLowerCase() === "submitted").length;
+      if (pcMeta) pcMeta.textContent = `${pendingPc} menunggu · ${postCheckoutRows.length} total`;
+      if (!visiblePc.length) {
+        postCheckoutTarget.innerHTML = '<tr class="empty-row"><td colspan="6">Tidak ada pengajuan lembur aktual setelah check-out pada Site ini.</td></tr>';
+      } else {
+        const channelMap = { verbal: "Verbal", whatsapp: "WhatsApp", email: "Email", memo: "Memo", lainnya: "Lainnya" };
+        postCheckoutTarget.innerHTML = visiblePc.map((row) => {
+          const actions = row.allowed_actions || {};
+          const actionButtons = [
+            actions.approve ? `<button class="button button-primary button-status" type="button" data-overtime-authorization-decision="approve" data-overtime-authorization-id="${Number(row.id)}">Approve penuh</button>` : "",
+            actions.reject ? `<button class="button button-ghost button-status" type="button" data-overtime-authorization-decision="reject" data-overtime-authorization-id="${Number(row.id)}">Reject</button>` : "",
+          ].join("");
+          const actualMinutes = Number(row.observed_minutes || row.actual_minutes || row.requested_minutes || 0);
+          const checkinAt = row.source_snapshot?.checkin_at || "-";
+          const checkoutAt = row.checkout_at || row.source_snapshot?.checkout_at || "-";
+          const maxBadge = row.exceeds_policy_max ? `<span class="overtime-max-warning">Melebihi Maks Policy (${escapeHtml(overtimeMinutesLabel(row.policy_max_minutes || 0))})</span>` : "";
+          const overdueBadge = row.is_overdue ? `<span class="overtime-sla-overdue">Overdue SLA (${escapeHtml(String(row.sla_hours || 48))}j)</span>` : "";
+          const instr = `${escapeHtml(row.instructed_by_name || "-")} · ${escapeHtml(row.instructed_by_role || "-")} (${escapeHtml(channelMap[String(row.instruction_channel || "").toLowerCase()] || row.instruction_channel || "-")})`;
+          const statusLabel = row.status === "rejected" ? "Ditolak PIC" : overtimeAuthorizationStatus(row);
+          const badgeClass = row.status === "submitted" ? "is-warning" : row.status === "rejected" ? "is-danger" : "is-success";
+          const policyInfo = row.policy_version ? `<small>Policy ${escapeHtml(row.policy_version)}</small>` : "";
+          const rejectNote = row.status === "rejected" && row.rejection_reason ? `<small class="overtime-cap-warning">Alasan: ${escapeHtml(row.rejection_reason)}</small>` : "";
+          return `<tr><td><strong>${escapeHtml(row.employee_name || row.employee_email || "Employee")}</strong><small>${escapeHtml(row.employee_nip || "-")}</small></td><td>${escapeHtml(row.work_date || "-")}<small>${escapeHtml(row.scheduled_start || "--:--")}–${escapeHtml(row.scheduled_end || "--:--")}${row.is_overnight ? " (+1)" : ""}</small></td><td><small>In: ${escapeHtml(checkinAt)}</small><small>Out: ${escapeHtml(checkoutAt)}</small></td><td><strong>${escapeHtml(overtimeMinutesLabel(actualMinutes))}</strong>${maxBadge}${policyInfo}</td><td><strong>${instr}</strong><small>${escapeHtml(row.reason || "-")}</small>${rejectNote}</td><td><span class="status-badge ${badgeClass}">${escapeHtml(statusLabel)}</span>${overdueBadge}<div class="table-actions">${actionButtons || `<span class="muted">${escapeHtml(statusLabel)}</span>`}</div></td></tr>`;
+        }).join("");
+        postCheckoutTarget.querySelectorAll("[data-overtime-authorization-decision]").forEach((button) => button.addEventListener("click", () => {
+          const item = overtimeAuthorizationRows.find((row) => Number(row.id) === Number(button.dataset.overtimeAuthorizationId));
+          if (item) openOvertimeDecision(item, button.dataset.overtimeAuthorizationDecision, "authorization");
+        }));
+      }
+    }
     if (!target) return;
-    const visible = overtimeAuthorizationRows.filter((row) => ["submitted", "approved"].includes(String(row.status || "").toLowerCase()));
+    const visible = preCheckoutRows.filter((row) => ["submitted", "approved"].includes(String(row.status || "").toLowerCase()));
     if (!visible.length) {
       target.innerHTML = '<tr class="empty-row"><td colspan="5">Tidak ada otorisasi lembur aktif pada Site ini.</td></tr>';
       return;
@@ -610,7 +646,8 @@
       renderOvertimeAuthorizations();
       renderOvertimeStats();
       const meta = document.getElementById("overtimeAuthorizationMeta");
-      if (meta) meta.textContent = `${overtimeAuthorizationRows.length} otorisasi · Site aktif`;
+      const preCount = overtimeAuthorizationRows.filter((row) => String(row.approval_timing || "pre_checkout").toLowerCase() !== "post_checkout").length;
+      if (meta) meta.textContent = `${preCount} otorisasi · Site aktif`;
     } else if (loadAuthorizations && authorizationTarget) {
       overtimeAuthorizationsLoaded = false;
       authorizationTarget.innerHTML = `<tr class="empty-row"><td colspan="5">${escapeHtml(authorizationResult.reason?.message || "Otorisasi overtime gagal dimuat.")}</td></tr>`;
@@ -670,6 +707,17 @@
         ).join("");
       }
     }
+    const isPostCheckout = kind === "authorization" && String(row.approval_timing || "pre_checkout").toLowerCase() === "post_checkout";
+    const presetsEl = document.getElementById("overtimeRejectPresets");
+    if (presetsEl) presetsEl.hidden = !(isPostCheckout && action === "reject");
+    if (isPostCheckout) {
+      const actualMin = Number(row.observed_minutes || row.actual_minutes || row.requested_minutes || 0);
+      if (title) title.textContent = action === "approve" ? "Setujui lembur aktual (penuh)" : "Tolak lembur aktual";
+      if (subtitle) subtitle.textContent = `${row.employee_name || row.employee_email || "Employee"} · ${row.work_date || "-"} · aktual ${overtimeMinutesLabel(actualMin)} (all-or-nothing)`;
+      if (policyNote) policyNote.textContent = action === "approve"
+        ? `Durasi aktual penuh (${overtimeMinutesLabel(actualMin)}) dikunci dari bukti absensi. ${row.exceeds_policy_max ? "Catatan: durasi melebihi batas harian policy; perhitungan akhir tetap mengikuti policy Overtime. " : ""}Perubahan bukti absensi akan memblokir approval secara otomatis.`
+        : "Pilih alasan cepat atau tulis alasan penolakan manual. Pengajuan akan tercatat dalam histori audit.";
+    }
     if (kind === "authorization" && row.authorization_type === "duty") {
       if (subtitle) subtitle.textContent = (row.employee_name || row.employee_email || "Employee") + " · " + (row.work_date || "-") + " · " + (row.duty_mode_label || "1 hari duty");
       if (policyNote) policyNote.textContent = action === "approve"
@@ -686,6 +734,11 @@
     document.getElementById("overtimeReload")?.addEventListener("click", () => loadOvertime(true));
     document.getElementById("overtimeHistoryReload")?.addEventListener("click", () => loadOvertime(true));
     document.getElementById("overtimeAuthorizationReload")?.addEventListener("click", () => loadOvertime(true));
+    document.getElementById("overtimePostCheckoutReload")?.addEventListener("click", () => loadOvertime(true));
+    document.querySelectorAll("[data-ot-reject-preset]").forEach((btn) => btn.addEventListener("click", () => {
+      const note = document.getElementById("overtimeDecisionNote");
+      if (note) { note.value = btn.dataset.otRejectPreset || ""; note.focus(); }
+    }));
     document.getElementById("overtimeHistoryViewAll")?.addEventListener("click", () => {
       const filter = document.getElementById("overtimeStatusFilter");
       if (filter) filter.value = "approved";

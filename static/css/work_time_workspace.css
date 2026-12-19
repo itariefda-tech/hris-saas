@@ -860,6 +860,65 @@ html[data-theme="light"] .tso-form {
   justify-content: flex-end;
 }
 
+.tso-policy-postcheckout-box {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent, #2563eb) 4%);
+}
+
+html[data-theme="light"] .tso-policy-postcheckout-box {
+  background: #f8fafc;
+  border-color: rgba(203, 213, 225, 0.9);
+}
+
+.tso-policy-postcheckout-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.tso-policy-postcheckout-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.tso-policy-postcheckout-toggle input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #2563eb;
+  cursor: pointer;
+}
+
+.tso-policy-postcheckout-help {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 4px;
+  line-height: 1.45;
+}
+
+.tso-policy-postcheckout-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 220px));
+  gap: 12px;
+}
+
+@media (max-width: 600px) {
+  .tso-policy-postcheckout-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ==========================================================================
    5. TABLE STYLING (.tso-table-wrap, .tso-table)
    ========================================================================== */

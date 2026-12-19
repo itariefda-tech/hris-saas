@@ -514,6 +514,17 @@
   const overtimeRowsTarget = overtimeHistoryPanel?.querySelector(".story-list") || null;
   const overtimeHoursFields = document.getElementById("overtimeHoursFields");
   const overtimeDutyFields = document.getElementById("overtimeDutyFields");
+  const overtimePostCheckoutFields = document.getElementById("overtimePostCheckoutFields");
+  const overtimeKindToggle = document.querySelector(".dsb-overtime-kind-toggle");
+  const overtimePostCheckoutBtn = document.querySelector('[data-overtime-kind="post_checkout"]');
+  const overtimePostCheckoutDate = document.getElementById("overtimePostCheckoutDate");
+  const overtimePostCheckoutEvidence = document.getElementById("overtimePostCheckoutEvidence");
+  const overtimePostCheckoutConfirm = document.getElementById("overtimePostCheckoutConfirm");
+  const overtimeInstructedByName = document.getElementById("overtimeInstructedByName");
+  const overtimeInstructedByRole = document.getElementById("overtimeInstructedByRole");
+  const overtimeInstructionChannel = document.getElementById("overtimeInstructionChannel");
+  const postCheckoutPrompt = document.getElementById("dsbPostCheckoutPrompt");
+  const postCheckoutPromptBtn = document.getElementById("btnDsbPostCheckoutOpen");
   const overtimeDutyDate = document.getElementById("overtimeDutyDate");
   const overtimeDutyMode = document.getElementById("overtimeDutyMode");
   if (overtimeDutyDate) {
@@ -524,6 +535,14 @@
   }
   let overtimeAuthorizationType = "hours";
   let overtimeAuthorizationRows = [];
+  let postCheckoutCandidates = [];
+  const INSTRUCTION_CHANNEL_LABELS = {
+    verbal: "Verbal",
+    whatsapp: "WhatsApp",
+    email: "Email",
+    memo: "Memo / Surat Tugas",
+    lainnya: "Lainnya",
+  };
 
   function overtimeDuration(minutes) {
     const total = Math.max(0, Number(minutes || 0));
@@ -588,24 +607,51 @@
       const heading = document.createElement("div");
       heading.className = "story-row";
       const title = document.createElement("strong");
-      title.textContent = `${row.authorization_type === "duty" ? "Lembur 1 hari duty" : "Tambahan jam"} · ${row.work_date || "-"}`;
+      const isPostCheckout = row.approval_timing === "post_checkout";
+      title.textContent = `${row.authorization_type === "duty" ? "Lembur 1 hari duty" : isPostCheckout ? "Lembur aktual (post check-out)" : "Tambahan jam"} · ${row.work_date || "-"}`;
       const status = document.createElement("span");
       status.className = `badge ${row.status === "approved" ? "badge-approved" : row.status === "rejected" || row.status === "cancelled" ? "badge-rejected" : "badge-pending"}`;
       status.textContent = overtimeAuthorizationLabel(row);
       heading.append(title, status);
+      const badgeRow = document.createElement("div");
+      badgeRow.className = "dsb-ot-badge-row";
+      if (isPostCheckout) {
+        const timingPill = document.createElement("span");
+        timingPill.className = "dsb-ot-pill is-timing";
+        timingPill.textContent = "Post check-out";
+        badgeRow.appendChild(timingPill);
+      }
+      if (row.exceeds_policy_max) {
+        const warnPill = document.createElement("span");
+        warnPill.className = "dsb-ot-pill is-warn";
+        warnPill.textContent = "Melebihi Maks Policy";
+        badgeRow.appendChild(warnPill);
+      }
+      if (row.is_overdue) {
+        const overduePill = document.createElement("span");
+        overduePill.className = "dsb-ot-pill is-overdue";
+        overduePill.textContent = "Overdue SLA";
+        badgeRow.appendChild(overduePill);
+      }
       const schedule = document.createElement("small");
       schedule.className = "meta";
       schedule.textContent = row.authorization_type === "duty"
         ? `${row.duty_mode_label || (row.duty_mode === "replacement" ? "Penggantian" : "Penambahan personel")}${row.duty_shift_name ? ` · Shift ${row.duty_shift_name} ${row.duty_shift_start || ""}–${row.duty_shift_end || ""}` : ""}${row.replacement_employee_name ? ` · menggantikan ${row.replacement_employee_name}` : ""}`
-        : `Jadwal ${row.scheduled_start || "--:--"}–${row.scheduled_end || "--:--"} · diminta ${overtimeDuration(row.requested_minutes)}${row.status === "approved" ? ` · plafon ${overtimeDuration(row.approved_minutes)}` : ""}`;
+        : isPostCheckout
+          ? `Jadwal ${row.scheduled_start || "--:--"}–${row.scheduled_end || "--:--"} · aktual ${overtimeDuration(row.observed_minutes || row.requested_minutes)}${row.policy_version ? ` · policy ${row.policy_version}` : ""}`
+          : `Jadwal ${row.scheduled_start || "--:--"}–${row.scheduled_end || "--:--"} · diminta ${overtimeDuration(row.requested_minutes)}${row.status === "approved" ? ` · plafon ${overtimeDuration(row.approved_minutes)}` : ""}`;
       const actual = document.createElement("small");
       actual.className = "meta";
       actual.textContent = row.authorization_type === "duty"
         ? (row.generated_roster_id ? `Roster tambahan #${row.generated_roster_id} dibuat setelah approval.` : `Alasan: ${row.reason || "-"}`)
-        : row.checkout_at
-        ? `Check-out ${row.checkout_at} · overtime aktual disetujui ${overtimeDuration(row.actual_minutes)}${Number(row.over_cap_minutes || 0) ? ` · lebih plafon ${overtimeDuration(row.over_cap_minutes)}` : ""}`
-        : row.status === "approved" ? `Waktu overtime berjalan ${overtimeDuration(row.live_overtime_minutes)} · silakan checkout saat pekerjaan selesai.` : `Arahan PIC: ${row.reason || "-"}`;
-      card.append(heading, schedule, actual);
+        : isPostCheckout
+          ? `Instruksi: ${row.instructed_by_name || "-"} (${row.instructed_by_role || "-"} · ${INSTRUCTION_CHANNEL_LABELS[row.instruction_channel] || row.instruction_channel || "-"}) · Check-out ${row.checkout_at || "-"}${row.rejection_reason ? ` · Alasan tolak: ${row.rejection_reason}` : ""}`
+          : row.checkout_at
+          ? `Check-out ${row.checkout_at} · overtime aktual disetujui ${overtimeDuration(row.actual_minutes)}${Number(row.over_cap_minutes || 0) ? ` · lebih plafon ${overtimeDuration(row.over_cap_minutes)}` : ""}`
+          : row.status === "approved" ? `Waktu overtime berjalan ${overtimeDuration(row.live_overtime_minutes)} · silakan checkout saat pekerjaan selesai.` : `Arahan PIC: ${row.reason || "-"}`;
+      card.append(heading);
+      if (badgeRow.childElementCount) card.appendChild(badgeRow);
+      card.append(schedule, actual);
       if (row.claim_request_id) {
         const claim = document.createElement("small");
         claim.className = "meta";
@@ -625,6 +671,98 @@
       }
       overtimeRowsTarget.appendChild(card);
     });
+  }
+
+  function renderPostCheckoutEvidence() {
+    if (!overtimePostCheckoutEvidence) return;
+    const selectedDate = String(overtimePostCheckoutDate?.value || "");
+    const item = postCheckoutCandidates.find((c) => c.work_date === selectedDate) || null;
+    if (!item) {
+      overtimePostCheckoutEvidence.hidden = true;
+      if (overtimeSubmit && overtimeAuthorizationType === "post_checkout") overtimeSubmit.disabled = true;
+      return;
+    }
+    const set = (selector, text) => {
+      const el = overtimePostCheckoutEvidence.querySelector(selector);
+      if (el) el.textContent = text;
+    };
+    set("[data-pc-schedule]", `${item.shift_name ? `${item.shift_name} · ` : ""}${item.scheduled_start || "--:--"}–${item.scheduled_end || "--:--"}${item.is_overnight ? " (+1)" : ""}`);
+    set("[data-pc-observed]", overtimeDuration(item.observed_minutes));
+    set("[data-pc-checkin]", item.checkin_at || "-");
+    set("[data-pc-checkout]", item.checkout_at || "-");
+    const maxWarn = overtimePostCheckoutEvidence.querySelector("[data-pc-max-warning]");
+    if (maxWarn) {
+      if (item.exceeds_policy_max) {
+        maxWarn.textContent = `Durasi aktual (${overtimeDuration(item.observed_minutes)}) melebihi batas harian policy (${overtimeDuration(item.maximum_daily_minutes)}). Pengajuan tetap dikirim penuh dengan tanda peringatan; perhitungan akhir tetap mengikuti policy Overtime.`;
+        maxWarn.hidden = false;
+      } else {
+        maxWarn.hidden = true;
+      }
+    }
+    const blockerBox = overtimePostCheckoutEvidence.querySelector("[data-pc-blocker]");
+    const blockers = Array.isArray(item.blockers) ? item.blockers : [];
+    if (blockerBox) {
+      if (blockers.length) {
+        blockerBox.textContent = blockers.map((b) => b.message || b.code).join(" ");
+        blockerBox.hidden = false;
+      } else {
+        blockerBox.hidden = true;
+      }
+    }
+    overtimePostCheckoutEvidence.hidden = false;
+    if (overtimeSubmit && overtimeAuthorizationType === "post_checkout") overtimeSubmit.disabled = !item.eligible;
+  }
+
+  function renderPostCheckoutCandidates() {
+    const hasAny = postCheckoutCandidates.length > 0;
+    const eligibleCount = postCheckoutCandidates.filter((c) => c.eligible).length;
+    if (overtimePostCheckoutBtn) overtimePostCheckoutBtn.hidden = !hasAny;
+    overtimeKindToggle?.classList.toggle("has-post-checkout", hasAny);
+    if (postCheckoutPrompt) {
+      postCheckoutPrompt.hidden = eligibleCount === 0;
+      const detail = postCheckoutPrompt.querySelector("[data-dsb-pc-prompt-detail]");
+      const latest = postCheckoutCandidates.find((c) => c.eligible);
+      if (detail && latest) {
+        detail.textContent = `${latest.work_date} · kelebihan ${overtimeDuration(latest.observed_minutes)}. Jika atas instruksi PIC Client, ajukan secara eksplisit.`;
+      }
+    }
+    if (overtimePostCheckoutDate) {
+      const prev = overtimePostCheckoutDate.value;
+      overtimePostCheckoutDate.innerHTML = '<option value="">Pilih tanggal check-out</option>' + postCheckoutCandidates.map((item) => {
+        const flags = [
+          !item.eligible ? "Terblokir" : "",
+          item.exceeds_policy_max ? "Over Max" : "",
+        ].filter(Boolean).join(" · ");
+        const opt = document.createElement("option");
+        opt.value = item.work_date;
+        opt.textContent = `${item.work_date} · ${overtimeDuration(item.observed_minutes)}${flags ? ` (${flags})` : ""}`;
+        return opt.outerHTML;
+      }).join("");
+      const firstEligible = postCheckoutCandidates.find((c) => c.eligible) || postCheckoutCandidates[0];
+      overtimePostCheckoutDate.value = postCheckoutCandidates.some((c) => c.work_date === prev)
+        ? prev
+        : (firstEligible?.work_date || "");
+    }
+    if (!hasAny && overtimeAuthorizationType === "post_checkout") {
+      document.querySelector('[data-overtime-kind="hours"]')?.click();
+    }
+    renderPostCheckoutEvidence();
+  }
+
+  async function loadPostCheckoutCandidates() {
+    if (!overtimePostCheckoutBtn && !postCheckoutPrompt) return;
+    try {
+      const response = await fetch("/api/overtime/authorizations/post-checkout-candidates?limit=10", { credentials: "same-origin" });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok || !json.ok) {
+        postCheckoutCandidates = [];
+      } else {
+        postCheckoutCandidates = Array.isArray(json.data) ? json.data : [];
+      }
+    } catch {
+      postCheckoutCandidates = [];
+    }
+    renderPostCheckoutCandidates();
   }
 
   async function loadOvertimeAuthorizations() {
@@ -663,8 +801,18 @@
   }
 
   overtimeClose?.addEventListener("click", () => window.DSBEV1RequestToggle?.close?.());
+  overtimePostCheckoutDate?.addEventListener("change", renderPostCheckoutEvidence);
+  postCheckoutPromptBtn?.addEventListener("click", () => {
+    document.querySelector('[data-dsb-tab="requests"]')?.click();
+    window.requestAnimationFrame(() => {
+      window.DSBEV1RequestToggle?.select?.("overtime");
+      overtimePostCheckoutBtn?.click();
+      document.getElementById("overtimeSheet")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  });
   document.querySelectorAll("[data-overtime-kind]").forEach((button) => button.addEventListener("click", () => {
-    overtimeAuthorizationType = button.dataset.overtimeKind === "duty" ? "duty" : "hours";
+    const kind = button.dataset.overtimeKind;
+    overtimeAuthorizationType = kind === "duty" ? "duty" : kind === "post_checkout" ? "post_checkout" : "hours";
     document.querySelectorAll("[data-overtime-kind]").forEach((item) => {
       const selected = item === button;
       item.classList.toggle("is-active", selected);
@@ -673,19 +821,39 @@
       item.setAttribute("aria-pressed", selected ? "true" : "false");
     });
     const isDuty = overtimeAuthorizationType === "duty";
-    if (overtimeHoursFields) overtimeHoursFields.hidden = isDuty;
+    const isPostCheckout = overtimeAuthorizationType === "post_checkout";
+    const isHours = overtimeAuthorizationType === "hours";
+    if (overtimeHoursFields) overtimeHoursFields.hidden = !isHours;
     if (overtimeDutyFields) overtimeDutyFields.hidden = !isDuty;
+    if (overtimePostCheckoutFields) overtimePostCheckoutFields.hidden = !isPostCheckout;
     const reasonField = document.getElementById("overtimeReason");
     const reasonLabel = reasonField?.closest(".form-row")?.querySelector(".label");
-    if (reasonLabel) reasonLabel.textContent = isDuty ? "Alasan duty tambahan" : "Arahan PIC / alasan lembur";
+    if (reasonLabel) reasonLabel.textContent = isDuty
+      ? "Alasan duty tambahan"
+      : isPostCheckout
+        ? "Rincian pekerjaan lembur aktual"
+        : "Arahan PIC / alasan lembur";
     if (reasonField) reasonField.placeholder = isDuty
       ? "Jelaskan kebutuhan duty tambahan dan konteks penugasan"
-      : "Nama PIC, pekerjaan yang perlu diselesaikan, dan konteks arahan verbal";
+      : isPostCheckout
+        ? "Jelaskan pekerjaan yang diselesaikan setelah jadwal shift berakhir"
+        : "Nama PIC, pekerjaan yang perlu diselesaikan, dan konteks arahan verbal";
     const hoursInput = document.getElementById("overtimeHours");
-    if (hoursInput) { hoursInput.disabled = isDuty; hoursInput.required = !isDuty; }
+    if (hoursInput) { hoursInput.disabled = !isHours; hoursInput.required = isHours; }
     if (overtimeDutyDate) { overtimeDutyDate.disabled = !isDuty; overtimeDutyDate.required = isDuty; }
     if (overtimeDutyMode) { overtimeDutyMode.disabled = !isDuty; overtimeDutyMode.required = isDuty; }
-    if (overtimeSubmit) overtimeSubmit.textContent = isDuty ? "Kirim pengajuan duty" : "Kirim ke PIC Client";
+    [overtimePostCheckoutDate, overtimePostCheckoutConfirm, overtimeInstructedByName, overtimeInstructedByRole, overtimeInstructionChannel].forEach((el) => {
+      if (!el) return;
+      el.disabled = !isPostCheckout;
+      el.required = isPostCheckout;
+    });
+    if (isPostCheckout) renderPostCheckoutEvidence();
+    else if (overtimeSubmit) overtimeSubmit.disabled = false;
+    if (overtimeSubmit) overtimeSubmit.textContent = isDuty
+      ? "Kirim pengajuan duty"
+      : isPostCheckout
+        ? "Ajukan lembur aktual"
+        : "Kirim ke PIC Client";
   }));
   overtimeForm?.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -693,7 +861,22 @@
     const reason = (document.getElementById("overtimeReason")?.value || "").trim();
     const dutyDate = String(overtimeDutyDate?.value || "");
     const dutyMode = String(overtimeDutyMode?.value || "");
-    if ((overtimeAuthorizationType === "hours" && (!Number.isFinite(hours) || hours < 0.5 || hours > 24))
+    const pcDate = String(overtimePostCheckoutDate?.value || "");
+    const pcConfirmed = Boolean(overtimePostCheckoutConfirm?.checked);
+    const pcByName = String(overtimeInstructedByName?.value || "").trim();
+    const pcByRole = String(overtimeInstructedByRole?.value || "").trim();
+    const pcChannel = String(overtimeInstructionChannel?.value || "").trim();
+    const selectedCandidate = postCheckoutCandidates.find((c) => c.work_date === pcDate);
+    if (overtimeAuthorizationType === "post_checkout") {
+      if (!pcDate || !selectedCandidate?.eligible) {
+        showRegToast("error", "Pilih tanggal lembur aktual yang memenuhi syarat.", { target: overtimeSheetStatus });
+        return;
+      }
+      if (!pcConfirmed || !pcByName || !pcByRole || !pcChannel || !reason) {
+        showRegToast("error", "Centang konfirmasi instruksi, isi pemberi instruksi, jabatan, kanal, dan rincian pekerjaan.", { target: overtimeSheetStatus });
+        return;
+      }
+    } else if ((overtimeAuthorizationType === "hours" && (!Number.isFinite(hours) || hours < 0.5 || hours > 24))
       || (overtimeAuthorizationType === "duty" && (!dutyDate || !["replacement", "addition"].includes(dutyMode))) || !reason) {
       showRegToast("error", overtimeAuthorizationType === "duty"
         ? "Pilih tanggal duty, mode duty, dan alasan pengajuan."
@@ -706,7 +889,18 @@
       const idempotencyKey = window.crypto?.randomUUID?.() || `dsbev1-overtime-${Date.now()}-${Math.random().toString(16).slice(2)}`;
       const body = overtimeAuthorizationType === "duty"
         ? { authorization_type: "duty", work_date: dutyDate, duty_mode: dutyMode, reason }
-        : { authorization_type: "hours", requested_minutes: Math.round(hours * 60), reason };
+        : overtimeAuthorizationType === "post_checkout"
+          ? {
+              authorization_type: "hours",
+              approval_timing: "post_checkout",
+              work_date: pcDate,
+              employee_instruction_confirmed: true,
+              instructed_by_name: pcByName,
+              instructed_by_role: pcByRole,
+              instruction_channel: pcChannel,
+              reason,
+            }
+          : { authorization_type: "hours", requested_minutes: Math.round(hours * 60), reason };
       const response = await fetch("/api/overtime/authorizations", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken(), "Idempotency-Key": idempotencyKey },
@@ -715,24 +909,51 @@
       const json = await response.json().catch(() => ({}));
       if (!response.ok || !json.ok) throw new Error(json.message || "Pengajuan overtime gagal dikirim.");
       overtimeForm.reset();
-      showRegToast("success", overtimeAuthorizationType === "duty" ? "Pengajuan duty terkirim. Tunggu approval PIC sebelum roster dibuat." : "Pengajuan terkirim. Tunggu persetujuan PIC Client sebelum menghitung overtime.", { target: overtimeSheetStatus });
-      await loadOvertimeAuthorizations();
+      showRegToast(
+        "success",
+        overtimeAuthorizationType === "duty"
+          ? "Pengajuan duty terkirim. Tunggu approval PIC sebelum roster dibuat."
+          : overtimeAuthorizationType === "post_checkout"
+            ? "Pengajuan lembur aktual terkirim. Tunggu persetujuan penuh PIC Client."
+            : "Pengajuan terkirim. Tunggu persetujuan PIC Client sebelum menghitung overtime.",
+        { target: overtimeSheetStatus }
+      );
+      await Promise.all([loadOvertimeAuthorizations(), loadPostCheckoutCandidates()]);
       window.DSBEV1RequestToggle?.close?.();
       document.querySelector('[data-overtime-kind="hours"]')?.click();
     } catch (error) {
       showRegToast("error", error.message || "Pengajuan overtime gagal dikirim.", { target: overtimeSheetStatus });
     } finally {
-      if (overtimeSubmit) { overtimeSubmit.disabled = false; overtimeSubmit.textContent = overtimeAuthorizationType === "duty" ? "Kirim pengajuan duty" : "Kirim ke PIC Client"; }
+      if (overtimeSubmit) {
+        overtimeSubmit.disabled = false;
+        overtimeSubmit.textContent = overtimeAuthorizationType === "duty"
+          ? "Kirim pengajuan duty"
+          : overtimeAuthorizationType === "post_checkout"
+            ? "Ajukan lembur aktual"
+            : "Kirim ke PIC Client";
+      }
     }
   });
   window.addEventListener("dsbev1:request-panel-selected", (event) => {
-    if (event.detail?.key === "overtime") loadOvertimeAuthorizations();
+    if (event.detail?.key === "overtime") {
+      loadOvertimeAuthorizations();
+      loadPostCheckoutCandidates();
+    }
   });
   window.addEventListener("dsbev1:history-panel-selected", (event) => {
     if (event.detail?.key === "overtime") loadOvertimeAuthorizations();
   });
-  window.addEventListener("visibilitychange", () => { if (!document.hidden) loadOvertimeAuthorizations(); });
-  window.setInterval(loadOvertimeAuthorizations, 60_000);
+  window.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      loadOvertimeAuthorizations();
+      loadPostCheckoutCandidates();
+    }
+  });
+  loadPostCheckoutCandidates();
+  window.setInterval(() => {
+    loadOvertimeAuthorizations();
+    loadPostCheckoutCandidates();
+  }, 60_000);
   loadOvertimeAuthorizations();
 
   // ── Read-Only Payslip (Payroll My) ─────────────────────────────────────────

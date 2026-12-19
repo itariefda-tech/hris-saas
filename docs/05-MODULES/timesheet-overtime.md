@@ -169,6 +169,8 @@ list, never authorizes generate or source mutation.
 
 Detail diskusi dan rancangan terdokumentasi pada [Work Time & Overtime Enhancement](../06-EXECUTION/active-roadmaps/work-time-overtime-enhancement.md):
 - **`overtime_policies`** mendukung `calculation_mode` (`CUSTOM` | `GOVERNMENT_PP35`), `pp35_salary_basis` (`base_salary_only` | `base_plus_fixed_allowances`), dan `pp35_work_pattern` (`5_days` | `6_days`).
+- **`overtime_policies`** juga mendukung kebijakan approval lembur pasca check-out: `allow_post_checkout_approval` (`0`/`1`, default **OFF**), `post_checkout_max_days` (`1..31`, default `3`), dan `post_checkout_sla_hours` (`1..720`, default `48`).
+- **`overtime_authorizations`** menambahkan kolom additive `approval_timing` (`pre_checkout` | `post_checkout`, default `pre_checkout`), `policy_id`, `policy_version`, `instructed_by_name`, `instructed_by_role`, `instruction_channel`, dan `instruction_confirmed_at` tanpa mengubah tabel atau owner kalkulasi ADR-005.
 - **`overtime_requests`** mendukung `overtime_category`, `evidence_source` (`attendance` | `admin_work_time` | `duty_coverage`), serta unique key `(timesheet_id, work_date, overtime_type)` sehingga 1 tanggal yang sama dapat memiliki kombinasi `duty` dan `hours`.
 - **Tukar Jaga (`shift_swap`)** tetap terpisah pada `employee_rosters` (`shift_swap`) dan tidak pernah menghasilkan candidate Overtime.
 
@@ -219,6 +221,46 @@ the existing `overtime_requests` lifecycle because an approved Timesheet does no
    locked Overtime, and locked Overtime-period gates. The employee-side monetary result
    follows the effective Overtime policy and Payroll profile. It is not capped to monthly
    salary, and it is not a Client invoice tariff.
+
+### Post-checkout actual overtime approval
+
+When enabled per effective policy (`allow_post_checkout_approval = 1`, default **OFF**),
+Employee self-service can explicitly submit actual overtime **after** canonical checkout
+without creating a second table or calculation owner. It reuses `overtime_authorizations`
+with `authorization_type = 'hours'` and `approval_timing = 'post_checkout'`; the existing
+active unique index `uq_overtime_authorization_active_roster` prevents double claims
+between `pre_checkout` and `post_checkout` for the same roster/date.
+
+1. **Candidate discovery (`GET /api/overtime/authorizations/post-checkout-candidates`)**
+   scans recent checked-out dates within `post_checkout_max_days` (default `3`), computes
+   `observed_minutes` strictly from canonical `attendance_events` and `employee_rosters`
+   (including D+1 overnight shifts and non-30-minute actual durations), and returns
+   `eligible`, `exceeds_policy_max`, and any blockers (`below_minimum_eligible_minutes`,
+   `open_attendance_correction`, `timesheet_locked`, `overtime_request_exists`). Late
+   checkout alone never creates a request or payable claim.
+2. **Explicit Employee submission (`POST /api/overtime/authorizations` with
+   `approval_timing = 'post_checkout'`)** ignores client-supplied `requested_minutes` and
+   requires `employee_instruction_confirmed = true`, `instructed_by_name`,
+   `instructed_by_role`, `instruction_channel` (`verbal | whatsapp | email | memo |
+   lainnya`), and `reason`. Below `minimum_eligible_minutes` is rejected; durations above
+   `maximum_daily_minutes` remain submittable with warning flag `exceeds_policy_max` and
+   are capped later by canonical `overtime_calculations`.
+3. **Client-only all-or-nothing approval** restricts approve/reject to
+   `{"client_admin", "client_supervisor"}`. On approve, the server runs an evidence drift
+   check against the current canonical check-in/check-out event and recomputed
+   `observed_minutes` (returning `409 overtime_evidence_changed` if altered), re-checks
+   open corrections and Timesheet locks, and locks `approved_minutes = actual_minutes =
+   observed_minutes`, `over_cap_minutes = 0`, `lifecycle_stage = 'checkout_recorded'`.
+   Toggling `allow_post_checkout_approval` OFF after submission does not block pending
+   decisions. Non-response is surfaced through the read-only `is_overdue` indicator based
+   on `post_checkout_sla_hours` (no auto-approve).
+4. **Admin/Superadmin visibility & canonical downstream flow**: Work Time → Overtime
+   displays the read-only filtered view (`GET /api/overtime/authorizations?approval_timing=...`)
+   with timing, `policy_version` snapshot, `Over Policy Max`, `Overdue SLA`, instruction
+   provenance, and decision metadata. Timesheet approval/lock materializes the claim into
+   `overtime_requests` preserving `approval_timing`, `policy_id`, `policy_version`, and
+   instruction provenance inside `source_snapshot`. Payroll consumes the claim strictly
+   through the canonical ADR-005 gates.
 
 ### One-day duty authorization before shift
 
