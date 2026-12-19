@@ -65,27 +65,14 @@
         <p class="dsbev1-profile-document-help">Pilih jenis dokumen dan unggah PDF atau foto. Berkas disimpan privat; profil hanya menampilkan status kelengkapannya.</p>
         <div class="dsbev1-profile-document-fields">
           <div class="dsbev1-profile-document-field dsbev1-profile-document-type">
-            <label for="dsbev1DocumentTypeToggle">Jenis dokumen</label>
-            <button class="input dsbev1-document-type-toggle" id="dsbev1DocumentTypeToggle" type="button" data-dsbev1-document-type-toggle aria-haspopup="listbox" aria-expanded="false" aria-controls="dsbev1DocumentTypeList">
-              <span data-dsbev1-document-type-label>Pilih jenis dokumen</span>
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" /></svg>
-            </button>
-            <div class="dsbev1-document-type-panel" id="dsbev1DocumentTypePanel" data-dsbev1-document-type-panel hidden>
-              <label class="sr-only" for="dsbev1DocumentTypeSearch">Cari jenis dokumen</label>
-              <input class="input" id="dsbev1DocumentTypeSearch" type="search" placeholder="Cari dokumen..." data-dsbev1-document-type-search autocomplete="off" />
-              <div class="dsbev1-document-type-options" id="dsbev1DocumentTypeList" role="listbox" aria-label="Jenis dokumen" data-dsbev1-document-type-options>
-                {% for option in employee_profile_card.document_types|default([]) %}
-                <button type="button" role="option" aria-selected="false" data-dsbev1-document-option data-code="{{ option.code }}" data-label="{{ option.label }}">{{ option.label }}</button>
-                {% endfor %}
-              </div>
-              <p class="dsbev1-document-type-empty" data-dsbev1-document-type-empty hidden>Jenis dokumen tidak ditemukan.</p>
-            </div>
-            <input type="hidden" name="document_type" value="" data-dsbev1-document-type-value required />
-          </div>
-          <div class="dsbev1-profile-document-field">
-            <label for="dsbev1DocumentName">Nama / judul dokumen</label>
-            <input class="input" id="dsbev1DocumentName" name="document_name" type="text" maxlength="160" placeholder="Otomatis mengikuti jenis dokumen" data-dsbev1-document-name />
-            <small data-dsbev1-document-name-help>Untuk Lain-lain, tuliskan nama dokumennya.</small>
+            <label for="dsbev1DocumentName">Jenis / nama dokumen</label>
+            <input class="input" id="dsbev1DocumentName" name="document_name" type="text" maxlength="160" list="dsbev1DocumentTypeOptions" placeholder="Pilih atau ketik jenis dokumen" autocomplete="off" data-dsbev1-document-name />
+            <datalist id="dsbev1DocumentTypeOptions">
+              {% for option in employee_profile_card.document_types|default([]) %}
+              <option value="{{ 'Lain-lain / Other' if option.code == 'other' else option.label }}" data-code="{{ option.code }}"></option>
+              {% endfor %}
+            </datalist>
+            <input type="hidden" name="document_type" value="" data-dsbev1-document-type-value />
           </div>
           <div class="dsbev1-profile-document-field">
             <label for="dsbev1DocumentNumber">Nomor dokumen (opsional)</label>

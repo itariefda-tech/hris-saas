@@ -180,6 +180,49 @@ def test_client_approved_cap_is_captured_at_checkout_and_materialized_after_time
     assert authority["estimated_amount"] == pytest.approx(300000)
 
 
+def test_three_hour_approved_cap_checkout_1945_observed_in_client_and_admin(
+    tmp_path, monkeypatch
+):
+    employee, pic, today, plan, _policy = _prepare_authorization_db(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        presensi, "_attendance_local_now",
+        lambda _timezone=None: presensi.datetime.fromisoformat(f"{today}T16:55:00+07:00"),
+    )
+    authorization = presensi._create_overtime_authorization(
+        work_date=today, requested_minutes=180,
+        reason="Penyelesaian pekerjaan setelah jadwal.", actor=employee,
+    )
+    presensi._transition_overtime_authorization(authorization["id"], action="APPROVE", actor=pic)
+    checkout = f"{today}T19:45:00+07:00"
+    presensi._create_attendance_record(
+        employee={"id": 50500, "name": employee.name, "email": employee.email, "tenant_id": 50100},
+        employee_email=employee.email, action="checkout", method="gps", device_time=checkout,
+        source="app", assignment=presensi._get_assignment_by_id(50700),
+        site=presensi._get_site_by_id(50300), employee_user_id=employee.id,
+        work_plan=plan, work_date=today, time_value_override="19:45",
+        event_timestamp_override=checkout,
+    )
+    row = presensi._get_overtime_authorization(authorization["id"], actor=employee)
+    assert row["scheduled_start"] == "09:00"
+    assert row["scheduled_end"] == "18:00"
+    assert row["approved_minutes"] == 180
+    assert row["checkout_at"].endswith("19:45:00+07:00")
+    assert row["actual_minutes"] == 105
+    assert row["observed_minutes"] == 105
+    assert row["over_cap_minutes"] == 0
+
+    monkeypatch.setattr(presensi, "_current_user", lambda: pic)
+    client_rows = presensi._list_overtime_authorizations(pic, limit=100)
+    admin = presensi.User(id=50800, email="worktime.admin@test.local", role="hr_superadmin", tenant_id=50100)
+    monkeypatch.setattr(presensi, "_current_user", lambda: admin)
+    admin_rows = presensi._list_overtime_authorizations(admin, limit=100)
+    for rows in (client_rows, admin_rows):
+        observed = next(item for item in rows if item["id"] == authorization["id"])
+        assert observed["actual_minutes"] == 105
+        assert observed["approved_minutes"] == 180
+        assert observed["checkout_at"].endswith("19:45:00+07:00")
+
+
 def test_pic_approval_of_duty_authorization_materializes_requester_roster(tmp_path, monkeypatch):
     employee, pic, today, _plan, _policy = _prepare_authorization_db(tmp_path, monkeypatch)
     duty_date = (date.fromisoformat(today) + timedelta(days=1)).isoformat()

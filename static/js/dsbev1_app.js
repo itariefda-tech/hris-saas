@@ -305,86 +305,50 @@
     const form = document.querySelector("[data-dsbev1-document-upload]");
     if (!form) return;
 
-    const pickerToggle = form.querySelector("[data-dsbev1-document-type-toggle]");
-    const pickerPanel = form.querySelector("[data-dsbev1-document-type-panel]");
-    const search = form.querySelector("[data-dsbev1-document-type-search]");
-    const options = Array.from(form.querySelectorAll("[data-dsbev1-document-option]"));
-    const emptyOptions = form.querySelector("[data-dsbev1-document-type-empty]");
+    const typeOptions = Array.from(form.querySelectorAll("#dsbev1DocumentTypeOptions option"));
     const selectedType = form.querySelector("[data-dsbev1-document-type-value]");
-    const selectedLabel = form.querySelector("[data-dsbev1-document-type-label]");
     const nameInput = form.querySelector("[data-dsbev1-document-name]");
-    const nameHelp = form.querySelector("[data-dsbev1-document-name-help]");
     const fileInput = form.querySelector("[data-dsbev1-document-file]");
     const fileName = form.querySelector("[data-dsbev1-document-file-name]");
     const submit = form.querySelector("[data-dsbev1-document-submit]");
     const status = form.querySelector("[data-dsbev1-document-status]");
     const documentList = document.querySelector("[data-dsbev1-profile-document-list]");
     const documentCount = document.querySelector("[data-dsbev1-document-count]");
-    let autoName = "";
-
-    const closePicker = () => {
-      if (!pickerPanel || !pickerToggle) return;
-      pickerPanel.hidden = true;
-      pickerToggle.setAttribute("aria-expanded", "false");
-    };
-    const setSelection = (option) => {
-      const code = option?.dataset.code || "";
-      const label = option?.dataset.label || "";
-      selectedType.value = code;
-      selectedLabel.textContent = label || "Pilih jenis dokumen";
-      pickerToggle.dataset.selectedLabel = label;
-      options.forEach((item) => item.setAttribute("aria-selected", String(item === option)));
-      status.textContent = "";
-      const isOther = code === "other";
-      nameInput.required = isOther;
-      nameInput.placeholder = isOther ? "Contoh: Kartu vaksin" : "Otomatis mengikuti jenis dokumen";
-      nameHelp.textContent = isOther ? "Nama dokumen wajib diisi untuk Lain-lain." : "Untuk Lain-lain, tuliskan nama dokumennya.";
-      if (autoName && nameInput.value === autoName) nameInput.value = "";
-      autoName = isOther ? "" : label;
-      if (!isOther && !nameInput.value) nameInput.value = label;
-      closePicker();
-      pickerToggle.focus();
-    };
-    const filterOptions = () => {
-      const query = (search?.value || "").trim().toLocaleLowerCase("id");
-      let visible = 0;
-      options.forEach((option) => {
-        const matches = `${option.dataset.label || ""} ${option.dataset.code || ""}`.toLocaleLowerCase("id").includes(query);
-        option.hidden = !matches;
-        if (matches) visible += 1;
-      });
-      if (emptyOptions) emptyOptions.hidden = visible > 0;
-    };
-
-    pickerToggle?.addEventListener("click", () => {
-      const opening = pickerPanel.hidden;
-      pickerPanel.hidden = !opening;
-      pickerToggle.setAttribute("aria-expanded", String(opening));
-      if (opening) {
-        filterOptions();
-        search?.focus();
+    const syncDocumentType = () => {
+      const value = nameInput.value.trim();
+      const matched = typeOptions.find((option) => option.value.toLocaleLowerCase("id") === value.toLocaleLowerCase("id"));
+      if (matched) {
+        selectedType.value = matched.dataset.code || "other";
+        if (selectedType.value === "other") {
+          nameInput.value = "";
+          nameInput.dataset.otherMode = "true";
+          nameInput.placeholder = "Nama dokumen lain-lain";
+        } else {
+          delete nameInput.dataset.otherMode;
+          nameInput.placeholder = "Pilih atau ketik jenis dokumen";
+        }
+      } else if (value) {
+        selectedType.value = "other";
+        nameInput.dataset.otherMode = "true";
+        nameInput.placeholder = "Nama dokumen lain-lain";
+      } else if (nameInput.dataset.otherMode === "true") {
+        selectedType.value = "other";
+      } else {
+        selectedType.value = "";
       }
-    });
-    search?.addEventListener("input", filterOptions);
-    options.forEach((option) => option.addEventListener("click", () => setSelection(option)));
+      status.textContent = "";
+    };
+    nameInput.addEventListener("input", syncDocumentType);
     fileInput?.addEventListener("change", () => {
       fileName.textContent = fileInput.files?.[0]?.name || "Belum ada berkas dipilih.";
     });
-    document.addEventListener("click", (event) => {
-      if (!form.contains(event.target)) closePicker();
-    });
-    form.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && pickerPanel && !pickerPanel.hidden) {
-        closePicker();
-        pickerToggle.focus();
-      }
-    });
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
+      syncDocumentType();
       if (!selectedType.value) {
         status.textContent = "Pilih jenis dokumen terlebih dahulu.";
         status.dataset.tone = "error";
-        pickerToggle.focus();
+        nameInput.focus();
         return;
       }
       if (selectedType.value === "other" && !nameInput.value.trim()) {
@@ -418,7 +382,7 @@
       }
 
       const row = result.data?.data || {};
-      const label = pickerToggle.dataset.selectedLabel || row.document_type || "Dokumen";
+      const label = row.document_type_label || row.document_name || row.document_type || "Dokumen";
       const details = [
         label,
         "Belum diverifikasi",
@@ -439,14 +403,9 @@
 
       form.reset();
       selectedType.value = "";
-      selectedLabel.textContent = "Pilih jenis dokumen";
-      options.forEach((option) => option.setAttribute("aria-selected", "false"));
-      delete pickerToggle.dataset.selectedLabel;
-      nameInput.required = false;
-      nameInput.placeholder = "Otomatis mengikuti jenis dokumen";
-      nameHelp.textContent = "Untuk Lain-lain, tuliskan nama dokumennya.";
+      delete nameInput.dataset.otherMode;
+      nameInput.placeholder = "Pilih atau ketik jenis dokumen";
       fileName.textContent = "Belum ada berkas dipilih.";
-      autoName = "";
       status.dataset.tone = "success";
       status.textContent = "Dokumen tersimpan di profil kepegawaian.";
     });
