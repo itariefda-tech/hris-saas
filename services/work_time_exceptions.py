@@ -16,6 +16,7 @@ OWNER_RANKS = {
     "duty_coverage": 10,
     "attendance": 20,
     "timesheet": 30,
+    "overtime_authorization": 35,
     "overtime_evidence": 40,
     "overtime_request": 50,
     "overtime_period": 60,
@@ -342,6 +343,30 @@ class WorkTimeReconciliationProjection:
             WHERE scope_payroll.employee_id=t.employee_id
               AND scope_payroll.period_start=t.period_start AND scope_payroll.period_end=t.period_end
               AND COALESCE(scope_payroll.site_id,0)<>COALESCE(t.site_id,0))""" if self.scope.strict_project else "0"
+        has_emp = self._scope_helper._table("employees")
+        has_site = self._scope_helper._table("sites")
+        has_oa = self._scope_helper._table("overtime_authorizations")
+        emp_select = "emp.name AS employee_name, emp.nik AS employee_nik" if has_emp else "NULL AS employee_name, NULL AS employee_nik"
+        emp_join = "LEFT JOIN employees emp ON emp.id = t.employee_id AND emp.tenant_id = t.tenant_id" if has_emp else ""
+        site_select = "site_ref.name AS site_name" if has_site else "NULL AS site_name"
+        site_join = "LEFT JOIN sites site_ref ON site_ref.id = t.site_id AND site_ref.tenant_id = t.tenant_id" if has_site else ""
+        oa_select = (
+            """(SELECT COUNT(*) FROM overtime_authorizations oa
+                WHERE oa.tenant_id = t.tenant_id AND oa.employee_id = t.employee_id
+                  AND oa.work_date BETWEEN t.period_start AND t.period_end
+                  AND lower(oa.status) = 'submitted') AS oa_submitted_count,
+               (SELECT COUNT(*) FROM overtime_authorizations oa
+                WHERE oa.tenant_id = t.tenant_id AND oa.employee_id = t.employee_id
+                  AND oa.work_date BETWEEN t.period_start AND t.period_end
+                  AND oa.lifecycle_stage IN ('claim_conflict', 'policy_blocked')) AS oa_conflict_count,
+               (SELECT COUNT(*) FROM overtime_authorizations oa
+                WHERE oa.tenant_id = t.tenant_id AND oa.employee_id = t.employee_id
+                  AND oa.work_date BETWEEN t.period_start AND t.period_end
+                  AND lower(oa.status) = 'approved' AND oa.claim_request_id IS NULL
+                  AND oa.lifecycle_stage IN ('checkout_recorded', 'over_cap', 'awaiting_checkout')) AS oa_unmaterialized_count"""
+            if has_oa
+            else "0 AS oa_submitted_count, 0 AS oa_conflict_count, 0 AS oa_unmaterialized_count"
+        )
         params.append(bounded_limit + 1)
         rows = self.conn.execute(
             f"""
@@ -350,6 +375,7 @@ class WorkTimeReconciliationProjection:
                    t.timesheet_version, t.approval_revision, t.locked_at AS timesheet_locked_at,
                    t.attendance_calculation_version, t.summary_json,
                    t.source_calculation_ids_json,
+                   {emp_select}, {site_select}, {oa_select},
                    {foreign_payroll} AS foreign_payroll_exists,
                    l.id AS overtime_lock_id, l.lock_version AS overtime_lock_version,
                    l.status AS overtime_lock_status, l.locked_at AS overtime_locked_at,
@@ -365,6 +391,8 @@ class WorkTimeReconciliationProjection:
                        AND c.is_active = 1 AND c.lifecycle_status = 'approved'
                      WHERE r.timesheet_id = t.id AND lower(r.status) = 'approved') AS approved_overtime_amount
             FROM timesheets t
+            {emp_join}
+            {site_join}
             LEFT JOIN overtime_period_locks l
               ON l.id = (
                 SELECT li.id FROM overtime_period_locks li
@@ -479,8 +507,11 @@ class WorkTimeReconciliationProjection:
             "authority_state": state,
             "project_scope_blocker": "PAYROLL_OUTSIDE_PROJECT_SCOPE" if row.get("foreign_payroll_exists") else None,
             "employee_id": int(row["employee_id"]),
+            "employee_name": row.get("employee_name") or None,
+            "employee_nik": row.get("employee_nik") or None,
             "client_id": row.get("client_id"),
             "site_id": row.get("site_id"),
+            "site_name": row.get("site_name") or None,
             "period_start": row["period_start"],
             "period_end": row["period_end"],
             "attendance": {
@@ -510,6 +541,9 @@ class WorkTimeReconciliationProjection:
                 "request_count": int(row.get("overtime_request_count") or 0),
                 "approved_request_count": int(row.get("approved_overtime_count") or 0),
                 "approved_amount": float(row.get("approved_overtime_amount") or 0),
+                "authorization_submitted_count": int(row.get("oa_submitted_count") or 0),
+                "authorization_conflict_count": int(row.get("oa_conflict_count") or 0),
+                "authorization_unmaterialized_count": int(row.get("oa_unmaterialized_count") or 0),
             },
             "payroll": {
                 "id": row.get("payroll_id"),
@@ -724,6 +758,7 @@ class WorkTimeExceptionProjection:
             ("duty_coverage", self._duty_coverage),
             ("attendance", self._attendance),
             ("timesheet", self._timesheets),
+            ("overtime_authorization", self._overtime_authorizations),
             ("overtime_evidence", self._overtime_evidence),
             ("overtime_request", self._overtime_requests),
             ("overtime_period", self._overtime_periods),
@@ -811,13 +846,18 @@ class WorkTimeExceptionProjection:
                 END AS delivery_state
             """
             delivery_join = "LEFT JOIN duty_coverage_notification_outbox n ON n.case_id = c.id AND n.tenant_id = c.tenant_id"
+        emp_select, emp_join, site_select, site_join = self._label_joins(
+            emp_expr="c.absent_employee_id", tenant_expr="c.tenant_id", site_expr="c.site_id", aggregate=True
+        )
         rows = self.conn.execute(
             f"""
             SELECT c.id, c.status, c.revision, c.client_id, c.site_id,
                    c.absent_employee_id AS employee_id, c.duty_date,
-                   c.review_due_at, c.updated_at, {delivery_select}
+                   c.review_due_at, c.updated_at, {delivery_select}, {emp_select}, {site_select}
             FROM duty_coverage_cases c
             {delivery_join}
+            {emp_join}
+            {site_join}
             WHERE {' AND '.join(clauses)}
             GROUP BY c.id ORDER BY c.id LIMIT ?
             """,
@@ -855,12 +895,18 @@ class WorkTimeExceptionProjection:
             "(lower(COALESCE(a.lifecycle_status, 'draft')) NOT IN ('final','locked') OR COALESCE(a.blockers_json, '[]') NOT IN ('[]',''))",
         ])
         params.extend([after_id, start, end, limit])
+        emp_select, emp_join, site_select, site_join = self._label_joins(
+            emp_expr="a.employee_id", tenant_expr="a.tenant_id", site_expr="a.site_id"
+        )
         rows = self.conn.execute(
             f"""
             SELECT a.id, a.employee_id, a.client_id, a.site_id, a.work_date,
                    a.result_version, a.lifecycle_status, a.blockers_json,
-                   COALESCE(a.finalized_at, a.created_at) AS source_updated_at
+                   COALESCE(a.finalized_at, a.created_at) AS source_updated_at,
+                   {emp_select}, {site_select}
             FROM attendance_calculations a
+            {emp_join}
+            {site_join}
             WHERE {' AND '.join(clauses)}
             ORDER BY a.id LIMIT ?
             """,
@@ -892,12 +938,19 @@ class WorkTimeExceptionProjection:
             "(lower(t.status) <> 'approved' OR t.locked_at IS NULL)",
         ])
         params.extend([after_id, start, end, limit])
+        emp_select, emp_join, site_select, site_join = self._label_joins(
+            emp_expr="t.employee_id", tenant_expr="t.tenant_id", site_expr="t.site_id"
+        )
         rows = self.conn.execute(
             f"""
             SELECT t.id, t.employee_id, t.client_id, t.site_id, t.period_start,
                    t.period_end, t.status, t.timesheet_version, t.approval_revision,
-                   COALESCE(t.updated_at, t.created_at) AS source_updated_at
-            FROM timesheets t WHERE {' AND '.join(clauses)}
+                   COALESCE(t.updated_at, t.created_at) AS source_updated_at,
+                   {emp_select}, {site_select}
+            FROM timesheets t
+            {emp_join}
+            {site_join}
+            WHERE {' AND '.join(clauses)}
             ORDER BY t.id LIMIT ?
             """,
             tuple(params),
@@ -912,6 +965,105 @@ class WorkTimeExceptionProjection:
             next_owner="timesheet", deep_link=f"/dashboard/admin/timesheets?timesheet_id={row['id']}",
             source_updated_at=row["source_updated_at"],
         ) for row in rows]
+
+    def _overtime_authorizations(self, start, end, client, site, after_id, limit, severity):
+        if not self._table("overtime_authorizations"):
+            return []
+        if severity == "WARNING":
+            return []
+        clauses, params = self._clauses("oa", client, site)
+        if severity == "BLOCKER":
+            stage_filter = "oa.lifecycle_stage IN ('claim_conflict', 'policy_blocked')"
+        elif severity == "ACTION_REQUIRED":
+            stage_filter = (
+                "(lower(COALESCE(oa.status, '')) = 'submitted' "
+                "OR (lower(COALESCE(oa.status, '')) = 'approved' AND oa.claim_request_id IS NULL "
+                "AND oa.lifecycle_stage IN ('awaiting_checkout', 'checkout_recorded', 'over_cap')))"
+            )
+        else:
+            stage_filter = (
+                "(oa.lifecycle_stage IN ('claim_conflict', 'policy_blocked') "
+                "OR lower(COALESCE(oa.status, '')) = 'submitted' "
+                "OR (lower(COALESCE(oa.status, '')) = 'approved' AND oa.claim_request_id IS NULL "
+                "AND oa.lifecycle_stage IN ('awaiting_checkout', 'checkout_recorded', 'over_cap')))"
+            )
+        clauses.extend([
+            "oa.id > ?",
+            "oa.work_date BETWEEN ? AND ?",
+            stage_filter,
+        ])
+        params.extend([after_id, start, end, limit])
+        emp_select, emp_join, site_select, site_join = self._label_joins(
+            emp_expr="oa.employee_id", tenant_expr="oa.tenant_id", site_expr="oa.site_id"
+        )
+        rows = self.conn.execute(
+            f"""
+            SELECT oa.id, oa.employee_id, oa.client_id, oa.site_id, oa.work_date,
+                   oa.status, oa.authorization_type, oa.approval_timing, oa.lifecycle_stage,
+                   oa.duty_mode, oa.approval_revision,
+                   COALESCE(oa.updated_at, oa.created_at) AS source_updated_at,
+                   {emp_select}, {site_select}
+            FROM overtime_authorizations oa
+            {emp_join}
+            {site_join}
+            WHERE {' AND '.join(clauses)}
+            ORDER BY oa.id LIMIT ?
+            """,
+            tuple(params),
+        ).fetchall()
+        items = []
+        for row in rows:
+            stage = str(row["lifecycle_stage"] or "").lower()
+            is_blocker = stage in {"claim_conflict", "policy_blocked"}
+            auth_type = str(row["authorization_type"] or "hours").lower()
+            timing = str(row["approval_timing"] or "pre_checkout").lower()
+            kind_label = (
+                "Duty Darurat/Susulan"
+                if auth_type == "duty" and timing == "post_checkout"
+                else "Duty Terjadwal"
+                if auth_type == "duty"
+                else "Post-Checkout Lembur"
+                if timing == "post_checkout"
+                else "Pre-Checkout Lembur"
+            )
+            if stage == "claim_conflict":
+                code = "overtime_authorization_claim_conflict"
+                title = "Konflik materialisasi otorisasi Overtime"
+                message = f"{kind_label} disetujui Client PIC namun gagal masuk klaim Timesheet (konflik/periode terkunci). Tinjau atau gunakan Fallback Manual jika disetujui HR."
+            elif stage == "policy_blocked":
+                code = "overtime_authorization_policy_blocked"
+                title = "Otorisasi Overtime terblokir aturan Policy"
+                message = f"{kind_label} terblokir saat evaluasi policy lembur. Periksa aturan Overtime Policy atau catatan bukti."
+            elif str(row["status"] or "").lower() == "submitted":
+                code = "overtime_authorization_pending_client"
+                title = "Otorisasi Overtime menunggu persetujuan Client PIC"
+                message = f"{kind_label} masih menunggu keputusan Client PIC sebelum periode Overtime dikunci."
+            else:
+                code = f"overtime_authorization_{stage or 'pending'}"
+                title = "Otorisasi Overtime belum termaterialisasi"
+                message = f"{kind_label} berstatus approved ({stage}) dan menunggu check-out / sinkronisasi Timesheet."
+            items.append(self._item(
+                owner="overtime_authorization",
+                code=code,
+                severity="BLOCKER" if is_blocker else "ACTION_REQUIRED",
+                canonical_type="overtime_authorization",
+                row=row,
+                source_revision=str(row["approval_revision"] or 1),
+                work_date=row["work_date"],
+                title=title,
+                message=message,
+                next_owner="overtime" if is_blocker else "client_pic",
+                deep_link=f"/dashboard/admin/overtime?authorization_id={row['id']}",
+                source_updated_at=row["source_updated_at"],
+                metadata={
+                    "authorization_type": auth_type,
+                    "approval_timing": timing,
+                    "lifecycle_stage": stage,
+                    "duty_mode": row["duty_mode"],
+                    "allow_manual_fallback": is_blocker,
+                },
+            ))
+        return items
 
     def _overtime_evidence(self, start, end, client, site, after_id, limit, severity):
         if not self._table("overtime_coverage_extra_duty_evidence"):
@@ -928,13 +1080,19 @@ class WorkTimeExceptionProjection:
             params.append(site)
         clauses.extend(["e.id > ?", "e.work_date BETWEEN ? AND ?", "e.classification_status = 'blocked'"])
         params.extend([after_id, start, end, limit])
+        emp_select, emp_join, site_select, site_join = self._label_joins(
+            emp_expr="c.replacement_employee_id", tenant_expr="e.tenant_id", site_expr="c.site_id"
+        )
         rows = self.conn.execute(
             f"""
             SELECT e.id, e.tenant_id, c.client_id, c.site_id, e.work_date,
                    e.blocker_code, e.policy_version, e.created_at AS source_updated_at,
-                   c.replacement_employee_id AS employee_id
+                   c.replacement_employee_id AS employee_id,
+                   {emp_select}, {site_select}
             FROM overtime_coverage_extra_duty_evidence e
             JOIN duty_coverage_cases c ON c.id = e.coverage_case_id AND c.tenant_id = e.tenant_id
+            {emp_join}
+            {site_join}
             WHERE {' AND '.join(clauses)}
             ORDER BY e.id LIMIT ?
             """,
@@ -963,11 +1121,18 @@ class WorkTimeExceptionProjection:
             "lower(o.status) IN ('draft','submitted','rejected')",
         ])
         params.extend([after_id, start, end, limit])
+        emp_select, emp_join, site_select, site_join = self._label_joins(
+            emp_expr="o.employee_id", tenant_expr="o.tenant_id", site_expr="o.site_id"
+        )
         rows = self.conn.execute(
             f"""
             SELECT o.id, o.employee_id, o.client_id, o.site_id, o.work_date,
-                   o.status, o.approval_revision, COALESCE(o.updated_at, o.created_at) AS source_updated_at
-            FROM overtime_requests o WHERE {' AND '.join(clauses)}
+                   o.status, o.approval_revision, COALESCE(o.updated_at, o.created_at) AS source_updated_at,
+                   {emp_select}, {site_select}
+            FROM overtime_requests o
+            {emp_join}
+            {site_join}
+            WHERE {' AND '.join(clauses)}
             ORDER BY o.id LIMIT ?
             """,
             tuple(params),
@@ -993,13 +1158,19 @@ class WorkTimeExceptionProjection:
             "lower(t.status) = 'approved'", "t.locked_at IS NOT NULL", "l.id IS NULL",
         ])
         params.extend([after_id, start, end, limit])
+        emp_select, emp_join, site_select, site_join = self._label_joins(
+            emp_expr="t.employee_id", tenant_expr="t.tenant_id", site_expr="t.site_id"
+        )
         rows = self.conn.execute(
             f"""
             SELECT t.id, t.employee_id, t.client_id, t.site_id, t.period_start,
                    t.period_end, t.timesheet_version, t.updated_at, t.created_at,
                    (SELECT COUNT(*) FROM overtime_requests r
-                    WHERE r.timesheet_id = t.id AND lower(r.status) IN ('draft','submitted')) AS unsettled
+                    WHERE r.timesheet_id = t.id AND lower(r.status) IN ('draft','submitted')) AS unsettled,
+                   {emp_select}, {site_select}
             FROM timesheets t
+            {emp_join}
+            {site_join}
             LEFT JOIN overtime_period_locks l
               ON l.timesheet_id = t.id AND l.is_active = 1 AND lower(l.status) = 'locked'
             WHERE {' AND '.join(clauses)}
@@ -1048,13 +1219,18 @@ class WorkTimeExceptionProjection:
         else:
             clauses.append("(COALESCE(p.official_calculation_source, '') <> 'approved_timesheet_and_overtime' OR lower(COALESCE(p.status, 'draft')) = 'draft')")
         params.extend([after_id, start, end, limit])
+        _, _, site_select, site_join = self._label_joins(
+            emp_expr=None, tenant_expr="e.tenant_id", site_expr="p.site_id"
+        )
         rows = self.conn.execute(
             f"""
             SELECT p.id, p.employee_id, p.client_id, p.site_id, p.period,
                    p.period_start, p.period_end, p.status, p.official_calculation_source,
-                   COALESCE(p.updated_at, p.created_at) AS source_updated_at
+                   COALESCE(p.updated_at, p.created_at) AS source_updated_at,
+                   e.name AS employee_name, e.nik AS employee_nik, {site_select}
             FROM payroll p
             JOIN employees e ON e.id = p.employee_id
+            {site_join}
             WHERE {' AND '.join(clauses)}
             ORDER BY p.id LIMIT ?
             """,
@@ -1170,7 +1346,10 @@ class WorkTimeExceptionProjection:
             "tenant_id": self.scope.tenant_id,
             "client_id": row["client_id"] if "client_id" in row.keys() else None,
             "site_id": row["site_id"] if "site_id" in row.keys() else None,
+            "site_name": row["site_name"] if "site_name" in row.keys() else None,
             "employee_id": row["employee_id"] if "employee_id" in row.keys() else None,
+            "employee_name": row["employee_name"] if "employee_name" in row.keys() else None,
+            "employee_nik": row["employee_nik"] if "employee_nik" in row.keys() else None,
             "period_start": period_start,
             "period_end": period_end,
             "work_date": work_date,
@@ -1199,6 +1378,23 @@ class WorkTimeExceptionProjection:
             clauses.append(f"{alias}.site_id = ?")
             params.append(site)
         return clauses, params
+
+    def _label_joins(self, *, emp_expr: str | None, tenant_expr: str, site_expr: str | None, aggregate: bool = False):
+        has_emp = bool(emp_expr and self._table("employees"))
+        has_site = bool(site_expr and self._table("sites"))
+        if has_emp:
+            emp_select = "MAX(emp.name) AS employee_name, MAX(emp.nik) AS employee_nik" if aggregate else "emp.name AS employee_name, emp.nik AS employee_nik"
+            emp_join = f"LEFT JOIN employees emp ON emp.id = {emp_expr} AND emp.tenant_id = {tenant_expr}"
+        else:
+            emp_select = "NULL AS employee_name, NULL AS employee_nik"
+            emp_join = ""
+        if has_site:
+            site_select = "MAX(site_ref.name) AS site_name" if aggregate else "site_ref.name AS site_name"
+            site_join = f"LEFT JOIN sites site_ref ON site_ref.id = {site_expr} AND site_ref.tenant_id = {tenant_expr}"
+        else:
+            site_select = "NULL AS site_name"
+            site_join = ""
+        return emp_select, emp_join, site_select, site_join
 
     def _resolved_scope(self, client_id, site_id):
         requested_client = self._positive_optional(client_id, "invalid_work_time_client")

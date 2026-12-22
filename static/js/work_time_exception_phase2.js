@@ -33,9 +33,12 @@
     duty_coverage: "Duty Coverage",
     attendance: "Attendance",
     timesheet: "Timesheet",
+    overtime_authorization: "Otorisasi Overtime",
     overtime_evidence: "Overtime Evidence",
     overtime_request: "Overtime Request",
     overtime_period: "Overtime Period",
+    overtime: "Overtime",
+    client_pic: "Client PIC",
     payroll: "Payroll",
     approval_routing: "Approval Routing",
   };
@@ -114,7 +117,7 @@
               aria-pressed="${item.exception_key === state.selectedKey ? "true" : "false"}">
         <span class="wtex-item-head"><span><strong>${escapeHtml(item.title)}</strong><br><small>${escapeHtml(ownerLabels[item.owner_type] || item.owner_type)}</small></span><span class="tso-status is-${item.severity === "BLOCKER" ? "blocked" : "submitted"}">${escapeHtml(severityLabels[item.severity] || item.severity)}</span></span>
         <span>${escapeHtml(item.message)}</span>
-        <span class="wtex-item-meta"><span>${escapeHtml(dateLabel(item))}</span><span>Employee #${escapeHtml(item.employee_id || "-")}</span><span>Site #${escapeHtml(item.site_id || "-")}</span>${item.sla_state === "OVERDUE" ? '<span>Overdue</span>' : ""}</span>
+        <span class="wtex-item-meta"><span>${escapeHtml(dateLabel(item))}</span><span>${escapeHtml(item.employee_name ? `${item.employee_name}${item.employee_nik ? ` (${item.employee_nik})` : ""}` : `Employee #${item.employee_id || "-"}`)}</span><span>${escapeHtml(item.site_name || `Site #${item.site_id || "-"}`)}</span>${item.sla_state === "OVERDUE" ? '<span>Overdue</span>' : ""}</span>
       </button>`).join("");
     renderKpis();
     more.hidden = !state.nextCursor;
@@ -142,6 +145,23 @@
       return;
     }
     const deepLink = safeDeepLink(item.deep_link);
+    let fallbackLink = "";
+    const showManualFallback = item.owner_type === "overtime_evidence"
+      || (item.owner_type === "overtime_authorization" && item.metadata?.allow_manual_fallback)
+      || deepLink.includes("/overtime");
+    if (deepLink && showManualFallback) {
+      try {
+        const fbUrl = new URL(deepLink, location.origin);
+        fbUrl.searchParams.set("open_manual_fallback", "1");
+        fallbackLink = fbUrl.pathname + fbUrl.search;
+      } catch (_err) {}
+    }
+    const employeeLabel = item.employee_name
+      ? `${item.employee_name}${item.employee_nik ? ` (${item.employee_nik})` : ""} · #${item.employee_id || "-"}`
+      : `#${item.employee_id || "-"}`;
+    const siteLabel = item.site_name
+      ? `${item.site_name} (#${item.site_id || "-"})`
+      : `#${item.client_id || "-"} / #${item.site_id || "-"}`;
     detail.innerHTML = `
       <div class="tso-card-head"><div><span class="muted">${escapeHtml(ownerLabels[item.owner_type] || item.owner_type)}</span><h3 id="wtexDetailTitle">${escapeHtml(item.title)}</h3></div><span class="tso-status is-${item.severity === "BLOCKER" ? "blocked" : "submitted"}">${escapeHtml(severityLabels[item.severity] || item.severity)}</span></div>
       <p>${escapeHtml(item.message)}</p>
@@ -152,15 +172,15 @@
         <div><span>Source revision</span><strong>${escapeHtml(item.source_revision)}</strong></div>
         <div><span>Source updated / usia</span><strong>${escapeHtml(item.source_updated_at || "-")} · ${escapeHtml(ageLabel(item.source_updated_at))}</strong></div>
         <div><span>Exception key</span><strong>${escapeHtml(item.exception_key)}</strong></div>
-        <div><span>Client / Site</span><strong>#${escapeHtml(item.client_id || "-")} / #${escapeHtml(item.site_id || "-")}</strong></div>
-        <div><span>Employee / periode</span><strong>#${escapeHtml(item.employee_id || "-")} · ${escapeHtml(dateLabel(item))}</strong></div>
+        <div><span>Project / Site</span><strong>${escapeHtml(siteLabel)}</strong></div>
+        <div><span>Employee / periode</span><strong>${escapeHtml(employeeLabel)} · ${escapeHtml(dateLabel(item))}</strong></div>
         <div><span>SLA</span><strong>${escapeHtml(item.sla_state)}${item.due_at ? ` · ${escapeHtml(item.due_at)}` : ""}</strong></div>
         <div><span>Escalation owner</span><strong>${escapeHtml(item.escalation_owner_type || "Tidak berlaku")}</strong></div>
         <div><span>Notification</span><strong>${escapeHtml(item.notification_delivery_state || "NOT_APPLICABLE")}</strong></div>
         <div><span>Next owner</span><strong>${escapeHtml(ownerLabels[item.next_owner_type] || item.next_owner_type)}</strong></div>
       </div>
       <div class="tso-source-card"><strong>Resolution contract</strong><span>Center tidak menyelesaikan exception. Perbaiki source pada owner canonical, lalu kembali dan Refresh.</span></div>
-      <div class="tso-actions" style="margin-top:12px">${deepLink ? `<a class="btn primary" href="${escapeHtml(deepLink)}">Buka ${escapeHtml(ownerLabels[item.next_owner_type] || "owner canonical")}</a>` : '<span class="muted">Deep-link owner tidak tersedia.</span>'}</div>`;
+      <div class="tso-actions" style="margin-top:12px">${deepLink ? `<a class="btn primary" href="${escapeHtml(deepLink)}">Buka ${escapeHtml(ownerLabels[item.next_owner_type] || "owner canonical")}</a>` : '<span class="muted">Deep-link owner tidak tersedia.</span>'}${fallbackLink ? ` <a class="btn secondary" href="${escapeHtml(fallbackLink)}">Buka Fallback Manual</a>` : ""}</div>`;
     if (focus) detail.focus();
   }
 

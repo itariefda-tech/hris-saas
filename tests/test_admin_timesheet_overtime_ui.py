@@ -49,6 +49,11 @@ def test_admin_timesheet_overtime_ui_is_available_in_hr_management(tmp_path, mon
     assert ".tso-overtime-policy-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }" in overtime_html
     assert ".tso-overtime-policy-grid .tso-actions { grid-column:1 / -1; justify-content:flex-end; }" in overtime_html
     assert "Generate Canonical Timesheet" not in overtime_html
+    assert "Kunci Periode Overtime (Gerbang Payroll)" in overtime_html
+    assert "Timesheet sumber Overtime" not in overtime_html
+    assert "data-tso-manual-fallback" in overtime_html
+    assert overtime_html.index("data-tso-authorizations") < overtime_html.index("Kunci Periode Overtime (Gerbang Payroll)")
+    assert overtime_html.index("Kunci Periode Overtime (Gerbang Payroll)") < overtime_html.index("data-tso-policy-form")
     assert "/api/timesheets/generate" in timesheet_html
     assert "/api/overtime/requests" in overtime_html
     assert "Otorisasi overtime dari Client" in overtime_html
@@ -79,10 +84,12 @@ def test_admin_timesheet_overtime_tab_and_contract_markers_exist():
     assert ">Work Time</span>" in tabs
     assert "admin.work_time_reconciliation" in tabs
     assert 'aria-label="Work Time Workspace Tabs"' in page
-    assert page.count('class="tab-btn hr-binder-tab') == 4
+    assert page.count('class="tab-btn hr-binder-tab') == 3
     for mode, endpoint in (("timesheet", "timesheets"), ("overtime", "overtime"),
                            ("exceptions", "work_time_review"), ("reconciliation", "work_time_reconciliation")):
         assert f"url_for('admin.{endpoint}'" in page
+    assert "Kontrol &amp; Audit" in page
+    assert "wtca-subnav" in page
     assert "Canonical Timesheet" in page
     assert ".tso-card-head .tso-actions { flex:0 0 auto; flex-wrap:nowrap; }" in page
     assert "Overtime Policy" in page
@@ -279,6 +286,123 @@ def test_timesheet_generate_cohort_endpoint(tmp_path, monkeypatch):
         assert data["site_id"] == timesheet["site_id"]
         assert "site_name" in data
         assert isinstance(data["results"], list)
+
+
+def test_kontrol_audit_syncs_overtime_authorizations_payroll_and_client_approve(tmp_path, monkeypatch):
+    timesheet, actor = _prepare_ds4(tmp_path, monkeypatch)
+    monkeypatch.setattr(presensi, "_current_user", lambda: actor)
+    monkeypatch.setattr(presensi, "_company_profile_onboarding_gate_denial", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(presensi, "_require_subscription_status", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(presensi, "_payroll_enabled", lambda *_args, **_kwargs: True)
+    monkeypatch.setattr(presensi, "_is_pro", lambda *_args, **_kwargs: True)
+
+    conn = presensi._db_connect()
+    try:
+        emp = conn.execute("SELECT * FROM employees WHERE id = ?", (timesheet["employee_id"],)).fetchone()
+        emp_user = conn.execute("SELECT id FROM users WHERE email = ?", (emp["email"],)).fetchone()
+        emp_user_id = int(emp_user["id"]) if emp_user else 50400
+        policy_id = conn.execute("SELECT id FROM overtime_policies LIMIT 1").fetchone()["id"]
+        work_date = str(timesheet["period_start"])
+        roster_row = conn.execute(
+            "SELECT id FROM employee_rosters WHERE employee_id = ? AND roster_date = ? LIMIT 1",
+            (timesheet["employee_id"], work_date),
+        ).fetchone()
+        roster_id = int(roster_row["id"]) if roster_row else 0
+        # Seed one submitted post-checkout authorization (awaiting Client PIC) and one claim_conflict authorization
+        conn.execute(
+            """
+            INSERT INTO overtime_authorizations (
+                request_key, idempotency_key, tenant_id, employee_id, employee_user_id, employee_email,
+                client_id, site_id, roster_id, work_date, authorization_type, approval_timing,
+                scheduled_start, scheduled_end, requested_minutes, approved_minutes, observed_minutes,
+                reason, status, lifecycle_stage, policy_id, policy_version,
+                source_snapshot_json, submitted_at, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'hours', 'post_checkout',
+                      '08:00', '17:00', 90, 0, 95,
+                      'Lembur susulan menunggu PIC', 'submitted', 'awaiting_approval',
+                      ?, 'ds4.overtime_policy.v1', '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            """,
+            (
+                "oa-pending-pic-test", "idem-oa-pending-pic-test",
+                timesheet["tenant_id"], timesheet["employee_id"],
+                emp_user_id, emp["email"], timesheet["client_id"],
+                timesheet["site_id"], roster_id, work_date, policy_id,
+            ),
+        )
+        conn.execute(
+            """
+            INSERT INTO overtime_authorizations (
+                request_key, idempotency_key, tenant_id, employee_id, employee_user_id, employee_email,
+                client_id, site_id, roster_id, work_date, authorization_type, approval_timing,
+                scheduled_start, scheduled_end, requested_minutes, approved_minutes, actual_minutes, observed_minutes,
+                reason, status, lifecycle_stage, policy_id, policy_version,
+                source_snapshot_json, submitted_at, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'hours', 'pre_checkout',
+                      '08:00', '17:00', 90, 90, 90, 90,
+                      'Konflik materialisasi', 'approved', 'claim_conflict',
+                      ?, 'ds4.overtime_policy.v1', '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            """,
+            (
+                "oa-conflict-test", "idem-oa-conflict-test",
+                timesheet["tenant_id"], timesheet["employee_id"],
+                emp_user_id, emp["email"], timesheet["client_id"],
+                timesheet["site_id"], roster_id + 9001, work_date, policy_id,
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        with client.session_transaction() as session:
+            session["user"] = {"id": actor.id, "role": actor.role, "email": actor.email}
+
+        review_resp = client.get("/dashboard/admin/work-time-review")
+        assert review_resp.status_code == 200
+        review_html = review_resp.get_data(as_text=True)
+        assert "Work Time Exception Inbox · Exception Radar" in review_html
+        assert '<option value="overtime_authorization">' in review_html
+        assert "Audit &amp; Export" in review_html
+
+        recon_resp = client.get("/dashboard/admin/work-time-reconciliation")
+        assert recon_resp.status_code == 200
+        recon_html = recon_resp.get_data(as_text=True)
+        assert "Audit Authority Chain &amp; Rekonsiliasi" in recon_html
+
+        exc_api = client.get(
+            f"/api/work-time/exceptions?period_start={timesheet['period_start']}&period_end={timesheet['period_end']}&owner=overtime_authorization"
+        )
+        assert exc_api.status_code == 200
+        exc_items = exc_api.get_json()["data"]["items"]
+        assert {item["exception_code"] for item in exc_items} == {
+            "overtime_authorization_pending_client",
+            "overtime_authorization_claim_conflict",
+        }
+        assert all(item["employee_name"] for item in exc_items)
+        assert all(item["site_name"] for item in exc_items)
+
+        recon_api = client.get(
+            f"/api/work-time/reconciliation?period_start={timesheet['period_start']}&period_end={timesheet['period_end']}"
+        )
+        assert recon_api.status_code == 200
+        chain = recon_api.get_json()["data"]["items"][0]
+        assert chain["overtime"]["authorization_submitted_count"] == 1
+        assert chain["overtime"]["authorization_conflict_count"] == 1
+        assert chain["employee_name"]
+
+        presensi._transition_overtime_period(
+            timesheet["id"], action="LOCK", actor=actor, reason="Lock untuk cek readiness otorisasi"
+        )
+        readiness_resp = client.get(
+            f"/api/payroll/readiness?employee_id={timesheet['employee_id']}&period_start={timesheet['period_start']}&period_end={timesheet['period_end']}&run_type=REGULAR"
+        )
+        assert readiness_resp.status_code == 200
+        checks = {c["key"]: c for c in readiness_resp.get_json()["data"]["checks"]}
+        assert checks["overtime"]["status"] == "WARNING"
+        assert checks["overtime"]["reason_code"] == "overtime_authorizations_pending"
 
 
 

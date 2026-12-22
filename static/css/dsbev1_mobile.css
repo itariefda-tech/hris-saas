@@ -1715,6 +1715,44 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
+  .dsb-overtime-kind-toggle.has-post-duty {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dsbev1-emergency-checkin-box {
+    margin-block: 8px;
+    padding: 10px 12px;
+  }
+
+  .dsb-emergency-toggle {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    cursor: pointer;
+    width: 100%;
+  }
+
+  .dsb-emergency-toggle input[type="checkbox"] {
+    margin-top: 3px;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    accent-color: #d97706;
+  }
+
+  .dsb-emergency-toggle strong {
+    display: block;
+    font-size: 13px;
+    margin-bottom: 2px;
+  }
+
+  .dsb-emergency-toggle small {
+    display: block;
+    font-size: 11.5px;
+    line-height: 1.4;
+    opacity: 0.9;
+  }
+
   .dsb-overtime-kind-toggle > button {
     width: 100%;
     min-height: 42px;

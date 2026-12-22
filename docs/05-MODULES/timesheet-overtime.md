@@ -21,8 +21,11 @@ Timesheet owns reviewed/approved/locked attendance periods and entries. Overtime
 Payroll must not bypass required approvals or locks. Core software status is `FUNCTIONAL`: generation, review, approval, lock, Overtime calculation/period lock, and Payroll consumption passed focused certification. Target-environment operator acceptance remains separate.
 
 HR Management exposes `Work Time` as a permission-aware sidebar child. Within that
-workspace, Timesheet, Overtime, Perlu Ditangani, and Rekonsiliasi are parent binder tabs. Each retains its existing
-route, authorization, lifecycle, and domain ownership.
+workspace, **Timesheet**, **Overtime**, and **Kontrol & Audit** (which consolidates
+sub-views **Exception Radar** `exceptions` dan **Audit & Export** `reconciliation`) are the
+3 parent binder tabs. Existing routes (`/dashboard/admin/work-time-review` dan
+`/dashboard/admin/work-time-reconciliation`, beserta entrypoint project-nya) retain their
+exact authorization, lifecycle, and domain ownership.
 
 Seluruh sub-halaman Work Time menggunakan standar desain eksekutif modern terpadu (`work_time_workspace.css`)
 yang selaras dengan Work Rules (`admin_policies.html`) dan Work Schedule (`admin_rosters.html`), sesuai AGENTS.md Section 7:
@@ -36,7 +39,10 @@ yang selaras dengan Work Rules (`admin_policies.html`) dan Work Schedule (`admin
   dan hirarki tipografi 3 tingkat (label 11px uppercase bold, metrik 26px tabular bold, dan keterangan 12px).
 - **Controls & Tables**: Form control presisi tinggi 40px, tombol aksi utama bergradien `#2563eb` s.d. `#1d4ed8`, tabel
   operasional dengan radius 14px, header `#f8fafc` tebal, dan hover baris interaktif.
-- **Split Layouts**: Layout master-detail interaktif pada Perlu Ditangani dan Rekonsiliasi dengan aside detail sticky.
+- **Split Layouts & 3-Tab Binder (`03 Kontrol & Audit`)**: Top binder Work Time dikonsolidasi menjadi 3 tab (`01 Timesheet`, `02 Overtime`, `03 Kontrol & Audit`). Di dalam `03 Kontrol & Audit`, sub-navigasi memisahkan **Exception Radar** (fokus pada konflik/pending `overtime_authorizations` Auto-First, `attendance` blocker, `duty_coverage`, dan `approval_routing` SLA — lengkap dengan nama pegawai & project) serta **Audit & Export** (audit authority chain pasca-cutoff, deteksi `PAYROLL_APPROVED_STALE_IMMUTABLE` untuk Correction Cycle, rekonsiliasi Penggantian SO tanpa transfer gaji, dan CSV chain PII-free).
+- **Sinkronisasi Lintas-Modul Otomatis**:
+  - Jika Client PIC menyetujui otorisasi `post_checkout`/`post_duty` atau event checkout tercatat ketika Timesheet periode terkait sudah `approved` dan `locked`, backend otomatis memanggil `_materialize_ready_overtime_authorizations_for_date_with_conn` agar klaim langsung masuk ke `02 Overtime` tanpa tertinggal di `checkout_recorded`.
+  - `PayrollReadinessService` (`02 Analisa Data`) mendeteksi otorisasi `overtime_authorizations` yang masih `submitted` atau `claim_conflict`/`policy_blocked` dan menampilkan warning ke `work_time_review` / `overtime`.
 
 ## Project Work Time entrypoint
 
@@ -345,8 +351,65 @@ Work Schedule (`admin_rosters.html`):
   `.project-form-card`) menggunakan header ribbon `.tso-card-head` dengan varian tematik
   (biru untuk Timesheet, hijau/biru untuk Overtime policies, amber untuk Exceptions,
   dan ungu untuk Rekonsiliasi).
-- **Canonical 4-Column KPI Deck**: Container `.tso-summary` dan `.tso-kpi` mengikuti
+  - **Canonical 4-Column KPI Deck**: Container `.tso-summary` dan `.tso-kpi` mengikuti
   AGENTS.md Bagian 7 dengan strip aksen warna 3.5px, tipografi 3 tingkat, dan grid responsif.
 - **Form Controls & Tables**: Seluruh input mengadopsi tinggi seragam 40px, border-radius
   10px, border 1.5px, glow focus 3px, dan tabel dengan wrap berkartu putih elegan.
+
+## Tata Letak Auto-First Work Time → Overtime & Manual Fallback (v1)
+
+Halaman **`Work Time → Overtime`** (`workspace_mode == "overtime"` pada
+[admin_timesheet_overtime.html](../../templates/dashboard/admin_timesheet_overtime.html))
+disusun mengikuti alur **Auto-First, Lock-Clear, Manual-Last-Resort** sesuai **ADR-005**:
+
+1. **Blok 1 — Monitoring Otorisasi Otomatis & Coverage (Paling Atas)**:
+   - **`Otorisasi overtime dari Client`** (`[data-tso-authorizations]`): Menampilkan
+     seluruh otorisasi DSBEV1 (`pre_checkout`, `post_checkout`, `duty`, `post_duty` / darurat)
+     serta status materialisasi ke `overtime_requests`.
+   - **`Candidate Hari Tambahan dari Penggantian`** (`[data-tso-coverage-evidence]`):
+     Evidence penggantian roster untuk dijadikan draft Overtime.
+2. **Blok 2 — Kunci Periode Overtime / Gerbang Payroll**:
+   - Menggantikan judul lama `"Timesheet sumber Overtime"` menjadi **`Kunci Periode Overtime (Gerbang Payroll)`**.
+   - Fokus tabel adalah status **Overtime Period Lock (`overtime_period_locks`)** — terpisah
+     dari `Timesheet Lock` (`timesheets.locked_at` di tab `01 Timesheet`) — beserta aksi
+     bulk/individual `LOCK` & `REOPEN`.
+   - Pada panel detail (`[data-tso-detail]`), status periode & daftar klaim Overtime periode
+     berjalan ditampilkan terlebih dahulu; rincian kehadiran harian diringkas dalam toggle
+     tertutup (`<details class="tso-daily-entries-details">`).
+   - **Input Overtime Manual (`[data-tso-ot-form]`)** ditempatkan di dalam accordion tertutup
+     **`Input Overtime Manual (Fallback Ketidakpatuhan Sistem)`** (`[data-tso-manual-fallback]`)
+     sebagai pilihan terakhir ketika user atau PIC di project gagal memproses otorisasi
+     otomatis sebelum cutoff, dan wajib menyertakan alasan pengecualian (`name="reason"`).
+   - Tab **`03 Perlu Ditangani`** (`work_time_exception_phase2.js`) menyediakan tautan
+     **`Buka Fallback Manual`** (`?timesheet_id=...&open_manual_fallback=1`) untuk
+     membuka accordion fallback tersebut secara langsung saat diperlukan.
+3. **Blok 3 — Konfigurasi Aturan (`Overtime Policy` & `Policy Kompensasi Penggantian`)**:
+   - Diposisikan di bagian bawah workspace agar operator harian tidak perlu melewati form
+     konfigurasi policy sebelum memonitor klaim dan mengunci periode.
+
+## Post-Duty & Emergency Unscheduled Duty Approval (v1)
+
+Jalur **1 Hari Duty Susulan (`post_duty`)** melengkapi overtime per jam untuk kasus
+penebalan mendadak atau kehadiran di hari Off/tanpa roster tanpa mengubah roster
+historis yang sudah final (**ADR-004**):
+- **Kontrol Policy (`overtime_policies`)**: `allow_post_duty_approval` (default `0`),
+  `allow_emergency_unscheduled_checkin` (default `0`), `duty_shortfall_tolerance_minutes`
+  (default `90`, rentang `0..480`), `duty_maximum_minutes` (default `720`, rentang `60..1440`),
+  dan `duty_below_minimum_behavior` (`'hourly_fallback'` | `'reject'`).
+- **Endpoint & Aktor**:
+  - `GET /api/overtime/authorizations/post-duty-candidates` mengembalikan riwayat
+    check-in/check-out tanpa jadwal kerja normal atau mode `emergency_unscheduled`
+    dalam rentang `post_checkout_max_days`.
+  - `POST /api/overtime/authorizations` (`authorization_type='duty'`,
+    `approval_timing='post_checkout'`) menerima konfirmasi perintah, pemberi perintah,
+    kanal instruksi, `incident_reference` opsional, dan `duty_mode`.
+  - Persetujuan **Client-only** (`client_admin` / `client_supervisor`) memilih shift
+    acuan (`duty_reference_shift_id`) atau personel digantikan tanpa menulis ke
+    `employee_rosters`, disertai **evidence drift check**.
+- **Evaluasi (`_evaluate_overtime_request_with_conn`)**: Ambang kelayakan penuh 1 duty
+  adalah `max(minimum_eligible_minutes, duty_target_minutes - duty_shortfall_tolerance_minutes)`.
+  Bila di bawah ambang tersebut, sistem memproses `hourly_fallback` proporsional atau
+  menandai `ineligible` (`duty_below_minimum_with_tolerance`).
+- **Cakupan v2 (Ditunda)**: Batch dispatch insiden oleh Danru tidak termasuk dalam v1.
+
 

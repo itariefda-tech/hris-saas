@@ -102,13 +102,25 @@
       more.hidden = !state.nextCursor;
       return;
     }
-    list.innerHTML = state.items.map((item) => `
+    list.innerHTML = state.items.map((item) => {
+      const empTitle = item.employee_name
+        ? `${item.employee_name}${item.employee_nik ? ` (${item.employee_nik})` : ""}`
+        : `Employee #${item.employee_id}`;
+      const oaSubmitted = Number(item.overtime?.authorization_submitted_count || 0);
+      const oaConflict = Number(item.overtime?.authorization_conflict_count || 0);
+      const oaAlert = oaConflict > 0
+        ? `<span>${oaConflict} konflik OT</span>`
+        : oaSubmitted > 0
+          ? `<span>${oaSubmitted} tunggu PIC</span>`
+          : "";
+      return `
       <button class="wtex-item ${item.chain_key === state.selectedKey ? "is-selected" : ""}" type="button"
               data-wtrc-key="${escapeHtml(item.chain_key)}" aria-pressed="${item.chain_key === state.selectedKey}">
-        <span class="wtex-item-head"><strong>Employee #${escapeHtml(item.employee_id)}</strong><span class="tso-status is-${item.authority_state.includes("BLOCKED") || item.authority_state.includes("STALE") ? "blocked" : "approved"}">${escapeHtml(labels[item.authority_state] || item.authority_state)}</span></span>
-        <span>${escapeHtml(item.period_start)} — ${escapeHtml(item.period_end)}</span>
-        <span class="wtex-item-meta"><span>Timesheet #${escapeHtml(item.timesheet.id)} v${escapeHtml(item.timesheet.version)}</span><span>OT lock #${escapeHtml(item.overtime.period_lock_id || "-")}</span><span>Payroll #${escapeHtml(item.payroll.id || "belum dibuat")}</span></span>
-      </button>`).join("");
+        <span class="wtex-item-head"><strong>${escapeHtml(empTitle)}</strong><span class="tso-status is-${item.authority_state.includes("BLOCKED") || item.authority_state.includes("STALE") ? "blocked" : "approved"}">${escapeHtml(labels[item.authority_state] || item.authority_state)}</span></span>
+        <span>${escapeHtml(item.period_start)} — ${escapeHtml(item.period_end)}${item.site_name ? ` · ${escapeHtml(item.site_name)}` : ""}</span>
+        <span class="wtex-item-meta"><span>Timesheet #${escapeHtml(item.timesheet.id)} v${escapeHtml(item.timesheet.version)}</span><span>OT lock #${escapeHtml(item.overtime.period_lock_id || "-")}</span><span>Payroll #${escapeHtml(item.payroll.id || "belum dibuat")}</span>${oaAlert}</span>
+      </button>`;
+    }).join("");
     more.hidden = !state.nextCursor;
     renderKpis();
   }
@@ -132,8 +144,17 @@
         <span>Overtime #${escapeHtml(coverage.overtime_request_id)} · calculation v${escapeHtml(coverage.calculation_version)} · amount ${escapeHtml(coverage.approved_overtime_amount)}.</span>
         <span><strong>Tidak ada transfer gaji:</strong> salary_transfer=false; kompensasi tetap dimiliki Overtime.</span>
       </div>` : '<div class="tso-source-card"><strong>Duty Coverage</strong><span>Tidak ada evidence Penggantian pada Timesheet ini.</span></div>';
+    const empHeading = item.employee_name
+      ? `${item.employee_name}${item.employee_nik ? ` (${item.employee_nik})` : ""} · #${item.employee_id}`
+      : `Employee #${item.employee_id}`;
+    const oaSubmitted = Number(item.overtime?.authorization_submitted_count || 0);
+    const oaConflict = Number(item.overtime?.authorization_conflict_count || 0);
+    const oaUnmat = Number(item.overtime?.authorization_unmaterialized_count || 0);
+    const oaStatusLine = (oaSubmitted || oaConflict || oaUnmat)
+      ? `${oaSubmitted} tunggu PIC · ${oaConflict} konflik/blocked · ${oaUnmat} belum masuk klaim`
+      : "Semua sinkron / nihil";
     detail.innerHTML = `
-      <div class="tso-card-head"><div><span class="muted">${escapeHtml(item.contract_version)}</span><h3 id="wtrcDetailTitle">Employee #${escapeHtml(item.employee_id)}</h3></div><span class="tso-status is-${item.authority_state.includes("BLOCKED") || item.authority_state.includes("STALE") ? "blocked" : "approved"}">${escapeHtml(labels[item.authority_state] || item.authority_state)}</span></div>${scopeWarning}
+      <div class="tso-card-head"><div><span class="muted">${escapeHtml(item.contract_version)}${item.site_name ? ` · ${escapeHtml(item.site_name)}` : ""}</span><h3 id="wtrcDetailTitle">${escapeHtml(empHeading)}</h3></div><span class="tso-status is-${item.authority_state.includes("BLOCKED") || item.authority_state.includes("STALE") ? "blocked" : "approved"}">${escapeHtml(labels[item.authority_state] || item.authority_state)}</span></div>${scopeWarning}
       <div class="wtex-detail-grid">
         <div><span>Attendance</span><strong>${escapeHtml(item.attendance.state)} · ${escapeHtml(item.attendance.source_count)} source</strong></div>
         <div><span>Attendance IDs / contract</span><strong>${escapeHtml(item.attendance.source_ids.join(", ") || "-")} · ${escapeHtml(item.attendance.contract_version)}</strong></div>
@@ -141,6 +162,7 @@
         <div><span>Timesheet hari</span><strong>${escapeHtml(item.timesheet.summary.present_days)}/${escapeHtml(item.timesheet.summary.scheduled_work_days)} · absent ${escapeHtml(item.timesheet.summary.absent_days)}</strong></div>
         <div><span>Overtime lock</span><strong>#${escapeHtml(item.overtime.period_lock_id || "-")} v${escapeHtml(item.overtime.period_lock_version || "-")} · ${escapeHtml(item.overtime.period_status || "OPEN")}</strong></div>
         <div><span>Approved Overtime</span><strong>${escapeHtml(item.overtime.approved_request_count)} · amount ${escapeHtml(item.overtime.approved_amount)}</strong></div>
+        <div><span>Otorisasi Auto-First</span><strong>${escapeHtml(oaStatusLine)}</strong></div>
         <div><span>Payroll</span><strong>#${escapeHtml(item.payroll.id || "-")} · ${escapeHtml(item.payroll.status || "belum dibuat")}</strong></div>
         <div><span>Payroll source</span><strong>${escapeHtml(item.payroll.official_source || "-")}</strong></div>
         <div><span>Authority snapshot</span><strong>${item.payroll.authority_snapshot_matches ? "MATCH" : "NOT_AVAILABLE_OR_STALE"}</strong></div>

@@ -1,7 +1,7 @@
 ---
 title: Post-Duty & Emergency Unscheduled Duty Approval (1 Hari Duty Susulan)
 document_type: active-roadmap
-status: DESIGN_APPROVED_PENDING_IMPLEMENTATION
+status: IMPLEMENTED_LOCAL_VERIFIED
 module: timesheet-overtime
 owner: time-review
 last_verified: 2026-12-22
@@ -116,19 +116,19 @@ Jalur darurat/post-duty menggunakan ulang **`overtime_authorizations`** dengan `
 
 ## 6. Rencana Implementasi Bertahap
 
-- **Phase 1 — Schema & Policy API/UI** *(pending)*
+- **Phase 1 — Schema & Policy API/UI** *(done — local verified)*
   - Kolom additive `overtime_policies` (`allow_post_duty_approval`, `allow_emergency_unscheduled_checkin`, `duty_shortfall_tolerance_minutes`, `duty_maximum_minutes`, `duty_below_minimum_behavior`) & `overtime_authorizations` (`incident_reference`, `duty_reference_shift_id`).
   - Validasi batas policy (`duty_shortfall_tolerance_minutes: 0..480`, `duty_maximum_minutes: 60..1440`, `duty_below_minimum_behavior in {'hourly_fallback', 'reject'}`), audit log, dan form kontrol di **Work Time → Overtime → Overtime Policy**.
-- **Phase 2 — Emergency Check-in & Post-Duty Backend** *(pending)*
-  - Indikasi & izin check-in darurat pada `_resolve_employee_work_plan_with_conn` + `/api/attendance/checkin` (strict policy-gated) + snapshot check-out.
-  - Endpoint `GET /api/overtime/authorizations/post-duty-candidates`, submit & approve `post_checkout` duty + drift check, serta logika toleransi & `duty_maximum_minutes` di `_evaluate_overtime_request_with_conn`.
-- **Phase 3 — UI (DSBEV1, Client Dashboard, Admin Monitoring)** *(pending)*
+- **Phase 2 — Emergency Check-in & Post-Duty Backend** *(done — local verified)*
+  - Indikasi & izin check-in darurat pada `_resolve_emergency_duty_policy_context_with_conn`, `_build_emergency_unscheduled_work_plan_with_conn`, `_attendance_readiness_for_user`, `/api/attendance/checkin`, `/api/attendance/proof`, `/api/employee/legacy-state`, dan snapshot check-out (`_attendance_open_business_date`).
+  - Endpoint `GET /api/overtime/authorizations/post-duty-candidates`, submit & approve `post_checkout` duty + evidence drift check, serta logika toleransi & `duty_maximum_minutes` di `_evaluate_overtime_request_with_conn`.
+- **Phase 3 — UI (DSBEV1, Client Dashboard, Admin Monitoring)** *(done — local verified)*
   - **DSBEV1 Presensi**: Banner/toggle **"Check-in Penebalan / Darurat"** hanya saat policy mengizinkan dan roster hari ini kosong/Off.
-  - **DSBEV1 Izin → Lembur → 1 Hari Duty**: Tab/opsi **Setelah Bertugas (Darurat)** dengan bukti jam hadir read-only, indikator toleransi jam penuh, konfirmasi instruksi, dan rujukan insiden.
-  - **Client Dashboard**: Inbox **Duty Darurat / Setelah Bertugas** dengan pemilih shift referensi, info durasi vs toleransi, dan preset alasan tolak.
-  - **Admin Work Time → Overtime**: Tampilan read-only badge `Post-duty / Darurat`, insiden, toleransi terpakai, dan audit trail.
-- **Phase 4 — Verification & Docs** *(pending)*
-  - Regression test lengkap (policy OFF blocks unscheduled check-in, policy ON emergency check-in → checkout → post-duty submit → Client approve with shift reference → tolerance pass e.g. `6j45m` on `8j` shift with `90m` tolerance → below tolerance fallback/reject → `12j` cap → drift check → ADR-005 Payroll gate).
+  - **DSBEV1 Izin → Lembur → Duty Darurat**: Tab/opsi **Duty Darurat** dengan bukti jam hadir read-only, indikator toleransi jam penuh, konfirmasi perintah, dan rujukan insiden.
+  - **Client Dashboard**: Inbox **Lembur Aktual & Duty Darurat** dengan pemilih shift acuan (`duty_reference_shift_id`), info durasi vs toleransi, dan preset alasan tolak *"Tidak ada perintah penebalan"*.
+  - **Admin Work Time → Overtime**: Filter `Duty Susulan / Darurat`, badge `Post-Duty · Darurat`, insiden, toleransi terpakai, dan audit trail.
+- **Phase 4 — Verification & Docs** *(done — local verified)*
+  - Regression test lengkap di `tests/test_overtime_post_duty_phase1_4.py` + `tests/test_overtime_post_checkout_phase1.py` + `tests/test_overtime_post_checkout_phase2_3.py`.
   - Pembaruan `docs/05-MODULES/timesheet-overtime.md` dan `docs/05-MODULES/attendance.md`.
 
 ---

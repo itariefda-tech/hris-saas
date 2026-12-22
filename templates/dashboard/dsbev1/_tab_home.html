@@ -260,12 +260,35 @@
         <span data-dsb-overtime-badge-detail></span>
       </div>
 
+      <div class="hris-banner hris-banner--warn dsbev1-emergency-checkin-box" id="dsbEmergencyCheckinCard" hidden>
+        <label class="dsb-emergency-toggle" for="dsbEmergencyCheckinToggle">
+          <input type="checkbox" id="dsbEmergencyCheckinToggle" />
+          <div>
+            <strong>Aktifkan Check-in Penebalan / Darurat (Tanpa Roster)</strong>
+            <small id="dsbEmergencyCheckinHint">Hari ini Anda tidak memiliki jadwal kerja aktif / ditandai Off Day. Gunakan hanya atas perintah darurat PIC Client atau atasan (tetap wajib bukti GPS/Selfie/QR).</small>
+          </div>
+        </label>
+      </div>
+
+      <div class="hris-banner hris-banner--info dsbev1-emergency-active-banner" id="dsbEmergencyDutyActiveBanner" role="status" aria-live="polite" hidden>
+        <strong>Sedang bertugas darurat (indikasi lembur 1 hari duty)</strong>
+        <span>Setelah check-out nanti, ajukan permohonan <b>Duty Darurat</b> di menu Izin/Overtime untuk persetujuan PIC Client.</span>
+      </div>
+
       <div class="hris-banner hris-banner--warn dsbev1-postcheckout-prompt" id="dsbPostCheckoutPrompt" role="status" aria-live="polite" hidden>
         <div>
           <strong>Ada kelebihan jam setelah check-out</strong>
           <span data-dsb-pc-prompt-detail>Jika pekerjaan dilakukan atas instruksi PIC Client, ajukan persetujuan lembur aktual secara eksplisit.</span>
         </div>
         <button class="btn primary btn-sm" type="button" id="btnDsbPostCheckoutOpen">Ajukan lembur aktual</button>
+      </div>
+
+      <div class="hris-banner hris-banner--warn dsbev1-postcheckout-prompt" id="dsbPostDutyPrompt" role="status" aria-live="polite" hidden>
+        <div>
+          <strong>Ada tugas darurat / hari Off setelah check-out</strong>
+          <span data-dsb-pd-prompt-detail>Jika penebalan dilakukan atas perintah PIC Client, ajukan otorisasi 1 hari duty susulan secara eksplisit.</span>
+        </div>
+        <button class="btn primary btn-sm" type="button" id="btnDsbPostDutyOpen">Ajukan 1 Hari Duty</button>
       </div>
 
       <div class="hris-hero__top sr-only">

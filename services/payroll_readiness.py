@@ -178,10 +178,50 @@ class PayrollReadinessService:
         ot_ready = bool(sheet_ready and len(locks) == 1 and locks[0].get("status") == "locked" and locks[0].get("locked_at") and valid_ot
                         and locks[0].get("period_start") == period_start and locks[0].get("period_end") == period_end)
         pending_ot = any(r.get("status") in {"draft", "submitted", "pending"} for r in requests)
-        add("overtime", "BLOCKED" if not ot_ready else "WARNING" if pending_ot else "READY",
-            "overtime_lock_required" if not ot_ready else "overtime_requests_pending" if pending_ot else "approved_overtime_period_locked",
-            "Periode Overtime harus locked dengan sumber approval valid." if not ot_ready else "Ada permintaan Overtime belum final." if pending_ot else "Sumber Overtime terkunci, termasuk bila nihil.",
-            "overtime", locks)
+        pending_auths = []
+        conflict_auths = []
+        if "overtime_authorizations" in self.tables:
+            auths = self._rows(
+                "overtime_authorizations",
+                "employee_id=? AND tenant_id=? AND work_date BETWEEN ? AND ?",
+                (employee_id, tenant_id, period_start, period_end),
+            )
+            facts["overtime_authorizations"] = auths
+            pending_auths = [
+                a for a in auths
+                if str(a.get("status") or "").lower() == "submitted"
+                or (
+                    str(a.get("status") or "").lower() == "approved"
+                    and not a.get("claim_request_id")
+                    and str(a.get("lifecycle_stage") or "").lower() in {"awaiting_checkout", "checkout_recorded", "over_cap"}
+                )
+            ]
+            conflict_auths = [
+                a for a in auths
+                if str(a.get("lifecycle_stage") or "").lower() in {"claim_conflict", "policy_blocked"}
+            ]
+        has_auth_warning = bool(pending_auths or conflict_auths)
+        ot_status = "BLOCKED" if not ot_ready else "WARNING" if (pending_ot or has_auth_warning) else "READY"
+        ot_reason = (
+            "overtime_lock_required" if not ot_ready
+            else "overtime_requests_pending" if pending_ot
+            else "overtime_authorizations_pending" if has_auth_warning
+            else "approved_overtime_period_locked"
+        )
+        ot_message = (
+            "Periode Overtime harus locked dengan sumber approval valid." if not ot_ready
+            else "Ada permintaan Overtime belum final." if pending_ot
+            else "Ada otorisasi Overtime (Client PIC / konflik materialisasi) yang belum selesai." if has_auth_warning
+            else "Sumber Overtime terkunci, termasuk bila nihil."
+        )
+        add(
+            "overtime",
+            ot_status,
+            ot_reason,
+            ot_message,
+            "work_time_review" if (has_auth_warning and "work_time_review" in links and ot_ready and not pending_ot) else "overtime",
+            locks,
+        )
 
         finances = self._rows("employee_payroll_finance_profiles", "employee_id=? AND deleted_at IS NULL", (employee_id,))
         finance = finances[0] if len(finances) == 1 else {}

@@ -860,8 +860,8 @@
       <div class="project-actions">
         <a class="btn primary" href="{{ url_for('admin.project_work_time', site_id=project_context.site_id, workspace_mode='timesheet', period=project_period) }}">Timesheet</a>
         <a class="btn secondary" href="{{ url_for('admin.project_work_time', site_id=project_context.site_id, workspace_mode='overtime', period=project_period) }}">Overtime</a>
-        <a class="btn secondary" href="{{ url_for('admin.project_work_time', site_id=project_context.site_id, workspace_mode='exceptions', period=project_period) }}">Exceptions</a>
-        {% if project_context.permissions.view_payroll %}<a class="btn secondary" href="{{ url_for('admin.project_work_time', site_id=project_context.site_id, workspace_mode='reconciliation', period=project_period) }}">Reconciliation</a>{% endif %}
+        <a class="btn secondary" href="{{ url_for('admin.project_work_time', site_id=project_context.site_id, workspace_mode='exceptions', period=project_period) }}">Kontrol &amp; Audit</a>
+        {% if project_context.permissions.view_payroll %}<a class="btn secondary" href="{{ url_for('admin.project_work_time', site_id=project_context.site_id, workspace_mode='reconciliation', period=project_period) }}">Audit &amp; Export</a>{% endif %}
       </div>
     </div>
   </article>

@@ -881,7 +881,12 @@ html[data-theme="light"] .tso-policy-postcheckout-box {
   align-items: flex-start;
   justify-content: space-between;
   gap: 14px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+}
+
+.tso-policy-postcheckout-head > div {
+  flex: 1;
+  min-width: 0;
 }
 
 .tso-policy-postcheckout-toggle {
@@ -898,6 +903,7 @@ html[data-theme="light"] .tso-policy-postcheckout-box {
   height: 18px;
   accent-color: #2563eb;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .tso-policy-postcheckout-help {
@@ -909,8 +915,26 @@ html[data-theme="light"] .tso-policy-postcheckout-box {
 
 .tso-policy-postcheckout-fields {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 220px));
-  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: end;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+
+.tso-policy-postcheckout-fields[hidden] {
+  display: none !important;
+}
+
+.tso-policy-postduty-subopt {
+  grid-column: 1 / -1;
+  padding-top: 2px;
+}
+
+@media (max-width: 900px) {
+  .tso-policy-postcheckout-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 600px) {
@@ -1642,7 +1666,11 @@ html[data-theme="light"] .tso-dialog-card h3 {
   display: grid;
   gap: 10px;
 }
-.tso-policy-sim-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.tso-policy-sim-panel[hidden],
+.tso-policy-sim-result[hidden] {
+  display: none !important;
+}
+.tso-policy-sim-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .tso-policy-sim-form {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1691,4 +1719,97 @@ html[data-theme="light"] .tso-dialog-card h3 {
 }
 @media (max-width: 600px) {
   .tso-policy-sim-form { grid-template-columns: 1fr; }
+}
+
+/* Manual Fallback Accordion & Daily Entries Toggle inside Overtime Detail */
+.tso-manual-fallback-details {
+  margin-top: 14px;
+  border: 1px dashed rgba(245, 158, 11, 0.55);
+  border-radius: 12px;
+  background: rgba(245, 158, 11, 0.06);
+  overflow: hidden;
+}
+.tso-manual-fallback-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 11px 14px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 13px;
+  font-weight: 800;
+  color: #b45309;
+}
+html[data-theme="dark"] .tso-manual-fallback-summary {
+  color: #fbbf24;
+}
+.tso-manual-fallback-summary small {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.tso-manual-fallback-body {
+  padding: 12px 14px 14px;
+  border-top: 1px dashed rgba(245, 158, 11, 0.35);
+  background: var(--panel);
+}
+.tso-daily-entries-details {
+  margin-top: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--panel) 88%, var(--border));
+}
+.tso-daily-entries-details > summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+/* 03 Kontrol & Audit Sub-Navigation & Authorization Focus Highlight */
+.wtca-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.wtca-subtab {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.15s ease;
+}
+.wtca-subtab span {
+  font-size: 13.5px;
+  font-weight: 750;
+}
+.wtca-subtab small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.wtca-subtab:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  transform: translateY(-1px);
+}
+.wtca-subtab.is-active {
+  border-color: #2563eb;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.12), rgba(29, 78, 216, 0.05));
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.14);
+}
+.wtca-subtab.is-active span {
+  color: #1d4ed8;
+}
+html[data-theme="dark"] .wtca-subtab.is-active span {
+  color: #93c5fd;
+}
+tr[data-tso-authorization-id].is-highlighted {
+  background: rgba(245, 158, 11, 0.14) !important;
+  outline: 2px solid rgba(245, 158, 11, 0.65);
 }

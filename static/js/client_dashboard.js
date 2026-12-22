@@ -477,12 +477,16 @@
   function overtimeAuthorizationStatus(row) {
     const status = String(row?.status || "").toLowerCase();
     const live = String(row?.live_status || row?.lifecycle_stage || "").toLowerCase();
-    if (status === "submitted") return "Menunggu PIC Client";
+    const isPostDuty = row?.authorization_type === "duty" && String(row?.approval_timing || "").toLowerCase() === "post_checkout";
+    if (status === "submitted") return isPostDuty ? "Duty darurat menunggu PIC" : "Menunggu PIC Client";
     if (row?.authorization_type === "duty" && live === "claim_created") return "Duty tercatat · menunggu payroll";
+    if (isPostDuty && status === "approved") return "Post-Duty disetujui · tunggu Timesheet";
     if (row?.authorization_type === "duty" && status === "approved") return "Roster duty dibuat";
     if (live === "in_progress") return "Overtime berjalan";
     if (live === "over_cap") return "Plafon terlampaui · check-out";
     if (live === "claim_created") return "Klaim terkirim ke Admin";
+    if (live === "claim_conflict") return "Konflik klaim · cek Admin";
+    if (live === "policy_blocked") return "Terblokir aturan Policy";
     if (live === "checkout_recorded") return "Check-out tercatat";
     if (live === "no_overtime") return "Tidak ada kelebihan jam";
     if (status === "approved") return "Approved · aktif";
@@ -500,26 +504,33 @@
       const pendingPc = postCheckoutRows.filter((row) => String(row.status || "").toLowerCase() === "submitted").length;
       if (pcMeta) pcMeta.textContent = `${pendingPc} menunggu · ${postCheckoutRows.length} total`;
       if (!visiblePc.length) {
-        postCheckoutTarget.innerHTML = '<tr class="empty-row"><td colspan="6">Tidak ada pengajuan lembur aktual setelah check-out pada Site ini.</td></tr>';
+        postCheckoutTarget.innerHTML = '<tr class="empty-row"><td colspan="6">Tidak ada pengajuan lembur aktual atau duty darurat pada Site ini.</td></tr>';
       } else {
         const channelMap = { verbal: "Verbal", whatsapp: "WhatsApp", email: "Email", memo: "Memo", lainnya: "Lainnya" };
         postCheckoutTarget.innerHTML = visiblePc.map((row) => {
+          const isPostDuty = row.authorization_type === "duty";
           const actions = row.allowed_actions || {};
+          const approveLabel = isPostDuty ? "Approve 1 Duty" : "Approve penuh";
           const actionButtons = [
-            actions.approve ? `<button class="button button-primary button-status" type="button" data-overtime-authorization-decision="approve" data-overtime-authorization-id="${Number(row.id)}">Approve penuh</button>` : "",
+            actions.approve ? `<button class="button button-primary button-status" type="button" data-overtime-authorization-decision="approve" data-overtime-authorization-id="${Number(row.id)}">${approveLabel}</button>` : "",
             actions.reject ? `<button class="button button-ghost button-status" type="button" data-overtime-authorization-decision="reject" data-overtime-authorization-id="${Number(row.id)}">Reject</button>` : "",
           ].join("");
           const actualMinutes = Number(row.observed_minutes || row.actual_minutes || row.requested_minutes || 0);
           const checkinAt = row.source_snapshot?.checkin_at || "-";
           const checkoutAt = row.checkout_at || row.source_snapshot?.checkout_at || "-";
-          const maxBadge = row.exceeds_policy_max ? `<span class="overtime-max-warning">Melebihi Maks Policy (${escapeHtml(overtimeMinutesLabel(row.policy_max_minutes || 0))})</span>` : "";
+          const maxBadge = row.exceeds_policy_max ? `<span class="overtime-max-warning">Melebihi Cap Policy (${escapeHtml(overtimeMinutesLabel(row.policy_max_minutes || 0))})</span>` : "";
           const overdueBadge = row.is_overdue ? `<span class="overtime-sla-overdue">Overdue SLA (${escapeHtml(String(row.sla_hours || 48))}j)</span>` : "";
           const instr = `${escapeHtml(row.instructed_by_name || "-")} · ${escapeHtml(row.instructed_by_role || "-")} (${escapeHtml(channelMap[String(row.instruction_channel || "").toLowerCase()] || row.instruction_channel || "-")})`;
           const statusLabel = row.status === "rejected" ? "Ditolak PIC" : overtimeAuthorizationStatus(row);
           const badgeClass = row.status === "submitted" ? "is-warning" : row.status === "rejected" ? "is-danger" : "is-success";
           const policyInfo = row.policy_version ? `<small>Policy ${escapeHtml(row.policy_version)}</small>` : "";
           const rejectNote = row.status === "rejected" && row.rejection_reason ? `<small class="overtime-cap-warning">Alasan: ${escapeHtml(row.rejection_reason)}</small>` : "";
-          return `<tr><td><strong>${escapeHtml(row.employee_name || row.employee_email || "Employee")}</strong><small>${escapeHtml(row.employee_nip || "-")}</small></td><td>${escapeHtml(row.work_date || "-")}<small>${escapeHtml(row.scheduled_start || "--:--")}–${escapeHtml(row.scheduled_end || "--:--")}${row.is_overnight ? " (+1)" : ""}</small></td><td><small>In: ${escapeHtml(checkinAt)}</small><small>Out: ${escapeHtml(checkoutAt)}</small></td><td><strong>${escapeHtml(overtimeMinutesLabel(actualMinutes))}</strong>${maxBadge}${policyInfo}</td><td><strong>${instr}</strong><small>${escapeHtml(row.reason || "-")}</small>${rejectNote}</td><td><span class="status-badge ${badgeClass}">${escapeHtml(statusLabel)}</span>${overdueBadge}<div class="table-actions">${actionButtons || `<span class="muted">${escapeHtml(statusLabel)}</span>`}</div></td></tr>`;
+          const contextLine = isPostDuty
+            ? `<span class="status-badge is-warning" style="font-size:10px;display:inline-block;margin-bottom:2px;">DARURAT / POST-DUTY</span><small>${escapeHtml(row.duty_mode_label || "1 hari duty")}${row.duty_shift_name ? ` · Ref: ${escapeHtml(row.duty_shift_name)} (${escapeHtml(row.scheduled_start || "--:--")}–${escapeHtml(row.scheduled_end || "--:--")})` : " · Pilih shift acuan saat approve"}</small><small>Tol. ${escapeHtml(String(row.duty_shortfall_tolerance_minutes ?? 90))}m · Cap ${escapeHtml(overtimeMinutesLabel(row.duty_maximum_minutes || 720))}</small>`
+            : `<small>${escapeHtml(row.scheduled_start || "--:--")}–${escapeHtml(row.scheduled_end || "--:--")}${row.is_overnight ? " (+1)" : ""}</small>`;
+          const incidentLine = row.incident_reference ? `<small>Ref insiden: ${escapeHtml(row.incident_reference)}</small>` : "";
+          const replaceLine = isPostDuty && row.replacement_employee_name ? `<small>Menggantikan: ${escapeHtml(row.replacement_employee_name)}</small>` : "";
+          return `<tr><td><strong>${escapeHtml(row.employee_name || row.employee_email || "Employee")}</strong><small>${escapeHtml(row.employee_nip || "-")}</small></td><td>${escapeHtml(row.work_date || "-")}${contextLine}</td><td><small>In: ${escapeHtml(checkinAt)}</small><small>Out: ${escapeHtml(checkoutAt)}</small></td><td><strong>${escapeHtml(overtimeMinutesLabel(actualMinutes))}</strong>${maxBadge}${policyInfo}</td><td><strong>${instr}</strong>${incidentLine}${replaceLine}<small>${escapeHtml(row.reason || "-")}</small>${rejectNote}</td><td><span class="status-badge ${badgeClass}">${escapeHtml(statusLabel)}</span>${overdueBadge}<div class="table-actions">${actionButtons || `<span class="muted">${escapeHtml(statusLabel)}</span>`}</div></td></tr>`;
         }).join("");
         postCheckoutTarget.querySelectorAll("[data-overtime-authorization-decision]").forEach((button) => button.addEventListener("click", () => {
           const item = overtimeAuthorizationRows.find((row) => Number(row.id) === Number(button.dataset.overtimeAuthorizationId));
@@ -683,42 +694,54 @@
     const dutySelect = document.getElementById("overtimeDutyApprovalTarget");
     const dutyLabel = document.getElementById("overtimeDutyApprovalLabel");
     const dutyHelp = document.getElementById("overtimeDutyApprovalHelp");
+    const isPostCheckout = kind === "authorization" && String(row.approval_timing || "pre_checkout").toLowerCase() === "post_checkout";
+    const isPostDuty = kind === "authorization" && row.authorization_type === "duty" && isPostCheckout;
     const isDutyApproval = kind === "authorization" && row.authorization_type === "duty" && action === "approve";
     if (dutyFields) dutyFields.hidden = !isDutyApproval;
     if (dutySelect) {
       dutySelect.disabled = !isDutyApproval;
       dutySelect.required = isDutyApproval;
-      dutySelect.dataset.dutySelection = row.duty_mode === "replacement" ? "replacement" : "shift";
-      if (row.duty_mode === "replacement") {
+      const candidates = row.duty_options?.replacement_candidates || [];
+      const shifts = row.duty_options?.site_shifts || [];
+      if (row.duty_mode === "replacement" && (candidates.length > 0 || !isPostDuty)) {
+        dutySelect.dataset.dutySelection = "replacement";
         if (dutyLabel) dutyLabel.textContent = "Pegawai yang roster/shift-nya digantikan";
-        if (dutyHelp) dutyHelp.textContent = "Shift requester mengikuti roster pegawai ini; ketidakhadirannya tetap dicatat terpisah.";
-        const candidates = row.duty_options?.replacement_candidates || [];
+        if (dutyHelp) dutyHelp.textContent = isPostDuty
+          ? "Shift pemohon mengikuti roster pegawai ini (atau pilih Shift acuan bila perlu); roster historis tidak diubah."
+          : "Shift requester mengikuti roster pegawai ini; ketidakhadirannya tetap dicatat terpisah.";
         if (dutyHelp && !candidates.length) dutyHelp.textContent = "Tidak ada roster Employee yang dapat dipilih pada tanggal ini. Pengajuan perlu ditinjau sebelum approval.";
         dutySelect.innerHTML = '<option value="">Pilih pegawai dengan roster aktif</option>' + candidates.map((item) =>
           '<option value="' + Number(item.employee_id) + '">' + escapeHtml(item.name) + ' (' + escapeHtml(item.nip || "-") + ') · ' + escapeHtml(item.shift_name) + ' ' + escapeHtml(item.start_time || "") + "–" + escapeHtml(item.end_time || "") + '</option>'
         ).join("");
       } else {
-        if (dutyLabel) dutyLabel.textContent = "Shift Site untuk penambahan personel";
-        if (dutyHelp) dutyHelp.textContent = "Roster tambahan pemohon dibuat pada tanggal duty setelah approval.";
-        const shifts = row.duty_options?.site_shifts || [];
+        dutySelect.dataset.dutySelection = "shift";
+        if (dutyLabel) dutyLabel.textContent = isPostDuty ? "Shift Site acuan durasi 1 hari duty" : "Shift Site untuk penambahan personel";
+        if (dutyHelp) dutyHelp.textContent = isPostDuty
+          ? `Pilih Shift Site sebagai acuan target jam duty (toleransi ${row.duty_shortfall_tolerance_minutes ?? 90} menit, cap ${overtimeMinutesLabel(row.duty_maximum_minutes || 720)}). Roster historis tidak diubah.`
+          : "Roster tambahan pemohon dibuat pada tanggal duty setelah approval.";
         if (dutyHelp && !shifts.length) dutyHelp.textContent = "Tidak ada Shift Site aktif yang tersedia untuk tanggal ini.";
         dutySelect.innerHTML = '<option value="">Pilih Shift Site aktif</option>' + shifts.map((item) =>
           '<option value="' + Number(item.id) + '">' + escapeHtml(item.name) + ' · ' + escapeHtml(item.start_time || "") + "–" + escapeHtml(item.end_time || "") + '</option>'
         ).join("");
       }
     }
-    const isPostCheckout = kind === "authorization" && String(row.approval_timing || "pre_checkout").toLowerCase() === "post_checkout";
     const presetsEl = document.getElementById("overtimeRejectPresets");
     if (presetsEl) presetsEl.hidden = !(isPostCheckout && action === "reject");
-    if (isPostCheckout) {
+    if (isPostDuty) {
+      const actualMin = Number(row.observed_minutes || row.actual_minutes || row.requested_minutes || 0);
+      if (title) title.textContent = action === "approve" ? "Setujui 1 hari duty susulan / darurat" : "Tolak duty darurat";
+      if (subtitle) subtitle.textContent = `${row.employee_name || row.employee_email || "Employee"} · ${row.work_date || "-"} · hadir ${overtimeMinutesLabel(actualMin)} · ${row.duty_mode_label || "Duty"}`;
+      if (policyNote) policyNote.textContent = action === "approve"
+        ? `Pilih Shift Site acuan untuk menetapkan target jam duty. Bukti absensi (${overtimeMinutesLabel(actualMin)}) dievaluasi di Timesheet dengan toleransi ${row.duty_shortfall_tolerance_minutes ?? 90} menit (perubahan bukti akan memblokir approval). Roster historis tidak diubah.`
+        : "Pilih alasan cepat atau tulis alasan penolakan manual. Keputusan dicatat ke histori audit.";
+    } else if (isPostCheckout) {
       const actualMin = Number(row.observed_minutes || row.actual_minutes || row.requested_minutes || 0);
       if (title) title.textContent = action === "approve" ? "Setujui lembur aktual (penuh)" : "Tolak lembur aktual";
       if (subtitle) subtitle.textContent = `${row.employee_name || row.employee_email || "Employee"} · ${row.work_date || "-"} · aktual ${overtimeMinutesLabel(actualMin)} (all-or-nothing)`;
       if (policyNote) policyNote.textContent = action === "approve"
         ? `Durasi aktual penuh (${overtimeMinutesLabel(actualMin)}) dikunci dari bukti absensi. ${row.exceeds_policy_max ? "Catatan: durasi melebihi batas harian policy; perhitungan akhir tetap mengikuti policy Overtime. " : ""}Perubahan bukti absensi akan memblokir approval secara otomatis.`
         : "Pilih alasan cepat atau tulis alasan penolakan manual. Pengajuan akan tercatat dalam histori audit.";
-    }
-    if (kind === "authorization" && row.authorization_type === "duty") {
+    } else if (kind === "authorization" && row.authorization_type === "duty") {
       if (subtitle) subtitle.textContent = (row.employee_name || row.employee_email || "Employee") + " · " + (row.work_date || "-") + " · " + (row.duty_mode_label || "1 hari duty");
       if (policyNote) policyNote.textContent = action === "approve"
         ? (row.duty_mode === "replacement"

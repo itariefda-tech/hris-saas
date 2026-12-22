@@ -108,6 +108,8 @@ def register(app, owner):
         ("timesheet_reopen", "/timesheets/<int:timesheet_id>/reopen", ("POST",)),
         ("timesheet_approval", "/timesheets/<int:timesheet_id>/<action>", ("POST",)),
         ("overtime_policy_create", "/overtime/policies", ("GET", "POST")),
+        ("overtime_policy_simulate", "/overtime/policies/simulate", ("GET",)),
+        ("overtime_authorization_list", "/overtime/authorizations", ("GET",)),
         ("overtime_coverage_policy_collection", "/overtime/coverage-policies", ("GET", "POST")),
         ("overtime_coverage_evidence_list", "/overtime/coverage-evidence", ("GET",)),
         ("overtime_coverage_evidence_export", "/overtime/coverage-evidence/export.csv", ("GET",)),

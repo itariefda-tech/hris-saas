@@ -88,10 +88,7 @@
 <nav class="tabs hr-binder-tabs project-parent-tabs project-work-time-tabs" aria-label="Work Time Workspace Tabs">
   {{ project_parent_tab(1, 'Timesheet', (work_time_tab_urls.get('timesheet') if work_time_tab_urls else url_for('admin.project_work_time', site_id=project_context.site_id, workspace_mode='timesheet')), wt_mode == 'timesheet', icon_timesheet) }}
   {{ project_parent_tab(2, 'Overtime', (work_time_tab_urls.get('overtime') if work_time_tab_urls else url_for('admin.project_work_time', site_id=project_context.site_id, workspace_mode='overtime')), wt_mode == 'overtime', icon_overtime) }}
-  {{ project_parent_tab(3, 'Perlu Ditangani', (work_time_tab_urls.get('exceptions') if work_time_tab_urls else url_for('admin.project_work_time', site_id=project_context.site_id, workspace_mode='exceptions')), wt_mode == 'exceptions', icon_exceptions) }}
-  {% if not project_context or project_context.permissions.get('view_payroll') %}
-  {{ project_parent_tab(4, 'Rekonsiliasi', (work_time_tab_urls.get('reconciliation') if work_time_tab_urls else url_for('admin.project_work_time', site_id=project_context.site_id, workspace_mode='reconciliation')), wt_mode == 'reconciliation', icon_reconciliation) }}
-  {% endif %}
+  {{ project_parent_tab(3, 'Kontrol & Audit', (work_time_tab_urls.get('exceptions') if work_time_tab_urls else url_for('admin.project_work_time', site_id=project_context.site_id, workspace_mode='exceptions')), wt_mode in ['exceptions', 'reconciliation'], icon_exceptions) }}
   <button type="button"
           class="work-time-kpi-toggle-btn org-kpi-toggle-btn"
           id="projectWorkTimeKpiToggleBtn"

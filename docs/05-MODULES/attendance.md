@@ -385,3 +385,20 @@ auto-approval dari aksi tampilan matriks.
 
 Hasil verification lokal dan batas gate global tercatat pada
 [evidence keterikatan matriks](../07-EVIDENCE/regression-reports/roster-attendance-matrix-contract-2026-10-07.md).
+
+## Check-in Penebalan / Darurat Tanpa Roster (Policy-Gated)
+
+Secara default, check-in wajib memiliki roster kerja aktif pada tanggal kerja Site.
+Apabila policy Overtime efektif mengaktifkan `allow_post_duty_approval = 1` dan
+`allow_emergency_unscheduled_checkin = 1`, pegawai ber-Assignment aktif diizinkan
+melakukan check-in darurat saat hari Off atau belum memiliki roster dengan menyertakan
+`emergency_duty=1`:
+- `_resolve_emergency_duty_policy_context_with_conn` & `_build_emergency_unscheduled_work_plan_with_conn`
+  membangun work plan khusus bersumber `emergency_unscheduled` (`day_type = 'rest_day'`),
+  tetap mewajibkan verifikasi fisik GPS/Selfie/QR sesuai Work Mode & policy Site.
+- Snapshot check-in bersifat immutable sehingga `_attendance_open_business_date` mengizinkan
+  check-out same-day maupun lintas malam tanpa error `schedule_unresolved` atau `off_day`.
+- Check-in darurat tidak menulis atau mengubah `employee_rosters` (**ADR-004**), dan bukan
+  klaim lembur otomatis; pembayaran tetap menunggu pengajuan Post-Duty di DSBEV1, approval
+  Client PIC, Timesheet approved/locked, serta lock periode Overtime (**ADR-005**).
+

@@ -165,6 +165,10 @@
   let legacyAttendanceState = null;
   let attendanceStateAvailable = false;
   let attendanceStateRequestSequence = 0;
+  let emergencyCheckinMode = false;
+  const emergencyCheckinCard = document.getElementById("dsbEmergencyCheckinCard");
+  const emergencyCheckinToggle = document.getElementById("dsbEmergencyCheckinToggle");
+  const emergencyDutyActiveBanner = document.getElementById("dsbEmergencyDutyActiveBanner");
   let attendanceSubmitting = false;
   const attendanceAttemptKeys = {};
   const leaveActionInFlight = new Set();
@@ -1339,14 +1343,35 @@
 
     renderDailyReport(records);
     refreshMasukKpi();
+    if (activeAction !== "checkin" && emergencyCheckinMode) {
+      emergencyCheckinMode = false;
+      if (emergencyCheckinToggle) emergencyCheckinToggle.checked = false;
+    }
+    const emgMeta = state?.readiness?.checkin?.emergency_duty || {};
+    if (emergencyCheckinCard) {
+      emergencyCheckinCard.hidden = !(activeAction === "checkin" && emgMeta.eligible_now);
+    }
+    if (emergencyCheckinToggle) {
+      emergencyCheckinToggle.checked = Boolean(emergencyCheckinMode && emgMeta.eligible_now);
+    }
+    if (emergencyDutyActiveBanner) {
+      const emgActiveNow = Boolean(isOnDuty && (plan.source === "emergency_unscheduled" || state?.is_emergency_duty_open));
+      emergencyDutyActiveBanner.hidden = !emgActiveNow;
+    }
     updatePresenceReadiness();
   }
+
+  emergencyCheckinToggle?.addEventListener("change", () => {
+    emergencyCheckinMode = Boolean(emergencyCheckinToggle.checked);
+    refreshLegacyDashboardState({ silent: true });
+  });
 
   async function refreshLegacyDashboardState(options = {}) {
     const sequence = ++attendanceStateRequestSequence;
     const selectedMethod = attMethod?.value || "";
     const params = new URLSearchParams();
     if (selectedMethod) params.set("method", selectedMethod);
+    if (emergencyCheckinMode) params.set("emergency_duty", "1");
     const result = await safeFetch(`/api/employee/legacy-state?${params.toString()}`);
     if (sequence !== attendanceStateRequestSequence) return false;
     if (!result.ok || !result.data?.data) {
@@ -1535,6 +1560,7 @@
     if (method === "qr") return "";
     const params = new URLSearchParams({ action, method });
     if (businessDate) params.set("date", businessDate);
+    if (action === "checkin" && emergencyCheckinMode) params.set("emergency_duty", "1");
     const result = await safeFetch(`/api/attendance/proof?${params.toString()}`);
     if (!result.ok) throw new Error(result.message || "Bukti presensi tidak tersedia.");
     return result.data?.data?.attendance_proof || result.data?.attendance_proof || "";
@@ -1668,6 +1694,7 @@
 
     formData.append("method", method);
     formData.append("device_meta_json", JSON.stringify(buildAttendanceDeviceMeta()));
+    if (action === "checkin" && emergencyCheckinMode) formData.append("emergency_duty", "1");
     try {
       const proof = await fetchAttendanceProof(action, method, readiness.date || legacyAttendanceState?.date);
       if (proof) formData.append("attendance_proof", proof);

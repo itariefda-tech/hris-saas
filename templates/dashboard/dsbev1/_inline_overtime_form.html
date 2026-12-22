@@ -10,6 +10,7 @@
       <button class="btn primary is-active" type="button" data-overtime-kind="hours" aria-pressed="true">Tambahan jam</button>
       <button class="btn secondary" type="button" data-overtime-kind="duty" aria-pressed="false">1 hari duty</button>
       <button class="btn secondary" type="button" data-overtime-kind="post_checkout" aria-pressed="false" hidden>Setelah Check-out</button>
+      <button class="btn secondary" type="button" data-overtime-kind="post_duty" aria-pressed="false" hidden>Duty Darurat</button>
     </div>
     <div id="overtimeHoursFields">
     <label class="form-row">
@@ -81,6 +82,70 @@
         </select>
         <small class="muted">Approval Client bersifat penuh atas durasi aktual (all-or-nothing) tanpa mengubah jam absensi.</small>
       </label>
+      </div>
+    </div>
+    <div id="overtimePostDutyFields" hidden>
+      <div class="dsb-postcheckout-empty" id="overtimePostDutyEmpty" hidden>
+        <strong data-pd-empty-title>Approval 1 hari duty susulan / darurat aktif</strong>
+        <span data-pd-empty-detail>Belum ada catatan check-in dan check-out pada hari Off atau tanpa roster dalam batas hari pengajuan.</span>
+      </div>
+      <div id="overtimePostDutyFormBody">
+      <label class="form-row">
+        <span class="label">Tanggal tugas darurat / hari Off</span>
+        <select class="input" id="overtimePostDutyDate" name="post_duty_work_date" disabled>
+          <option value="">Pilih tanggal check-out</option>
+        </select>
+      </label>
+      <div class="dsb-postcheckout-evidence" id="overtimePostDutyEvidence" hidden>
+        <div class="dsb-postcheckout-evidence__grid">
+          <div><span>Sumber hari</span><strong data-pd-day-source>-</strong></div>
+          <div><span>Net durasi hadir</span><strong data-pd-observed>-</strong></div>
+          <div><span>Check-in</span><strong data-pd-checkin>-</strong></div>
+          <div><span>Check-out</span><strong data-pd-checkout>-</strong></div>
+        </div>
+        <div class="dsb-postcheckout-note" data-pd-tolerance hidden></div>
+        <div class="dsb-postcheckout-note is-warn" data-pd-max-warning hidden></div>
+        <div class="dsb-postcheckout-note is-error" data-pd-blocker hidden></div>
+      </div>
+      <label class="form-row">
+        <span class="label">Jenis duty darurat</span>
+        <select class="input" id="overtimePostDutyMode" name="post_duty_mode" disabled>
+          <option value="">Pilih jenis penugasan</option>
+          <option value="addition">Penambahan personel (penebalan pengamanan)</option>
+          <option value="replacement">Penggantian personil mendadak</option>
+        </select>
+      </label>
+      <label class="dsb-postcheckout-confirm">
+        <input type="checkbox" id="overtimePostDutyConfirm" name="post_duty_instruction_confirmed" disabled />
+        <span>Saya menyatakan bertugas di hari Off / tanpa jadwal ini dilakukan atas perintah langsung atasan / PIC Client.</span>
+      </label>
+      <div class="dsb-postcheckout-row">
+        <label class="form-row">
+          <span class="label">Nama pemberi perintah</span>
+          <input class="input" id="overtimePostDutyByName" name="post_duty_instructed_by_name" type="text" maxlength="160" placeholder="Nama PIC Client / Pimpinan" disabled />
+        </label>
+        <label class="form-row">
+          <span class="label">Jabatan / peran</span>
+          <input class="input" id="overtimePostDutyByRole" name="post_duty_instructed_by_role" type="text" maxlength="120" placeholder="Supervisor / Security Manager / PIC" disabled />
+        </label>
+      </div>
+      <div class="dsb-postcheckout-row">
+        <label class="form-row">
+          <span class="label">Kanal perintah</span>
+          <select class="input" id="overtimePostDutyChannel" name="post_duty_instruction_channel" disabled>
+            <option value="">Pilih kanal</option>
+            <option value="verbal">Verbal / langsung</option>
+            <option value="whatsapp">WhatsApp</option>
+            <option value="email">Email</option>
+            <option value="memo">Memo / surat tugas</option>
+            <option value="lainnya">Lainnya</option>
+          </select>
+        </label>
+        <label class="form-row">
+          <span class="label">Referensi insiden / memo (opsional)</span>
+          <input class="input" id="overtimePostDutyIncidentRef" name="incident_reference" type="text" maxlength="120" placeholder="Contoh: Kerusuhan / WA PIC" disabled />
+        </label>
+      </div>
       </div>
     </div>
     <label class="form-row">

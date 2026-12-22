@@ -206,15 +206,23 @@ def test_canonical_attendance_to_payroll_browser_flow_persists_and_revalidates_a
 
             page.goto(f"{base_url}/dashboard/admin/timesheets", wait_until="networkidle")
             page.locator("#tsoEmployee").select_option(str(seeded["employee_id"]))
-            page.locator("#tsoStart").fill(seeded["work_date"])
-            page.locator("#tsoEnd").fill(seeded["work_date"])
+            page.locator("#tsoMonth").fill(seeded["period"])
+            page.evaluate(
+                """(workDate) => {
+                    document.querySelector('#tsoPeriodStart').value = workDate;
+                    document.querySelector('#tsoPeriodEnd').value = workDate;
+                }""",
+                seeded["work_date"],
+            )
             with page.expect_response(lambda response: response.url.endswith("/api/timesheets/generate")) as generated_response:
                 page.locator("[data-tso-generate-form] button[type=submit]").click()
             assert generated_response.value.status == 201
             timesheet_id = (generated_response.value.json().get("data") or {})["id"]
-            row = page.locator("[data-tso-timesheet-body] tr").filter(has_text=seeded["employee_email"])
+            page.locator("[data-tso-single-modal][open]").wait_for(state="visible", timeout=5000)
+            page.locator("[data-tso-single-modal] [data-tso-single-close]").first.click()
+            row = page.locator("[data-tso-timesheet-body] tr").filter(has_text="Stage5 Worker")
             row.locator('[data-tso-transition="submit"]').click()
-            row = page.locator("[data-tso-timesheet-body] tr").filter(has_text=seeded["employee_email"])
+            row = page.locator("[data-tso-timesheet-body] tr").filter(has_text="Stage5 Worker")
             row.locator('[data-tso-transition="approve"]').click()
             page.locator('[data-tso-kpi="approved"]').filter(has_text="1").wait_for()
             page.reload(wait_until="networkidle")
@@ -228,6 +236,7 @@ def test_canonical_attendance_to_payroll_browser_flow_persists_and_revalidates_a
                 policy_form.locator('button[type="submit"]').click()
             assert policy_response.value.status == 201
             page.locator('[data-tso-detail-id]').click()
+            page.locator('[data-tso-manual-fallback] summary').click()
             overtime_form = page.locator("[data-tso-ot-form]")
             overtime_form.locator('[name="work_date"]').fill(seeded["work_date"])
             overtime_form.locator('[name="requested_minutes"]').fill("120")

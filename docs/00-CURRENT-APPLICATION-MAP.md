@@ -228,8 +228,8 @@ Shift master + Work Mode policy ── authoring input                   │
 | Leave | Approval | Approve/reject and Attendance effect | ACTIVE-PARTIAL | Admin approvals/Supervisor adapter | Leave owner |
 | Work Time | Timesheet | Generate/detail/submit/approve/reopen/export | ACTIVE-PARTIAL | Work Time → Timesheet | `timesheets`, entries/history |
 | Work Time | Overtime | Policy/request/action/calculation/lock | ACTIVE-PARTIAL | Work Time → Overtime | Overtime tables |
-| Work Time | Exception center | Read-only blocker projection/deep links | ACTIVE-PARTIAL | Work Time → Perlu Ditangani | `services/work_time_exceptions.py` |
-| Work Time | Reconciliation | Read-only authority chain/CSV | ACTIVE-PARTIAL | Work Time → Rekonsiliasi | canonical owner projections |
+| Work Time | Kontrol & Audit (Exception Radar) | Read-only blocker projection (`overtime_authorizations`, Attendance, Coverage, SLA) & deep links | ACTIVE-PARTIAL | Work Time → Kontrol & Audit → Exception Radar | `services/work_time_exceptions.py` |
+| Work Time | Kontrol & Audit (Audit & Export) | Read-only post-cutoff authority chain, stale snapshot detection & CSV | ACTIVE-PARTIAL | Work Time → Kontrol & Audit → Audit & Export | canonical owner projections |
 | Payroll | Payroll lifecycle | Generate/detail/update/approve, CSV and read-only history | ACTIVE-PARTIAL | Payroll → Mulai di sini / Records Existing / Pengaturan Existing | Payroll owner/engine |
 | Payroll | Payroll profile | Employee calculation inputs; Save precedes Generate | ACTIVE | Payroll → Setup Payroll → Policy scope Employee / Employee detail | `payroll_employee_profiles` |
 | Payroll | PMR Setup | Explicit 16–15 period, Project or selected Employee Policy DRAFT, and Review & Riwayat; Employee earnings editor temporarily hidden while its Compensation API/storage remain available | PROJECT_SETUP / DRAFT; additive Employee policy migration requires explicit installation | Payroll → Setup Payroll | `services/payroll_setup_configuration.py`, `services/payroll_scope.py`, `services/attendance_employee_summary.py`, `migrations/20261026_payroll_employee_policy_revisions.sql`; rates remain Compensation-owned |
@@ -385,7 +385,7 @@ Admin sidebar [permission/module/add-on conditional]
 │   ├── Assignment: Assignment | PKWT
 │   ├── Work Rules: Shift | Break Time | Holiday | Employee Capability (halaman legacy Policies dieliminasi, digantikan Employee Capability)
 │   ├── Work Schedule: Roster Harian | Roster Group | Daftar Roster | Penggantian*
-│   └── Work Time: Timesheet | Overtime | Perlu Ditangani | Rekonsiliasi
+│   └── Work Time: Timesheet | Overtime | Kontrol & Audit (Exception Radar / Audit & Export)
 ├── Employee
 │   └── List Employee | Add Employee | Movement & Status
 ├── Bulk Operations: Employee | Assignment | Position | Employment/Status | Roster

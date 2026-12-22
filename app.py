@@ -6222,6 +6222,7 @@ def create_app() -> Flask:
             return forbidden
         action = _normalize_attendance_action(request.args.get("action"))
         method = _normalize_attendance_method(request.args.get("method"))
+        emergency_duty = str(request.args.get("emergency_duty") or "").strip().lower() in {"1", "true", "yes"}
         if action not in {
             ATTENDANCE_ACTION_CHECKIN,
             ATTENDANCE_ACTION_CHECKOUT,
@@ -6244,6 +6245,7 @@ def create_app() -> Flask:
                 action=action,
                 method=method,
                 date_key=request.args.get("date"),
+                emergency_duty=emergency_duty,
             )
         readiness = _attach_employee_capability_read_projection(user, readiness)
         if not readiness.get("ready"):
@@ -6277,6 +6279,7 @@ def create_app() -> Flask:
         if forbidden:
             return forbidden
         action = _normalize_attendance_action(request.args.get("action"))
+        emergency_duty = str(request.args.get("emergency_duty") or "").strip().lower() in {"1", "true", "yes"}
         if action in {ATTENDANCE_ACTION_BREAK_START, ATTENDANCE_ACTION_BREAK_END}:
             readiness = _attendance_break_readiness_for_user(
                 user,
@@ -6290,6 +6293,7 @@ def create_app() -> Flask:
                 action=action,
                 method=request.args.get("method"),
                 date_key=request.args.get("date"),
+                emergency_duty=emergency_duty,
             )
         readiness = _attach_employee_capability_read_projection(user, readiness)
         status_code = 200 if readiness.get("ready") else 409
@@ -6314,7 +6318,11 @@ def create_app() -> Flask:
         requested_method = _normalize_attendance_method(request.args.get("method"))
         if request.args.get("method") and requested_method not in {"gps", "gps_selfie", "qr"}:
             return jsonify(ok=False, message="Metode presensi tidak dikenal."), 400
-        return jsonify(ok=True, data=_employee_legacy_dashboard_state(user, method=requested_method)), 200
+        emergency_duty = str(request.args.get("emergency_duty") or "").strip().lower() in {"1", "true", "yes"}
+        return jsonify(
+            ok=True,
+            data=_employee_legacy_dashboard_state(user, method=requested_method, emergency_duty=emergency_duty),
+        ), 200
 
     @app.route("/api/employee/capabilities", methods=["GET"])
     def employee_capabilities_get():
@@ -6507,13 +6515,47 @@ def create_app() -> Flask:
 
         local_now = _attendance_local_now(site.get("timezone"))
         today = local_now.strftime("%Y-%m-%d")
+        data = request.form or {}
+        emergency_duty_requested = str(data.get("emergency_duty") or "").strip().lower() in {"1", "true", "yes"}
         work_plan = _resolve_employee_work_plan(user.id, today)
+        if emergency_duty_requested:
+            conn_emg = _db_connect()
+            try:
+                emg_ctx = _resolve_emergency_duty_policy_context_with_conn(
+                    conn_emg, user, today, assignment=assignment, site=site
+                )
+                if not emg_ctx.get("allow_emergency_checkin"):
+                    return jsonify(
+                        ok=False,
+                        code="emergency_duty_disabled",
+                        message="Policy Overtime Site ini belum mengizinkan check-in darurat tanpa roster.",
+                    ), 409
+                if work_plan.get("source") == "missing" or work_plan.get("is_off_day"):
+                    work_plan = _build_emergency_unscheduled_work_plan_with_conn(
+                        conn_emg,
+                        user=user,
+                        employee=employee,
+                        assignment=assignment,
+                        site=site,
+                        date_key=today,
+                    )
+            finally:
+                conn_emg.close()
         if not work_plan.get("ready"):
             return jsonify(
                 ok=False,
                 message="Employee Roster belum siap untuk tanggal ini.",
                 data={
                     "code": "schedule_unresolved",
+                    "work_plan": _work_plan_contract(work_plan),
+                },
+            ), 409
+        if work_plan.get("is_off_day") and not emergency_duty_requested:
+            return jsonify(
+                ok=False,
+                message="Hari ini ditandai Off Day di roster kerja.",
+                data={
+                    "code": "off_day",
                     "work_plan": _work_plan_contract(work_plan),
                 },
             ), 409
@@ -6574,6 +6616,8 @@ def create_app() -> Flask:
         selfie_capture_mode = (data.get("selfie_capture_mode") or "").strip()
         selfie_captured_at = (data.get("selfie_captured_at") or "").strip()
         work_context = (data.get("work_context") or "").strip()
+        if work_plan.get("source") == "emergency_unscheduled" and not work_context:
+            work_context = "Penebalan / tugas darurat tanpa roster"
         mobile_task_context = (data.get("mobile_task_context") or "").strip()
         client_visit_context = (data.get("client_visit_context") or "").strip()
 
@@ -6802,16 +6846,22 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Site penempatan tidak ditemukan. Hubungi admin."), 400
         if int(site["is_active"] or 0) != 1:
             return jsonify(ok=False, message="Site penempatan sedang nonaktif."), 400
-        policy = (
-            work_plan.get("attendance_policy")
+        resolved_checkout_policy = (
+            dict(work_plan.get("attendance_policy"))
             if isinstance(work_plan.get("attendance_policy"), dict)
-            else _resolve_attendance_policy(
-                work_plan.get("site_id"),
-                work_plan.get("client_id"),
-                work_plan.get("shift_id"),
-                business_date,
-                employee_id=int(_row_get(employee, "id") or 0) or None,
-            )
+            else {}
+        )
+        base_checkout_policy = _resolve_attendance_policy(
+            work_plan.get("site_id"),
+            work_plan.get("client_id"),
+            work_plan.get("shift_id"),
+            business_date,
+            employee_id=int(_row_get(employee, "id") or 0) or None,
+        )
+        policy = (
+            {**base_checkout_policy, **resolved_checkout_policy}
+            if resolved_checkout_policy
+            else base_checkout_policy
         )
         work_mode_policy = work_plan.get("work_mode_policy") or {}
         requires_site_geofence = bool(work_mode_policy.get("requires_site_geofence", True))
@@ -6840,6 +6890,8 @@ def create_app() -> Flask:
         selfie_capture_mode = (data.get("selfie_capture_mode") or "").strip()
         selfie_captured_at = (data.get("selfie_captured_at") or "").strip()
         work_context = (data.get("work_context") or "").strip()
+        if work_plan.get("source") == "emergency_unscheduled" and not work_context:
+            work_context = "Penebalan / tugas darurat tanpa roster"
         mobile_task_context = (data.get("mobile_task_context") or "").strip()
         client_visit_context = (data.get("client_visit_context") or "").strip()
         selfie_file = request.files.get("selfie")
@@ -8701,6 +8753,11 @@ def create_app() -> Flask:
                 "allow_post_checkout_approval": post_checkout_opts["allow_post_checkout_approval"],
                 "post_checkout_max_days": post_checkout_opts["post_checkout_max_days"],
                 "post_checkout_sla_hours": post_checkout_opts["post_checkout_sla_hours"],
+                "allow_post_duty_approval": post_checkout_opts["allow_post_duty_approval"],
+                "allow_emergency_unscheduled_checkin": post_checkout_opts["allow_emergency_unscheduled_checkin"],
+                "duty_shortfall_tolerance_minutes": post_checkout_opts["duty_shortfall_tolerance_minutes"],
+                "duty_maximum_minutes": post_checkout_opts["duty_maximum_minutes"],
+                "duty_below_minimum_behavior": post_checkout_opts["duty_below_minimum_behavior"],
             }
             lock_error = _overtime_policy_lock_guard_message(
                 conn,
@@ -8727,6 +8784,8 @@ def create_app() -> Flask:
                     minimum_eligible_minutes = ?, rounding_minutes = ?, maximum_daily_minutes = ?,
                     weekday_multiplier = ?, holiday_multiplier = ?, rest_day_multiplier = ?, holiday_duty_multiplier = ?,
                     allow_post_checkout_approval = ?, post_checkout_max_days = ?, post_checkout_sla_hours = ?,
+                    allow_post_duty_approval = ?, allow_emergency_unscheduled_checkin = ?,
+                    duty_shortfall_tolerance_minutes = ?, duty_maximum_minutes = ?, duty_below_minimum_behavior = ?,
                     updated_at = CURRENT_TIMESTAMP
                 WHERE id = ? AND tenant_id = ?
                 """,
@@ -8748,6 +8807,11 @@ def create_app() -> Flask:
                     next_values["allow_post_checkout_approval"],
                     next_values["post_checkout_max_days"],
                     next_values["post_checkout_sla_hours"],
+                    next_values["allow_post_duty_approval"],
+                    next_values["allow_emergency_unscheduled_checkin"],
+                    next_values["duty_shortfall_tolerance_minutes"],
+                    next_values["duty_maximum_minutes"],
+                    next_values["duty_below_minimum_behavior"],
                     policy_id,
                     user.tenant_id,
                 ),
@@ -9016,6 +9080,20 @@ def create_app() -> Flask:
             return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
         return jsonify(ok=True, data=payload, total=len(payload), policy=policy_meta), 200
 
+    @app.route("/api/overtime/authorizations/post-duty-candidates", methods=["GET"])
+    def overtime_authorization_post_duty_candidates():
+        user = _current_user()
+        forbidden = _require_api_role(user, EMPLOYEE_ROLES)
+        if forbidden:
+            return forbidden
+        try:
+            limit = int(request.args.get("limit") or 10)
+            payload = _list_overtime_post_duty_candidates(user, limit=limit)
+            policy_meta = _overtime_post_duty_policy_meta(user, candidates=payload)
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
+        return jsonify(ok=True, data=payload, total=len(payload), policy=policy_meta), 200
+
     @app.route("/api/overtime/authorizations", methods=["GET"])
     def overtime_authorization_list():
         user = _current_user()
@@ -9049,6 +9127,53 @@ def create_app() -> Flask:
         data = _get_json()
         authorization_type = str(data.get("authorization_type") or "hours").strip().lower()
         if authorization_type == "duty":
+            duty_timing = str(data.get("approval_timing") or "pre_checkout").strip().lower()
+            if duty_timing == "post_checkout":
+                try:
+                    payload = _create_overtime_post_duty_authorization(
+                        work_date=data.get("work_date"),
+                        duty_mode=data.get("duty_mode"),
+                        reason=data.get("reason"),
+                        employee_instruction_confirmed=data.get("employee_instruction_confirmed"),
+                        instructed_by_name=data.get("instructed_by_name"),
+                        instructed_by_role=data.get("instructed_by_role"),
+                        instruction_channel=data.get("instruction_channel"),
+                        incident_reference=data.get("incident_reference"),
+                        actor=user,
+                        idempotency_key=request.headers.get("Idempotency-Key") or data.get("idempotency_key"),
+                    )
+                except PermissionError:
+                    return _json_forbidden()
+                except ValueError as exc:
+                    reason = str(exc)
+                    messages = {
+                        "overtime_duty_date_required": "Tanggal bertugas duty wajib dipilih.",
+                        "overtime_duty_mode_invalid": "Pilih Penambahan personel atau Penggantian.",
+                        "overtime_instruction_confirmation_required": "Centang konfirmasi bahwa penugasan darurat/post-duty dilakukan atas perintah atasan / PIC Client.",
+                        "overtime_instructed_by_name_required": "Nama pemberi perintah duty wajib diisi.",
+                        "overtime_instructed_by_role_required": "Jabatan / peran pemberi perintah wajib diisi.",
+                        "overtime_instruction_channel_invalid": "Pilih kanal perintah yang valid (Verbal, WhatsApp, Email, Memo, atau Lainnya).",
+                        "overtime_reason_required": "Kronologi / alasan bertugas duty wajib diisi.",
+                        "overtime_reason_too_long": "Alasan duty terlalu panjang (maksimal 1000 karakter).",
+                        "overtime_duty_assignment_unavailable": "Assignment aktif Site belum tersedia pada tanggal tersebut.",
+                        "overtime_duty_assignment_ambiguous": "Assignment pada tanggal tersebut tidak tunggal; minta Admin merapikan data Assignment.",
+                        "overtime_policy_missing": "Policy Overtime aktif belum tersedia untuk Site ini.",
+                        "overtime_post_duty_disabled": "Policy Overtime Site ini belum mengizinkan pengajuan 1 hari duty setelah bertugas.",
+                        "overtime_post_checkout_window_expired": "Batas hari pengajuan duty susulan telah terlewati.",
+                        "overtime_authorization_checkin_required": "Bukti check-in pada tanggal tersebut tidak ditemukan.",
+                        "overtime_post_checkout_checkout_required": "Bukti check-out pada tanggal tersebut belum tercatat.",
+                        "overtime_post_duty_not_eligible_day": "Tanggal ini memiliki jadwal shift kerja normal (gunakan lembur jam, bukan 1 hari duty).",
+                        "overtime_post_duty_below_minimum": "Durasi hadir terlalu singkat di bawah batas minimum policy Overtime.",
+                        "overtime_duty_authorization_already_exists": "Sudah ada pengajuan duty aktif pada tanggal tersebut.",
+                        "open_attendance_correction": "Masih ada pengajuan koreksi absensi terbuka untuk tanggal ini. Selesaikan terlebih dahulu.",
+                        "timesheet_locked": "Timesheet periode ini sudah disubmit/disetujui atau dikunci sehingga duty tidak dapat diajukan.",
+                        "overtime_request_exists": "Sudah ada klaim Overtime duty untuk tanggal tersebut.",
+                    }
+                    return jsonify(ok=False, code=reason, reason=reason,
+                                   message=messages.get(reason, "Pengajuan duty setelah bertugas tidak dapat dibuat.")), 409
+                return jsonify(ok=True, data=payload), 200 if payload.get("idempotent") else 201
+            if duty_timing != "pre_checkout":
+                return jsonify(ok=False, message="Waktu persetujuan duty tidak valid.", code="invalid_approval_timing"), 400
             try:
                 payload = _create_overtime_duty_authorization(
                     work_date=data.get("work_date"), duty_mode=data.get("duty_mode"),
@@ -9203,7 +9328,7 @@ def create_app() -> Flask:
                 "timesheet_locked": "Timesheet periode ini sudah disubmit/disetujui atau dikunci sehingga lembur tidak dapat disetujui.",
                 "overtime_request_exists": "Sudah ada klaim Overtime jam untuk tanggal tersebut.",
                 "overtime_duty_replacement_unavailable": "Pilih pegawai yang memiliki roster kerja aktif dan belum check-in pada Site serta tanggal tersebut.",
-                "overtime_duty_shift_required": "Pilih Shift Site aktif untuk duty penambahan personel.",
+                "overtime_duty_shift_required": "Pilih Shift Site aktif sebagai acuan durasi 1 hari duty.",
                 "overtime_duty_shift_unavailable": "Shift duty tidak aktif atau tidak lagi tersedia.",
                 "overtime_duty_shift_time_invalid": "Shift terpilih belum memiliki jam kerja yang valid.",
                 "overtime_duty_approval_after_shift_start": "Persetujuan duty harus tercatat sebelum shift dimulai.",
@@ -13291,6 +13416,7 @@ def create_app() -> Flask:
                     ("assignment", "admin.assignments", "manage_assignments"),
                     ("timesheet", "admin.timesheets", "view_attendance"),
                     ("overtime", "admin.overtime", "view_attendance"),
+                    ("work_time_review", "admin.work_time_review", "manage_policies"),
                     ("payroll", "admin.payroll", "view_payroll"),
                 ):
                     if endpoint in app.view_functions and _tenant_user_has_permission(user, permission):
@@ -31750,12 +31876,193 @@ def _attach_employee_capability_read_projection(user: User | None, payload: dict
     return payload
 
 
+def _resolve_emergency_duty_policy_context_with_conn(
+    conn: sqlite3.Connection,
+    user: User | None,
+    date_key: str,
+    *,
+    assignment: dict | sqlite3.Row | None = None,
+    site: dict | sqlite3.Row | None = None,
+) -> dict:
+    if not user or not assignment or not site:
+        return {
+            "allow_post_duty": False,
+            "allow_emergency_checkin": False,
+            "policy_id": None,
+            "policy_name": "",
+            "policy_version": None,
+            "duty_shortfall_tolerance_minutes": 90,
+            "duty_maximum_minutes": 720,
+            "duty_below_minimum_behavior": "hourly_fallback",
+        }
+    _ensure_overtime_schema(conn)
+    tenant_id = int(
+        _row_get(site, "tenant_id")
+        or _row_get(assignment, "tenant_id")
+        or _resolve_tenant_id_for_user(user)
+        or 0
+    )
+    site_id = int(_row_get(site, "id") or _row_get(assignment, "site_id") or 0) or None
+    client_id = int(_row_get(site, "client_id") or _row_get(assignment, "client_id") or 0) or None
+    if not tenant_id:
+        return {
+            "allow_post_duty": False,
+            "allow_emergency_checkin": False,
+            "policy_id": None,
+            "policy_name": "",
+            "policy_version": None,
+            "duty_shortfall_tolerance_minutes": 90,
+            "duty_maximum_minutes": 720,
+            "duty_below_minimum_behavior": "hourly_fallback",
+        }
+    policy = _resolve_overtime_policy(
+        conn,
+        tenant_id=tenant_id,
+        client_id=client_id,
+        site_id=site_id,
+        work_date=date_key,
+    )
+    if not policy:
+        return {
+            "allow_post_duty": False,
+            "allow_emergency_checkin": False,
+            "policy_id": None,
+            "policy_name": "",
+            "policy_version": None,
+            "duty_shortfall_tolerance_minutes": 90,
+            "duty_maximum_minutes": 720,
+            "duty_below_minimum_behavior": "hourly_fallback",
+        }
+    allow_post_duty = int(_row_get(policy, "allow_post_duty_approval") or 0) == 1
+    allow_emg = int(_row_get(policy, "allow_emergency_unscheduled_checkin") or 0) == 1
+    return {
+        "allow_post_duty": allow_post_duty,
+        "allow_emergency_checkin": allow_post_duty and allow_emg,
+        "policy_id": int(_row_get(policy, "id") or 0) or None,
+        "policy_name": str(_row_get(policy, "name") or ""),
+        "policy_version": str(_row_get(policy, "policy_version") or "") or None,
+        "duty_shortfall_tolerance_minutes": max(0, min(480, int(_row_get(policy, "duty_shortfall_tolerance_minutes") if _row_get(policy, "duty_shortfall_tolerance_minutes") is not None else 90))),
+        "duty_maximum_minutes": max(60, min(1440, int(_row_get(policy, "duty_maximum_minutes") if _row_get(policy, "duty_maximum_minutes") is not None else 720))),
+        "duty_below_minimum_behavior": str(_row_get(policy, "duty_below_minimum_behavior") or "hourly_fallback").strip().lower(),
+    }
+
+
+def _build_emergency_unscheduled_work_plan_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    user: User,
+    employee: dict | sqlite3.Row | None,
+    assignment: dict | sqlite3.Row,
+    site: dict | sqlite3.Row,
+    date_key: str,
+) -> dict:
+    tenant_id = int(
+        _row_get(site, "tenant_id")
+        or _row_get(assignment, "tenant_id")
+        or _resolve_tenant_id_for_user(user)
+        or 0
+    ) or None
+    client_id = int(_row_get(site, "client_id") or _row_get(assignment, "client_id") or 0) or None
+    site_id = int(_row_get(site, "id") or _row_get(assignment, "site_id") or 0) or None
+    employee_id = int(_row_get(employee, "id") or 0) or None
+    assignment_id = int(_row_get(assignment, "id") or _row_get(assignment, "assignment_id") or 0) or None
+    work_mode_policy = _resolve_work_mode_policy_with_conn(
+        conn,
+        tenant_id=tenant_id,
+        work_mode="ONSITE",
+    )
+    work_mode_snapshot = _work_mode_policy_snapshot(work_mode_policy) if work_mode_policy.get("valid") else {}
+    blockers: list[dict[str, str]] = []
+    if not work_mode_policy.get("valid"):
+        blockers.append({"code": "work_mode_snapshot_invalid", "message": "Work Mode policy snapshot belum lengkap."})
+    attendance_policy = _resolve_attendance_policy_with_conn(
+        conn,
+        site_id=site_id,
+        client_id=client_id,
+        shift_id=None,
+        as_of_date=date_key,
+        tenant_id=tenant_id,
+        employee_id=employee_id,
+    )
+    if tenant_id and _employee_capability_cutover_active_with_conn(conn, tenant_id):
+        shadow = _resolve_employee_capabilities_shadow(
+            conn,
+            tenant_id=tenant_id,
+            client_id=client_id,
+            site_id=site_id,
+            employee_id=employee_id,
+            as_of_date=date_key,
+            attendance_policy=attendance_policy,
+        )
+        attendance_policy = _attendance_policy_with_employee_capabilities(attendance_policy, shadow)
+    break_schedule = _resolve_break_schedule_with_conn(
+        conn,
+        tenant_id=tenant_id,
+        client_id=client_id,
+        site_id=site_id,
+        employee_id=employee_id,
+        shift_id=None,
+        as_of_date=date_key,
+    )
+    shift = {
+        "id": None,
+        "name": "Tugas Darurat (Tanpa Roster)",
+        "start_time": None,
+        "end_time": None,
+        "grace_minutes": 0,
+        "minimum_work_minutes": 0,
+        "is_overnight": False,
+        "is_off_day": False,
+    }
+    return {
+        "employee_user_id": int(user.id),
+        "employee_id": employee_id,
+        "date": date_key,
+        "source": "emergency_unscheduled",
+        "resolution_reason": "emergency_unscheduled_policy",
+        "resolution_provenance": {
+            "strategy": "emergency_unscheduled_policy",
+            "authoritative_source": "overtime_policy",
+            "roster_id": None,
+            "employee_id": employee_id,
+            "business_date": date_key,
+            "assignment_id": assignment_id,
+            "fallback_used": False,
+        },
+        "ready": not blockers,
+        "blockers": blockers,
+        "assignment_id": assignment_id,
+        "tenant_id": tenant_id,
+        "client_id": client_id,
+        "site_id": site_id,
+        "site_name": _row_get(site, "name"),
+        "timezone": _row_get(site, "timezone") or "Asia/Jakarta",
+        "shift": shift,
+        "shift_id": None,
+        "shift_name": shift["name"],
+        "start_time": None,
+        "end_time": None,
+        "grace_minutes": 0,
+        "minimum_work_minutes": 0,
+        "is_overnight": False,
+        "is_off_day": False,
+        "work_mode": work_mode_policy.get("key") or "ONSITE",
+        "work_mode_policy_id": work_mode_snapshot.get("policy_id"),
+        "work_mode_policy_version_id": work_mode_snapshot.get("policy_version_id"),
+        "work_mode_policy_snapshot": work_mode_snapshot,
+        "work_mode_policy": work_mode_policy,
+        "attendance_policy": attendance_policy,
+        "break_schedule": break_schedule,
+    }
+
+
 def _attendance_readiness_for_user(
     user: User | None,
     *,
     action: str | None = None,
     method: str | None = None,
     date_key: str | None = None,
+    emergency_duty: bool = False,
 ) -> dict:
     action_norm = _normalize_attendance_action(action or ATTENDANCE_ACTION_CHECKIN)
     method_norm = _normalize_attendance_method(method or "gps")
@@ -31790,6 +32097,13 @@ def _attendance_readiness_for_user(
             "message": "Koordinat site belum lengkap; validasi GPS memakai fallback platform sementara.",
         },
         "attendance_state": {"checked_in": False, "checked_out": False},
+        "emergency_duty": {
+            "enabled_by_policy": False,
+            "allow_post_duty_approval": False,
+            "eligible_now": False,
+            "active": False,
+            "reason": "",
+        },
     }
     if not user:
         block("not_authenticated", "Session employee tidak ditemukan. Silakan login ulang.")
@@ -31826,6 +32140,53 @@ def _attendance_readiness_for_user(
     if not assignment:
         block("assignment_missing", "Belum ada penempatan aktif. Hubungi admin.")
         return payload
+    if action_norm == ATTENDANCE_ACTION_CHECKOUT and (not work_plan.get("ready") or work_plan.get("is_off_day")):
+        _open_date, open_snapshot = _attendance_open_business_date(
+            user.email,
+            calendar_date=target_date,
+        )
+        if open_snapshot:
+            snap_plan = _work_plan_from_attendance_snapshot(open_snapshot)
+            if snap_plan and snap_plan.get("ready") and not snap_plan.get("is_off_day"):
+                work_plan = snap_plan
+                payload["work_plan"] = work_plan
+    if site and action_norm == ATTENDANCE_ACTION_CHECKIN:
+        conn_emg = _db_connect()
+        try:
+            emg_ctx = _resolve_emergency_duty_policy_context_with_conn(
+                conn_emg, user, target_date, assignment=assignment, site=site
+            )
+            emg_eligible_now = bool(
+                emg_ctx.get("allow_emergency_checkin")
+                and (not work_plan.get("ready") or work_plan.get("is_off_day"))
+            )
+            emg_reason = (
+                "off_day"
+                if work_plan.get("is_off_day")
+                else ("no_roster" if not work_plan.get("ready") else "")
+            )
+            payload["emergency_duty"] = {
+                "enabled_by_policy": bool(emg_ctx.get("allow_emergency_checkin")),
+                "allow_post_duty_approval": bool(emg_ctx.get("allow_post_duty")),
+                "eligible_now": emg_eligible_now,
+                "active": False,
+                "reason": emg_reason,
+                "policy_id": emg_ctx.get("policy_id"),
+                "policy_name": emg_ctx.get("policy_name"),
+            }
+            if emergency_duty and emg_eligible_now:
+                work_plan = _build_emergency_unscheduled_work_plan_with_conn(
+                    conn_emg,
+                    user=user,
+                    employee=employee,
+                    assignment=assignment,
+                    site=site,
+                    date_key=target_date,
+                )
+                payload["work_plan"] = work_plan
+                payload["emergency_duty"]["active"] = True
+        finally:
+            conn_emg.close()
     if not work_plan.get("ready"):
         block(
             "schedule_unresolved",
@@ -31883,14 +32244,15 @@ def _attendance_readiness_for_user(
     }
     if requires_site_geofence and not site_geofence_configured:
         block("site_geofence_missing", "Koordinat dan radius Site wajib dilengkapi untuk Work Mode ini.")
-    if work_plan.get("is_off_day"):
+    if work_plan.get("is_off_day") and work_plan.get("source") != "emergency_unscheduled":
         block("off_day", "Hari ini ditandai Off Day di roster kerja.")
 
     resolved_work_plan_policy = work_plan.get("attendance_policy")
+    base_policy = policy or _policy_with_defaults(None)
     policy = (
-        dict(resolved_work_plan_policy)
+        {**base_policy, **resolved_work_plan_policy}
         if isinstance(resolved_work_plan_policy, dict) and resolved_work_plan_policy
-        else policy or _policy_with_defaults(None)
+        else base_policy
     )
     policy = _attendance_policy_with_owner_method_override(policy)
     payload["policy"] = {
@@ -47792,6 +48154,11 @@ def _ensure_overtime_schema(conn: sqlite3.Connection) -> None:
             allow_post_checkout_approval INTEGER NOT NULL DEFAULT 0,
             post_checkout_max_days INTEGER NOT NULL DEFAULT 3,
             post_checkout_sla_hours INTEGER NOT NULL DEFAULT 48,
+            allow_post_duty_approval INTEGER NOT NULL DEFAULT 0,
+            allow_emergency_unscheduled_checkin INTEGER NOT NULL DEFAULT 0,
+            duty_shortfall_tolerance_minutes INTEGER NOT NULL DEFAULT 90,
+            duty_maximum_minutes INTEGER NOT NULL DEFAULT 720,
+            duty_below_minimum_behavior TEXT NOT NULL DEFAULT 'hourly_fallback',
             status TEXT NOT NULL DEFAULT 'active',
             created_by_user_id INTEGER,
             created_by_email TEXT,
@@ -47863,6 +48230,8 @@ def _ensure_overtime_schema(conn: sqlite3.Connection) -> None:
             instructed_by_role TEXT,
             instruction_channel TEXT,
             instruction_confirmed_at TEXT,
+            incident_reference TEXT,
+            duty_reference_shift_id INTEGER,
             duty_mode TEXT,
             replacement_employee_id INTEGER,
             generated_roster_id INTEGER,
@@ -47928,6 +48297,8 @@ def _ensure_overtime_schema(conn: sqlite3.Connection) -> None:
     _ensure_column(conn, "overtime_authorizations", "instructed_by_role", "instructed_by_role TEXT")
     _ensure_column(conn, "overtime_authorizations", "instruction_channel", "instruction_channel TEXT")
     _ensure_column(conn, "overtime_authorizations", "instruction_confirmed_at", "instruction_confirmed_at TEXT")
+    _ensure_column(conn, "overtime_authorizations", "incident_reference", "incident_reference TEXT")
+    _ensure_column(conn, "overtime_authorizations", "duty_reference_shift_id", "duty_reference_shift_id INTEGER")
     _ensure_column(conn, "overtime_authorizations", "duty_mode", "duty_mode TEXT")
     _ensure_column(
         conn, "overtime_authorizations", "replacement_employee_id",
@@ -48112,6 +48483,36 @@ def _ensure_overtime_schema(conn: sqlite3.Connection) -> None:
         "overtime_policies",
         "post_checkout_sla_hours",
         "post_checkout_sla_hours INTEGER NOT NULL DEFAULT 48",
+    )
+    _ensure_column(
+        conn,
+        "overtime_policies",
+        "allow_post_duty_approval",
+        "allow_post_duty_approval INTEGER NOT NULL DEFAULT 0",
+    )
+    _ensure_column(
+        conn,
+        "overtime_policies",
+        "allow_emergency_unscheduled_checkin",
+        "allow_emergency_unscheduled_checkin INTEGER NOT NULL DEFAULT 0",
+    )
+    _ensure_column(
+        conn,
+        "overtime_policies",
+        "duty_shortfall_tolerance_minutes",
+        "duty_shortfall_tolerance_minutes INTEGER NOT NULL DEFAULT 90",
+    )
+    _ensure_column(
+        conn,
+        "overtime_policies",
+        "duty_maximum_minutes",
+        "duty_maximum_minutes INTEGER NOT NULL DEFAULT 720",
+    )
+    _ensure_column(
+        conn,
+        "overtime_policies",
+        "duty_below_minimum_behavior",
+        "duty_below_minimum_behavior TEXT NOT NULL DEFAULT 'hourly_fallback'",
     )
     _ensure_column(
         conn,
@@ -48953,6 +49354,13 @@ def _attendance_calculation_day_result(
         status = "off_day"
         day_type = "rest_day"
         precedence_source = "employee_rosters"
+    elif str(contract.get("source") or "").lower() == "emergency_unscheduled":
+        status = (
+            "present" if actual_checkout_minutes is not None
+            else ("missing_checkout" if actual_checkin_minutes is not None else "off_day")
+        )
+        day_type = "rest_day"
+        precedence_source = "emergency_unscheduled_policy"
     elif missing_punches:
         status = "missing_punch"
         day_type = "work_day"
@@ -50741,6 +51149,11 @@ OVERTIME_POLICY_AUDIT_FIELDS = (
     "allow_post_checkout_approval",
     "post_checkout_max_days",
     "post_checkout_sla_hours",
+    "allow_post_duty_approval",
+    "allow_emergency_unscheduled_checkin",
+    "duty_shortfall_tolerance_minutes",
+    "duty_maximum_minutes",
+    "duty_below_minimum_behavior",
 )
 
 OVERTIME_POLICY_RULE_FIELDS = tuple(
@@ -50945,14 +51358,25 @@ def _simulate_overtime_policy_resolution(
         scope_source = "manual"
         if employee_id:
             emp = conn.execute(
-                "SELECT id, user_id, name, email, tenant_id, client_id, site_id FROM employees WHERE id = ? AND tenant_id = ? LIMIT 1",
+                "SELECT id, name, email, tenant_id, client_id, site_id FROM employees WHERE id = ? AND tenant_id = ? LIMIT 1",
                 (int(employee_id), int(tenant_id)),
             ).fetchone()
             if not emp:
                 raise ValueError("Pegawai tidak ditemukan pada tenant ini.")
             employee_name = str(emp["name"] or emp["email"] or f"Employee #{emp['id']}")
             scope_source = "employee"
-            emp_user_id = int(emp["user_id"] or 0)
+            emp_user_id = None
+            try:
+                ident = _attendance_context_identity_with_conn(conn, employee_id=int(emp["id"]))
+                emp_user_id = int(ident.get("user_id") or 0) or None
+            except Exception:
+                emp_user_id = None
+            if not emp_user_id and emp["email"]:
+                urow = conn.execute(
+                    "SELECT id FROM users WHERE lower(email) = lower(?) LIMIT 1",
+                    (str(emp["email"]).strip(),),
+                ).fetchone()
+                emp_user_id = int(urow["id"] or 0) or None if urow else None
             if emp_user_id:
                 try:
                     plan = _resolve_employee_work_plan_with_conn(
@@ -50965,16 +51389,30 @@ def _simulate_overtime_policy_resolution(
                         resolved_client_id = int(plan["client_id"])
                 except Exception:
                     pass
-            if not resolved_site_id:
-                asn = conn.execute(
-                    """SELECT client_id, site_id FROM assignments
-                       WHERE tenant_id = ? AND employee_id = ?
-                         AND lower(COALESCE(status, 'active')) = 'active'
-                         AND (start_date IS NULL OR start_date = '' OR start_date <= ?)
-                         AND (end_date IS NULL OR end_date = '' OR end_date >= ?)
-                       ORDER BY start_date DESC, id DESC LIMIT 1""",
-                    (int(tenant_id), int(emp["id"]), resolved_date, resolved_date),
-                ).fetchone()
+            if not resolved_site_id and _table_exists(conn, "assignments"):
+                asn_cols = _table_columns(conn, "assignments")
+                if "employee_id" in asn_cols:
+                    asn = conn.execute(
+                        """SELECT client_id, site_id FROM assignments
+                           WHERE tenant_id = ? AND employee_id = ?
+                             AND lower(COALESCE(status, 'active')) = 'active'
+                             AND (start_date IS NULL OR start_date = '' OR start_date <= ?)
+                             AND (end_date IS NULL OR end_date = '' OR end_date >= ?)
+                           ORDER BY start_date DESC, id DESC LIMIT 1""",
+                        (int(tenant_id), int(emp["id"]), resolved_date, resolved_date),
+                    ).fetchone()
+                elif emp_user_id and "employee_user_id" in asn_cols:
+                    asn = conn.execute(
+                        """SELECT client_id, site_id FROM assignments
+                           WHERE tenant_id = ? AND employee_user_id = ?
+                             AND lower(COALESCE(status, 'active')) = 'active'
+                             AND (start_date IS NULL OR start_date = '' OR start_date <= ?)
+                             AND (end_date IS NULL OR end_date = '' OR end_date >= ?)
+                           ORDER BY start_date DESC, id DESC LIMIT 1""",
+                        (int(tenant_id), int(emp_user_id), resolved_date, resolved_date),
+                    ).fetchone()
+                else:
+                    asn = None
                 if asn:
                     resolved_client_id = int(asn["client_id"] or 0) or resolved_client_id
                     resolved_site_id = int(asn["site_id"] or 0) or resolved_site_id
@@ -51081,6 +51519,11 @@ def _simulate_overtime_policy_resolution(
                     "effective_from": row_hit["effective_from"],
                     "effective_to": row_hit["effective_to"],
                     "allow_post_checkout_approval": int(row_hit["allow_post_checkout_approval"] or 0),
+                    "allow_post_duty_approval": int(_row_get(row_hit, "allow_post_duty_approval") or 0),
+                    "allow_emergency_unscheduled_checkin": int(_row_get(row_hit, "allow_emergency_unscheduled_checkin") or 0),
+                    "duty_shortfall_tolerance_minutes": int(_row_get(row_hit, "duty_shortfall_tolerance_minutes") if _row_get(row_hit, "duty_shortfall_tolerance_minutes") is not None else 90),
+                    "duty_maximum_minutes": int(_row_get(row_hit, "duty_maximum_minutes") if _row_get(row_hit, "duty_maximum_minutes") is not None else 720),
+                    "duty_below_minimum_behavior": str(_row_get(row_hit, "duty_below_minimum_behavior") or "hourly_fallback"),
                     "minimum_eligible_minutes": int(row_hit["minimum_eligible_minutes"] or 0),
                     "maximum_daily_minutes": int(row_hit["maximum_daily_minutes"] or 0),
                 } if row_hit else None,
@@ -51642,23 +52085,33 @@ def _normalize_overtime_post_checkout_policy_options(
     payload: dict,
     *,
     existing: sqlite3.Row | dict | None = None,
-) -> dict[str, int]:
-    """Parse and validate post-checkout Overtime Policy settings (default OFF)."""
-    raw_allow = payload.get("allow_post_checkout_approval")
-    if raw_allow is None:
-        allow_val = int(_row_get(existing, "allow_post_checkout_approval") or 0) if existing is not None else 0
-    elif isinstance(raw_allow, bool):
-        allow_val = 1 if raw_allow else 0
-    elif isinstance(raw_allow, (int, float)):
-        allow_val = 1 if int(raw_allow) != 0 else 0
-    else:
-        token = str(raw_allow).strip().lower()
+) -> dict[str, object]:
+    """Parse and validate post-checkout & post-duty Overtime Policy settings (default OFF)."""
+    def _parse_flag(key: str, error_code: str) -> int:
+        raw_val = payload.get(key)
+        if raw_val is None:
+            return int(_row_get(existing, key) or 0) if existing is not None else 0
+        if isinstance(raw_val, bool):
+            return 1 if raw_val else 0
+        if isinstance(raw_val, (int, float)):
+            return 1 if int(raw_val) != 0 else 0
+        token = str(raw_val).strip().lower()
         if token in {"1", "true", "yes", "on"}:
-            allow_val = 1
-        elif token in {"0", "false", "no", "off", ""}:
-            allow_val = 0
-        else:
-            raise ValueError("invalid_allow_post_checkout_approval")
+            return 1
+        if token in {"0", "false", "no", "off", ""}:
+            return 0
+        raise ValueError(error_code)
+
+    allow_val = _parse_flag("allow_post_checkout_approval", "invalid_allow_post_checkout_approval")
+    allow_post_duty_val = _parse_flag("allow_post_duty_approval", "invalid_allow_post_duty_approval")
+    allow_emergency_checkin_val = (
+        _parse_flag(
+            "allow_emergency_unscheduled_checkin",
+            "invalid_allow_emergency_unscheduled_checkin",
+        )
+        if allow_post_duty_val == 1
+        else 0
+    )
 
     raw_max_days = payload.get("post_checkout_max_days")
     if raw_max_days in (None, ""):
@@ -51684,10 +52137,59 @@ def _normalize_overtime_post_checkout_policy_options(
     if sla_hours < 1 or sla_hours > 720:
         raise ValueError("invalid_post_checkout_sla_hours")
 
+    raw_tolerance = payload.get("duty_shortfall_tolerance_minutes")
+    if raw_tolerance in (None, ""):
+        default_tol = (
+            int(_row_get(existing, "duty_shortfall_tolerance_minutes"))
+            if existing is not None and _row_get(existing, "duty_shortfall_tolerance_minutes") is not None
+            else 90
+        )
+        duty_tolerance = default_tol
+    else:
+        try:
+            duty_tolerance = int(raw_tolerance)
+        except (TypeError, ValueError):
+            raise ValueError("invalid_duty_shortfall_tolerance_minutes")
+    if duty_tolerance < 0 or duty_tolerance > 480:
+        raise ValueError("invalid_duty_shortfall_tolerance_minutes")
+
+    raw_duty_max = payload.get("duty_maximum_minutes")
+    if raw_duty_max in (None, ""):
+        default_duty_max = (
+            int(_row_get(existing, "duty_maximum_minutes"))
+            if existing is not None and _row_get(existing, "duty_maximum_minutes") is not None
+            else 720
+        )
+        duty_maximum = default_duty_max
+    else:
+        try:
+            duty_maximum = int(raw_duty_max)
+        except (TypeError, ValueError):
+            raise ValueError("invalid_duty_maximum_minutes")
+    if duty_maximum < 60 or duty_maximum > 1440:
+        raise ValueError("invalid_duty_maximum_minutes")
+
+    raw_below = payload.get("duty_below_minimum_behavior")
+    if raw_below in (None, ""):
+        below_behavior = (
+            str(_row_get(existing, "duty_below_minimum_behavior") or "hourly_fallback").strip().lower()
+            if existing is not None
+            else "hourly_fallback"
+        )
+    else:
+        below_behavior = str(raw_below).strip().lower()
+    if below_behavior not in {"hourly_fallback", "reject"}:
+        raise ValueError("invalid_duty_below_minimum_behavior")
+
     return {
         "allow_post_checkout_approval": allow_val,
         "post_checkout_max_days": max_days,
         "post_checkout_sla_hours": sla_hours,
+        "allow_post_duty_approval": allow_post_duty_val,
+        "allow_emergency_unscheduled_checkin": allow_emergency_checkin_val,
+        "duty_shortfall_tolerance_minutes": duty_tolerance,
+        "duty_maximum_minutes": duty_maximum,
+        "duty_below_minimum_behavior": below_behavior,
     }
 
 
@@ -51784,8 +52286,10 @@ def _create_overtime_policy(payload: dict, actor: User) -> dict:
                 rest_day_multiplier, holiday_multiplier, holiday_duty_multiplier,
                 calculation_mode, pp35_salary_basis, pp35_work_pattern,
                 allow_post_checkout_approval, post_checkout_max_days, post_checkout_sla_hours,
+                allow_post_duty_approval, allow_emergency_unscheduled_checkin,
+                duty_shortfall_tolerance_minutes, duty_maximum_minutes, duty_below_minimum_behavior,
                 status, created_by_user_id, created_by_email, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
             """,
             (
                 tenant_id,
@@ -51808,6 +52312,11 @@ def _create_overtime_policy(payload: dict, actor: User) -> dict:
                 post_checkout_opts["allow_post_checkout_approval"],
                 post_checkout_opts["post_checkout_max_days"],
                 post_checkout_opts["post_checkout_sla_hours"],
+                post_checkout_opts["allow_post_duty_approval"],
+                post_checkout_opts["allow_emergency_unscheduled_checkin"],
+                post_checkout_opts["duty_shortfall_tolerance_minutes"],
+                post_checkout_opts["duty_maximum_minutes"],
+                post_checkout_opts["duty_below_minimum_behavior"],
                 actor.id,
                 actor.email,
                 now,
@@ -52290,12 +52799,14 @@ def _evaluate_overtime_request_with_conn(
         else:
             multiplier = float(policy["weekday_multiplier"] or 1.5)
 
+    req_snapshot = _safe_json_loads(_row_get(request_row, "source_snapshot_json"), {})
+    if not isinstance(req_snapshot, dict):
+        req_snapshot = {}
+    auth_timing = str(req_snapshot.get("approval_timing") or "pre_checkout").strip().lower()
     requested_minutes = max(0, int(request_row["requested_minutes"] or 0))
     if source_type == "duty_coverage_full_shift":
         evidence_minutes = int(entry["net_work_minutes"] or 0)
-    elif ot_type == "duty" and str(
-        _safe_json_loads(_row_get(request_row, "source_snapshot_json"), {}).get("authorization_type") or ""
-    ).lower() == "duty":
+    elif ot_type == "duty" and str(req_snapshot.get("authorization_type") or "").lower() == "duty":
         evidence_minutes = max(0, int(entry["net_work_minutes"] or 0))
     elif evidence_source == "admin_work_time":
         raw_evidence = _overtime_evidence_minutes(entry, snapshot)
@@ -52303,24 +52814,89 @@ def _evaluate_overtime_request_with_conn(
     else:
         evidence_minutes = _overtime_evidence_minutes(entry, snapshot)
 
+    duty_tolerance = max(
+        0,
+        min(
+            480,
+            int(
+                _row_get(policy, "duty_shortfall_tolerance_minutes")
+                if _row_get(policy, "duty_shortfall_tolerance_minutes") is not None
+                else 90
+            ),
+        ),
+    )
+    duty_maximum_minutes = max(
+        60,
+        min(
+            1440,
+            int(
+                _row_get(policy, "duty_maximum_minutes")
+                if _row_get(policy, "duty_maximum_minutes") is not None
+                else 720
+            ),
+        ),
+    )
+    duty_below_behavior = str(_row_get(policy, "duty_below_minimum_behavior") or "hourly_fallback").strip().lower()
+    if duty_below_behavior not in {"hourly_fallback", "reject"}:
+        duty_below_behavior = "hourly_fallback"
+
     if coverage_policy:
         maximum_minutes = max(0, int(coverage_policy["maximum_work_minutes"] or 0))
     elif ot_type == "duty":
-        maximum_minutes = max(480, int(policy["maximum_daily_minutes"] or 0))
+        maximum_minutes = duty_maximum_minutes
     else:
         maximum_minutes = max(0, int(policy["maximum_daily_minutes"] or 0))
     minimum_minutes = max(1, int(policy["minimum_eligible_minutes"] or 1))
     rounding_minutes = max(1, int(policy["rounding_minutes"] or 1))
-    capped_minutes = min(requested_minutes, evidence_minutes, maximum_minutes)
-    rounded_minutes = (capped_minutes // rounding_minutes) * rounding_minutes
+
+    is_post_duty_claim = (ot_type == "duty" and auth_timing == "post_checkout")
+    duty_target_minutes = int(req_snapshot.get("duty_target_minutes") or 0)
+    if is_post_duty_claim and duty_target_minutes <= 0:
+        s_start = _parse_hhmm(_row_get(entry, "scheduled_start"))
+        s_end = _parse_hhmm(_row_get(entry, "scheduled_end"))
+        if s_start is not None and s_end is not None:
+            duty_target_minutes = s_end + (1440 if s_end <= s_start else 0) - s_start
+        if duty_target_minutes <= 0:
+            duty_target_minutes = 480
+    required_duty_minutes = (
+        max(minimum_minutes, duty_target_minutes - duty_tolerance)
+        if is_post_duty_claim and duty_target_minutes > 0
+        else minimum_minutes
+    )
+    duty_fallback_applied = False
     reasons: list[dict[str, str]] = []
-    if evidence_minutes <= 0:
-        reasons.append({"code": "no_overtime_evidence", "message": "Timesheet tidak menunjukkan menit kerja yang eligible setelah jadwal."})
-    if requested_minutes < minimum_minutes:
-        reasons.append({"code": "requested_below_minimum", "message": "Menit yang diminta berada di bawah minimum policy."})
-    if rounded_minutes < minimum_minutes:
-        reasons.append({"code": "eligible_below_minimum", "message": "Menit eligible setelah cap dan pembulatan berada di bawah minimum policy."})
-    eligible_minutes = rounded_minutes if not reasons else 0
+    if is_post_duty_claim:
+        capped_minutes = min(requested_minutes, evidence_minutes, maximum_minutes)
+        rounded_minutes = (capped_minutes // rounding_minutes) * rounding_minutes
+        if evidence_minutes <= 0:
+            reasons.append({"code": "no_overtime_evidence", "message": "Timesheet tidak menunjukkan menit kerja yang eligible pada tanggal duty."})
+        elif evidence_minutes < required_duty_minutes:
+            if duty_below_behavior == "reject":
+                reasons.append({
+                    "code": "duty_below_minimum_with_tolerance",
+                    "message": (
+                        f"Durasi hadir ({evidence_minutes} menit) kurang dari ambang minimal duty "
+                        f"dengan toleransi ({required_duty_minutes} menit)."
+                    ),
+                })
+            else:
+                duty_fallback_applied = True
+                if requested_minutes < minimum_minutes:
+                    reasons.append({"code": "requested_below_minimum", "message": "Menit yang diminta berada di bawah minimum policy."})
+                if rounded_minutes < minimum_minutes:
+                    reasons.append({"code": "eligible_below_minimum", "message": "Menit eligible setelah cap dan pembulatan berada di bawah minimum policy."})
+        eligible_minutes = rounded_minutes if not reasons else 0
+    else:
+        capped_minutes = min(requested_minutes, evidence_minutes, maximum_minutes)
+        rounded_minutes = (capped_minutes // rounding_minutes) * rounding_minutes
+        if evidence_minutes <= 0:
+            reasons.append({"code": "no_overtime_evidence", "message": "Timesheet tidak menunjukkan menit kerja yang eligible setelah jadwal."})
+        if requested_minutes < minimum_minutes:
+            reasons.append({"code": "requested_below_minimum", "message": "Menit yang diminta berada di bawah minimum policy."})
+        if rounded_minutes < minimum_minutes:
+            reasons.append({"code": "eligible_below_minimum", "message": "Menit eligible setelah cap dan pembulatan berada di bawah minimum policy."})
+        eligible_minutes = rounded_minutes if not reasons else 0
+
     rate_row = None
     if _table_exists(conn, "payroll_employee_profiles"):
         rate_row = conn.execute(
@@ -52338,7 +52914,10 @@ def _evaluate_overtime_request_with_conn(
     tier_breakdown: list[dict] = []
     rate_source_used = "custom_overtime_rate"
 
-    if ot_type == "duty" and duty_rate > 0:
+    if eligible_minutes <= 0:
+        estimated_amount = 0.0
+        rate_snapshot = duty_rate if (ot_type == "duty" and not duty_fallback_applied and duty_rate > 0) else hourly_rate
+    elif ot_type == "duty" and not duty_fallback_applied and duty_rate > 0:
         estimated_amount = round(duty_rate * multiplier, 2)
         rate_snapshot = duty_rate
         rate_source_used = "overtime_duty_rate"
@@ -52357,6 +52936,8 @@ def _evaluate_overtime_request_with_conn(
     else:
         estimated_amount = round((eligible_minutes / 60.0) * hourly_rate * multiplier, 2)
         rate_snapshot = hourly_rate
+        if duty_fallback_applied:
+            rate_source_used = "duty_shortfall_hourly_fallback"
     active = conn.execute(
         """
         SELECT * FROM overtime_calculations
@@ -52393,6 +52974,16 @@ def _evaluate_overtime_request_with_conn(
         "rate_source_used": rate_source_used,
         "tier_breakdown": tier_breakdown,
         "policy_version": policy["policy_version"],
+        "approval_timing": auth_timing,
+        "is_post_duty": is_post_duty_claim,
+        "duty_reference_shift_id": req_snapshot.get("duty_reference_shift_id"),
+        "duty_target_minutes": duty_target_minutes if is_post_duty_claim else None,
+        "duty_shortfall_tolerance_minutes": duty_tolerance if is_post_duty_claim else None,
+        "required_duty_minutes": required_duty_minutes if is_post_duty_claim else None,
+        "duty_maximum_minutes": duty_maximum_minutes if ot_type == "duty" else None,
+        "duty_below_minimum_behavior": duty_below_behavior if is_post_duty_claim else None,
+        "duty_fallback_applied": duty_fallback_applied if is_post_duty_claim else False,
+        "incident_reference": req_snapshot.get("incident_reference"),
         "source_type": source_type,
         "coverage_evidence_id": int(coverage_evidence["id"]) if coverage_evidence else None,
         "coverage_policy_version": coverage_policy["policy_version"] if coverage_policy else None,
@@ -52633,6 +53224,7 @@ def _overtime_post_checkout_blockers_with_conn(
     tenant_id: int,
     employee_id: int,
     work_date: str,
+    overtime_type: str = "hours",
 ) -> list[dict[str, str]]:
     blockers: list[dict[str, str]] = []
     if _table_exists(conn, "attendance_correction_requests"):
@@ -52663,19 +53255,24 @@ def _overtime_post_checkout_blockers_with_conn(
                 "code": "timesheet_locked",
                 "message": "Timesheet periode ini sudah disubmit/disetujui atau dikunci.",
             })
+    req_ot_type = "duty" if str(overtime_type or "hours").strip().lower() == "duty" else "hours"
     if _table_exists(conn, "overtime_requests"):
         existing_req = conn.execute(
             """SELECT id, status FROM overtime_requests
                WHERE tenant_id = ? AND employee_id = ? AND work_date = ?
-                 AND lower(COALESCE(overtime_type, 'hours')) = 'hours'
+                 AND lower(COALESCE(overtime_type, 'hours')) = ?
                  AND lower(COALESCE(status, '')) NOT IN ('cancelled', 'rejected')
                LIMIT 1""",
-            (int(tenant_id), int(employee_id), str(work_date)),
+            (int(tenant_id), int(employee_id), str(work_date), req_ot_type),
         ).fetchone()
         if existing_req:
             blockers.append({
                 "code": "overtime_request_exists",
-                "message": "Sudah ada klaim Overtime jam untuk tanggal tersebut.",
+                "message": (
+                    "Sudah ada klaim Overtime 1 hari duty untuk tanggal tersebut."
+                    if req_ot_type == "duty"
+                    else "Sudah ada klaim Overtime jam untuk tanggal tersebut."
+                ),
             })
     return blockers
 
@@ -52689,15 +53286,18 @@ def _overtime_authorization_payload(
     authorization_type = str(payload.get("authorization_type") or "hours").strip().lower()
     payload["authorization_type"] = authorization_type
     approval_timing = str(payload.get("approval_timing") or "pre_checkout").strip().lower()
-    if authorization_type == "duty":
+    if authorization_type == "duty" and approval_timing not in {"pre_checkout", "post_checkout"}:
         approval_timing = "pre_checkout"
     payload["approval_timing"] = approval_timing
+    payload["is_post_duty"] = bool(authorization_type == "duty" and approval_timing == "post_checkout")
     payload["policy_id"] = int(payload.get("policy_id") or 0) or None
     payload["policy_version"] = str(payload.get("policy_version") or "") or None
     payload["instructed_by_name"] = str(payload.get("instructed_by_name") or "") or None
     payload["instructed_by_role"] = str(payload.get("instructed_by_role") or "") or None
     payload["instruction_channel"] = str(payload.get("instruction_channel") or "") or None
     payload["instruction_confirmed_at"] = str(payload.get("instruction_confirmed_at") or "") or None
+    payload["incident_reference"] = str(payload.get("incident_reference") or "") or None
+    payload["duty_reference_shift_id"] = int(payload.get("duty_reference_shift_id") or payload.get("shift_id") or 0) or None
     payload["duty_mode_label"] = {
         "replacement": "Penggantian",
         "addition": "Penambahan personel",
@@ -52712,10 +53312,11 @@ def _overtime_authorization_payload(
     payload["replacement_employee_name"] = ""
     payload["replacement_employee_nip"] = ""
     if authorization_type == "duty":
+        ref_shift_id = int(payload.get("shift_id") or payload.get("duty_reference_shift_id") or 0)
         shift = conn.execute(
             "SELECT name, start_time, end_time FROM shifts WHERE id = ? AND tenant_id = ? LIMIT 1",
-            (int(payload.get("shift_id") or 0), int(payload.get("tenant_id") or 0)),
-        ).fetchone() if payload.get("shift_id") else None
+            (ref_shift_id, int(payload.get("tenant_id") or 0)),
+        ).fetchone() if ref_shift_id else None
         payload["duty_shift_name"] = str(_row_get(shift, "name") or "")
         payload["duty_shift_start"] = _row_get(shift, "start_time")
         payload["duty_shift_end"] = _row_get(shift, "end_time")
@@ -52747,9 +53348,19 @@ def _overtime_authorization_payload(
     if not isinstance(source_snapshot, dict):
         source_snapshot = {}
     payload["source_snapshot"] = source_snapshot
-    policy_max_minutes = source_snapshot.get("policy_max_minutes")
+    policy_max_minutes = (
+        source_snapshot.get("duty_maximum_minutes")
+        if authorization_type == "duty" and approval_timing == "post_checkout"
+        else source_snapshot.get("policy_max_minutes")
+    )
     policy_sla_hours = source_snapshot.get("post_checkout_sla_hours")
-    if approval_timing == "post_checkout" and (policy_max_minutes is None or policy_sla_hours is None):
+    duty_tolerance = source_snapshot.get("duty_shortfall_tolerance_minutes")
+    duty_below_behavior = source_snapshot.get("duty_below_minimum_behavior")
+    if approval_timing == "post_checkout" and (
+        policy_max_minutes is None
+        or policy_sla_hours is None
+        or (authorization_type == "duty" and duty_tolerance is None)
+    ):
         resolved_policy = _resolve_overtime_policy(
             conn,
             tenant_id=int(payload.get("tenant_id") or 0),
@@ -52759,10 +53370,22 @@ def _overtime_authorization_payload(
         )
         if resolved_policy:
             if policy_max_minutes is None:
-                policy_max_minutes = int(_row_get(resolved_policy, "maximum_daily_minutes") or 240)
+                policy_max_minutes = (
+                    int(_row_get(resolved_policy, "duty_maximum_minutes") or 720)
+                    if authorization_type == "duty"
+                    else int(_row_get(resolved_policy, "maximum_daily_minutes") or 240)
+                )
             if policy_sla_hours is None:
                 policy_sla_hours = int(_row_get(resolved_policy, "post_checkout_sla_hours") or 48)
+            if authorization_type == "duty" and duty_tolerance is None:
+                duty_tolerance = int(_row_get(resolved_policy, "duty_shortfall_tolerance_minutes") if _row_get(resolved_policy, "duty_shortfall_tolerance_minutes") is not None else 90)
+            if authorization_type == "duty" and not duty_below_behavior:
+                duty_below_behavior = str(_row_get(resolved_policy, "duty_below_minimum_behavior") or "hourly_fallback")
     payload["policy_max_minutes"] = int(policy_max_minutes) if policy_max_minutes is not None else None
+    payload["duty_shortfall_tolerance_minutes"] = int(duty_tolerance) if duty_tolerance is not None else None
+    payload["duty_maximum_minutes"] = int(policy_max_minutes) if (authorization_type == "duty" and policy_max_minutes is not None) else None
+    payload["duty_below_minimum_behavior"] = duty_below_behavior or ("hourly_fallback" if authorization_type == "duty" else None)
+    payload["duty_target_minutes"] = int(source_snapshot.get("duty_target_minutes") or payload.get("approved_minutes") or 0) or None if authorization_type == "duty" else None
     observed_val = int(payload.get("observed_minutes") or payload.get("requested_minutes") or 0)
     payload["exceeds_policy_max"] = bool(
         approval_timing == "post_checkout"
@@ -53015,6 +53638,9 @@ def _list_overtime_authorizations(
         if timing_key:
             if timing_key == "duty":
                 clauses.append("lower(COALESCE(authorization_type, 'hours')) = 'duty'")
+            elif timing_key == "post_duty":
+                clauses.append("lower(COALESCE(authorization_type, 'hours')) = 'duty'")
+                clauses.append("lower(COALESCE(approval_timing, 'pre_checkout')) = 'post_checkout'")
             elif timing_key == "pre_checkout":
                 clauses.append("lower(COALESCE(authorization_type, 'hours')) != 'duty'")
                 clauses.append("lower(COALESCE(approval_timing, 'pre_checkout')) = 'pre_checkout'")
@@ -53410,6 +54036,545 @@ def _list_overtime_post_checkout_candidates(actor: User, *, limit: int = 10) -> 
             if len(candidates) >= bounded_limit:
                 break
         return candidates
+    finally:
+        conn.close()
+
+
+def _overtime_post_duty_observed_minutes(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int,
+    client_id: int | None,
+    site_id: int | None,
+    employee_id: int,
+    work_date: str,
+    timezone_name: str,
+    checkin_event: dict,
+    checkout_event: dict,
+) -> int:
+    if _table_exists(conn, "attendance_calculations"):
+        calc = conn.execute(
+            """SELECT net_work_minutes FROM attendance_calculations
+               WHERE tenant_id = ? AND employee_id = ? AND work_date = ? AND is_active = 1
+               ORDER BY id DESC LIMIT 1""",
+            (int(tenant_id), int(employee_id), str(work_date)),
+        ).fetchone()
+        if calc and calc["net_work_minutes"] is not None:
+            return max(0, int(calc["net_work_minutes"] or 0))
+    checkin_at = _overtime_event_local_datetime(checkin_event.get("event_time"), timezone_name)
+    checkout_at = _overtime_event_local_datetime(checkout_event.get("event_time"), timezone_name)
+    if not checkin_at or not checkout_at or checkout_at <= checkin_at:
+        return 0
+    gross_minutes = max(0, int((checkout_at - checkin_at).total_seconds() // 60))
+    try:
+        break_schedule = _resolve_break_schedule_with_conn(
+            conn,
+            tenant_id=int(tenant_id),
+            client_id=int(client_id) if client_id else None,
+            site_id=int(site_id) if site_id else None,
+            employee_id=int(employee_id),
+            shift_id=None,
+            as_of_date=str(work_date),
+        )
+        attendance_policy = _resolve_attendance_policy_with_conn(
+            conn,
+            site_id=int(site_id) if site_id else None,
+            client_id=int(client_id) if client_id else None,
+            shift_id=None,
+            as_of_date=str(work_date),
+            tenant_id=int(tenant_id),
+            employee_id=int(employee_id),
+        )
+        day_events = [dict(checkin_event), dict(checkout_event)]
+        contract = {"break_policy": _attendance_break_policy_from_schedule(break_schedule, attendance_policy)}
+        break_minutes, _applied = _attendance_calculated_break_minutes(day_events, contract)
+    except Exception:
+        break_minutes = 0
+    return max(0, gross_minutes - max(0, int(break_minutes or 0)))
+
+
+def _overtime_post_duty_policy_meta(
+    actor: User,
+    *,
+    candidates: list[dict] | None = None,
+) -> dict:
+    employee = _employee_for_user(actor, only_active=False)
+    if not employee:
+        return {"enabled": False, "empty_reason": "Data employee tidak ditemukan."}
+    employee_id = int(_row_get(employee, "id") or 0)
+    tenant_id = int(_row_get(employee, "tenant_id") or _resolve_tenant_id_for_user(actor) or 0)
+    if not employee_id or not tenant_id:
+        return {"enabled": False, "empty_reason": "Scope tenant/employee belum lengkap."}
+    conn = _db_connect()
+    try:
+        _ensure_overtime_schema(conn)
+        timezone_name = "Asia/Jakarta"
+        today_local = _attendance_local_now(timezone_name).date().isoformat()
+        client_id = int(_row_get(employee, "client_id") or actor.client_id or 0) or None
+        site_id = int(_row_get(employee, "site_id") or actor.site_id or 0) or None
+        work_plan = _resolve_employee_work_plan_with_conn(conn, int(actor.id), today_local, employee_id=employee_id)
+        if work_plan.get("site_id"):
+            site_id = int(work_plan.get("site_id") or 0) or site_id
+        if work_plan.get("client_id"):
+            client_id = int(work_plan.get("client_id") or 0) or client_id
+        if work_plan.get("timezone"):
+            timezone_name = str(work_plan.get("timezone") or timezone_name)
+            today_local = _attendance_local_now(timezone_name).date().isoformat()
+        if not site_id or not client_id:
+            asn = conn.execute(
+                """SELECT client_id, site_id FROM assignments
+                   WHERE tenant_id = ? AND employee_id = ?
+                     AND lower(COALESCE(status, 'active')) = 'active'
+                     AND (start_date IS NULL OR start_date = '' OR start_date <= ?)
+                     AND (end_date IS NULL OR end_date = '' OR end_date >= ?)
+                   ORDER BY start_date DESC, id DESC LIMIT 1""",
+                (tenant_id, employee_id, today_local, today_local),
+            ).fetchone()
+            if asn:
+                client_id = int(asn["client_id"] or 0) or client_id
+                site_id = int(asn["site_id"] or 0) or site_id
+        policy = _resolve_overtime_policy(
+            conn, tenant_id=tenant_id, client_id=client_id, site_id=site_id, work_date=today_local
+        )
+        if not policy:
+            return {"enabled": False, "empty_reason": "Belum ada Overtime Policy aktif untuk Site ini."}
+        enabled = int(_row_get(policy, "allow_post_duty_approval") or 0) == 1
+        allow_emergency = int(_row_get(policy, "allow_emergency_unscheduled_checkin") or 0) == 1
+        max_days = max(1, min(31, int(_row_get(policy, "post_checkout_max_days") or 3)))
+        sla_hours = max(1, min(720, int(_row_get(policy, "post_checkout_sla_hours") or 48)))
+        min_eligible = max(0, int(_row_get(policy, "minimum_eligible_minutes") or 30))
+        tolerance = max(0, min(480, int(_row_get(policy, "duty_shortfall_tolerance_minutes") if _row_get(policy, "duty_shortfall_tolerance_minutes") is not None else 90)))
+        duty_max = max(60, min(1440, int(_row_get(policy, "duty_maximum_minutes") if _row_get(policy, "duty_maximum_minutes") is not None else 720)))
+        below_behavior = str(_row_get(policy, "duty_below_minimum_behavior") or "hourly_fallback").strip().lower()
+        if not enabled:
+            empty_reason = f"Policy aktif '{_row_get(policy, 'name')}' belum mengizinkan persetujuan 1 hari duty setelah bertugas."
+        elif candidates:
+            empty_reason = ""
+        else:
+            empty_reason = (
+                f"Belum ada check-in/check-out tanpa roster aktif atau di hari Off dalam {max_days} hari terakhir "
+                f"(atau sudah memiliki pengajuan duty aktif)."
+            )
+        return {
+            "enabled": enabled,
+            "allow_emergency_unscheduled_checkin": enabled and allow_emergency,
+            "policy_id": int(_row_get(policy, "id") or 0) or None,
+            "policy_name": str(_row_get(policy, "name") or ""),
+            "policy_version": str(_row_get(policy, "policy_version") or ""),
+            "post_checkout_max_days": max_days,
+            "post_checkout_sla_hours": sla_hours,
+            "minimum_eligible_minutes": min_eligible,
+            "duty_shortfall_tolerance_minutes": tolerance,
+            "duty_maximum_minutes": duty_max,
+            "duty_below_minimum_behavior": below_behavior,
+            "effective_from": str(_row_get(policy, "effective_from") or ""),
+            "empty_reason": empty_reason,
+        }
+    finally:
+        conn.close()
+
+
+def _list_overtime_post_duty_candidates(actor: User, *, limit: int = 10) -> list[dict]:
+    if actor.role not in EMPLOYEE_ROLES:
+        raise PermissionError("overtime_authorization_employee_only")
+    employee = _employee_for_user(actor, only_active=False)
+    if not employee:
+        return []
+    employee_id = int(_row_get(employee, "id") or 0)
+    tenant_id = int(_row_get(employee, "tenant_id") or _resolve_tenant_id_for_user(actor) or 0)
+    if not employee_id or not tenant_id:
+        return []
+    bounded_limit = max(1, min(int(limit or 10), 31))
+    conn = _db_connect()
+    try:
+        _ensure_overtime_schema(conn)
+        if not _table_exists(conn, "attendance_events"):
+            return []
+        earliest_scan = (date.today() - timedelta(days=32)).isoformat()
+        date_rows = conn.execute(
+            """SELECT DISTINCT work_date FROM attendance_events
+               WHERE tenant_id = ? AND employee_id = ? AND work_date >= ?
+                 AND lower(event_type) = 'checkout'
+                 AND lower(COALESCE(event_status, 'raw')) NOT IN ('rejected', 'voided', 'deleted')
+               ORDER BY work_date DESC LIMIT 32""",
+            (tenant_id, employee_id, earliest_scan),
+        ).fetchall()
+        candidates: list[dict] = []
+        for date_row in date_rows:
+            work_date = str(date_row["work_date"] or "").strip()
+            if not work_date:
+                continue
+            work_plan = _resolve_employee_work_plan_with_conn(
+                conn, int(actor.id), work_date, employee_id=employee_id
+            )
+            snap = _attendance_snapshot_for_identity_date_with_conn(
+                conn,
+                employee_id=employee_id,
+                employee_user_id=int(actor.id),
+                employee_email=str(actor.email or ""),
+                work_date=work_date,
+            )
+            snap_source = str((snap or {}).get("source") or "").lower()
+            is_off_or_unscheduled = bool(
+                snap_source == "emergency_unscheduled"
+                or work_plan.get("is_off_day")
+                or not work_plan.get("ready")
+                or str(work_plan.get("source") or "") == "missing"
+            )
+            if not is_off_or_unscheduled:
+                continue
+            try:
+                asn = _overtime_duty_assignment_for_date_with_conn(
+                    conn, employee_id=employee_id, employee_user_id=int(actor.id),
+                    tenant_id=tenant_id, work_date=work_date,
+                )
+            except ValueError:
+                continue
+            site_id = int(asn.get("site_id") or 0)
+            client_id = int(asn.get("client_id") or 0)
+            timezone_name = str(asn.get("timezone") or work_plan.get("timezone") or "Asia/Jakarta")
+            if not site_id or not client_id:
+                continue
+            policy = _resolve_overtime_policy(
+                conn, tenant_id=tenant_id, client_id=client_id, site_id=site_id, work_date=work_date
+            )
+            if not policy or int(_row_get(policy, "allow_post_duty_approval") or 0) != 1:
+                continue
+            max_days = max(1, min(31, int(_row_get(policy, "post_checkout_max_days") or 3)))
+            local_today = _attendance_local_now(timezone_name).date()
+            try:
+                work_d = datetime.strptime(work_date, "%Y-%m-%d").date()
+            except ValueError:
+                continue
+            if work_d > local_today or (local_today - work_d).days > max_days:
+                continue
+            checkin_event, checkout_event = _overtime_authorization_attendance_events(
+                conn, {"tenant_id": tenant_id, "employee_id": employee_id, "work_date": work_date}
+            )
+            if not checkin_event or not checkout_event:
+                continue
+            observed_minutes = _overtime_post_duty_observed_minutes(
+                conn,
+                tenant_id=tenant_id,
+                client_id=client_id,
+                site_id=site_id,
+                employee_id=employee_id,
+                work_date=work_date,
+                timezone_name=timezone_name,
+                checkin_event=checkin_event,
+                checkout_event=checkout_event,
+            )
+            if observed_minutes <= 0:
+                continue
+            active = conn.execute(
+                """SELECT 1 FROM overtime_authorizations
+                   WHERE employee_id = ? AND work_date = ?
+                     AND lower(COALESCE(authorization_type, 'hours')) = 'duty'
+                     AND status IN ('submitted', 'approved') LIMIT 1""",
+                (employee_id, work_date),
+            ).fetchone()
+            if active:
+                continue
+            min_eligible = max(0, int(_row_get(policy, "minimum_eligible_minutes") or 30))
+            tolerance = max(0, min(480, int(_row_get(policy, "duty_shortfall_tolerance_minutes") if _row_get(policy, "duty_shortfall_tolerance_minutes") is not None else 90)))
+            duty_max = max(60, min(1440, int(_row_get(policy, "duty_maximum_minutes") if _row_get(policy, "duty_maximum_minutes") is not None else 720)))
+            below_behavior = str(_row_get(policy, "duty_below_minimum_behavior") or "hourly_fallback").strip().lower()
+            sla_hours = max(1, min(720, int(_row_get(policy, "post_checkout_sla_hours") or 48)))
+            blockers = _overtime_post_checkout_blockers_with_conn(
+                conn, tenant_id=tenant_id, employee_id=employee_id, work_date=work_date, overtime_type="duty"
+            )
+            if observed_minutes < min_eligible:
+                blockers.append({
+                    "code": "below_minimum_eligible_minutes",
+                    "message": f"Durasi hadir ({observed_minutes} menit) di bawah batas minimum policy ({min_eligible} menit).",
+                })
+            day_source = (
+                "emergency_unscheduled" if snap_source == "emergency_unscheduled"
+                else ("off_day" if work_plan.get("is_off_day") else "unscheduled")
+            )
+            candidates.append({
+                "work_date": work_date,
+                "day_source": day_source,
+                "day_source_label": (
+                    "Check-in Darurat (Tanpa Roster)" if day_source == "emergency_unscheduled"
+                    else ("Hari Off" if day_source == "off_day" else "Tanpa Roster")
+                ),
+                "timezone": timezone_name,
+                "client_id": client_id,
+                "site_id": site_id,
+                "assignment_id": int(asn["assignment_id"]),
+                "checkin_event_id": int(checkin_event["id"]),
+                "checkin_at": str(checkin_event.get("event_time") or ""),
+                "checkout_event_id": int(checkout_event["id"]),
+                "checkout_at": str(checkout_event.get("event_time") or ""),
+                "observed_minutes": int(observed_minutes),
+                "minimum_eligible_minutes": min_eligible,
+                "duty_shortfall_tolerance_minutes": tolerance,
+                "duty_maximum_minutes": duty_max,
+                "duty_below_minimum_behavior": below_behavior,
+                "exceeds_policy_max": bool(observed_minutes > duty_max),
+                "post_checkout_max_days": max_days,
+                "post_checkout_sla_hours": sla_hours,
+                "policy_id": int(_row_get(policy, "id") or 0) or None,
+                "policy_version": str(_row_get(policy, "policy_version") or ""),
+                "blockers": blockers,
+                "eligible": len(blockers) == 0,
+            })
+            if len(candidates) >= bounded_limit:
+                break
+        return candidates
+    finally:
+        conn.close()
+
+
+def _create_overtime_post_duty_authorization(
+    *,
+    work_date: str | None,
+    duty_mode: str | None,
+    reason: str | None,
+    employee_instruction_confirmed: object,
+    instructed_by_name: str | None,
+    instructed_by_role: str | None,
+    instruction_channel: str | None,
+    incident_reference: str | None = None,
+    actor: User,
+    idempotency_key: str | None = None,
+) -> dict:
+    if actor.role not in EMPLOYEE_ROLES:
+        raise PermissionError("overtime_authorization_employee_only")
+    date_key = _normalize_date_input(work_date)
+    if not date_key:
+        raise ValueError("overtime_duty_date_required")
+    mode = str(duty_mode or "").strip().lower()
+    if mode not in {"replacement", "addition"}:
+        raise ValueError("overtime_duty_mode_invalid")
+    confirmed_bool = employee_instruction_confirmed is True or (
+        isinstance(employee_instruction_confirmed, str)
+        and employee_instruction_confirmed.strip().lower() in {"true", "1", "yes"}
+    ) or employee_instruction_confirmed == 1
+    if not confirmed_bool:
+        raise ValueError("overtime_instruction_confirmation_required")
+    by_name = str(instructed_by_name or "").strip()[:160]
+    if not by_name:
+        raise ValueError("overtime_instructed_by_name_required")
+    by_role = str(instructed_by_role or "").strip()[:120]
+    if not by_role:
+        raise ValueError("overtime_instructed_by_role_required")
+    channel = str(instruction_channel or "").strip().lower()
+    if channel not in OVERTIME_INSTRUCTION_CHANNELS:
+        raise ValueError("overtime_instruction_channel_invalid")
+    reason_value = str(reason or "").strip()
+    if not reason_value:
+        raise ValueError("overtime_reason_required")
+    if len(reason_value) > 1000:
+        raise ValueError("overtime_reason_too_long")
+    incident_ref = str(incident_reference or "").strip()[:120] or None
+    employee = _employee_for_user(actor, only_active=False)
+    if not employee:
+        raise ValueError("employee_not_found")
+    employee_id = int(_row_get(employee, "id") or 0)
+    tenant_id = int(_row_get(employee, "tenant_id") or _resolve_tenant_id_for_user(actor) or 0)
+    if not employee_id or not tenant_id:
+        raise ValueError("employee_scope_unavailable")
+    conn = _db_connect()
+    try:
+        _ensure_overtime_schema(conn)
+        conn.row_factory = sqlite3.Row
+        assignment = _overtime_duty_assignment_for_date_with_conn(
+            conn, employee_id=employee_id, employee_user_id=int(actor.id),
+            tenant_id=tenant_id, work_date=date_key,
+        )
+        site_id = int(assignment["site_id"])
+        client_id = int(assignment["client_id"])
+        timezone_name = str(assignment.get("timezone") or "Asia/Jakarta")
+        work_plan = _resolve_employee_work_plan_with_conn(
+            conn, int(actor.id), date_key, employee_id=employee_id
+        )
+        snap = _attendance_snapshot_for_identity_date_with_conn(
+            conn,
+            employee_id=employee_id,
+            employee_user_id=int(actor.id),
+            employee_email=str(actor.email or ""),
+            work_date=date_key,
+        )
+        snap_source = str((snap or {}).get("source") or "").lower()
+        is_off_or_unscheduled = bool(
+            snap_source == "emergency_unscheduled"
+            or work_plan.get("is_off_day")
+            or not work_plan.get("ready")
+            or str(work_plan.get("source") or "") == "missing"
+        )
+        if not is_off_or_unscheduled:
+            raise ValueError("overtime_post_duty_not_eligible_day")
+        policy = _resolve_overtime_policy(
+            conn, tenant_id=tenant_id, client_id=client_id, site_id=site_id, work_date=date_key
+        )
+        if not policy:
+            raise ValueError("overtime_policy_missing")
+        if int(_row_get(policy, "allow_post_duty_approval") or 0) != 1:
+            raise ValueError("overtime_post_duty_disabled")
+        max_days = max(1, min(31, int(_row_get(policy, "post_checkout_max_days") or 3)))
+        local_today = _attendance_local_now(timezone_name).date()
+        work_d = datetime.strptime(date_key, "%Y-%m-%d").date()
+        if work_d > local_today or (local_today - work_d).days > max_days:
+            raise ValueError("overtime_post_checkout_window_expired")
+        checkin_event, checkout_event = _overtime_authorization_attendance_events(
+            conn, {"tenant_id": tenant_id, "employee_id": employee_id, "work_date": date_key}
+        )
+        if not checkin_event:
+            raise ValueError("overtime_authorization_checkin_required")
+        if not checkout_event:
+            raise ValueError("overtime_post_checkout_checkout_required")
+        observed_minutes = _overtime_post_duty_observed_minutes(
+            conn,
+            tenant_id=tenant_id,
+            client_id=client_id,
+            site_id=site_id,
+            employee_id=employee_id,
+            work_date=date_key,
+            timezone_name=timezone_name,
+            checkin_event=checkin_event,
+            checkout_event=checkout_event,
+        )
+        min_eligible = max(0, int(_row_get(policy, "minimum_eligible_minutes") or 30))
+        if observed_minutes <= 0 or observed_minutes < min_eligible:
+            raise ValueError("overtime_post_duty_below_minimum")
+        tolerance = max(0, min(480, int(_row_get(policy, "duty_shortfall_tolerance_minutes") if _row_get(policy, "duty_shortfall_tolerance_minutes") is not None else 90)))
+        duty_max = max(60, min(1440, int(_row_get(policy, "duty_maximum_minutes") if _row_get(policy, "duty_maximum_minutes") is not None else 720)))
+        below_behavior = str(_row_get(policy, "duty_below_minimum_behavior") or "hourly_fallback").strip().lower()
+        sla_hours = max(1, min(720, int(_row_get(policy, "post_checkout_sla_hours") or 48)))
+        exceeds_policy_max = bool(observed_minutes > duty_max)
+        raw_key = str(idempotency_key or secrets.token_urlsafe(24)).strip()[:140]
+        key_material = f"post_duty:{raw_key}"
+        request_key = "overtime_authorization_" + hashlib.sha256(
+            f"{tenant_id}:{actor.id}:{key_material}".encode("utf-8")
+        ).hexdigest()[:40]
+        if conn.in_transaction:
+            conn.commit()
+        conn.execute("BEGIN IMMEDIATE")
+        existing = conn.execute(
+            "SELECT * FROM overtime_authorizations WHERE idempotency_key = ?",
+            (key_material,),
+        ).fetchone()
+        if existing:
+            payload = _overtime_authorization_payload(conn, existing, actor)
+            payload["idempotent"] = True
+            conn.commit()
+            return payload
+        blockers = _overtime_post_checkout_blockers_with_conn(
+            conn, tenant_id=tenant_id, employee_id=employee_id, work_date=date_key, overtime_type="duty"
+        )
+        if blockers:
+            raise ValueError(blockers[0]["code"])
+        active = conn.execute(
+            """SELECT id FROM overtime_authorizations
+               WHERE employee_id = ? AND work_date = ?
+                 AND lower(COALESCE(authorization_type, 'hours')) = 'duty'
+                 AND status IN ('submitted', 'approved') LIMIT 1""",
+            (employee_id, date_key),
+        ).fetchone()
+        if active:
+            raise ValueError("overtime_duty_authorization_already_exists")
+        now = _now_ts()
+        policy_id = int(_row_get(policy, "id") or 0) or None
+        policy_version = str(_row_get(policy, "policy_version") or "")
+        day_source = (
+            "emergency_unscheduled" if snap_source == "emergency_unscheduled"
+            else ("off_day" if work_plan.get("is_off_day") else "unscheduled")
+        )
+        source_snapshot = {
+            "authorization_type": "duty",
+            "approval_timing": "post_checkout",
+            "duty_mode": mode,
+            "day_source": day_source,
+            "assignment_id": int(assignment["assignment_id"]),
+            "employee_id": employee_id,
+            "site_id": site_id,
+            "client_id": client_id,
+            "timezone": timezone_name,
+            "policy_id": policy_id,
+            "policy_version": policy_version,
+            "minimum_eligible_minutes": min_eligible,
+            "duty_shortfall_tolerance_minutes": tolerance,
+            "duty_maximum_minutes": duty_max,
+            "duty_below_minimum_behavior": below_behavior,
+            "policy_max_minutes": duty_max,
+            "post_checkout_max_days": max_days,
+            "post_checkout_sla_hours": sla_hours,
+            "exceeds_policy_max": exceeds_policy_max,
+            "checkin_event_id": int(checkin_event["id"]),
+            "checkin_at": str(checkin_event.get("event_time") or ""),
+            "checkout_event_id": int(checkout_event["id"]),
+            "checkout_at": str(checkout_event.get("event_time") or ""),
+            "observed_minutes": int(observed_minutes),
+            "instructed_by_name": by_name,
+            "instructed_by_role": by_role,
+            "instruction_channel": channel,
+            "instruction_confirmed_at": now,
+            "incident_reference": incident_ref,
+        }
+        conn.execute(
+            """INSERT INTO overtime_authorizations (
+                request_key, idempotency_key, authorization_type, approval_timing,
+                policy_id, policy_version, instructed_by_name, instructed_by_role,
+                instruction_channel, instruction_confirmed_at, incident_reference,
+                duty_mode, tenant_id, employee_id, employee_user_id, employee_email,
+                assignment_id, client_id, site_id, roster_id, shift_id, work_date,
+                scheduled_start, scheduled_end, is_overnight, timezone,
+                requested_minutes, approved_minutes, reason, status, lifecycle_stage,
+                checkout_event_id, checkout_at, observed_minutes, actual_minutes, over_cap_minutes,
+                source_snapshot_json, submitted_by_user_id, submitted_by_email,
+                submitted_at, created_at, updated_at
+            ) VALUES (
+                ?, ?, 'duty', 'post_checkout',
+                ?, ?, ?, ?, ?, ?, ?,
+                ?, ?, ?, ?, ?,
+                ?, ?, ?, 0, NULL, ?,
+                '', '', 0, ?,
+                ?, 0, ?, 'submitted', 'awaiting_approval',
+                ?, ?, ?, 0, 0,
+                ?, ?, ?, ?, ?, ?
+            )""",
+            (
+                request_key, key_material,
+                policy_id, policy_version, by_name, by_role, channel, now, incident_ref,
+                mode, tenant_id, employee_id, int(actor.id), str(actor.email or ""),
+                int(assignment["assignment_id"]), client_id, site_id, date_key,
+                timezone_name, int(observed_minutes), reason_value,
+                int(checkout_event["id"]), str(checkout_event.get("event_time") or ""), int(observed_minutes),
+                json.dumps(source_snapshot, ensure_ascii=True, sort_keys=True),
+                int(actor.id), str(actor.email or ""), now, now, now,
+            ),
+        )
+        authorization_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        _overtime_authorization_history(
+            conn, authorization_id=authorization_id, action="SUBMIT_POST_DUTY",
+            from_status=None, to_status="submitted", actor=actor, note=reason_value,
+            metadata={
+                "authorization_type": "duty",
+                "approval_timing": "post_checkout",
+                "duty_mode": mode,
+                "day_source": day_source,
+                "observed_minutes": int(observed_minutes),
+                "checkout_event_id": int(checkout_event["id"]),
+                "checkout_at": str(checkout_event.get("event_time") or ""),
+                "policy_id": policy_id,
+                "policy_version": policy_version,
+                "instructed_by_name": by_name,
+                "instructed_by_role": by_role,
+                "instruction_channel": channel,
+                "incident_reference": incident_ref,
+            },
+        )
+        conn.commit()
+        payload = _overtime_authorization_payload(
+            conn, conn.execute("SELECT * FROM overtime_authorizations WHERE id = ?", (authorization_id,)).fetchone(), actor
+        )
+        payload["idempotent"] = False
+        return payload
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
 
@@ -53970,6 +55135,84 @@ def _materialize_overtime_duty_roster_with_conn(
     }
 
 
+def _resolve_overtime_post_duty_reference_with_conn(
+    conn: sqlite3.Connection,
+    authorization: sqlite3.Row | dict,
+    *,
+    replacement_employee_id: int | None,
+    duty_shift_id: int | None,
+) -> dict:
+    """Resolve reference shift & optional replacement for Post-Duty approval WITHOUT mutating employee_rosters (ADR-004)."""
+    tenant_id = int(_row_get(authorization, "tenant_id") or 0)
+    employee_id = int(_row_get(authorization, "employee_id") or 0)
+    employee_user_id = int(_row_get(authorization, "employee_user_id") or 0) or None
+    site_id = int(_row_get(authorization, "site_id") or 0)
+    date_key = str(_row_get(authorization, "work_date") or "")
+    mode = str(_row_get(authorization, "duty_mode") or "").lower()
+    assignment = _overtime_duty_assignment_for_date_with_conn(
+        conn, employee_id=employee_id, employee_user_id=employee_user_id,
+        tenant_id=tenant_id, work_date=date_key,
+    )
+    if int(assignment.get("site_id") or 0) != site_id:
+        raise ValueError("overtime_duty_assignment_changed")
+    timezone_name = str(assignment.get("timezone") or _row_get(authorization, "timezone") or "Asia/Jakarta")
+    options = _overtime_duty_options_with_conn(conn, authorization)
+    replacement = None
+    if mode == "replacement":
+        try:
+            replacement_id = int(replacement_employee_id or 0)
+        except (TypeError, ValueError):
+            replacement_id = 0
+        replacement = next((item for item in options["replacement_candidates"]
+                            if int(item["employee_id"]) == replacement_id), None)
+        if replacement:
+            shift_id = int(replacement["shift_id"])
+        else:
+            # Allow explicit site shift selection if replacement coworker has already checked in or isn't listed
+            try:
+                shift_id = int(duty_shift_id or 0)
+            except (TypeError, ValueError):
+                shift_id = 0
+            if not shift_id or not any(int(item["id"]) == shift_id for item in options["site_shifts"]):
+                raise ValueError("overtime_duty_replacement_unavailable")
+    elif mode == "addition":
+        try:
+            shift_id = int(duty_shift_id or 0)
+        except (TypeError, ValueError):
+            shift_id = 0
+        if not shift_id or not any(int(item["id"]) == shift_id for item in options["site_shifts"]):
+            raise ValueError("overtime_duty_shift_required")
+    else:
+        raise ValueError("overtime_duty_mode_invalid")
+
+    shift_row = conn.execute(
+        "SELECT * FROM shifts WHERE id = ? AND tenant_id = ? AND is_active = 1 AND COALESCE(is_off_day, 0) = 0 LIMIT 1",
+        (shift_id, tenant_id),
+    ).fetchone()
+    if not shift_row:
+        raise ValueError("overtime_duty_shift_unavailable")
+    shift = dict(shift_row)
+    start_text, end_text = str(shift.get("start_time") or ""), str(shift.get("end_time") or "")
+    start_minutes, end_minutes = _parse_hhmm(start_text), _parse_hhmm(end_text)
+    if start_minutes is None or end_minutes is None:
+        raise ValueError("overtime_duty_shift_time_invalid")
+    overnight = bool(int(shift.get("is_overnight") or 0) or end_minutes <= start_minutes)
+    duration_minutes = end_minutes + (1440 if overnight else 0) - start_minutes
+    if duration_minutes <= 0 or duration_minutes > 1440:
+        raise ValueError("overtime_duty_shift_time_invalid")
+    return {
+        "shift_id": shift_id,
+        "shift_name": str(shift.get("name") or "Shift"),
+        "scheduled_start": start_text,
+        "scheduled_end": end_text,
+        "is_overnight": int(overnight),
+        "duration_minutes": int(duration_minutes),
+        "replacement_employee_id": int(replacement["employee_id"]) if replacement else None,
+        "replacement_employee_name": str(replacement["name"]) if replacement else None,
+        "timezone": timezone_name,
+    }
+
+
 def _transition_overtime_authorization(
     authorization_id: int,
     *,
@@ -53996,9 +55239,10 @@ def _transition_overtime_authorization(
             raise ValueError("overtime_authorization_not_found")
         authorization_type = str(row["authorization_type"] or "hours").lower()
         approval_timing = str(row["approval_timing"] or "pre_checkout").lower() if "approval_timing" in row.keys() else "pre_checkout"
-        if authorization_type == "duty":
+        if authorization_type == "duty" and approval_timing not in {"pre_checkout", "post_checkout"}:
             approval_timing = "pre_checkout"
         is_post_checkout = approval_timing == "post_checkout"
+        is_post_duty = authorization_type == "duty" and is_post_checkout
         is_client_only = authorization_type == "duty" or is_post_checkout
         if (authorization_type == "duty" or is_post_checkout) and not conn.in_transaction:
             conn.execute("BEGIN IMMEDIATE")
@@ -54032,14 +55276,27 @@ def _transition_overtime_authorization(
                 if not current_checkin or not current_checkout:
                     raise ValueError("overtime_evidence_changed")
                 tz_name = str(row["timezone"] or "Asia/Jakarta")
-                current_observed = _overtime_elapsed_after_schedule(
-                    work_date=str(row["work_date"] or ""),
-                    scheduled_start=str(row["scheduled_start"] or ""),
-                    scheduled_end=str(row["scheduled_end"] or ""),
-                    is_overnight=bool(int(row["is_overnight"] or 0)),
-                    checkin_at=_overtime_event_local_datetime(current_checkin.get("event_time"), tz_name),
-                    checkout_at=_overtime_event_local_datetime(current_checkout.get("event_time"), tz_name),
-                )
+                if is_post_duty:
+                    current_observed = _overtime_post_duty_observed_minutes(
+                        conn,
+                        tenant_id=int(row["tenant_id"]),
+                        client_id=int(row["client_id"] or 0) or None,
+                        site_id=int(row["site_id"] or 0) or None,
+                        employee_id=int(row["employee_id"]),
+                        work_date=str(row["work_date"] or ""),
+                        timezone_name=tz_name,
+                        checkin_event=current_checkin,
+                        checkout_event=current_checkout,
+                    )
+                else:
+                    current_observed = _overtime_elapsed_after_schedule(
+                        work_date=str(row["work_date"] or ""),
+                        scheduled_start=str(row["scheduled_start"] or ""),
+                        scheduled_end=str(row["scheduled_end"] or ""),
+                        is_overnight=bool(int(row["is_overnight"] or 0)),
+                        checkin_at=_overtime_event_local_datetime(current_checkin.get("event_time"), tz_name),
+                        checkout_at=_overtime_event_local_datetime(current_checkout.get("event_time"), tz_name),
+                    )
                 if (
                     int(current_checkout["id"]) != int(row["checkout_event_id"] or 0)
                     or str(current_checkout.get("event_time") or "") != str(row["checkout_at"] or "")
@@ -54051,6 +55308,7 @@ def _transition_overtime_authorization(
                     tenant_id=int(row["tenant_id"]),
                     employee_id=int(row["employee_id"]),
                     work_date=str(row["work_date"]),
+                    overtime_type="duty" if is_post_duty else "hours",
                 )
                 if blockers:
                     raise ValueError(blockers[0]["code"])
@@ -54073,8 +55331,52 @@ def _transition_overtime_authorization(
         fields = ["status = ?", "approval_revision = approval_revision + 1", "updated_at = ?"]
         values: list[object] = [target, now]
         duty_roster = None
+        post_duty_ref = None
         if action_key == "APPROVE":
-            if authorization_type == "duty":
+            if is_post_duty:
+                post_duty_ref = _resolve_overtime_post_duty_reference_with_conn(
+                    conn, row,
+                    replacement_employee_id=duty_target_employee_id,
+                    duty_shift_id=duty_shift_id,
+                )
+                observed_final = int(row["observed_minutes"] or 0)
+                snapshot = _safe_json_loads(row["source_snapshot_json"], {})
+                snapshot.update({
+                    "authorization_type": "duty",
+                    "approval_timing": "post_checkout",
+                    "duty_mode": str(row["duty_mode"] or ""),
+                    "duty_reference_shift_id": post_duty_ref["shift_id"],
+                    "duty_reference_shift_name": post_duty_ref["shift_name"],
+                    "duty_target_minutes": post_duty_ref["duration_minutes"],
+                    "replacement_employee_id": post_duty_ref.get("replacement_employee_id"),
+                    "replacement_employee_name": post_duty_ref.get("replacement_employee_name"),
+                    "shift_id": post_duty_ref["shift_id"],
+                    "scheduled_start": post_duty_ref["scheduled_start"],
+                    "scheduled_end": post_duty_ref["scheduled_end"],
+                    "is_overnight": post_duty_ref["is_overnight"],
+                    "generated_roster_id": None,
+                })
+                fields.extend([
+                    "requested_minutes = ?", "approved_minutes = ?",
+                    "actual_minutes = ?", "over_cap_minutes = 0",
+                    "duty_reference_shift_id = ?", "shift_id = ?",
+                    "scheduled_start = ?", "scheduled_end = ?",
+                    "is_overnight = ?", "timezone = ?", "replacement_employee_id = ?",
+                    "source_snapshot_json = ?",
+                    "approved_by_user_id = ?", "approved_by_email = ?",
+                    "approved_at = ?", "lifecycle_stage = 'checkout_recorded'",
+                ])
+                values.extend([
+                    observed_final, post_duty_ref["duration_minutes"],
+                    observed_final,
+                    post_duty_ref["shift_id"], post_duty_ref["shift_id"],
+                    post_duty_ref["scheduled_start"], post_duty_ref["scheduled_end"],
+                    post_duty_ref["is_overnight"], post_duty_ref["timezone"],
+                    post_duty_ref["replacement_employee_id"],
+                    json.dumps(snapshot, ensure_ascii=True, sort_keys=True),
+                    int(actor.id), str(actor.email or ""), now,
+                ])
+            elif authorization_type == "duty":
                 duty_roster = _materialize_overtime_duty_roster_with_conn(
                     conn, row, actor=actor,
                     replacement_employee_id=duty_target_employee_id,
@@ -54106,7 +55408,7 @@ def _transition_overtime_authorization(
                     duty_roster["replacement_employee_id"], duty_roster["roster_id"],
                     json.dumps(snapshot, ensure_ascii=True, sort_keys=True),
                 ])
-            if is_post_checkout:
+            if is_post_checkout and not is_post_duty:
                 observed_final = int(row["observed_minutes"] or 0)
                 fields.extend([
                     "approved_minutes = ?", "actual_minutes = ?", "over_cap_minutes = 0",
@@ -54114,7 +55416,7 @@ def _transition_overtime_authorization(
                     "approved_at = ?", "lifecycle_stage = 'checkout_recorded'",
                 ])
                 values.extend([observed_final, observed_final, int(actor.id), str(actor.email or ""), now])
-            else:
+            elif not is_post_duty:
                 if authorization_type != "duty":
                     fields.append("approved_minutes = requested_minutes")
                 fields.extend([
@@ -54142,18 +55444,22 @@ def _transition_overtime_authorization(
             note=note_value or None,
             metadata={
                 "approval_timing": approval_timing,
-                "approved_minutes": int(duty_roster["duration_minutes"])
-                if duty_roster else (
-                    int(row["observed_minutes"] or 0) if (action_key == "APPROVE" and is_post_checkout)
-                    else (int(row["requested_minutes"]) if action_key == "APPROVE" else None)
+                "approved_minutes": (
+                    int(post_duty_ref["duration_minutes"]) if post_duty_ref
+                    else int(duty_roster["duration_minutes"]) if duty_roster
+                    else (
+                        int(row["observed_minutes"] or 0) if (action_key == "APPROVE" and is_post_checkout)
+                        else (int(row["requested_minutes"]) if action_key == "APPROVE" else None)
+                    )
                 ),
                 "actual_minutes": int(row["observed_minutes"] or 0) if (action_key == "APPROVE" and is_post_checkout) else None,
                 "observed_minutes": int(row["observed_minutes"] or 0) if is_post_checkout else None,
                 "policy_id": int(row["policy_id"] or 0) or None if "policy_id" in row.keys() else None,
                 "policy_version": str(row["policy_version"] or "") or None if "policy_version" in row.keys() else None,
                 "generated_roster_id": duty_roster["roster_id"] if duty_roster else None,
-                "shift_id": duty_roster["shift_id"] if duty_roster else None,
-                "replacement_employee_id": duty_roster["replacement_employee_id"] if duty_roster else None,
+                "duty_reference_shift_id": post_duty_ref["shift_id"] if post_duty_ref else None,
+                "shift_id": (post_duty_ref or duty_roster)["shift_id"] if (post_duty_ref or duty_roster) else None,
+                "replacement_employee_id": (post_duty_ref or duty_roster)["replacement_employee_id"] if (post_duty_ref or duty_roster) else None,
             },
         )
         if action_key == "APPROVE" and authorization_type != "duty" and not is_post_checkout:
@@ -54161,6 +55467,14 @@ def _transition_overtime_authorization(
                 "SELECT * FROM overtime_authorizations WHERE id = ?", (int(authorization_id),)
             ).fetchone()
             _capture_overtime_authorization_checkout_with_conn(conn, updated_row)
+        if action_key == "APPROVE":
+            _materialize_ready_overtime_authorizations_for_date_with_conn(
+                conn,
+                tenant_id=int(row["tenant_id"]),
+                employee_id=int(row["employee_id"]),
+                work_date=str(row["work_date"]),
+                actor=actor,
+            )
         if commit:
             conn.commit()
         updated = conn.execute(
@@ -54273,7 +55587,42 @@ def _record_overtime_authorization_checkout_with_conn(
     for authorization in authorizations:
         _capture_overtime_authorization_checkout_with_conn(conn, authorization)
         processed += 1
+    if processed:
+        _materialize_ready_overtime_authorizations_for_date_with_conn(
+            conn,
+            tenant_id=int(tenant_id),
+            employee_id=int(employee_id),
+            work_date=str(work_date),
+            actor=None,
+        )
     return processed
+
+
+def _materialize_ready_overtime_authorizations_for_date_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int,
+    employee_id: int,
+    work_date: str,
+    actor: User | None,
+) -> int:
+    """Materialize ready authorizations if an approved & locked Timesheet already covers work_date."""
+    if not _table_exists(conn, "timesheets") or not _table_exists(conn, "timesheet_entries"):
+        return 0
+    approved_sheets = conn.execute(
+        """SELECT DISTINCT t.id FROM timesheets t
+           JOIN timesheet_entries e ON e.timesheet_id = t.id
+           WHERE t.tenant_id = ? AND t.employee_id = ? AND t.is_active = 1
+             AND t.status = 'approved' AND t.locked_at IS NOT NULL
+             AND e.work_date = ?""",
+        (int(tenant_id), int(employee_id), str(work_date)),
+    ).fetchall()
+    total = 0
+    for sheet_row in approved_sheets:
+        total += _materialize_overtime_authorizations_for_timesheet(
+            conn, timesheet_id=int(sheet_row["id"]), actor=actor
+        )
+    return total
 
 
 def _materialize_overtime_authorizations_for_timesheet(
@@ -54320,6 +55669,12 @@ def _materialize_overtime_authorizations_for_timesheet(
     for authorization in authorizations:
         entry_snapshot = _safe_json_loads(authorization["entry_snapshot_json"], {})
         is_duty = str(authorization["authorization_type"] or "hours").lower() == "duty"
+        auth_approval_timing = (
+            str(authorization["approval_timing"] or "pre_checkout").lower()
+            if "approval_timing" in authorization.keys()
+            else "pre_checkout"
+        )
+        is_post_duty = is_duty and auth_approval_timing == "post_checkout"
         if is_duty:
             timesheet_observed_minutes = max(0, int(authorization["entry_net_work_minutes"] or 0))
         else:
@@ -54335,8 +55690,12 @@ def _materialize_overtime_authorizations_for_timesheet(
                 entry_snapshot,
             )
         approved_minutes = max(0, int(authorization["approved_minutes"] or 0))
-        finalized_actual_minutes = min(timesheet_observed_minutes, approved_minutes)
-        finalized_over_cap_minutes = 0 if is_duty else max(0, timesheet_observed_minutes - approved_minutes)
+        if is_post_duty:
+            finalized_actual_minutes = timesheet_observed_minutes
+            finalized_over_cap_minutes = 0
+        else:
+            finalized_actual_minutes = min(timesheet_observed_minutes, approved_minutes)
+            finalized_over_cap_minutes = 0 if is_duty else max(0, timesheet_observed_minutes - approved_minutes)
         finalized_stage = (
             "no_overtime" if finalized_actual_minutes <= 0
             else "over_cap" if finalized_over_cap_minutes > 0
@@ -54424,6 +55783,9 @@ def _materialize_overtime_authorizations_for_timesheet(
             continue
         request_key = _overtime_request_key(int(timesheet_id), str(authorization["work_date"]), request_type)
         now = _now_ts()
+        auth_snapshot_meta = _safe_json_loads(authorization["source_snapshot_json"], {})
+        if not isinstance(auth_snapshot_meta, dict):
+            auth_snapshot_meta = {}
         source_snapshot = {
             "timesheet_id": int(timesheet_id),
             "timesheet_version": int(timesheet["timesheet_version"] or 0),
@@ -54440,14 +55802,23 @@ def _materialize_overtime_authorizations_for_timesheet(
             "observed_minutes_at_checkout": timesheet_observed_minutes,
             "over_cap_minutes_at_checkout": finalized_over_cap_minutes,
             "authorization_type": "duty" if is_duty else "hours",
-            "approval_timing": str(authorization["approval_timing"] or "pre_checkout") if "approval_timing" in authorization.keys() else "pre_checkout",
+            "approval_timing": auth_approval_timing,
             "policy_id": int(authorization["policy_id"] or 0) or None if "policy_id" in authorization.keys() else None,
             "policy_version": str(authorization["policy_version"] or "") or None if "policy_version" in authorization.keys() else None,
             "instructed_by_name": str(authorization["instructed_by_name"] or "") or None if "instructed_by_name" in authorization.keys() else None,
             "instructed_by_role": str(authorization["instructed_by_role"] or "") or None if "instructed_by_role" in authorization.keys() else None,
             "instruction_channel": str(authorization["instruction_channel"] or "") or None if "instruction_channel" in authorization.keys() else None,
+            "incident_reference": str(authorization["incident_reference"] or "") or None if "incident_reference" in authorization.keys() else None,
             "duty_mode": str(authorization["duty_mode"] or "") if is_duty else None,
             "replacement_employee_id": int(authorization["replacement_employee_id"] or 0) or None if is_duty else None,
+            "duty_reference_shift_id": (
+                int(authorization["duty_reference_shift_id"] or authorization["shift_id"] or 0) or None
+                if is_post_duty else None
+            ),
+            "duty_target_minutes": (
+                int(auth_snapshot_meta.get("duty_target_minutes") or authorization["approved_minutes"] or 0) or None
+                if is_post_duty else None
+            ),
             "duty_shift_id": int(authorization["shift_id"] or 0) or None if is_duty else None,
             "generated_roster_id": int(authorization["generated_roster_id"] or 0) or None if is_duty else None,
         }
@@ -67304,7 +68675,12 @@ def _employee_dashboard_v2_attendance_payload(user: User) -> dict:
     }
 
 
-def _employee_legacy_dashboard_state(user: User, *, method: str | None = None) -> dict:
+def _employee_legacy_dashboard_state(
+    user: User,
+    *,
+    method: str | None = None,
+    emergency_duty: bool = False,
+) -> dict:
     """Return the minimum server-owned state required by the legacy dashboard.
 
     The legacy dashboard is an entry point, not an Attendance domain owner.  Keep
@@ -67332,6 +68708,7 @@ def _employee_legacy_dashboard_state(user: User, *, method: str | None = None) -
         action=ATTENDANCE_ACTION_CHECKIN,
         method=selected_method,
         date_key=live_date,
+        emergency_duty=emergency_duty,
     )
     checkout_readiness = _attendance_readiness_for_user(
         user,
@@ -73112,7 +74489,12 @@ def _work_plan_contract(work_plan: dict | None) -> dict:
     if plan.get("source") == "missing":
         blockers = blockers or [{"code": "schedule_unresolved", "message": "Jadwal kerja belum tersedia."}]
     blocker_codes = {str(item.get("code")) for item in blockers if isinstance(item, dict)}
-    if not plan.get("is_off_day") and not (start_time and end_time) and "shift_unresolved" not in blocker_codes:
+    if (
+        not plan.get("is_off_day")
+        and plan.get("source") != "emergency_unscheduled"
+        and not (start_time and end_time)
+        and "shift_unresolved" not in blocker_codes
+    ):
         blockers.append({"code": "shift_unresolved", "message": "Shift aktif belum memiliki jam mulai dan selesai."})
     if (
         plan.get("source") != "missing"
@@ -73310,7 +74692,12 @@ def _employee_work_plan_summary(
         "date": target_date,
         "ready": bool(work_plan.get("ready")),
         "source": source,
-        "source_label": "Roster" if source == "roster" else "Assignment" if source == "assignment" else "Missing",
+        "source_label": (
+            "Roster" if source == "roster"
+            else "Tugas Darurat" if source == "emergency_unscheduled"
+            else "Assignment" if source == "assignment"
+            else "Missing"
+        ),
         "shift_id": work_plan.get("shift_id"),
         "shift_name": shift_label,
         "radius_meters": radius_meters or None,
@@ -89203,7 +90590,10 @@ def _attendance_open_business_date(
             WHERE lower(a.employee_email) = lower(?)
               AND a.date BETWEEN ? AND ?
               AND lower(a.action) IN ('in', 'checkin', 'check-in', 'clockin', 'clock_in')
-              AND COALESCE(a.scheduled_is_overnight, 0) = 1
+              AND (
+                    COALESCE(a.scheduled_is_overnight, 0) = 1
+                    OR lower(COALESCE(a.work_plan_source, '')) = 'emergency_unscheduled'
+              )
               AND NOT EXISTS (
                     SELECT 1
                     FROM attendance out_row
@@ -89221,13 +90611,19 @@ def _attendance_open_business_date(
         if not row:
             return current_date, None
         snapshot = _attendance_snapshot_contract_from_event(dict(row))
-        if not snapshot or not snapshot.get("is_overnight"):
+        is_emergency_unscheduled = str(snapshot.get("source") or "").lower() == "emergency_unscheduled" if snapshot else False
+        if not snapshot or (not snapshot.get("is_overnight") and not is_emergency_unscheduled):
             return current_date, None
         work_date = str(row["date"])
         if work_date == current_date:
             return work_date, snapshot
-        end_minutes = _parse_hhmm(snapshot.get("scheduled_end"))
         event_minutes = _parse_hhmm(event_time) if event_time else _parse_hhmm(datetime.now().strftime("%H:%M"))
+        if is_emergency_unscheduled and not snapshot.get("is_overnight"):
+            checkin_minutes = _parse_hhmm(str(row["time"] or "")[:5])
+            if checkin_minutes is not None and event_minutes is not None and (event_minutes + 1440 - checkin_minutes) > (20 * 60):
+                return current_date, None
+            return work_date, snapshot
+        end_minutes = _parse_hhmm(snapshot.get("scheduled_end"))
         # The open instance remains eligible until eight hours after scheduled
         # overnight end, preventing an old unclosed Shift from capturing a later day.
         if end_minutes is not None and event_minutes is not None and event_minutes > end_minutes + (8 * 60):
@@ -89931,8 +91327,8 @@ def _create_attendance_record(
     provided_work_plan_authoritative = bool(
         provided_work_plan_contract.get("ready")
         and (
-            work_plan.get("source") == "roster"
-            or work_plan.get("resolution_reason") == "immutable_attendance_snapshot"
+            work_plan.get("source") in {"roster", "emergency_unscheduled"}
+            or work_plan.get("resolution_reason") in {"immutable_attendance_snapshot", "emergency_unscheduled_policy"}
         )
     )
     canonical_writer_enabled = _attendance_canonical_writer_enabled()
@@ -104161,6 +105557,12 @@ def admin_bp() -> Blueprint:
                 ]
             employees = [employee for employee in employees if int(employee.get("is_active") or 0) == 1]
             employees.sort(key=lambda x: (x.get("name") or x.get("email") or "").lower())
+        user_permissions = _effective_permissions_for(user) if user else {}
+        can_view_payroll_audit = bool(
+            project_context.permissions.get("view_payroll")
+            if project_context
+            else (user_permissions.get("view_attendance") and user_permissions.get("view_payroll"))
+        )
         return render_template(
             "dashboard/admin_timesheet_overtime.html",
             user=user,
@@ -104168,6 +105570,7 @@ def admin_bp() -> Blueprint:
             project_presence=_project_header_presence(project_context),
             project_view="work-time",
             project_payroll_available=bool(project_context and "payroll" in project_context.allowed_modules and _is_pro(user) and _payroll_enabled(user)),
+            can_view_payroll_audit=can_view_payroll_audit,
             work_time_tab_urls=work_time_tab_urls,
             work_time_period=work_time_period,
             employees=employees,

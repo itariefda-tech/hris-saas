@@ -118,7 +118,7 @@ def test_mixed_snapshot_excluded_from_lists_details_and_writes(project_client):
 
 def test_project_policy_is_persisted_with_forced_scope_and_not_tenant_wide(project_client):
     client = project_client
-    data = {"name": "Project Policy", "effective_from": "2026-01-01", "minimum_eligible_minutes": 30,
+    data = {"name": "Project Policy", "effective_from": "2026-10-01", "minimum_eligible_minutes": 30,
             "rounding_minutes": 30, "maximum_daily_minutes": 240, "weekday_multiplier": 1.5,
             "rest_day_multiplier": 2, "holiday_multiplier": 2}
     response = post(client, "overtime/policies", data)
@@ -128,7 +128,7 @@ def test_project_policy_is_persisted_with_forced_scope_and_not_tenant_wide(proje
     assert client.get("/api/projects/904/overtime/policies").json["data"] == []
     assert client.get("/api/projects/901/overtime/policies").json["data"][0]["id"] == policy["id"]
     child = post(client, "overtime/coverage-policies", {"overtime_policy_id": policy["id"],
-        "name": "Project Coverage", "effective_from": "2026-01-01", "compensation_mode": "FULL_SHIFT_OVERTIME",
+        "name": "Project Coverage", "effective_from": "2026-10-01", "compensation_mode": "FULL_SHIFT_OVERTIME",
         "maximum_work_minutes": 480, "maximum_consecutive_work_days": 24, "rest_enforcement_mode": "manual_optional"})
     assert child.status_code == 201, child.json
     assert child.json["data"]["site_id"] == 901
@@ -236,10 +236,12 @@ def test_project_work_time_browser_all_tabs_reload_retry_and_policy(project_clie
             page.set_viewport_size({"width": 1440, "height": 1000})
             page.goto(f"{base}/dashboard/admin/projects/901/work-time/timesheet?period=2026-09", wait_until="networkidle")
             page.locator('[data-tso-detail-id="901"]').click()
-            expect(page.locator('[data-tso-detail]')).to_be_visible()
+            expect(page.locator('[data-tso-single-modal][open]')).to_be_visible()
+            page.locator('[data-tso-single-modal] [data-tso-single-close]').first.click()
             assert page.locator('[data-tso-root] a[href$="export.csv"]').first.get_attribute("href").startswith("/api/projects/901/")
+            assert "timesheet_id=901" in page.url
             page.reload(wait_until="networkidle")
-            expect(page.locator('[data-tso-detail]')).to_be_visible()
+            assert "timesheet_id=901" in page.url
             page.get_by_role("navigation", name="Work Time Workspace Tabs").get_by_role("link", name="02 Overtime").click()
             expect(page).to_have_url(re.compile(r"/work-time/overtime\?"))
             expect(page.locator('[data-tso-detail]')).to_be_visible()
@@ -251,8 +253,8 @@ def test_project_work_time_browser_all_tabs_reload_retry_and_policy(project_clie
             page.goto(f"{base}/dashboard/admin/projects/901/work-time/overtime?period=2026-09", wait_until="networkidle")
             form = page.locator('[data-tso-policy-form]')
             form.locator('[name="name"]').fill("Browser Project Policy")
-            form.locator('[name="effective_from"]').fill("2026-01-01")
-            form.get_by_role("button", name="Simpan Policy", exact=True).click()
+            form.locator('[name="effective_from"]').fill("2026-10-01")
+            form.locator('[data-tso-policy-submit]').click()
             expect(page.locator('[data-tso-page-status]')).to_contain_text("disimpan")
             page.reload(wait_until="networkidle")
             expect(page.locator('[name="overtime_policy_id"]')).to_contain_text("Browser Project Policy")
