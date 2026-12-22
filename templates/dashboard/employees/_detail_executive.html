@@ -870,6 +870,39 @@
   {% endif %}
 
   <!-- ========================================================================= -->
+  <!-- PANE 4: ID CARD DIGITAL KARYAWAN -->
+  <!-- ========================================================================= -->
+  <section id="exec-pane-id-card" class="exec-pane" role="tabpanel" aria-label="ID Card Digital Karyawan" hidden>
+    <article class="exec-card">
+      <header class="exec-card__header">
+        <div class="exec-card__title-wrap">
+          <div class="exec-card__icon exec-card__icon--blue">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><line x1="14" y1="9" x2="18" y2="9"/><line x1="14" y1="13" x2="18" y2="13"/><line x1="7" y1="16" x2="17" y2="16"/></svg>
+          </div>
+          <div>
+            <h3>ID Card Digital Karyawan</h3>
+            <p>Kartu identitas resmi depan &amp; belakang (selaras dengan aplikasi Android)</p>
+          </div>
+        </div>
+      </header>
+      <div class="exec-card__body">
+        {% set _ic = id_card|default({}) %}
+        {% set id_card_name = _ic.name|default(update_employee.name or employee.full_name or '-') %}
+        {% set id_card_nip = _ic.nip|default(update_employee.employee_number or employee.employee_number or '-') %}
+        {% set id_card_job_title = _ic.job_title|default(update_employee.position_name or employee.position_name or 'SECURITY OFFICER') %}
+        {% set id_card_site_name = _ic.site_name|default(current_site.name|default('')) %}
+        {% set id_card_client_name = _ic.client_name|default('') %}
+        {% set id_card_issuer = _ic.issuer|default('PT. Grup Mitra Indonesia') %}
+        {% set id_card_photo_url = _ic.photo_url|default('') %}
+        {% set id_card_status_active = _ic.is_active|default(true) %}
+        {% set id_card_admin_layout = true %}
+        {% set id_card_show_print = true %}
+        {% include "dashboard/partials/_digital_id_card.html" %}
+      </div>
+    </article>
+  </section>
+
+  <!-- ========================================================================= -->
   <!-- SHARED MODALS FOR DOCUMENT PREVIEW & REPLACE -->
   <!-- ========================================================================= -->
   <!-- Modal Preview -->

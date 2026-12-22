@@ -1,0 +1,83 @@
+{# Official Digital ID Card (Reusable between Admin Employee Detail & DSBEV1) #}
+{% set _name = (id_card_name or 'NAMA KARYAWAN')|trim %}
+{% set _nip_raw = (id_card_nip or '-')|trim %}
+{% set _nip_fmt = _nip_raw if ('NIP' in _nip_raw|upper or _nip_raw == '-') else ('NIP. ' ~ _nip_raw) %}
+{% set _job = (id_card_job_title or 'SECURITY OFFICER')|trim %}
+{% set _site = (id_card_site_name or '')|trim %}
+{% set _client = (id_card_client_name or '')|trim %}
+{% set _issuer = (id_card_issuer or 'PT. Grup Mitra Indonesia')|trim %}
+{% set _photo = (id_card_photo_url or '')|trim %}
+{% set _active = id_card_status_active|default(true) %}
+{% set _role_project = ((_job ~ ' - ' ~ _site) if (_site and _site != '-') else _job)|upper %}
+{% set _initial = (_name[:1]|upper) if _name else 'G' %}
+{% set _admin_layout = id_card_admin_layout|default(false) %}
+{% set _show_print = id_card_show_print|default(false) %}
+
+<div class="dic-root{% if id_card_mobile|default(false) %} dic-root--mobile{% endif %}" data-digital-id-card data-dic-flipped="0">
+  {% if _admin_layout %}
+  <div class="dic-admin-layout">
+    <div class="dic-card-column">
+  {% endif %}
+
+      <div class="dic-segmented" role="group" aria-label="Pilih sisi ID Card">
+        <button type="button" class="dic-seg-btn is-active" data-dic-side="front" aria-pressed="true">Tampak Depan</button>
+        <button type="button" class="dic-seg-btn" data-dic-side="back" aria-pressed="false">Tampak Belakang</button>
+      </div>
+
+      <div class="dic-stage" data-dic-stage role="button" tabindex="0" aria-pressed="false" aria-label="Balik ID Card depan atau belakang">
+        <div class="dic-card-3d">
+          <div class="dic-face dic-face--front">
+            <img class="dic-bg-img" src="{{ url_for('static', filename='img/id_card_front.png') }}" alt="ID Card Depan" />
+            <div class="dic-front-overlay">
+              <div class="dic-photo-frame">
+                <img class="dic-photo-img" data-dic-photo-img src="{{ _photo }}" alt="Foto Pegawai" {% if not _photo %}hidden{% endif %} />
+                <div class="dic-photo-placeholder" data-dic-photo-placeholder {% if _photo %}hidden{% endif %}>
+                  <span class="dic-photo-initial">{{ _initial }}</span>
+                  <span class="dic-photo-caption">FOTO ID</span>
+                </div>
+              </div>
+              <p class="dic-name">{{ _name|upper }}</p>
+              <span class="dic-divider" aria-hidden="true"></span>
+              <span class="dic-nip">{{ _nip_fmt }}</span>
+              <span class="dic-role-project">{{ _role_project }}</span>
+            </div>
+          </div>
+          <div class="dic-face dic-face--back">
+            <img class="dic-bg-img" src="{{ url_for('static', filename='img/id_card_back.png') }}" alt="ID Card Belakang" />
+          </div>
+        </div>
+      </div>
+
+      <p class="dic-hint">Sentuh kartu atau tombol untuk membalik posisi depan / belakang</p>
+
+  {% if _admin_layout %}
+    </div>
+  {% endif %}
+
+    <div class="dic-details">
+      <div class="dic-details__head">
+        <h3 class="dic-details__title">Rincian Kartu Identitas</h3>
+        <span class="dic-status-badge {% if _active %}is-active{% else %}is-draft{% endif %}">&#9679; {{ 'AKTIF' if _active else 'DRAFT' }}</span>
+      </div>
+      <dl class="dic-detail-list">
+        <div class="dic-detail-row"><dt>Nama Lengkap</dt><dd>{{ _name }}</dd></div>
+        <div class="dic-detail-row"><dt>Nomor Induk Pegawai (NIP)</dt><dd>{{ _nip_raw }}</dd></div>
+        <div class="dic-detail-row"><dt>Jabatan / Posisi</dt><dd>{{ _job }}</dd></div>
+        <div class="dic-detail-row"><dt>Penempatan / Project</dt><dd>{{ _site if (_site and _site != '-') else '-' }}</dd></div>
+        {% if _client and _client != '-' %}
+        <div class="dic-detail-row"><dt>Klien / Mitra</dt><dd>{{ _client }}</dd></div>
+        {% endif %}
+        <div class="dic-detail-row"><dt>Penerbit Resmi</dt><dd>{{ _issuer }}</dd></div>
+      </dl>
+      <div class="dic-actions">
+        <button type="button" class="btn secondary" data-dic-flip>Balik Kartu</button>
+        {% if _show_print %}
+        <button type="button" class="btn primary" data-dic-print>Cetak ID Card</button>
+        {% endif %}
+      </div>
+    </div>
+
+  {% if _admin_layout %}
+  </div>
+  {% endif %}
+</div>

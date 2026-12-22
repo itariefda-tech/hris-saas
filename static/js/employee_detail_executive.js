@@ -12,6 +12,7 @@
   const navTabs = [...document.querySelectorAll('.exec-nav-tab')];
   const panes = {
     profile: document.querySelector('#exec-pane-profile'),
+    'id-card': document.querySelector('#exec-pane-id-card'),
     documents: document.querySelector('#exec-pane-documents'),
     edit: document.querySelector('#exec-pane-edit'),
   };
@@ -39,6 +40,9 @@
         url.searchParams.delete('view');
       } else if (targetKey === 'edit') {
         url.searchParams.set('view', 'edit');
+        url.searchParams.delete('section');
+      } else if (targetKey === 'id-card') {
+        url.searchParams.set('view', 'id-card');
         url.searchParams.delete('section');
       } else {
         url.searchParams.delete('section');

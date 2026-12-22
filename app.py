@@ -109622,6 +109622,61 @@ def admin_bp() -> Blueprint:
             )
             if not update_form_context:
                 abort(404)
+            id_card_emp = update_form_context["employee"] or {}
+            id_card_email = str(
+                id_card_emp.get("work_email")
+                or id_card_emp.get("email")
+                or employee.get("work_email")
+                or employee.get("email")
+                or ""
+            ).strip()
+            id_card_photo_url = ""
+            if id_card_email:
+                linked_user = conn.execute(
+                    "SELECT selfie_path FROM users WHERE lower(email) = lower(?) AND tenant_id = ? LIMIT 1",
+                    (id_card_email, int(_resolve_tenant_id_for_user(user) or 0)),
+                ).fetchone()
+                if linked_user and linked_user["selfie_path"]:
+                    sp = str(linked_user["selfie_path"])
+                    if sp.startswith("uploads/"):
+                        id_card_photo_url = url_for("uploaded_file", filename=sp[8:])
+                    elif sp.startswith("http://") or sp.startswith("https://") or sp.startswith("/"):
+                        id_card_photo_url = sp
+                    else:
+                        id_card_photo_url = url_for("static", filename=sp)
+            id_card_site_name = str(id_card_emp.get("project_or_division_name") or "").strip()
+            id_card_site_id = id_card_emp.get("assignment_site_id") or id_card_emp.get("site_id") or id_card_emp.get("work_location_id")
+            if id_card_site_id:
+                for _s in update_form_context["sites"] or []:
+                    if str(_s.get("id")) == str(id_card_site_id):
+                        id_card_site_name = str(_s.get("name") or id_card_site_name).strip()
+                        break
+            id_card_client_name = ""
+            if id_card_emp.get("client_id"):
+                _client_row = conn.execute(
+                    "SELECT name FROM clients WHERE id = ? LIMIT 1",
+                    (int(id_card_emp["client_id"]),),
+                ).fetchone()
+                if _client_row and _client_row["name"]:
+                    id_card_client_name = str(_client_row["name"]).strip()
+            id_card_issuer = "PT. Grup Mitra Indonesia"
+            if user.tenant_id:
+                _tenant_row = conn.execute(
+                    "SELECT name FROM tenants WHERE id = ? LIMIT 1",
+                    (int(user.tenant_id),),
+                ).fetchone()
+                if _tenant_row and _tenant_row["name"]:
+                    id_card_issuer = str(_tenant_row["name"]).strip()
+            id_card_context = {
+                "name": id_card_emp.get("name") or employee.get("full_name") or "-",
+                "nip": id_card_emp.get("employee_number") or employee.get("employee_number") or "-",
+                "job_title": id_card_emp.get("position_name") or employee.get("position_name") or "SECURITY OFFICER",
+                "site_name": id_card_site_name,
+                "client_name": id_card_client_name,
+                "issuer": id_card_issuer,
+                "photo_url": id_card_photo_url,
+                "is_active": str(id_card_emp.get("employment_status") or employee.get("employment_status") or "").lower() not in {"draft", "inactive", "terminated", "resigned"},
+            }
         except Exception as exc:
             return _employee_core7_error_response(exc)
         finally:
@@ -109641,6 +109696,7 @@ def admin_bp() -> Blueprint:
             activation_readiness=activation_readiness,
             activation_endpoint=url_for("admin.employees_activate", employee_id=employee_id),
             update_employee=update_form_context["employee"],
+            id_card=id_card_context,
             employee_detail_mode=True,
             detail_view_mode=detail_view_mode,
             recorded_data=recorded_data,

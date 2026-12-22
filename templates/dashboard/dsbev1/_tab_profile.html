@@ -1,5 +1,34 @@
 {# [TAB 5] Mobile Employee Self-Service: Profile, Payslip, Shift Swap & Account #}
 <section class="app-view swipe-pane" data-pane="5" data-dsbev1-pane="profile" aria-label="Profil, Slip Gaji dan Keamanan Akun" inert>
+  {# Official Digital ID Card (Topmost Card on Profile Tab) #}
+  <section class="hris-card dsbev1-id-card-section" aria-label="ID Card Digital Karyawan" data-dsbev1-id-card>
+    <div class="hris-card__head">
+      <div>
+        <h2 class="hris-card__title">ID Card Digital</h2>
+        <p class="hris-card__sub">Kartu identitas resmi depan &amp; belakang</p>
+      </div>
+      <div class="dsbev1-profile-card__actions">
+        <span class="badge success">{{ "Aktif" if has_employee_record else "Draft" }}</span>
+        <button class="dsbev1-profile-expand" type="button" data-dsbev1-id-card-toggle aria-controls="dsbev1IdCardBody" aria-expanded="true" aria-label="Tampilkan atau sembunyikan ID Card Digital" title="Tampilkan / Sembunyikan ID Card">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" /></svg>
+        </button>
+      </div>
+    </div>
+    <div class="dsbev1-id-card-body" id="dsbev1IdCardBody">
+      {% set id_card_name = employee.name if employee and employee.name else (user.name if user and user.name else 'Pegawai') %}
+      {% set id_card_nip = employee.employee_number if employee and employee.employee_number else '-' %}
+      {% set id_card_job_title = active_assignment.position_name if active_assignment and active_assignment.position_name else (employee.position if employee and employee.position else 'SECURITY OFFICER') %}
+      {% set id_card_site_name = active_site.name if active_site and active_site.name else (employee_scope_display.site_value if employee_scope_display and employee_scope_display.site_value else '') %}
+      {% set id_card_client_name = active_client.name if active_client is defined and active_client and active_client.name else (employee_scope_display.client_value if employee_scope_display and employee_scope_display.client_value else '') %}
+      {% set id_card_issuer = (employee_scope_display.primary_value.split(',')[0]|trim) if employee_scope_display and employee_scope_display.primary_value else 'PT. Grup Mitra Indonesia' %}
+      {% set id_card_photo_url = profile_photo_url if profile_photo_url else (url_for('uploaded_file', filename=user.selfie_path[8:]) if user and user.selfie_path and user.selfie_path.startswith('uploads/') else (url_for('static', filename=user.selfie_path) if user and user.selfie_path else '')) %}
+      {% set id_card_status_active = has_employee_record|default(true) %}
+      {% set id_card_mobile = true %}
+      {% set id_card_show_print = false %}
+      {% include "dashboard/partials/_digital_id_card.html" %}
+    </div>
+  </section>
+
   <section class="hris-card dsbev1-employee-profile-card is-collapsed" aria-label="Profil Pegawai" data-dsbev1-profile-card>
     {% include "dashboard/dsbev1/_profile_biodata_card.html" %}
   </section>
