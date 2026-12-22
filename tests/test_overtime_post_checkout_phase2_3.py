@@ -183,7 +183,10 @@ def test_post_checkout_disabled_hides_candidates_and_rejects_submit(tmp_path, mo
         csrf = _login_as(client, employee)
         cand = client.get("/api/overtime/authorizations/post-checkout-candidates")
         assert cand.status_code == 200
-        assert cand.get_json()["data"] == []
+        cand_json = cand.get_json()
+        assert cand_json["data"] == []
+        assert cand_json["policy"]["enabled"] is False
+        assert "belum mengizinkan" in cand_json["policy"]["empty_reason"]
 
         resp = client.post(
             "/api/overtime/authorizations",
@@ -565,6 +568,21 @@ def test_post_checkout_overnight_shift_and_ui_renders(tmp_path, monkeypatch):
         emp_html = emp_page.get_data(as_text=True)
         assert 'data-overtime-kind="post_checkout"' in emp_html
         assert "overtimePostCheckoutFields" in emp_html
+        assert "overtimePostCheckoutEmpty" in emp_html
+        assert "overtimePostCheckoutFormBody" in emp_html
         assert "overtimePostCheckoutConfirm" in emp_html
         assert "overtimeInstructedByName" in emp_html
         assert "dsbPostCheckoutPrompt" in emp_html
+
+        # Verify policy ON with 0 candidates still reports policy.enabled=True & empty_reason
+        conn = sqlite3.connect(str(db_path))
+        try:
+            conn.execute("DELETE FROM attendance_events WHERE lower(event_type) = 'checkout'")
+            conn.commit()
+        finally:
+            conn.close()
+        empty_resp = client.get("/api/overtime/authorizations/post-checkout-candidates").get_json()
+        assert empty_resp["data"] == []
+        assert empty_resp["policy"]["enabled"] is True
+        assert empty_resp["policy"]["policy_name"] == "Post Checkout Test Policy"
+        assert empty_resp["policy"]["empty_reason"]

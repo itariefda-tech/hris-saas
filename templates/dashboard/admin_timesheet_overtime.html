@@ -405,7 +405,16 @@
     </div>
     {% endif %}
     {# 3. LANJUT PANEL CONTENT #}
-    <div class="hr-binder-panel tso-shell" data-tso-root data-workspace-mode="{{ workspace_mode }}"{% if project_context %} data-project-api-prefix="/api/projects/{{ project_context.site_id }}" data-project-period='{{ work_time_period|tojson }}'{% endif %} data-selected-site-id="{{ (project_context.site_id if project_context else selected_site_id) or '' }}" data-cutoff-scheme="{{ payroll_cutoff_scheme or 'MONTH_END' }}" data-current-month="{{ current_month }}" data-period-start="{{ period_info.period_start if period_info else '' }}" data-period-end="{{ period_info.period_end if period_info else '' }}">
+    {% set _site_ns = namespace(obj=none) %}
+    {% if not project_context and selected_site_id %}
+      {% for s in (work_time_sites or []) %}
+        {% if s.id|string == selected_site_id|string %}{% set _site_ns.obj = s %}{% endif %}
+      {% endfor %}
+    {% endif %}
+    {% set resolved_site_id = (project_context.site_id if project_context else selected_site_id) or '' %}
+    {% set resolved_client_id = (project_context.client_id if project_context else (_site_ns.obj.client_id if _site_ns.obj else '')) or '' %}
+    {% set resolved_site_name = ((project_context.site.name if project_context.site else project_context.client_name) if project_context else (_site_ns.obj.name if _site_ns.obj else '')) or '' %}
+    <div class="hr-binder-panel tso-shell" data-tso-root data-workspace-mode="{{ workspace_mode }}"{% if project_context %} data-project-api-prefix="/api/projects/{{ project_context.site_id }}" data-project-period='{{ work_time_period|tojson }}'{% endif %} data-selected-site-id="{{ resolved_site_id }}" data-selected-client-id="{{ resolved_client_id }}" data-selected-site-name="{{ resolved_site_name }}" data-cutoff-scheme="{{ payroll_cutoff_scheme or 'MONTH_END' }}" data-current-month="{{ current_month }}" data-period-start="{{ period_info.period_start if period_info else '' }}" data-period-end="{{ period_info.period_end if period_info else '' }}">
       {% if workspace_mode == "reconciliation" %}
       <section class="tso-card project-table-card" data-wtrc-root{% if project_context %} data-project-site-id="{{ project_context.site_id }}" data-api-url="/api/projects/{{ project_context.site_id }}/work-time/reconciliation" data-project-period='{{ work_time_period|tojson }}'{% endif %} data-clients='{{ work_time_clients|tojson }}' data-sites='{{ work_time_sites|tojson }}'>
         <div class="tso-card-head">
@@ -639,10 +648,62 @@
 
       {% if workspace_mode == "overtime" %}
       <section class="tso-card project-form-card">
-        <div class="tso-card-head"><div><h3>Overtime Policy</h3><div class="muted">Buat policy efektif untuk evaluasi menit dan multiplier Overtime.{% if project_context %} Policy baru khusus Project ini; policy tenant/Client yang diwariskan tetap berlaku melalui resolver canonical dan dikelola di Work Time global.{% endif %}</div></div></div>
+        <div class="tso-card-head">
+          <div>
+            <h3>Overtime Policy</h3>
+            <div class="muted">Hierarki resolusi standar: <strong>Project Override</strong> &rarr; <strong>Client Default</strong> &rarr; <strong>Global Tenant Default</strong>.</div>
+          </div>
+          <div class="tso-actions">
+            <button class="btn secondary" type="button" data-tso-policy-sim-toggle>Cek Policy Berlaku</button>
+            <button class="btn secondary" type="button" data-tso-policy-audit-open>Riwayat Audit</button>
+          </div>
+        </div>
+        <div class="tso-policy-sim-panel" data-tso-policy-sim-panel hidden>
+          <div class="tso-policy-sim-head">
+            <strong>Simulator Policy Berlaku</strong>
+            <span class="muted">Cek policy mana yang aktif untuk kombinasi tanggal, pegawai, atau project.</span>
+          </div>
+          <form class="tso-policy-sim-form" data-tso-policy-sim-form>
+            <div class="tso-field"><label>Tanggal kerja</label><input class="input" name="work_date" type="date" required /></div>
+            <div class="tso-field">
+              <label>Pegawai (opsional)</label>
+              <select class="input" name="employee_id">
+                <option value="">-- Gunakan Project / Global --</option>
+                {% for employee in employees %}<option value="{{ employee.id }}">{{ employee.name or employee.email }} — {{ employee.email }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="tso-field">
+              <label>Project / Site (opsional)</label>
+              <select class="input" name="site_id">
+                <option value="">-- Default (ikuti filter/pegawai) --</option>
+                {% for s in (work_time_sites or []) %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="tso-actions" style="align-self:end;"><button class="btn primary" type="submit">Simulasikan</button></div>
+          </form>
+          <div class="tso-policy-sim-result" data-tso-policy-sim-result hidden></div>
+        </div>
+        <div class="tso-policy-scope-banner" data-tso-policy-scope-banner role="status"></div>
         <form class="tso-form-grid tso-overtime-policy-grid" data-tso-policy-form>
+          <div class="tso-field" data-tso-policy-target-wrap>
+            <label>Level cakupan policy</label>
+            <select class="input" name="policy_scope_target" data-tso-policy-target>
+              <option value="auto">Otomatis (ikuti filter Project)</option>
+              <option value="client">Client Default (semua project client)</option>
+              <option value="tenant">Global Tenant Default</option>
+            </select>
+          </div>
+          <div class="tso-field" data-tso-policy-client-wrap hidden>
+            <label>Pilih Client Default</label>
+            <select class="input" name="target_client_id" data-tso-policy-client>
+              <option value="">Pilih client</option>
+              {% for c in (work_time_clients or []) %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+            </select>
+          </div>
           <div class="tso-field"><label>Nama policy</label><input class="input" name="name" value="Standard Overtime" required /></div>
           <div class="tso-field"><label>Efektif mulai</label><input class="input" name="effective_from" type="date" required /></div>
+          <div class="tso-field"><label>Berakhir (opsional)</label><input class="input" name="effective_to" type="date" /></div>
+          <div class="tso-field"><label>Status</label><select class="input" name="status"><option value="active">Aktif</option><option value="inactive">Nonaktif</option></select></div>
           <div class="tso-field"><label>Mode perhitungan</label><select class="input" name="calculation_mode" data-tso-calc-mode><option value="CUSTOM">Custom (Multiplier &amp; Rate)</option><option value="GOVERNMENT_PP35">Rumus Pemerintah (PP 35/2021 · 1/173)</option></select></div>
           <div class="tso-field" data-tso-pp35-group style="display:none;"><label>Basis upah PP 35</label><select class="input" name="pp35_salary_basis"><option value="base_salary_only">Gaji Pokok Saja</option><option value="base_plus_fixed_allowances">Gaji Pokok + Tunjangan Tetap</option></select></div>
           <div class="tso-field" data-tso-pp35-group style="display:none;"><label>Pola kerja PP 35</label><select class="input" name="pp35_work_pattern"><option value="5_days">5 Hari Kerja (8 jam tier 2x)</option><option value="6_days">6 Hari Kerja (7 jam tier 2x)</option></select></div>
@@ -671,6 +732,7 @@
           </div>
           <div class="tso-actions"><button class="btn primary" type="submit" data-tso-policy-submit>Simpan Policy</button><button class="btn secondary" type="button" data-tso-policy-cancel hidden>Batal Edit</button></div>
         </form>
+        <div class="tso-policy-feedback" data-tso-policy-feedback role="status" aria-live="polite" hidden></div>
         <div class="tso-coverage-list" data-tso-policy-list style="margin-top:16px;"><div class="muted">Memuat policy...</div></div>
       </section>
 
@@ -681,7 +743,7 @@
       </section>
 
       <section class="tso-card project-form-card" data-tso-coverage-policy>
-        <div class="tso-card-head"><div><h3>Policy Kompensasi Penggantian</h3><div class="muted">Owner tetap Overtime. {{ 'Parent policy hanya dari Project ini.' if project_context else 'Scope Client/Site mengikuti parent policy;' }} fallback maksimum 480 menit dan 24 hari.</div></div></div>
+        <div class="tso-card-head"><div><h3>Policy Kompensasi Penggantian</h3><div class="muted">Owner tetap Overtime. {{ 'Parent policy hanya dari Project ini.' if project_context else 'Scope Client/Site mengikuti parent policy;' }} default maksimum 480 menit dan 24 hari.</div></div></div>
         <form class="tso-form-grid tso-overtime-policy-grid tso-form" data-tso-coverage-policy-form>
           <div class="tso-field"><label>Parent Overtime policy</label><select class="input" name="overtime_policy_id" required><option value="">Pilih policy aktif</option></select></div>
           <div class="tso-field"><label>Nama policy coverage</label><input class="input" name="name" value="Full Shift Duty Coverage" required /></div>
@@ -706,6 +768,14 @@
 </div>
 
 {% if project_context %}</section>{% endif %}
+<dialog class="tso-dialog" data-tso-policy-audit-modal aria-labelledby="tsoPolicyAuditTitle">
+  <div class="tso-dialog-card" style="max-width:760px;">
+    <header><h3 id="tsoPolicyAuditTitle">Riwayat Audit Overtime Policy</h3><button class="btn secondary" type="button" data-tso-policy-audit-close aria-label="Tutup audit">Tutup</button></header>
+    <div class="tso-policy-audit-body" data-tso-policy-audit-body><div class="muted">Memuat riwayat audit...</div></div>
+    <footer><button class="btn primary" type="button" data-tso-policy-audit-close>Tutup</button></footer>
+  </div>
+</dialog>
+
 <dialog class="tso-dialog" data-tso-ot-guide-modal aria-labelledby="tsoOtGuideTitle">
   <div class="tso-dialog-card">
     <header><h3 id="tsoOtGuideTitle">Panduan Overtime Request</h3><button class="btn secondary" type="button" data-tso-ot-guide-close aria-label="Tutup panduan">Tutup</button></header>
@@ -930,7 +1000,80 @@
   }
   const jsonForm = (form) => Object.fromEntries(new FormData(form).entries());
   const formatAmount = (value) => new Intl.NumberFormat('id-ID', {style:'currency',currency:'IDR',maximumFractionDigits:0}).format(Number(value || 0));
-  const scopeLabel = (item) => root.dataset.projectApiPrefix ? 'Project terpilih' : [item.client_name || (item.client_id ? `Client #${item.client_id}` : 'Semua client'), item.site_name || (item.site_id ? `Site #${item.site_id}` : 'Semua site')].join(' · ');
+  const scopeLabel = (item) => {
+    if (item.site_id) return item.site_name || (root.dataset.projectApiPrefix ? 'Project terpilih' : `Site #${item.site_id}`);
+    if (item.client_id) return `Client Default · ${item.client_name || `Client #${item.client_id}`}`;
+    return 'Global Default · Semua client & site';
+  };
+  const scopeTierBadge = (item) => {
+    const tier = item.scope_tier || (item.site_id ? 'project' : (item.client_id ? 'client' : 'tenant'));
+    if (tier === 'project') return '<span class="tso-scope-pill is-project">PROJECT</span>';
+    if (tier === 'client') return '<span class="tso-scope-pill is-client">CLIENT DEFAULT</span>';
+    return '<span class="tso-scope-pill is-tenant">GLOBAL DEFAULT</span>';
+  };
+  const activeSiteId = () => Number(root.dataset.selectedSiteId || initialScope.get('site_id') || 0) || null;
+  const activeClientId = () => Number(root.dataset.selectedClientId || 0) || null;
+  const activeSiteName = () => (root.dataset.selectedSiteName || '').trim() || (activeSiteId() ? `Site #${activeSiteId()}` : '');
+  const selectedPolicyTarget = () => {
+    const form = root.querySelector('[data-tso-policy-form]');
+    const raw = form?.elements?.policy_scope_target?.value || 'auto';
+    if (raw === 'client' || raw === 'tenant') return raw;
+    return activeSiteId() ? 'project' : 'tenant';
+  };
+  const syncPolicyTargetFields = () => {
+    const form = root.querySelector('[data-tso-policy-form]');
+    if (!form) return;
+    const raw = form.elements.policy_scope_target?.value || 'auto';
+    const targetWrap = root.querySelector('[data-tso-policy-target-wrap]');
+    const clientWrap = root.querySelector('[data-tso-policy-client-wrap]');
+    const clientSel = root.querySelector('[data-tso-policy-client]');
+    if (targetWrap) targetWrap.hidden = Boolean(editingPolicyId) || Boolean(root.dataset.projectApiPrefix);
+    const needClientSelect = !editingPolicyId && raw === 'client';
+    if (clientWrap) clientWrap.hidden = !needClientSelect;
+    if (clientSel) {
+      clientSel.required = needClientSelect;
+      if (needClientSelect && !clientSel.value && activeClientId()) clientSel.value = String(activeClientId());
+    }
+    const submitBtn = root.querySelector('[data-tso-policy-submit]');
+    if (submitBtn && !editingPolicyId) {
+      const target = selectedPolicyTarget();
+      submitBtn.textContent = target === 'project'
+        ? 'Simpan Policy Project'
+        : target === 'client'
+          ? 'Simpan Client Default'
+          : 'Simpan Global Default';
+    }
+  };
+  const updatePolicyScopeBanner = (editingItem = null) => {
+    const banner = root.querySelector('[data-tso-policy-scope-banner]');
+    if (!banner) return;
+    const siteId = activeSiteId();
+    const siteName = activeSiteName();
+    if (editingItem) {
+      const editTier = editingItem.scope_tier || (editingItem.site_id ? 'project' : (editingItem.client_id ? 'client' : 'tenant'));
+      if (editTier === 'project') {
+        banner.className = 'tso-policy-scope-banner is-project';
+        banner.innerHTML = `<strong>Sedang mengedit Policy Project: ${esc(editingItem.site_name || siteName || `Site #${editingItem.site_id}`)}</strong><span>Perubahan hanya berlaku untuk Project ini dan tidak memengaruhi Project lain.</span>`;
+      } else {
+        banner.className = 'tso-policy-scope-banner is-warn';
+        banner.innerHTML = `<strong>Peringatan: Anda sedang mengedit ${esc(editTier === 'client' ? 'Client Default' : 'Global Tenant Default')}</strong><span>Perubahan memengaruhi semua Project yang belum memiliki override sendiri. Jika hanya ingin mengatur Project <strong>${esc(siteName || 'terpilih')}</strong>, klik <em>Batal Edit</em> lalu gunakan tombol <em>Override untuk Project ini</em>.</span>`;
+      }
+      return;
+    }
+    const target = selectedPolicyTarget();
+    if (target === 'project' && siteId) {
+      banner.className = 'tso-policy-scope-banner is-project';
+      banner.innerHTML = `<strong>Target simpan: khusus Project ${esc(siteName)}</strong><span>Policy baru hanya berlaku pada Project terpilih. Project lain yang belum disetup tetap menggunakan Client/Tenant Default.</span>`;
+    } else if (target === 'client') {
+      const clientSel = root.querySelector('[data-tso-policy-client]');
+      const clientText = clientSel?.selectedOptions?.[0]?.textContent || 'Client terpilih';
+      banner.className = 'tso-policy-scope-banner is-project';
+      banner.innerHTML = `<strong>Target simpan: Client Default (${esc(clientText)})</strong><span>Berlaku untuk seluruh Project di bawah Client ini yang belum memiliki override khusus Project.</span>`;
+    } else {
+      banner.className = 'tso-policy-scope-banner is-warn';
+      banner.innerHTML = '<strong>Target simpan: Global Tenant Default (Semua client &middot; Semua site)</strong><span>Policy ini hanya dipakai sebagai default bagi Project/Client yang belum memiliki policy khusus. Pilih Project di filter atas atau ubah level cakupan untuk membuat policy lebih spesifik.</span>';
+    }
+  };
   const priorRosterLabel = (value) => typeof value === 'object' && value ? `${value.state || 'roster'}${value.shift_id ? ` / shift #${value.shift_id}` : ''}` : (value || 'off_day');
 
   function resolvePeriodDates(monthVal, scheme) {
@@ -1323,18 +1466,91 @@
   }
   const iconEditSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>';
   const iconDeleteSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
+  const localDateStr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const setPolicyFeedback = (message, ok = null) => {
+    const box = root.querySelector('[data-tso-policy-feedback]');
+    if (!box) return;
+    if (!message) { box.hidden = true; box.textContent = ''; box.className = 'tso-policy-feedback'; return; }
+    box.hidden = false;
+    box.textContent = message;
+    box.className = `tso-policy-feedback ${ok === true ? 'is-ok' : ok === false ? 'is-error' : ''}`.trim();
+  };
+  const policyResolutionBadge = (item) => {
+    const state = String(item.resolution_state || (item.status === 'active' ? 'effective' : 'inactive')).toLowerCase();
+    const meta = {
+      effective: { label: 'BERLAKU', cls: 'is-effective' },
+      scheduled: { label: 'TERJADWAL', cls: 'is-scheduled' },
+      superseded: { label: 'TERGANTIKAN', cls: 'is-superseded' },
+      expired: { label: 'BERAKHIR', cls: 'is-inactive' },
+      inactive: { label: 'NONAKTIF', cls: 'is-inactive' },
+    }[state] || { label: state.toUpperCase(), cls: 'is-inactive' };
+    return `<span class="tso-res-badge ${meta.cls}">${esc(meta.label)}</span>`;
+  };
+  function renderPolicyCard(item, { siteSelected = false, overrideActive = false } = {}) {
+    const isPp35 = item.calculation_mode === 'GOVERNMENT_PP35';
+    const modeText = isPp35 ? `PP 35/2021 (${esc(item.pp35_work_pattern || '5_days')})` : `Custom (${esc(item.weekday_multiplier)}x / ${esc(item.holiday_multiplier)}x / ${esc(item.rest_day_multiplier)}x)`;
+    const postCheckoutOn = Boolean(Number(item.allow_post_checkout_approval || 0));
+    const postCheckoutBadge = postCheckoutOn
+      ? `<span class="tso-pc-pill is-on">Post-checkout ON (${esc(item.post_checkout_max_days ?? 3)} hari · SLA ${esc(item.post_checkout_sla_hours ?? 48)}j)</span>`
+      : '<span class="tso-pc-pill is-off">Post-checkout OFF</span>';
+    const isActive = String(item.status || 'active').toLowerCase() === 'active';
+    const isInherited = Boolean(siteSelected && item.is_inherited_for_site);
+    const state = String(item.resolution_state || '');
+    const effTag = siteSelected && item.is_effective_for_site
+      ? '<span class="tso-res-badge is-effective">DIPAKAI PROJECT INI</span>'
+      : isInherited && overrideActive
+        ? '<span class="tso-res-badge is-inactive">DILEWATI (ADA OVERRIDE)</span>'
+        : policyResolutionBadge(item);
+    const noteHtml = isInherited && overrideActive
+      ? '<div class="tso-policy-note is-muted">Policy default ini tidak dipakai untuk Project terpilih karena Project sudah memiliki policy override aktif.</div>'
+      : isInherited && item.is_effective_for_site
+        ? `<div class="tso-policy-note is-warn">Project <strong>${esc(activeSiteName())}</strong> belum punya policy khusus, jadi saat ini mengikuti policy default ini.</div>`
+        : state === 'superseded'
+          ? `<div class="tso-policy-note is-warn">Tidak dipakai saat ini — digantikan oleh <strong>${esc(item.superseded_by_name || 'policy lebih baru')}</strong> pada scope yang sama. Nonaktifkan atau hapus agar tidak membingungkan.</div>`
+          : state === 'inactive'
+            ? '<div class="tso-policy-note is-muted">Policy nonaktif — tidak dipakai oleh resolver lembur saat ini.</div>'
+            : state === 'expired'
+              ? '<div class="tso-policy-note is-muted">Masa berlaku policy sudah berakhir.</div>'
+              : '';
+    const rangeText = `Efektif ${esc(item.effective_from)}${item.effective_to ? ` s/d ${esc(item.effective_to)}` : ' (tanpa batas akhir)'}`;
+    const canDelete = item.can_delete !== false;
+    const deleteTitle = canDelete ? 'Hapus Policy' : (item.delete_block_reason || 'Policy masih direferensikan. Nonaktifkan saja.');
+    const cloneBtn = isInherited
+      ? `<button class="btn primary" type="button" data-tso-policy-clone="${esc(item.id)}" style="padding:4px 10px; font-size:12px;">Override untuk Project ini</button>`
+      : '';
+    const toggleBtn = !isInherited
+      ? `<button class="btn secondary" type="button" data-tso-policy-toggle-status="${esc(item.id)}" data-tso-policy-next-status="${isActive ? 'inactive' : 'active'}" title="${isActive ? 'Nonaktifkan Policy' : 'Aktifkan Policy'}" style="padding:4px 10px; font-size:12px;">${isActive ? 'Nonaktifkan' : 'Aktifkan'}</button>`
+      : '';
+    const auditBtn = `<button class="btn secondary" type="button" data-tso-policy-audit-open="${esc(item.id)}" title="Riwayat Audit Policy" style="padding:4px 8px; font-size:11.5px;">Audit</button>`;
+    const editBtn = !isInherited
+      ? `<button class="btn secondary" type="button" data-tso-policy-edit="${esc(item.id)}" title="Edit Policy" aria-label="Edit Policy" style="padding:4px 7px;">${iconEditSvg}</button>`
+      : `<button class="btn secondary" type="button" data-tso-policy-edit="${esc(item.id)}" title="Edit Policy Default (memengaruhi project lain)" aria-label="Edit Policy Default" style="padding:4px 7px; opacity:0.75;">${iconEditSvg}</button>`;
+    const delBtn = !isInherited
+      ? `<button class="btn danger" type="button" data-tso-policy-delete="${esc(item.id)}" data-tso-policy-can-delete="${canDelete ? '1' : '0'}" data-tso-policy-block-reason="${esc(item.delete_block_reason || '')}" title="${esc(deleteTitle)}" aria-label="${esc(deleteTitle)}" style="padding:4px 7px;${canDelete ? '' : ' opacity:0.55;'}">${iconDeleteSvg}</button>`
+      : '';
+    const cardState = isInherited ? (item.is_effective_for_site ? 'superseded' : 'inactive') : (state || (isActive ? 'effective' : 'inactive'));
+    return `<article class="tso-coverage-item tso-policy-card tso-policy-card--${esc(cardState)}" style="padding:12px 14px; gap:6px;"><div class="tso-coverage-head" style="align-items:center;"><div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;"><strong>${esc(item.name)}</strong>${scopeTierBadge(item)}<span class="muted" style="font-size:12px;">${esc(scopeLabel(item))}</span>${effTag}${postCheckoutBadge}</div><div class="tso-actions" style="gap:6px; flex-wrap:wrap;">${cloneBtn}${auditBtn}${toggleBtn}${editBtn}${delBtn}</div></div><div class="tso-coverage-meta" style="font-size:12px;"><span>${esc(item.policy_version || '-')}</span><span>${rangeText}</span><span>${modeText}</span><span>Min ${esc(item.minimum_eligible_minutes)}m · Bulat ${esc(item.rounding_minutes)}m · Maks ${esc(item.maximum_daily_minutes)}m</span></div>${noteHtml}</article>`;
+  }
   function renderParentPolicies() {
     const list = root.querySelector('[data-tso-policy-list]');
     if (!list) return;
-    list.innerHTML = parentPolicies.length ? parentPolicies.map((item) => {
-      const isPp35 = item.calculation_mode === 'GOVERNMENT_PP35';
-      const modeText = isPp35 ? `PP 35/2021 (${esc(item.pp35_work_pattern || '5_days')})` : `Custom (${esc(item.weekday_multiplier)}x / ${esc(item.holiday_multiplier)}x / ${esc(item.rest_day_multiplier)}x)`;
-      const postCheckoutOn = Boolean(Number(item.allow_post_checkout_approval || 0));
-      const postCheckoutText = postCheckoutOn
-        ? `Post-checkout ON (${esc(item.post_checkout_max_days ?? 3)} hari · SLA ${esc(item.post_checkout_sla_hours ?? 48)}j)`
-        : 'Post-checkout OFF';
-      return `<article class="tso-coverage-item" style="padding:10px 12px; gap:6px;"><div class="tso-coverage-head" style="align-items:center;"><div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;"><strong>${esc(item.name)}</strong><span class="muted" style="font-size:12px;">${esc(scopeLabel(item))}</span>${statusBadge(item.status)}</div><div class="tso-actions" style="gap:4px;"><button class="btn secondary" type="button" data-tso-policy-edit="${esc(item.id)}" title="Edit Policy" aria-label="Edit Policy" style="padding:4px 7px;">${iconEditSvg}</button><button class="btn danger" type="button" data-tso-policy-delete="${esc(item.id)}" title="Hapus Policy" aria-label="Hapus Policy" style="padding:4px 7px;">${iconDeleteSvg}</button></div></div><div class="tso-coverage-meta" style="font-size:12px;"><span>${esc(item.policy_version || '-')}</span><span>Efektif ${esc(item.effective_from)}</span><span>${modeText}</span><span>Min ${esc(item.minimum_eligible_minutes)}m · Bulat ${esc(item.rounding_minutes)}m · Maks ${esc(item.maximum_daily_minutes)}m</span><span>${postCheckoutText}</span></div></article>`;
-    }).join('') : '<div class="muted">Belum ada Overtime Policy pada scope ini.</div>';
+    const siteId = activeSiteId();
+    if (!siteId) {
+      list.innerHTML = parentPolicies.length
+        ? parentPolicies.map((item) => renderPolicyCard(item)).join('')
+        : '<div class="muted">Belum ada Overtime Policy pada scope ini.</div>';
+      return;
+    }
+    const ownPolicies = parentPolicies.filter((item) => !item.is_inherited_for_site);
+    const defaultPolicies = parentPolicies.filter((item) => item.is_inherited_for_site);
+    const overrideActive = ownPolicies.some((item) => item.is_effective_for_site);
+    const ownHtml = ownPolicies.length
+      ? ownPolicies.map((item) => renderPolicyCard(item, { siteSelected: true, overrideActive })).join('')
+      : `<div class="tso-policy-note is-muted" style="padding:10px 12px;">Belum ada policy khusus untuk <strong>${esc(activeSiteName())}</strong>. Simpan form di atas atau klik <em>Override untuk Project ini</em> pada default di bawah.</div>`;
+    const defHtml = defaultPolicies.length
+      ? `<div class="tso-policy-group-title">Default Warisan (Client / Tenant)</div>${defaultPolicies.map((item) => renderPolicyCard(item, { siteSelected: true, overrideActive })).join('')}`
+      : '';
+    list.innerHTML = `<div class="tso-policy-group-title">Policy khusus Project ${esc(activeSiteName())}</div>${ownHtml}${defHtml}`;
   }
   function renderCoveragePolicies() {
     renderParentPolicies();
@@ -1444,10 +1660,14 @@
   async function loadCoverageWorkspace() {
     if (mode !== 'overtime') return;
     try {
+      const siteId = activeSiteId();
+      const policyUrl = siteId && !root.dataset.projectApiPrefix
+        ? `/api/overtime/policies?site_id=${encodeURIComponent(siteId)}&include_fallbacks=1`
+        : '/api/overtime/policies?include_fallbacks=1';
       [parentPolicies, coveragePolicies, coverageEvidence] = await Promise.all([
-        api('/api/overtime/policies'), api('/api/overtime/coverage-policies'), api('/api/overtime/coverage-evidence?limit=200')
+        api(policyUrl), api('/api/overtime/coverage-policies'), api('/api/overtime/coverage-evidence?limit=200')
       ]);
-      renderCoveragePolicies(); renderCoverageEvidence();
+      renderCoveragePolicies(); renderCoverageEvidence(); updatePolicyScopeBanner(null);
     } catch (error) {
       setStatus(`Workspace kompensasi gagal dimuat: ${error.message}`, false);
     }
@@ -1761,8 +1981,10 @@
     const form = root.querySelector('[data-tso-policy-form]');
     if (!form) return;
     form.reset();
-    const startVal = initialScope.get('period_start') || new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10);
+    const startVal = initialScope.get('period_start') || localDateStr(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
     if (form.elements.effective_from) form.elements.effective_from.value = startVal;
+    if (form.elements.effective_to) form.elements.effective_to.value = '';
+    if (form.elements.status) form.elements.status.value = 'active';
     if (form.elements.allow_post_checkout_approval) form.elements.allow_post_checkout_approval.checked = false;
     if (form.elements.post_checkout_max_days) form.elements.post_checkout_max_days.value = 3;
     if (form.elements.post_checkout_sla_hours) form.elements.post_checkout_sla_hours.value = 48;
@@ -1772,6 +1994,8 @@
     if (submitBtn) submitBtn.textContent = 'Simpan Policy';
     const cancelBtn = root.querySelector('[data-tso-policy-cancel]');
     if (cancelBtn) cancelBtn.hidden = true;
+    syncPolicyTargetFields();
+    updatePolicyScopeBanner(null);
   };
   const resetCoveragePolicyForm = () => {
     editingCoveragePolicyId = null;
@@ -1788,17 +2012,123 @@
   document.querySelectorAll('[data-tso-ot-guide-close]').forEach((btn) => {
     btn.addEventListener('click', () => document.querySelector('[data-tso-ot-guide-modal]')?.close());
   });
+  document.querySelectorAll('[data-tso-policy-audit-close]').forEach((btn) => {
+    btn.addEventListener('click', () => document.querySelector('[data-tso-policy-audit-modal]')?.close());
+  });
+  root.querySelector('[data-tso-policy-target]')?.addEventListener('change', () => {
+    syncPolicyTargetFields();
+    updatePolicyScopeBanner(null);
+  });
+  root.querySelector('[data-tso-policy-client]')?.addEventListener('change', () => updatePolicyScopeBanner(null));
+  root.querySelector('[data-tso-policy-sim-toggle]')?.addEventListener('click', () => {
+    const panel = root.querySelector('[data-tso-policy-sim-panel]');
+    if (!panel) return;
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) {
+      const form = panel.querySelector('[data-tso-policy-sim-form]');
+      if (form?.elements.work_date && !form.elements.work_date.value) form.elements.work_date.value = localDateStr(new Date());
+      if (form?.elements.site_id && !form.elements.site_id.value && activeSiteId()) form.elements.site_id.value = String(activeSiteId());
+    }
+  });
+  root.querySelector('[data-tso-policy-sim-form]')?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const out = root.querySelector('[data-tso-policy-sim-result]');
+    if (!out) return;
+    const data = jsonForm(event.currentTarget);
+    const params = new URLSearchParams();
+    if (data.work_date) params.set('work_date', data.work_date);
+    if (data.employee_id) params.set('employee_id', data.employee_id);
+    if (data.site_id) params.set('site_id', data.site_id);
+    out.hidden = false;
+    out.innerHTML = '<div class="muted">Menghitung simulasi...</div>';
+    try {
+      const res = await api(`/api/overtime/policies/simulate?${params.toString()}`);
+      const eff = res.effective_policy;
+      const scope = res.resolved_scope || {};
+      const chain = Array.isArray(res.resolution_chain) ? res.resolution_chain : [];
+      const lockWarn = res.locked_period
+        ? `<div class="tso-policy-note is-warn">Tanggal ini masuk periode Overtime terkunci (${esc(res.locked_period.period_start)} s/d ${esc(res.locked_period.period_end)}).</div>`
+        : '';
+      const head = eff
+        ? `<div class="tso-sim-winner"><strong>Policy Berlaku: ${esc(eff.name)}</strong> ${scopeTierBadge(eff)} <span class="muted">Efektif ${esc(eff.effective_from)}${eff.effective_to ? ` s/d ${esc(eff.effective_to)}` : ''} · Post-checkout ${Number(eff.allow_post_checkout_approval || 0) ? 'ON' : 'OFF'} · Min ${esc(eff.minimum_eligible_minutes)}m · Maks ${esc(eff.maximum_daily_minutes)}m</span></div>`
+        : '<div class="tso-policy-note is-warn">Tidak ada Overtime Policy aktif yang berlaku untuk kombinasi ini.</div>';
+      const scopeLine = `<div class="muted" style="font-size:11.5px;">Scope terdeteksi: ${esc(scope.employee_name ? `Pegawai ${scope.employee_name} · ` : '')}${esc(scope.site_name ? `Project ${scope.site_name} · ` : '')}${esc(scope.client_name ? `Client ${scope.client_name} · ` : '')}Tanggal ${esc(scope.work_date || '-')}</div>`;
+      const chainHtml = chain.map((c) => {
+        const badgeCls = c.status === 'winner' ? 'is-effective' : c.status === 'skipped' ? 'is-superseded' : 'is-inactive';
+        const badgeTxt = c.status === 'winner' ? 'MENANG' : c.status === 'skipped' ? 'DILEWATI' : c.status === 'missing' ? 'KOSONG' : 'N/A';
+        return `<div class="tso-sim-chain-row"><span class="tso-res-badge ${badgeCls}">${badgeTxt}</span><strong>${esc(c.label)}</strong><span class="muted">${c.policy ? `${esc(c.policy.name)} · ` : ''}${esc(c.reason)}</span></div>`;
+      }).join('');
+      out.innerHTML = `${head}${scopeLine}${lockWarn}<div class="tso-sim-chain">${chainHtml}</div>`;
+    } catch (err) {
+      out.innerHTML = `<div class="tso-policy-note is-warn">${esc(err.message)}</div>`;
+    }
+  });
+  const openPolicyAudit = async (policyId = null) => {
+    const modal = root.parentElement?.querySelector('[data-tso-policy-audit-modal]') || document.querySelector('[data-tso-policy-audit-modal]');
+    const body = modal?.querySelector('[data-tso-policy-audit-body]');
+    if (!modal || !body) return;
+    body.innerHTML = '<div class="muted">Memuat riwayat audit...</div>';
+    modal.showModal();
+    try {
+      const q = policyId ? `?policy_id=${encodeURIComponent(policyId)}&limit=50` : '?limit=50';
+      const rows = await api(`/api/overtime/policies/audit${q}`);
+      const items = Array.isArray(rows) ? rows : [];
+      body.innerHTML = items.length ? items.map((it) => {
+        const diffs = Object.entries(it.changed_fields || {});
+        const diffHtml = diffs.length
+          ? `<div class="tso-audit-diffs">${diffs.map(([k, v]) => `<span><code>${esc(k)}</code>: ${esc(v?.from ?? '∅')} &rarr; <strong>${esc(v?.to ?? '∅')}</strong></span>`).join('')}</div>`
+          : '';
+        return `<article class="tso-audit-row"><div class="tso-audit-row__head"><span class="tso-res-badge ${it.action === 'DELETE' ? 'is-superseded' : it.action === 'CREATE' ? 'is-effective' : 'is-scheduled'}">${esc(it.action)}</span><strong>${esc(it.summary || '-')}</strong></div><div class="muted" style="font-size:11.5px;">${esc(it.actor_email || '-')} (${esc(it.actor_role || '-')}) · ${esc(it.created_at || '-')}</div>${diffHtml}</article>`;
+      }).join('') : '<div class="muted">Belum ada catatan audit perubahan Overtime Policy.</div>';
+    } catch (err) {
+      body.innerHTML = `<div class="tso-policy-note is-warn">${esc(err.message)}</div>`;
+    }
+  };
   root.querySelector('[data-tso-policy-cancel]')?.addEventListener('click', resetPolicyForm);
   root.querySelector('[data-tso-coverage-policy-cancel]')?.addEventListener('click', resetCoveragePolicyForm);
   root.addEventListener('click', async (event) => {
+    const clonePolicyBtn = event.target.closest('[data-tso-policy-clone]');
+    if (clonePolicyBtn) {
+      const item = parentPolicies.find((p) => Number(p.id) === Number(clonePolicyBtn.dataset.tsoPolicyClone));
+      const form = root.querySelector('[data-tso-policy-form]');
+      if (!item || !form) return;
+      editingPolicyId = null;
+      ['calculation_mode', 'pp35_salary_basis', 'pp35_work_pattern', 'minimum_eligible_minutes', 'rounding_minutes', 'maximum_daily_minutes', 'weekday_multiplier', 'holiday_multiplier', 'rest_day_multiplier', 'holiday_duty_multiplier'].forEach((k) => {
+        if (form.elements[k] && item[k] !== undefined && item[k] !== null) form.elements[k].value = item[k];
+      });
+      if (form.elements.name) form.elements.name.value = `${item.name} - ${activeSiteName()}`.slice(0, 120);
+      if (form.elements.effective_from) form.elements.effective_from.value = localDateStr(new Date());
+      if (form.elements.effective_to) form.elements.effective_to.value = '';
+      if (form.elements.status) form.elements.status.value = 'active';
+      if (form.elements.allow_post_checkout_approval) form.elements.allow_post_checkout_approval.checked = Boolean(Number(item.allow_post_checkout_approval || 0));
+      if (form.elements.post_checkout_max_days) form.elements.post_checkout_max_days.value = item.post_checkout_max_days ?? 3;
+      if (form.elements.post_checkout_sla_hours) form.elements.post_checkout_sla_hours.value = item.post_checkout_sla_hours ?? 48;
+      syncPostCheckoutFields();
+      const isPp35 = (item.calculation_mode || 'CUSTOM') === 'GOVERNMENT_PP35';
+      root.querySelectorAll('[data-tso-pp35-group]').forEach((el) => { el.style.display = isPp35 ? '' : 'none'; });
+      const submitBtn = root.querySelector('[data-tso-policy-submit]');
+      if (submitBtn) submitBtn.textContent = 'Simpan Override Project';
+      const cancelBtn = root.querySelector('[data-tso-policy-cancel]');
+      if (cancelBtn) cancelBtn.hidden = false;
+      updatePolicyScopeBanner(null);
+      setPolicyFeedback(`Form disalin dari default '${item.name}'. Sesuaikan lalu simpan khusus untuk Project ${activeSiteName()}.`, true);
+      form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
+    const auditBtn = event.target.closest('[data-tso-policy-audit-open]');
+    if (auditBtn) {
+      const pid = auditBtn.dataset.tsoPolicyAuditOpen || null;
+      await openPolicyAudit(pid ? Number(pid) : null);
+      return;
+    }
     const editPolicyBtn = event.target.closest('[data-tso-policy-edit]');
     if (editPolicyBtn) {
       const item = parentPolicies.find((p) => Number(p.id) === Number(editPolicyBtn.dataset.tsoPolicyEdit));
       const form = root.querySelector('[data-tso-policy-form]');
       if (!item || !form) return;
       editingPolicyId = item.id;
-      ['name', 'effective_from', 'calculation_mode', 'pp35_salary_basis', 'pp35_work_pattern', 'minimum_eligible_minutes', 'rounding_minutes', 'maximum_daily_minutes', 'weekday_multiplier', 'holiday_multiplier', 'rest_day_multiplier', 'holiday_duty_multiplier'].forEach((k) => {
-        if (form.elements[k] && item[k] !== undefined && item[k] !== null) form.elements[k].value = item[k];
+      ['name', 'effective_from', 'effective_to', 'status', 'calculation_mode', 'pp35_salary_basis', 'pp35_work_pattern', 'minimum_eligible_minutes', 'rounding_minutes', 'maximum_daily_minutes', 'weekday_multiplier', 'holiday_multiplier', 'rest_day_multiplier', 'holiday_duty_multiplier'].forEach((k) => {
+        if (form.elements[k]) form.elements[k].value = item[k] ?? (k === 'status' ? 'active' : '');
       });
       if (form.elements.allow_post_checkout_approval) form.elements.allow_post_checkout_approval.checked = Boolean(Number(item.allow_post_checkout_approval || 0));
       if (form.elements.post_checkout_max_days) form.elements.post_checkout_max_days.value = item.post_checkout_max_days ?? 3;
@@ -1810,6 +2140,8 @@
       if (submitBtn) submitBtn.textContent = 'Update Policy';
       const cancelBtn = root.querySelector('[data-tso-policy-cancel]');
       if (cancelBtn) cancelBtn.hidden = false;
+      syncPolicyTargetFields();
+      updatePolicyScopeBanner(item);
       form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       return;
     }
@@ -1817,15 +2149,64 @@
       root.parentElement?.querySelector('[data-tso-ot-guide-modal]')?.showModal();
       return;
     }
+    const toggleStatusBtn = event.target.closest('[data-tso-policy-toggle-status]');
+    if (toggleStatusBtn) {
+      const targetId = toggleStatusBtn.dataset.tsoPolicyToggleStatus;
+      const nextStatus = toggleStatusBtn.dataset.tsoPolicyNextStatus === 'inactive' ? 'inactive' : 'active';
+      const label = nextStatus === 'inactive' ? 'nonaktifkan' : 'aktifkan';
+      if (!confirm(`Yakin ingin meng-${label} Overtime Policy ini?`)) return;
+      try {
+        await api(`/api/overtime/policies/${encodeURIComponent(targetId)}`, {
+          method: 'PUT',
+          body: JSON.stringify({ status: nextStatus }),
+        });
+        const msg = nextStatus === 'inactive' ? 'Overtime Policy berhasil dinonaktifkan.' : 'Overtime Policy berhasil diaktifkan.';
+        setStatus(msg, true);
+        setPolicyFeedback(msg, true);
+        await loadCoverageWorkspace();
+      } catch (error) {
+        setStatus(error.message, false);
+        setPolicyFeedback(error.message, false);
+      }
+      return;
+    }
     const delPolicyBtn = event.target.closest('[data-tso-policy-delete]');
     if (delPolicyBtn) {
-      if (!confirm('Hapus Overtime Policy ini?')) return;
+      const targetId = delPolicyBtn.dataset.tsoPolicyDelete;
+      const canDelete = delPolicyBtn.dataset.tsoPolicyCanDelete !== '0';
+      const blockReason = delPolicyBtn.dataset.tsoPolicyBlockReason || '';
+      if (!canDelete) {
+        const msg = blockReason || 'Policy tidak dapat dihapus karena sudah direferensikan. Nonaktifkan sebagai gantinya.';
+        setStatus(msg, false);
+        setPolicyFeedback(msg, false);
+        if (confirm(`${msg}\n\nNonaktifkan policy ini sekarang?`)) {
+          try {
+            await api(`/api/overtime/policies/${encodeURIComponent(targetId)}`, {
+              method: 'PUT',
+              body: JSON.stringify({ status: 'inactive' }),
+            });
+            const okMsg = 'Overtime Policy berhasil dinonaktifkan agar histori audit tetap utuh.';
+            setStatus(okMsg, true);
+            setPolicyFeedback(okMsg, true);
+            await loadCoverageWorkspace();
+          } catch (error) {
+            setStatus(error.message, false);
+            setPolicyFeedback(error.message, false);
+          }
+        }
+        return;
+      }
+      if (!confirm('Hapus permanen Overtime Policy ini?')) return;
       try {
-        await api(`/api/overtime/policies/${encodeURIComponent(delPolicyBtn.dataset.tsoPolicyDelete)}`, { method: 'DELETE' });
-        if (Number(editingPolicyId) === Number(delPolicyBtn.dataset.tsoPolicyDelete)) resetPolicyForm();
+        await api(`/api/overtime/policies/${encodeURIComponent(targetId)}`, { method: 'DELETE' });
+        if (Number(editingPolicyId) === Number(targetId)) resetPolicyForm();
         setStatus('Overtime Policy berhasil dihapus.', true);
+        setPolicyFeedback('Overtime Policy berhasil dihapus.', true);
         await loadCoverageWorkspace();
-      } catch (error) { setStatus(error.message, false); }
+      } catch (error) {
+        setStatus(error.message, false);
+        setPolicyFeedback(error.message, false);
+      }
       return;
     }
     const editCovBtn = event.target.closest('[data-tso-cov-policy-edit]');
@@ -1863,14 +2244,42 @@
     data.allow_post_checkout_approval = Boolean(event.currentTarget.elements.allow_post_checkout_approval?.checked);
     data.post_checkout_max_days = Number(data.post_checkout_max_days || 3);
     data.post_checkout_sla_hours = Number(data.post_checkout_sla_hours || 48);
+    if (!editingPolicyId) {
+      const target = selectedPolicyTarget();
+      const siteId = activeSiteId();
+      const clientId = activeClientId();
+      delete data.policy_scope_target;
+      delete data.target_client_id;
+      if (target === 'project' && siteId) {
+        data.site_id = siteId;
+        if (clientId) data.client_id = clientId;
+      } else if (target === 'client') {
+        const chosenClient = Number(event.currentTarget.elements.target_client_id?.value || 0) || null;
+        if (!chosenClient) {
+          setPolicyFeedback('Pilih Client terlebih dahulu untuk menyimpan Client Default.', false);
+          return;
+        }
+        data.client_id = chosenClient;
+        data.site_id = null;
+      } else {
+        data.client_id = null;
+        data.site_id = null;
+        if (!confirm('Policy ini akan disimpan sebagai Global Tenant Default (berlaku untuk semua client & site yang belum memiliki override).\n\nLanjutkan?')) return;
+      }
+    } else {
+      delete data.policy_scope_target;
+      delete data.target_client_id;
+    }
     try {
       const url = editingPolicyId ? `/api/overtime/policies/${encodeURIComponent(editingPolicyId)}` : '/api/overtime/policies';
       const method = editingPolicyId ? 'PUT' : 'POST';
       await api(url, { method, body: JSON.stringify(data) });
-      setStatus(editingPolicyId ? 'Overtime Policy berhasil diperbarui.' : 'Overtime Policy berhasil disimpan.', true);
+      const okMsg = editingPolicyId ? 'Overtime Policy berhasil diperbarui.' : 'Overtime Policy berhasil disimpan.';
+      setStatus(okMsg, true);
+      setPolicyFeedback(okMsg, true);
       resetPolicyForm();
       await loadCoverageWorkspace();
-    } catch (error) { setStatus(error.message, false); }
+    } catch (error) { setStatus(error.message, false); setPolicyFeedback(error.message, false); }
   });
   root.querySelector('[data-tso-coverage-policy-form]')?.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -1908,7 +2317,9 @@
     loadTimesheets();
   });
 
-  const today=new Date(); const defaultEnd=today.toISOString().slice(0,10); const defaultStart=new Date(today.getFullYear(),today.getMonth(),1).toISOString().slice(0,10); const start=initialScope.get('period_start') || defaultStart; const end=initialScope.get('period_end') || defaultEnd; root.querySelectorAll('[name="effective_from"]').forEach((input)=>input.value=start); if(mode==='overtime') root.querySelector('[data-tso-status-filter]').value='approved';
+  const today=new Date(); const defaultEnd=localDateStr(today); const defaultStart=localDateStr(new Date(today.getFullYear(),today.getMonth(),1)); const start=initialScope.get('period_start') || defaultStart; const end=initialScope.get('period_end') || defaultEnd; root.querySelectorAll('[name="effective_from"]').forEach((input)=>input.value=start); if(mode==='overtime') root.querySelector('[data-tso-status-filter]').value='approved';
+  syncPolicyTargetFields();
+  updatePolicyScopeBanner(null);
   const initialize = async () => {
     if (root.dataset.projectApiPrefix && initialScope.get('request_id')) {
       try { const item = await api('/api/overtime/requests/' + encodeURIComponent(initialScope.get('request_id'))); selectedId = item.timesheet_id; }

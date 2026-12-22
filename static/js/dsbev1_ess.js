@@ -515,6 +515,8 @@
   const overtimeHoursFields = document.getElementById("overtimeHoursFields");
   const overtimeDutyFields = document.getElementById("overtimeDutyFields");
   const overtimePostCheckoutFields = document.getElementById("overtimePostCheckoutFields");
+  const overtimePostCheckoutEmpty = document.getElementById("overtimePostCheckoutEmpty");
+  const overtimePostCheckoutFormBody = document.getElementById("overtimePostCheckoutFormBody");
   const overtimeKindToggle = document.querySelector(".dsb-overtime-kind-toggle");
   const overtimePostCheckoutBtn = document.querySelector('[data-overtime-kind="post_checkout"]');
   const overtimePostCheckoutDate = document.getElementById("overtimePostCheckoutDate");
@@ -536,6 +538,7 @@
   let overtimeAuthorizationType = "hours";
   let overtimeAuthorizationRows = [];
   let postCheckoutCandidates = [];
+  let postCheckoutPolicyMeta = { enabled: false, empty_reason: "" };
   const INSTRUCTION_CHANNEL_LABELS = {
     verbal: "Verbal",
     whatsapp: "WhatsApp",
@@ -714,10 +717,27 @@
   }
 
   function renderPostCheckoutCandidates() {
+    const policyEnabled = Boolean(postCheckoutPolicyMeta?.enabled);
     const hasAny = postCheckoutCandidates.length > 0;
+    const showTab = policyEnabled || hasAny;
     const eligibleCount = postCheckoutCandidates.filter((c) => c.eligible).length;
-    if (overtimePostCheckoutBtn) overtimePostCheckoutBtn.hidden = !hasAny;
-    overtimeKindToggle?.classList.toggle("has-post-checkout", hasAny);
+    if (overtimePostCheckoutBtn) overtimePostCheckoutBtn.hidden = !showTab;
+    overtimeKindToggle?.classList.toggle("has-post-checkout", showTab);
+    if (overtimePostCheckoutEmpty) {
+      overtimePostCheckoutEmpty.hidden = !policyEnabled || hasAny;
+      const titleEl = overtimePostCheckoutEmpty.querySelector("[data-pc-empty-title]");
+      const detailEl = overtimePostCheckoutEmpty.querySelector("[data-pc-empty-detail]");
+      if (titleEl && postCheckoutPolicyMeta?.policy_name) {
+        titleEl.textContent = `Policy aktif: ${postCheckoutPolicyMeta.policy_name}`;
+      }
+      if (detailEl) {
+        const windowInfo = postCheckoutPolicyMeta?.post_checkout_max_days
+          ? ` (batas ${postCheckoutPolicyMeta.post_checkout_max_days} hari · min ${postCheckoutPolicyMeta.minimum_eligible_minutes ?? 30} menit)`
+          : "";
+        detailEl.textContent = `${postCheckoutPolicyMeta?.empty_reason || "Belum ada catatan check-out melewati akhir jadwal shift yang memenuhi syarat."}${windowInfo}`;
+      }
+    }
+    if (overtimePostCheckoutFormBody) overtimePostCheckoutFormBody.hidden = !hasAny;
     if (postCheckoutPrompt) {
       postCheckoutPrompt.hidden = eligibleCount === 0;
       const detail = postCheckoutPrompt.querySelector("[data-dsb-pc-prompt-detail]");
@@ -743,7 +763,7 @@
         ? prev
         : (firstEligible?.work_date || "");
     }
-    if (!hasAny && overtimeAuthorizationType === "post_checkout") {
+    if (!showTab && overtimeAuthorizationType === "post_checkout") {
       document.querySelector('[data-overtime-kind="hours"]')?.click();
     }
     renderPostCheckoutEvidence();
@@ -756,11 +776,16 @@
       const json = await response.json().catch(() => ({}));
       if (!response.ok || !json.ok) {
         postCheckoutCandidates = [];
+        postCheckoutPolicyMeta = { enabled: false, empty_reason: "" };
       } else {
         postCheckoutCandidates = Array.isArray(json.data) ? json.data : [];
+        postCheckoutPolicyMeta = json.policy && typeof json.policy === "object"
+          ? json.policy
+          : { enabled: postCheckoutCandidates.length > 0, empty_reason: "" };
       }
     } catch {
       postCheckoutCandidates = [];
+      postCheckoutPolicyMeta = { enabled: false, empty_reason: "" };
     }
     renderPostCheckoutCandidates();
   }

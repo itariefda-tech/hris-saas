@@ -1517,3 +1517,178 @@ html[data-theme="light"] .tso-dialog-card h3 {
     white-space: normal;
   }
 }
+
+/* Overtime Policy Resolution & Inline Feedback */
+.tso-policy-feedback {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel) 88%, var(--border));
+}
+.tso-policy-feedback.is-ok {
+  color: #059669;
+  border-color: rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.12);
+}
+.tso-policy-feedback.is-error {
+  color: #dc2626;
+  border-color: rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.1);
+}
+.tso-res-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.tso-res-badge.is-effective { color: #059669; background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.35); }
+.tso-res-badge.is-superseded { color: #b45309; background: rgba(245, 158, 11, 0.18); border: 1px solid rgba(245, 158, 11, 0.4); }
+.tso-res-badge.is-scheduled { color: #1d4ed8; background: rgba(37, 99, 235, 0.14); border: 1px solid rgba(37, 99, 235, 0.32); }
+.tso-res-badge.is-inactive { color: var(--muted); background: color-mix(in srgb, var(--panel) 65%, var(--border)); border: 1px solid var(--border); }
+.tso-pc-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.tso-pc-pill.is-on { color: #1d4ed8; background: rgba(37, 99, 235, 0.12); border: 1px solid rgba(37, 99, 235, 0.25); }
+.tso-pc-pill.is-off { color: var(--muted); background: color-mix(in srgb, var(--panel) 72%, var(--border)); border: 1px solid var(--border); }
+.tso-policy-card--effective {
+  border-color: rgba(16, 185, 129, 0.45) !important;
+  box-shadow: inset 3px 0 0 #10b981;
+}
+.tso-policy-card--superseded {
+  border-color: rgba(245, 158, 11, 0.45) !important;
+  box-shadow: inset 3px 0 0 #f59e0b;
+}
+.tso-policy-card--inactive,
+.tso-policy-card--expired {
+  opacity: 0.78;
+}
+.tso-policy-note {
+  margin-top: 2px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.tso-policy-note.is-warn {
+  color: #92400e;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+.tso-policy-note.is-muted {
+  color: var(--muted);
+  background: color-mix(in srgb, var(--panel) 75%, var(--border));
+}
+.tso-policy-scope-banner {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 14px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  border: 1px solid var(--border);
+}
+.tso-policy-scope-banner.is-project {
+  color: #1e3a8a;
+  background: rgba(37, 99, 235, 0.08);
+  border-color: rgba(37, 99, 235, 0.28);
+}
+.tso-policy-scope-banner.is-warn {
+  color: #92400e;
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.35);
+}
+.tso-policy-scope-banner span { font-weight: 500; opacity: 0.9; }
+.tso-policy-group-title {
+  margin: 12px 0 6px;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.tso-scope-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.tso-scope-pill.is-project { color: #1d4ed8; background: rgba(37, 99, 235, 0.12); border: 1px solid rgba(37, 99, 235, 0.28); }
+.tso-scope-pill.is-client { color: #6d28d9; background: rgba(139, 92, 246, 0.12); border: 1px solid rgba(139, 92, 246, 0.28); }
+.tso-scope-pill.is-tenant { color: #b45309; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.3); }
+
+/* Effective Policy Simulator & Audit Trail */
+.tso-policy-sim-panel {
+  margin-bottom: 14px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border));
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 5%);
+  display: grid;
+  gap: 10px;
+}
+.tso-policy-sim-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.tso-policy-sim-form {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+.tso-policy-sim-result {
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  display: grid;
+  gap: 8px;
+}
+.tso-sim-winner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+.tso-sim-chain { display: grid; gap: 6px; }
+.tso-sim-chain-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel) 70%, var(--border));
+  font-size: 12px;
+}
+.tso-policy-audit-body { display: grid; gap: 8px; max-height: 60vh; overflow-y: auto; padding: 4px 2px; }
+.tso-audit-row {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel) 85%, var(--border));
+}
+.tso-audit-row__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+.tso-audit-diffs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; font-size: 11.5px; }
+.tso-audit-diffs span {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+@media (max-width: 900px) {
+  .tso-policy-sim-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .tso-policy-sim-form { grid-template-columns: 1fr; }
+}

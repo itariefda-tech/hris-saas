@@ -1881,11 +1881,12 @@ def create_app() -> Flask:
             return None
         content_type = request.content_type or ""
         token = session.get("csrf_token")
-        if content_type.startswith("application/json"):
-            header_token = (request.headers.get("X-CSRF-Token") or request.headers.get("X-CSRFToken") or "").strip()
+        header_token = (request.headers.get("X-CSRF-Token") or request.headers.get("X-CSRFToken") or "").strip()
+        if header_token:
+            req_token = header_token
+        elif content_type.startswith("application/json"):
             body = request.get_json(silent=True) or {}
-            body_token = (body.get("csrf_token") or "").strip() if isinstance(body, dict) else ""
-            req_token = header_token or body_token
+            req_token = (body.get("csrf_token") or "").strip() if isinstance(body, dict) else ""
         else:
             req_token = (request.form.get("csrf_token") or "").strip()
 
@@ -8522,6 +8523,50 @@ def create_app() -> Flask:
             return jsonify(ok=False, message=str(exc), reason=str(exc)), 409
         return jsonify(ok=True, data=payload), 201
 
+    @app.route("/api/overtime/policies/audit", methods=["GET"])
+    def overtime_policy_audit_list():
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        policy_id = request.args.get("policy_id", type=int)
+        limit = request.args.get("limit", default=50, type=int) or 50
+        return jsonify(
+            ok=True,
+            data=_list_overtime_policy_audit_logs(
+                user,
+                policy_id=policy_id,
+                limit=limit,
+            ),
+        ), 200
+
+    @app.route("/api/overtime/policies/simulate", methods=["GET"])
+    def overtime_policy_simulate():
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        scope_kw = project_work_time_adapter.scope_kwargs()
+        site_id = scope_kw.get("project_site_id")
+        if site_id is None:
+            site_id = request.args.get("site_id", type=int)
+        client_id = request.args.get("client_id", type=int)
+        employee_id = request.args.get("employee_id", type=int)
+        work_date = request.args.get("work_date")
+        try:
+            payload = _simulate_overtime_policy_resolution(
+                user,
+                work_date=work_date,
+                employee_id=employee_id,
+                site_id=site_id,
+                client_id=client_id,
+            )
+        except PermissionError:
+            return _json_forbidden()
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
+        return jsonify(ok=True, data=payload), 200
+
     @app.route("/api/overtime/policies", methods=["GET", "POST"])
     def overtime_policy_create():
         user = _current_user()
@@ -8529,7 +8574,23 @@ def create_app() -> Flask:
         if forbidden:
             return forbidden
         if request.method == "GET":
-            return jsonify(ok=True, data=_list_overtime_policies(user, **project_work_time_adapter.scope_kwargs())), 200
+            scope_kw = project_work_time_adapter.scope_kwargs()
+            selected_site = scope_kw.get("project_site_id")
+            include_fallbacks = False
+            if selected_site is None:
+                raw_site_id = (request.args.get("site_id") or "").strip()
+                if raw_site_id.isdigit() and int(raw_site_id) > 0:
+                    selected_site = int(raw_site_id)
+            if str(request.args.get("include_fallbacks") or "").strip().lower() in {"1", "true", "yes"}:
+                include_fallbacks = True
+            return jsonify(
+                ok=True,
+                data=_list_overtime_policies(
+                    user,
+                    project_site_id=selected_site,
+                    include_fallbacks=include_fallbacks,
+                ),
+            ), 200
         try:
             payload = _create_overtime_policy(project_work_time_adapter.request_data(sys.modules[__name__]), user)
         except PermissionError:
@@ -8545,79 +8606,188 @@ def create_app() -> Flask:
         if forbidden:
             return forbidden
         conn = _db_connect()
-        row = conn.execute(
-            "SELECT * FROM overtime_policies WHERE id = ? AND tenant_id = ?",
-            (policy_id, user.tenant_id),
-        ).fetchone()
-        if not row:
-            return jsonify(ok=False, message="Overtime policy tidak ditemukan."), 404
-        if request.method == "DELETE":
-            used_cov = conn.execute(
-                "SELECT 1 FROM overtime_coverage_compensation_policies WHERE overtime_policy_id = ? LIMIT 1",
-                (policy_id,),
-            ).fetchone()
-            if used_cov:
-                return jsonify(ok=False, message="Policy tidak dapat dihapus karena masih digunakan oleh Policy Kompensasi Penggantian."), 409
-            conn.execute("DELETE FROM overtime_policies WHERE id = ? AND tenant_id = ?", (policy_id, user.tenant_id))
-            conn.commit()
-            return jsonify(ok=True, message="Overtime policy berhasil dihapus."), 200
-        data = project_work_time_adapter.request_data(sys.modules[__name__])
-        name = (data.get("name") or row["name"] or "").strip()
-        effective_from = (data.get("effective_from") or row["effective_from"] or "").strip()
-        if not name or not effective_from:
-            return jsonify(ok=False, message="Nama policy dan tanggal efektif wajib diisi."), 400
-        dup = conn.execute(
-            "SELECT 1 FROM overtime_coverage_compensation_policies WHERE tenant_id = ? AND COALESCE(site_id, 0) = COALESCE(?, 0) AND LOWER(TRIM(name)) = LOWER(?) AND id != ? LIMIT 1",
-            (user.tenant_id, row["site_id"], name, policy_id),
-        ).fetchone()
-        if dup:
-            return jsonify(ok=False, message="Nama Policy Kompensasi Penggantian sudah digunakan pada scope ini."), 409
-        dup = conn.execute(
-            "SELECT 1 FROM overtime_policies WHERE tenant_id = ? AND COALESCE(site_id, 0) = COALESCE(?, 0) AND LOWER(TRIM(name)) = LOWER(?) AND id != ? LIMIT 1",
-            (user.tenant_id, row["site_id"], name, policy_id),
-        ).fetchone()
-        if dup:
-            return jsonify(ok=False, message="Nama Overtime Policy sudah digunakan pada scope ini."), 409
-        calc_mode = (data.get("calculation_mode") or row["calculation_mode"] or "CUSTOM").strip()
-        pp35_basis = (data.get("pp35_salary_basis") or row["pp35_salary_basis"] or "base_salary_only").strip()
-        pp35_pattern = (data.get("pp35_work_pattern") or row["pp35_work_pattern"] or "5_days").strip()
         try:
-            post_checkout_opts = _normalize_overtime_post_checkout_policy_options(data, existing=row)
-        except ValueError as exc:
-            return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
-        conn.execute(
-            """
-            UPDATE overtime_policies
-            SET name = ?, effective_from = ?, calculation_mode = ?, pp35_salary_basis = ?, pp35_work_pattern = ?,
-                minimum_eligible_minutes = ?, rounding_minutes = ?, maximum_daily_minutes = ?,
-                weekday_multiplier = ?, holiday_multiplier = ?, rest_day_multiplier = ?, holiday_duty_multiplier = ?,
-                allow_post_checkout_approval = ?, post_checkout_max_days = ?, post_checkout_sla_hours = ?,
-                updated_at = CURRENT_TIMESTAMP
-            WHERE id = ? AND tenant_id = ?
-            """,
-            (
-                name,
-                effective_from,
-                calc_mode,
-                pp35_basis,
-                pp35_pattern,
-                int(data.get("minimum_eligible_minutes", row["minimum_eligible_minutes"])),
-                int(data.get("rounding_minutes", row["rounding_minutes"])),
-                int(data.get("maximum_daily_minutes", row["maximum_daily_minutes"])),
-                float(data.get("weekday_multiplier", row["weekday_multiplier"])),
-                float(data.get("holiday_multiplier", row["holiday_multiplier"])),
-                float(data.get("rest_day_multiplier", row["rest_day_multiplier"])),
-                float(data.get("holiday_duty_multiplier", row["holiday_duty_multiplier"])),
-                post_checkout_opts["allow_post_checkout_approval"],
-                post_checkout_opts["post_checkout_max_days"],
-                post_checkout_opts["post_checkout_sla_hours"],
-                policy_id,
-                user.tenant_id,
-            ),
-        )
-        conn.commit()
-        updated = conn.execute("SELECT * FROM overtime_policies WHERE id = ?", (policy_id,)).fetchone()
-        return jsonify(ok=True, data=dict(updated)), 200
+            _ensure_overtime_schema(conn)
+            row = conn.execute(
+                "SELECT * FROM overtime_policies WHERE id = ? AND tenant_id = ?",
+                (policy_id, user.tenant_id),
+            ).fetchone()
+            if not row:
+                return jsonify(ok=False, message="Overtime policy tidak ditemukan."), 404
+            if request.method == "DELETE":
+                block_reason = _overtime_policy_delete_block_reason(conn, policy_id)
+                if block_reason:
+                    return jsonify(
+                        ok=False,
+                        code="overtime_policy_in_use",
+                        reason="overtime_policy_in_use",
+                        can_deactivate=True,
+                        message=block_reason,
+                    ), 409
+                before_snapshot = dict(row)
+                conn.execute("DELETE FROM overtime_policies WHERE id = ? AND tenant_id = ?", (policy_id, user.tenant_id))
+                _log_audit_event(
+                    entity_type="overtime_policy",
+                    entity_id=policy_id,
+                    action="DELETE",
+                    actor=user,
+                    summary=f"Menghapus Overtime Policy '{before_snapshot.get('name') or policy_id}'.",
+                    details={
+                        "tenant_id": before_snapshot.get("tenant_id"),
+                        "client_id": before_snapshot.get("client_id"),
+                        "site_id": before_snapshot.get("site_id"),
+                        "before_json": before_snapshot,
+                        "after_json": None,
+                    },
+                    _conn=conn,
+                )
+                conn.commit()
+                return jsonify(ok=True, message="Overtime policy berhasil dihapus."), 200
+            data = project_work_time_adapter.request_data(sys.modules[__name__])
+            before_snapshot = dict(row)
+            name = (data.get("name") if data.get("name") is not None else row["name"] or "").strip()
+            effective_from_raw = data.get("effective_from") if "effective_from" in data else row["effective_from"]
+            effective_from = _normalize_date_input(effective_from_raw)
+            if not name or not effective_from:
+                return jsonify(ok=False, message="Nama policy dan tanggal efektif wajib diisi."), 400
+            if "effective_to" in data:
+                raw_to = str(data.get("effective_to") or "").strip()
+                effective_to = _normalize_date_input(raw_to) if raw_to else None
+                if raw_to and not effective_to:
+                    return jsonify(ok=False, message="Tanggal berakhir policy tidak valid."), 400
+            else:
+                effective_to = _normalize_date_input(row["effective_to"]) if row["effective_to"] else None
+            if effective_to and effective_to < effective_from:
+                return jsonify(ok=False, message="Tanggal berakhir tidak boleh sebelum tanggal efektif mulai."), 400
+            if "status" in data and data.get("status") is not None and str(data.get("status")).strip() != "":
+                status_val = str(data.get("status")).strip().lower()
+                if status_val not in {"active", "inactive"}:
+                    return jsonify(ok=False, message="Status policy harus 'active' atau 'inactive'."), 400
+            else:
+                status_val = str(row["status"] or "active").strip().lower()
+                if status_val not in {"active", "inactive"}:
+                    status_val = "active"
+            dup = conn.execute(
+                """SELECT 1 FROM overtime_policies
+                   WHERE tenant_id = ? AND COALESCE(client_id, 0) = COALESCE(?, 0)
+                     AND COALESCE(site_id, 0) = COALESCE(?, 0)
+                     AND LOWER(TRIM(name)) = LOWER(?) AND id != ? LIMIT 1""",
+                (user.tenant_id, row["client_id"], row["site_id"], name, policy_id),
+            ).fetchone()
+            if dup:
+                return jsonify(ok=False, message="Nama Overtime Policy sudah digunakan pada scope ini."), 409
+            calc_mode = (data.get("calculation_mode") or row["calculation_mode"] or "CUSTOM").strip()
+            pp35_basis = (data.get("pp35_salary_basis") or row["pp35_salary_basis"] or "base_salary_only").strip()
+            pp35_pattern = (data.get("pp35_work_pattern") or row["pp35_work_pattern"] or "5_days").strip()
+            try:
+                post_checkout_opts = _normalize_overtime_post_checkout_policy_options(data, existing=row)
+            except ValueError as exc:
+                return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
+            next_values = {
+                "name": name,
+                "effective_from": effective_from,
+                "effective_to": effective_to,
+                "status": status_val,
+                "calculation_mode": calc_mode,
+                "pp35_salary_basis": pp35_basis,
+                "pp35_work_pattern": pp35_pattern,
+                "minimum_eligible_minutes": int(data.get("minimum_eligible_minutes", row["minimum_eligible_minutes"])),
+                "rounding_minutes": int(data.get("rounding_minutes", row["rounding_minutes"])),
+                "maximum_daily_minutes": int(data.get("maximum_daily_minutes", row["maximum_daily_minutes"])),
+                "weekday_multiplier": float(data.get("weekday_multiplier", row["weekday_multiplier"])),
+                "holiday_multiplier": float(data.get("holiday_multiplier", row["holiday_multiplier"])),
+                "rest_day_multiplier": float(data.get("rest_day_multiplier", row["rest_day_multiplier"])),
+                "holiday_duty_multiplier": float(data.get("holiday_duty_multiplier", row["holiday_duty_multiplier"])),
+                "allow_post_checkout_approval": post_checkout_opts["allow_post_checkout_approval"],
+                "post_checkout_max_days": post_checkout_opts["post_checkout_max_days"],
+                "post_checkout_sla_hours": post_checkout_opts["post_checkout_sla_hours"],
+            }
+            lock_error = _overtime_policy_lock_guard_message(
+                conn,
+                tenant_id=int(row["tenant_id"]),
+                client_id=int(row["client_id"]) if row["client_id"] is not None else None,
+                site_id=int(row["site_id"]) if row["site_id"] is not None else None,
+                effective_from=effective_from,
+                effective_to=effective_to,
+                existing=before_snapshot,
+                next_values=next_values,
+            )
+            if lock_error:
+                return jsonify(
+                    ok=False,
+                    code="overtime_policy_locked_period",
+                    reason="overtime_policy_locked_period",
+                    message=lock_error,
+                ), 409
+            conn.execute(
+                """
+                UPDATE overtime_policies
+                SET name = ?, effective_from = ?, effective_to = ?, status = ?,
+                    calculation_mode = ?, pp35_salary_basis = ?, pp35_work_pattern = ?,
+                    minimum_eligible_minutes = ?, rounding_minutes = ?, maximum_daily_minutes = ?,
+                    weekday_multiplier = ?, holiday_multiplier = ?, rest_day_multiplier = ?, holiday_duty_multiplier = ?,
+                    allow_post_checkout_approval = ?, post_checkout_max_days = ?, post_checkout_sla_hours = ?,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ? AND tenant_id = ?
+                """,
+                (
+                    next_values["name"],
+                    next_values["effective_from"],
+                    next_values["effective_to"],
+                    next_values["status"],
+                    next_values["calculation_mode"],
+                    next_values["pp35_salary_basis"],
+                    next_values["pp35_work_pattern"],
+                    next_values["minimum_eligible_minutes"],
+                    next_values["rounding_minutes"],
+                    next_values["maximum_daily_minutes"],
+                    next_values["weekday_multiplier"],
+                    next_values["holiday_multiplier"],
+                    next_values["rest_day_multiplier"],
+                    next_values["holiday_duty_multiplier"],
+                    next_values["allow_post_checkout_approval"],
+                    next_values["post_checkout_max_days"],
+                    next_values["post_checkout_sla_hours"],
+                    policy_id,
+                    user.tenant_id,
+                ),
+            )
+            updated = dict(conn.execute("SELECT * FROM overtime_policies WHERE id = ?", (policy_id,)).fetchone())
+            changed_fields = _overtime_policy_changed_fields(before_snapshot, updated)
+            if changed_fields:
+                prev_status = str(before_snapshot.get("status") or "active").lower()
+                new_status = str(updated.get("status") or "active").lower()
+                audit_action = (
+                    "DEACTIVATE" if prev_status != "inactive" and new_status == "inactive"
+                    else "ACTIVATE" if prev_status == "inactive" and new_status == "active"
+                    else "UPDATE"
+                )
+                summary_labels = {
+                    "DEACTIVATE": f"Menonaktifkan Overtime Policy '{updated.get('name')}'.",
+                    "ACTIVATE": f"Mengaktifkan kembali Overtime Policy '{updated.get('name')}'.",
+                    "UPDATE": f"Memperbarui Overtime Policy '{updated.get('name')}' ({', '.join(sorted(changed_fields.keys())[:5])}).",
+                }
+                _log_audit_event(
+                    entity_type="overtime_policy",
+                    entity_id=policy_id,
+                    action=audit_action,
+                    actor=user,
+                    summary=summary_labels[audit_action],
+                    details={
+                        "tenant_id": updated.get("tenant_id"),
+                        "client_id": updated.get("client_id"),
+                        "site_id": updated.get("site_id"),
+                        "before_json": before_snapshot,
+                        "after_json": updated,
+                        "changed_fields": changed_fields,
+                    },
+                    _conn=conn,
+                )
+            conn.commit()
+            enriched = _enrich_overtime_policies_with_conn(conn, [updated])[0]
+            return jsonify(ok=True, data=enriched), 200
+        finally:
+            conn.close()
 
     @app.route("/api/overtime/coverage-policies", methods=["GET", "POST"])
     def overtime_coverage_policy_collection():
@@ -8841,9 +9011,10 @@ def create_app() -> Flask:
         try:
             limit = int(request.args.get("limit") or 10)
             payload = _list_overtime_post_checkout_candidates(user, limit=limit)
+            policy_meta = _overtime_post_checkout_policy_meta(user, candidates=payload)
         except ValueError as exc:
             return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
-        return jsonify(ok=True, data=payload, total=len(payload)), 200
+        return jsonify(ok=True, data=payload, total=len(payload), policy=policy_meta), 200
 
     @app.route("/api/overtime/authorizations", methods=["GET"])
     def overtime_authorization_list():
@@ -50552,15 +50723,526 @@ def _create_overtime_coverage_compensation_policy(payload: dict, actor: User) ->
         conn.close()
 
 
-def _list_overtime_policies(actor: User, *, limit: int = 200, project_site_id: int | None = None) -> list[dict]:
+OVERTIME_POLICY_AUDIT_FIELDS = (
+    "name",
+    "effective_from",
+    "effective_to",
+    "status",
+    "calculation_mode",
+    "pp35_salary_basis",
+    "pp35_work_pattern",
+    "minimum_eligible_minutes",
+    "rounding_minutes",
+    "maximum_daily_minutes",
+    "weekday_multiplier",
+    "rest_day_multiplier",
+    "holiday_multiplier",
+    "holiday_duty_multiplier",
+    "allow_post_checkout_approval",
+    "post_checkout_max_days",
+    "post_checkout_sla_hours",
+)
+
+OVERTIME_POLICY_RULE_FIELDS = tuple(
+    f for f in OVERTIME_POLICY_AUDIT_FIELDS if f not in {"name", "effective_to"}
+)
+
+
+def _overtime_policy_changed_fields(before: dict | None, after: dict | None) -> dict[str, dict[str, object]]:
+    changed: dict[str, dict[str, object]] = {}
+    b = before or {}
+    a = after or {}
+    for field in OVERTIME_POLICY_AUDIT_FIELDS:
+        bv = b.get(field)
+        av = a.get(field)
+        if str("" if bv is None else bv) != str("" if av is None else av):
+            changed[field] = {"from": bv, "to": av}
+    return changed
+
+
+def _overtime_policy_locked_period_overlap(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int,
+    client_id: int | None,
+    site_id: int | None,
+    effective_from: str,
+    effective_to: str | None,
+) -> dict | None:
+    if not _table_exists(conn, "overtime_period_locks"):
+        return None
+    clauses = [
+        "l.tenant_id = ?",
+        "COALESCE(l.is_active, 1) = 1",
+        "lower(COALESCE(l.status, '')) = 'locked'",
+        "l.period_end >= ?",
+    ]
+    params: list[object] = [int(tenant_id), str(effective_from)]
+    if effective_to:
+        clauses.append("l.period_start <= ?")
+        params.append(str(effective_to))
+    has_timesheets = _table_exists(conn, "timesheets")
+    join_sql = "LEFT JOIN timesheets t ON t.id = l.timesheet_id" if has_timesheets else ""
+    if has_timesheets and site_id:
+        clauses.append("t.site_id = ?")
+        params.append(int(site_id))
+    elif has_timesheets and client_id:
+        clauses.append("t.client_id = ?")
+        params.append(int(client_id))
+    row = conn.execute(
+        f"""SELECT l.id, l.period_start, l.period_end, l.status
+            FROM overtime_period_locks l
+            {join_sql}
+            WHERE {' AND '.join(clauses)}
+            ORDER BY l.period_end DESC, l.id DESC
+            LIMIT 1""",
+        tuple(params),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def _overtime_policy_lock_guard_message(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int,
+    client_id: int | None,
+    site_id: int | None,
+    effective_from: str,
+    effective_to: str | None,
+    existing: dict | None = None,
+    next_values: dict | None = None,
+) -> str | None:
+    overlap = _overtime_policy_locked_period_overlap(
+        conn,
+        tenant_id=tenant_id,
+        client_id=client_id,
+        site_id=site_id,
+        effective_from=effective_from,
+        effective_to=effective_to,
+    )
+    if existing is None:
+        if overlap:
+            return (
+                f"Tanggal efektif {effective_from} bersinggungan dengan periode Overtime yang sudah terkunci "
+                f"({overlap['period_start']} s/d {overlap['period_end']}). Pilih tanggal efektif setelah {overlap['period_end']}."
+            )
+        return None
+    # Updating existing policy:
+    # 1) Block moving effective_from back into a locked period.
+    old_from = str(existing.get("effective_from") or "")
+    old_to = _normalize_date_input(existing.get("effective_to")) if existing.get("effective_to") else None
+    if effective_from < old_from and overlap:
+        return (
+            f"Tidak dapat memundurkan tanggal efektif ke {effective_from} karena periode Overtime "
+            f"{overlap['period_start']} s/d {overlap['period_end']} sudah terkunci."
+        )
+    # 2) Block shortening effective_to inside or before a locked period that was already covered.
+    old_overlap = _overtime_policy_locked_period_overlap(
+        conn,
+        tenant_id=tenant_id,
+        client_id=client_id,
+        site_id=site_id,
+        effective_from=old_from,
+        effective_to=old_to,
+    )
+    if old_overlap and effective_to and effective_to < str(old_overlap["period_end"]):
+        return (
+            f"Tanggal berakhir tidak boleh memotong periode Overtime yang sudah terkunci "
+            f"({old_overlap['period_start']} s/d {old_overlap['period_end']}). Set berakhir setelah {old_overlap['period_end']}."
+        )
+    # 3) If the policy covers a locked period, allow metadata/end-date sunset only — block changing calculation rules or deactivating.
+    if (old_overlap or overlap) and next_values:
+        target_lock = old_overlap or overlap
+        rule_changed = any(
+            str("" if existing.get(k) is None else existing.get(k))
+            != str("" if next_values.get(k) is None else next_values.get(k))
+            for k in OVERTIME_POLICY_RULE_FIELDS
+        )
+        if rule_changed:
+            return (
+                f"Policy ini mencakup periode Overtime yang sudah terkunci ({target_lock['period_start']} s/d {target_lock['period_end']}). "
+                f"Aturan perhitungan/status tidak dapat diubah mundur; buat policy baru dengan tanggal efektif setelah {target_lock['period_end']}."
+            )
+    return None
+
+
+def _list_overtime_policy_audit_logs(
+    actor: User,
+    *,
+    policy_id: int | None = None,
+    limit: int = 50,
+) -> list[dict]:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "audit_logs"):
+            return []
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(audit_logs)").fetchall()}
+        clauses = ["entity_type = 'overtime_policy'"]
+        params: list[object] = []
+        tenant_id = _timesheet_actor_tenant_id(actor)
+        if tenant_id and "tenant_id" in cols:
+            clauses.append("tenant_id = ?")
+            params.append(int(tenant_id))
+        if policy_id is not None:
+            clauses.append("entity_id = ?")
+            params.append(int(policy_id))
+        if actor.role in CLIENT_ROLES:
+            if not actor.client_id:
+                return []
+            clauses.append("client_id = ?")
+            params.append(int(actor.client_id))
+            if actor.site_id and "site_id" in cols:
+                clauses.append("(site_id IS NULL OR site_id = ?)")
+                params.append(int(actor.site_id))
+        bounded = max(1, min(int(limit or 50), 200))
+        params.append(bounded)
+        rows = conn.execute(
+            f"""SELECT * FROM audit_logs WHERE {' AND '.join(clauses)}
+                ORDER BY id DESC LIMIT ?""",
+            tuple(params),
+        ).fetchall()
+        results: list[dict] = []
+        for raw in rows:
+            item = dict(raw)
+            details = _safe_json_loads(item.get("details_json"), {})
+            if not isinstance(details, dict):
+                details = {}
+            results.append({
+                "id": item.get("id"),
+                "policy_id": item.get("entity_id"),
+                "action": item.get("action"),
+                "actor_email": item.get("actor_email"),
+                "actor_role": item.get("actor_role"),
+                "summary": item.get("summary"),
+                "client_id": item.get("client_id"),
+                "site_id": item.get("site_id"),
+                "changed_fields": details.get("changed_fields") or {},
+                "created_at": item.get("created_at"),
+            })
+        return results
+    finally:
+        conn.close()
+
+
+def _simulate_overtime_policy_resolution(
+    actor: User,
+    *,
+    work_date: str | None = None,
+    employee_id: int | None = None,
+    site_id: int | None = None,
+    client_id: int | None = None,
+) -> dict:
+    tenant_id = _timesheet_actor_tenant_id(actor)
+    if not tenant_id:
+        raise ValueError("overtime_policy_tenant_required")
+    resolved_date = _normalize_date_input(work_date) or _attendance_local_now("Asia/Jakarta").date().isoformat()
+    conn = _db_connect()
+    try:
+        _ensure_overtime_schema(conn)
+        resolved_client_id = int(client_id) if client_id else None
+        resolved_site_id = int(site_id) if site_id else None
+        employee_name = None
+        scope_source = "manual"
+        if employee_id:
+            emp = conn.execute(
+                "SELECT id, user_id, name, email, tenant_id, client_id, site_id FROM employees WHERE id = ? AND tenant_id = ? LIMIT 1",
+                (int(employee_id), int(tenant_id)),
+            ).fetchone()
+            if not emp:
+                raise ValueError("Pegawai tidak ditemukan pada tenant ini.")
+            employee_name = str(emp["name"] or emp["email"] or f"Employee #{emp['id']}")
+            scope_source = "employee"
+            emp_user_id = int(emp["user_id"] or 0)
+            if emp_user_id:
+                try:
+                    plan = _resolve_employee_work_plan_with_conn(
+                        conn, emp_user_id, resolved_date, employee_id=int(emp["id"])
+                    )
+                    if plan.get("site_id"):
+                        resolved_site_id = int(plan["site_id"])
+                        scope_source = "work_plan"
+                    if plan.get("client_id"):
+                        resolved_client_id = int(plan["client_id"])
+                except Exception:
+                    pass
+            if not resolved_site_id:
+                asn = conn.execute(
+                    """SELECT client_id, site_id FROM assignments
+                       WHERE tenant_id = ? AND employee_id = ?
+                         AND lower(COALESCE(status, 'active')) = 'active'
+                         AND (start_date IS NULL OR start_date = '' OR start_date <= ?)
+                         AND (end_date IS NULL OR end_date = '' OR end_date >= ?)
+                       ORDER BY start_date DESC, id DESC LIMIT 1""",
+                    (int(tenant_id), int(emp["id"]), resolved_date, resolved_date),
+                ).fetchone()
+                if asn:
+                    resolved_client_id = int(asn["client_id"] or 0) or resolved_client_id
+                    resolved_site_id = int(asn["site_id"] or 0) or resolved_site_id
+                    scope_source = "assignment"
+            if not resolved_site_id and emp["site_id"]:
+                resolved_site_id = int(emp["site_id"])
+            if not resolved_client_id and emp["client_id"]:
+                resolved_client_id = int(emp["client_id"])
+        if resolved_site_id:
+            site_row = conn.execute(
+                "SELECT id, name, client_id, tenant_id FROM sites WHERE id = ? AND tenant_id = ? LIMIT 1",
+                (int(resolved_site_id), int(tenant_id)),
+            ).fetchone()
+            if not site_row:
+                raise ValueError("Project/Site tidak ditemukan pada tenant ini.")
+            if actor.role in CLIENT_ROLES and actor.client_id and int(site_row["client_id"] or 0) != int(actor.client_id):
+                raise PermissionError("overtime_policy_scope_denied")
+            if actor.role in CLIENT_ROLES and actor.site_id and int(site_row["id"]) != int(actor.site_id):
+                raise PermissionError("overtime_policy_scope_denied")
+            resolved_client_id = int(site_row["client_id"] or 0) or resolved_client_id
+            site_name = str(site_row["name"] or f"Site #{site_row['id']}")
+        else:
+            site_name = None
+        if resolved_client_id:
+            if actor.role in CLIENT_ROLES and actor.client_id and int(resolved_client_id) != int(actor.client_id):
+                raise PermissionError("overtime_policy_scope_denied")
+            client_row = conn.execute(
+                "SELECT id, name FROM clients WHERE id = ? AND tenant_id = ? LIMIT 1",
+                (int(resolved_client_id), int(tenant_id)),
+            ).fetchone()
+            client_name = str(client_row["name"]) if client_row else f"Client #{resolved_client_id}"
+        else:
+            client_name = None
+
+        def _pick(tier_client_id, tier_site_id):
+            if tier_site_id is not None:
+                return conn.execute(
+                    """SELECT p.*, c.name AS client_name, s.name AS site_name
+                       FROM overtime_policies p
+                       LEFT JOIN clients c ON c.id = p.client_id
+                       LEFT JOIN sites s ON s.id = p.site_id
+                       WHERE p.tenant_id = ? AND p.site_id = ? AND p.status = 'active'
+                         AND p.effective_from <= ?
+                         AND (p.effective_to IS NULL OR p.effective_to = '' OR p.effective_to >= ?)
+                       ORDER BY p.effective_from DESC, p.id DESC LIMIT 1""",
+                    (int(tenant_id), int(tier_site_id), resolved_date, resolved_date),
+                ).fetchone()
+            if tier_client_id is not None:
+                return conn.execute(
+                    """SELECT p.*, c.name AS client_name, s.name AS site_name
+                       FROM overtime_policies p
+                       LEFT JOIN clients c ON c.id = p.client_id
+                       LEFT JOIN sites s ON s.id = p.site_id
+                       WHERE p.tenant_id = ? AND p.site_id IS NULL AND p.client_id = ? AND p.status = 'active'
+                         AND p.effective_from <= ?
+                         AND (p.effective_to IS NULL OR p.effective_to = '' OR p.effective_to >= ?)
+                       ORDER BY p.effective_from DESC, p.id DESC LIMIT 1""",
+                    (int(tenant_id), int(tier_client_id), resolved_date, resolved_date),
+                ).fetchone()
+            return conn.execute(
+                """SELECT p.*, c.name AS client_name, s.name AS site_name
+                   FROM overtime_policies p
+                   LEFT JOIN clients c ON c.id = p.client_id
+                   LEFT JOIN sites s ON s.id = p.site_id
+                   WHERE p.tenant_id = ? AND p.site_id IS NULL AND p.client_id IS NULL AND p.status = 'active'
+                     AND p.effective_from <= ?
+                     AND (p.effective_to IS NULL OR p.effective_to = '' OR p.effective_to >= ?)
+                   ORDER BY p.effective_from DESC, p.id DESC LIMIT 1""",
+                (int(tenant_id), resolved_date, resolved_date),
+            ).fetchone()
+
+        project_hit = _pick(resolved_client_id, resolved_site_id) if resolved_site_id else None
+        client_hit = _pick(resolved_client_id, None) if resolved_client_id else None
+        tenant_hit = _pick(None, None)
+
+        effective_row = project_hit or client_hit or tenant_hit
+        effective_tier = (
+            "project" if project_hit else ("client" if client_hit else ("tenant" if tenant_hit else None))
+        )
+
+        def _chain_entry(tier_key, label, applicable, row_hit):
+            if not applicable:
+                status = "not_applicable"
+                reason = "Scope ini tidak dipilih."
+            elif row_hit is None:
+                status = "missing"
+                reason = f"Belum ada policy aktif untuk {label} pada {resolved_date}."
+            elif effective_tier == tier_key:
+                status = "winner"
+                reason = f"Menang dan dipakai karena prioritas tertinggi yang aktif pada {resolved_date}."
+            else:
+                status = "skipped"
+                reason = f"Dilewati karena level di atasnya ({effective_tier}) memiliki policy aktif."
+            return {
+                "tier": tier_key,
+                "label": label,
+                "applicable": bool(applicable),
+                "status": status,
+                "reason": reason,
+                "policy": {
+                    "id": int(row_hit["id"]),
+                    "name": row_hit["name"],
+                    "policy_version": row_hit["policy_version"],
+                    "effective_from": row_hit["effective_from"],
+                    "effective_to": row_hit["effective_to"],
+                    "allow_post_checkout_approval": int(row_hit["allow_post_checkout_approval"] or 0),
+                    "minimum_eligible_minutes": int(row_hit["minimum_eligible_minutes"] or 0),
+                    "maximum_daily_minutes": int(row_hit["maximum_daily_minutes"] or 0),
+                } if row_hit else None,
+            }
+
+        locked = _overtime_policy_locked_period_overlap(
+            conn,
+            tenant_id=int(tenant_id),
+            client_id=resolved_client_id,
+            site_id=resolved_site_id,
+            effective_from=resolved_date,
+            effective_to=resolved_date,
+        )
+        effective_dict = dict(effective_row) if effective_row else None
+        if effective_dict is not None:
+            effective_dict["scope_tier"] = effective_tier
+        return {
+            "resolved_scope": {
+                "tenant_id": int(tenant_id),
+                "client_id": resolved_client_id,
+                "client_name": client_name,
+                "site_id": resolved_site_id,
+                "site_name": site_name,
+                "employee_id": int(employee_id) if employee_id else None,
+                "employee_name": employee_name,
+                "work_date": resolved_date,
+                "source": scope_source,
+            },
+            "effective_policy": effective_dict,
+            "effective_tier": effective_tier,
+            "resolution_chain": [
+                _chain_entry("project", f"Project {site_name or ''}".strip(), bool(resolved_site_id), project_hit),
+                _chain_entry("client", f"Client {client_name or ''}".strip(), bool(resolved_client_id), client_hit),
+                _chain_entry("tenant", "Global Tenant", True, tenant_hit),
+            ],
+            "locked_period": locked,
+        }
+    finally:
+        conn.close()
+
+
+def _overtime_policy_delete_block_reason(conn: sqlite3.Connection, policy_id: int) -> str | None:
+    if _table_exists(conn, "overtime_coverage_compensation_policies"):
+        if conn.execute(
+            "SELECT 1 FROM overtime_coverage_compensation_policies WHERE overtime_policy_id = ? LIMIT 1",
+            (int(policy_id),),
+        ).fetchone():
+            return "Policy tidak dapat dihapus karena masih digunakan oleh Policy Kompensasi Penggantian. Gunakan tombol Nonaktifkan."
+    if _table_exists(conn, "overtime_calculations"):
+        if conn.execute(
+            "SELECT 1 FROM overtime_calculations WHERE overtime_policy_id = ? LIMIT 1",
+            (int(policy_id),),
+        ).fetchone():
+            return "Policy tidak dapat dihapus karena sudah digunakan oleh riwayat kalkulasi Overtime. Gunakan tombol Nonaktifkan agar histori audit tetap utuh."
+    if _table_exists(conn, "overtime_authorizations"):
+        if conn.execute(
+            "SELECT 1 FROM overtime_authorizations WHERE policy_id = ? LIMIT 1",
+            (int(policy_id),),
+        ).fetchone():
+            return "Policy tidak dapat dihapus karena sudah direferensikan oleh pengajuan otorisasi Overtime. Gunakan tombol Nonaktifkan agar histori audit tetap utuh."
+    return None
+
+
+def _enrich_overtime_policies_with_conn(
+    conn: sqlite3.Connection,
+    items: list[dict],
+    *,
+    today_str: str | None = None,
+) -> list[dict]:
+    if not items:
+        return []
+    today_key = today_str or _attendance_local_now("Asia/Jakarta").date().isoformat()
+    # Pick winning policy per (tenant_id, client_id or 0, site_id or 0) using canonical rule.
+    winner_by_scope: dict[tuple[int, int, int], dict] = {}
+    scope_candidates: dict[tuple[int, int, int], list[dict]] = {}
+    for item in items:
+        scope_key = (
+            int(item.get("tenant_id") or 0),
+            int(item.get("client_id") or 0),
+            int(item.get("site_id") or 0),
+        )
+        scope_candidates.setdefault(scope_key, []).append(item)
+    for scope_key, group in scope_candidates.items():
+        # Include all active policies on that scope in DB (even if caller passed subset)
+        rows = conn.execute(
+            """SELECT id, name, effective_from, effective_to, status
+               FROM overtime_policies
+               WHERE tenant_id = ? AND COALESCE(client_id, 0) = ? AND COALESCE(site_id, 0) = ?
+                 AND status = 'active'
+                 AND effective_from <= ?
+                 AND (effective_to IS NULL OR effective_to = '' OR effective_to >= ?)
+               ORDER BY effective_from DESC, id DESC
+               LIMIT 1""",
+            (scope_key[0], scope_key[1], scope_key[2], today_key, today_key),
+        ).fetchone()
+        if rows:
+            winner_by_scope[scope_key] = dict(rows)
+    enriched: list[dict] = []
+    for raw in items:
+        item = dict(raw)
+        scope_key = (
+            int(item.get("tenant_id") or 0),
+            int(item.get("client_id") or 0),
+            int(item.get("site_id") or 0),
+        )
+        winner = winner_by_scope.get(scope_key)
+        status_val = str(item.get("status") or "active").strip().lower()
+        eff_from = str(item.get("effective_from") or "")
+        eff_to = str(item.get("effective_to") or "").strip()
+        superseded_by_name = None
+        if status_val != "active":
+            resolution_state = "inactive"
+        elif eff_from and eff_from > today_key:
+            resolution_state = "scheduled"
+        elif eff_to and eff_to < today_key:
+            resolution_state = "expired"
+        elif winner and int(winner["id"]) == int(item["id"]):
+            resolution_state = "effective"
+        else:
+            resolution_state = "superseded"
+            superseded_by_name = str(winner["name"]) if winner else None
+        block_reason = _overtime_policy_delete_block_reason(conn, int(item["id"]))
+        scope_tier = "project" if item.get("site_id") else ("client" if item.get("client_id") else "tenant")
+        item["scope_tier"] = scope_tier
+        item["resolution_state"] = resolution_state
+        item["is_effective_now"] = resolution_state == "effective"
+        item["superseded_by_name"] = superseded_by_name
+        item["can_delete"] = block_reason is None
+        item["delete_block_reason"] = block_reason
+        enriched.append(item)
+    return enriched
+
+
+def _list_overtime_policies(
+    actor: User,
+    *,
+    limit: int = 200,
+    project_site_id: int | None = None,
+    include_fallbacks: bool = False,
+) -> list[dict]:
     conn = _db_connect()
     try:
         _ensure_overtime_schema(conn)
         clauses = ["1 = 1"]
         params: list[object] = []
+        target_client_id: int | None = None
         if project_site_id is not None:
-            clauses.append("p.site_id = ?")
-            params.append(project_site_id)
+            if include_fallbacks:
+                site_row = conn.execute(
+                    "SELECT id, client_id, tenant_id FROM sites WHERE id = ? LIMIT 1",
+                    (int(project_site_id),),
+                ).fetchone()
+                target_client_id = int(site_row["client_id"] or 0) or None if site_row else None
+                if target_client_id:
+                    clauses.append("(p.site_id = ? OR (p.site_id IS NULL AND (p.client_id = ? OR p.client_id IS NULL)))")
+                    params.extend([int(project_site_id), int(target_client_id)])
+                else:
+                    clauses.append("(p.site_id = ? OR (p.site_id IS NULL AND p.client_id IS NULL))")
+                    params.append(int(project_site_id))
+            else:
+                clauses.append("p.site_id = ?")
+                params.append(int(project_site_id))
         tenant_id = _timesheet_actor_tenant_id(actor)
         if tenant_id:
             clauses.append("p.tenant_id = ?")
@@ -50586,7 +51268,32 @@ def _list_overtime_policies(actor: User, *, limit: int = 200, project_site_id: i
             """,
             tuple(params),
         ).fetchall()
-        return [dict(row) for row in rows]
+        items = _enrich_overtime_policies_with_conn(conn, [dict(row) for row in rows])
+        if project_site_id is not None and include_fallbacks:
+            today_key = _attendance_local_now("Asia/Jakarta").date().isoformat()
+            effective_for_site = _resolve_overtime_policy(
+                conn,
+                tenant_id=int(tenant_id or 0),
+                client_id=target_client_id,
+                site_id=int(project_site_id),
+                work_date=today_key,
+            )
+            eff_id = int(effective_for_site["id"]) if effective_for_site else None
+            for it in items:
+                it["is_inherited_for_site"] = int(it.get("site_id") or 0) != int(project_site_id)
+                it["is_effective_for_site"] = eff_id is not None and int(it["id"]) == eff_id
+        order_rank = {"effective": 0, "scheduled": 1, "superseded": 2, "expired": 3, "inactive": 4}
+        items.sort(
+            key=lambda it: (
+                int(bool(it.get("is_inherited_for_site"))),
+                order_rank.get(str(it.get("resolution_state") or "inactive"), 9),
+                -int(bool(it.get("site_id"))),
+                -int(bool(it.get("client_id"))),
+                -(int(str(it.get("effective_from") or "0000-00-00").replace("-", "") or 0)),
+                -int(it.get("id") or 0),
+            )
+        )
+        return items
     finally:
         conn.commit()
         conn.close()
@@ -50992,6 +51699,14 @@ def _create_overtime_policy(payload: dict, actor: User) -> dict:
         raise ValueError("overtime_policy_tenant_required")
     client_id = int(payload.get("client_id") or 0) or None
     site_id = int(payload.get("site_id") or 0) or None
+    if site_id:
+        site_row = _get_site_by_id(site_id)
+        if not site_row or int(_row_get(site_row, "tenant_id") or 0) != int(tenant_id):
+            raise PermissionError("overtime_policy_scope_denied")
+        site_client_id = int(_row_get(site_row, "client_id") or 0) or None
+        if client_id and site_client_id and int(client_id) != int(site_client_id):
+            raise ValueError("overtime_policy_site_client_mismatch")
+        client_id = site_client_id
     if client_id and not _tenant_scope_allows_client(actor, client_id):
         raise PermissionError("overtime_policy_scope_denied")
     if site_id and not _tenant_scope_allows_site(actor, site_id):
@@ -51002,8 +51717,11 @@ def _create_overtime_policy(payload: dict, actor: User) -> dict:
         try:
             _ensure_overtime_schema(_pol_conn)
             if _pol_conn.execute(
-                "SELECT 1 FROM overtime_policies WHERE tenant_id = ? AND COALESCE(site_id, 0) = COALESCE(?, 0) AND LOWER(TRIM(name)) = LOWER(?) LIMIT 1",
-                (tenant_id, site_id, policy_name),
+                """SELECT 1 FROM overtime_policies
+                   WHERE tenant_id = ? AND COALESCE(client_id, 0) = COALESCE(?, 0)
+                     AND COALESCE(site_id, 0) = COALESCE(?, 0)
+                     AND LOWER(TRIM(name)) = LOWER(?) LIMIT 1""",
+                (tenant_id, client_id, site_id, policy_name),
             ).fetchone():
                 raise ValueError("Nama Overtime Policy sudah digunakan pada scope ini.")
         finally:
@@ -51046,6 +51764,16 @@ def _create_overtime_policy(payload: dict, actor: User) -> dict:
     conn = _db_connect()
     try:
         _ensure_overtime_schema(conn)
+        lock_error = _overtime_policy_lock_guard_message(
+            conn,
+            tenant_id=int(tenant_id),
+            client_id=client_id,
+            site_id=site_id,
+            effective_from=effective_from,
+            effective_to=effective_to,
+        )
+        if lock_error:
+            raise ValueError(lock_error)
         now = _now_ts()
         conn.execute(
             """
@@ -51087,8 +51815,25 @@ def _create_overtime_policy(payload: dict, actor: User) -> dict:
             ),
         )
         policy_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        created = dict(conn.execute("SELECT * FROM overtime_policies WHERE id = ?", (policy_id,)).fetchone())
+        scope_desc = f"Project #{site_id}" if site_id else (f"Client #{client_id}" if client_id else "Global Tenant")
+        _log_audit_event(
+            entity_type="overtime_policy",
+            entity_id=policy_id,
+            action="CREATE",
+            actor=actor,
+            summary=f"Membuat Overtime Policy '{name}' ({scope_desc}, efektif {effective_from}).",
+            details={
+                "tenant_id": tenant_id,
+                "client_id": client_id,
+                "site_id": site_id,
+                "before_json": None,
+                "after_json": created,
+            },
+            _conn=conn,
+        )
         conn.commit()
-        return dict(conn.execute("SELECT * FROM overtime_policies WHERE id = ?", (policy_id,)).fetchone())
+        return _enrich_overtime_policies_with_conn(conn, [created])[0]
     except Exception:
         conn.rollback()
         raise
@@ -52463,6 +53208,81 @@ def _create_overtime_duty_authorization(
     except Exception:
         conn.rollback()
         raise
+    finally:
+        conn.close()
+
+
+def _overtime_post_checkout_policy_meta(
+    actor: User,
+    *,
+    candidates: list[dict] | None = None,
+) -> dict:
+    employee = _employee_for_user(actor, only_active=False)
+    if not employee:
+        return {"enabled": False, "empty_reason": "Data employee tidak ditemukan."}
+    employee_id = int(_row_get(employee, "id") or 0)
+    tenant_id = int(_row_get(employee, "tenant_id") or _resolve_tenant_id_for_user(actor) or 0)
+    if not employee_id or not tenant_id:
+        return {"enabled": False, "empty_reason": "Scope tenant/employee belum lengkap."}
+    conn = _db_connect()
+    try:
+        _ensure_overtime_schema(conn)
+        timezone_name = "Asia/Jakarta"
+        today_local = _attendance_local_now(timezone_name).date().isoformat()
+        client_id = int(_row_get(employee, "client_id") or actor.client_id or 0) or None
+        site_id = int(_row_get(employee, "site_id") or actor.site_id or 0) or None
+        work_plan = _resolve_employee_work_plan_with_conn(conn, int(actor.id), today_local, employee_id=employee_id)
+        if work_plan.get("site_id"):
+            site_id = int(work_plan.get("site_id") or 0) or site_id
+        if work_plan.get("client_id"):
+            client_id = int(work_plan.get("client_id") or 0) or client_id
+        if work_plan.get("timezone"):
+            timezone_name = str(work_plan.get("timezone") or timezone_name)
+            today_local = _attendance_local_now(timezone_name).date().isoformat()
+        if not site_id or not client_id:
+            asn = conn.execute(
+                """SELECT client_id, site_id FROM assignments
+                   WHERE tenant_id = ? AND employee_id = ?
+                     AND lower(COALESCE(status, 'active')) = 'active'
+                     AND (start_date IS NULL OR start_date = '' OR start_date <= ?)
+                     AND (end_date IS NULL OR end_date = '' OR end_date >= ?)
+                   ORDER BY start_date DESC, id DESC LIMIT 1""",
+                (tenant_id, employee_id, today_local, today_local),
+            ).fetchone()
+            if asn:
+                client_id = int(asn["client_id"] or 0) or client_id
+                site_id = int(asn["site_id"] or 0) or site_id
+        policy = _resolve_overtime_policy(
+            conn, tenant_id=tenant_id, client_id=client_id, site_id=site_id, work_date=today_local
+        )
+        if not policy:
+            return {"enabled": False, "empty_reason": "Belum ada Overtime Policy aktif untuk Site ini."}
+        enabled = int(_row_get(policy, "allow_post_checkout_approval") or 0) == 1
+        max_days = max(1, min(31, int(_row_get(policy, "post_checkout_max_days") or 3)))
+        sla_hours = max(1, min(720, int(_row_get(policy, "post_checkout_sla_hours") or 48)))
+        min_eligible = max(0, int(_row_get(policy, "minimum_eligible_minutes") or 30))
+        max_daily = max(1, min(1440, int(_row_get(policy, "maximum_daily_minutes") or 240)))
+        if not enabled:
+            empty_reason = f"Policy aktif '{_row_get(policy, 'name')}' belum mengizinkan lembur setelah check-out."
+        elif candidates:
+            empty_reason = ""
+        else:
+            empty_reason = (
+                f"Belum ada check-out melewati akhir jadwal shift dalam {max_days} hari terakhir "
+                f"(atau sudah memiliki pengajuan lembur aktif)."
+            )
+        return {
+            "enabled": enabled,
+            "policy_id": int(_row_get(policy, "id") or 0) or None,
+            "policy_name": str(_row_get(policy, "name") or ""),
+            "policy_version": str(_row_get(policy, "policy_version") or ""),
+            "post_checkout_max_days": max_days,
+            "post_checkout_sla_hours": sla_hours,
+            "minimum_eligible_minutes": min_eligible,
+            "maximum_daily_minutes": max_daily,
+            "effective_from": str(_row_get(policy, "effective_from") or ""),
+            "empty_reason": empty_reason,
+        }
     finally:
         conn.close()
 

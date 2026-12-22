@@ -34,6 +34,11 @@
       </label>
     </div>
     <div id="overtimePostCheckoutFields" hidden>
+      <div class="dsb-postcheckout-empty" id="overtimePostCheckoutEmpty" hidden>
+        <strong data-pc-empty-title>Approval lembur setelah check-out aktif</strong>
+        <span data-pc-empty-detail>Belum ada catatan check-out melewati akhir jadwal shift yang memenuhi syarat.</span>
+      </div>
+      <div id="overtimePostCheckoutFormBody">
       <label class="form-row">
         <span class="label">Tanggal lembur aktual</span>
         <select class="input" id="overtimePostCheckoutDate" name="post_checkout_work_date" disabled>
@@ -76,6 +81,7 @@
         </select>
         <small class="muted">Approval Client bersifat penuh atas durasi aktual (all-or-nothing) tanpa mengubah jam absensi.</small>
       </label>
+      </div>
     </div>
     <label class="form-row">
       <span class="label" data-i18n="employee.overtime_reason">Arahan PIC / alasan lembur</span>
