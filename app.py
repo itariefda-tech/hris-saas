@@ -50836,8 +50836,9 @@ def _overtime_event_local_datetime(value: object, timezone_name: str | None) -> 
     raw = str(value or "").strip()
     if not raw:
         return None
+    normalized = re.sub(r"([+-]\d{2})(\d{2})$", r"\1:\2", raw.replace("Z", "+00:00"))
     try:
-        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(normalized)
     except (TypeError, ValueError):
         return None
     zone_name = str(timezone_name or "Asia/Jakarta").strip() or "Asia/Jakarta"
@@ -97520,25 +97521,67 @@ def _mobile_bootstrap_payload(user: User, employee: dict, tenant_id: int) -> dic
     bulk_reg_decision = (leave_shadow.get("capabilities") or {}).get("attendance.bulk_regularization") or {}
     bulk_reg_enabled = bool(attendance_enabled and bulk_reg_decision.get("enabled"))
     bulk_reg_reason = None if bulk_reg_enabled else (bulk_reg_decision.get("reason") or "BULK_REGULARIZATION_DISABLED")
-    vertical_access = _employee_v2_vertical_access(
+    legacy_vertical = _employee_legacy_vertical_access(
         user,
         client_id=int(client_id or 0) or None,
         site_id=int(_row_get(site, "id") or 0) or None,
     )
     guard_tour_decision = (leave_shadow.get("capabilities") or {}).get("patrol.guard_tour") or {}
-    guard_tour_enabled = bool(attendance_enabled and vertical_access.get("guard_tour"))
+    guard_tour_raw = (
+        bool(guard_tour_decision.get("enabled"))
+        if _employee_capability_decision_is_authoritative(leave_shadow, "patrol.guard_tour")
+        else bool(legacy_vertical.get("guard_tour"))
+    )
+    guard_tour_enabled = bool(attendance_enabled and guard_tour_raw)
     guard_tour_reason = None if guard_tour_enabled else (
         "ROLE_NOT_EMPLOYEE"
         if not attendance_enabled
         else (guard_tour_decision.get("reason") or "PATROL_GUARD_TOUR_DISABLED")
     )
+    guard_tour_setup_decision = (leave_shadow.get("capabilities") or {}).get("patrol.guard_tour_setup") or {}
+    guard_tour_setup_raw = (
+        bool(guard_tour_setup_decision.get("enabled"))
+        if _employee_capability_decision_is_authoritative(leave_shadow, "patrol.guard_tour_setup")
+        else guard_tour_raw
+    )
+    guard_tour_setup_enabled = bool(guard_tour_enabled and guard_tour_setup_raw)
+    guard_tour_setup_reason = None if guard_tour_setup_enabled else (
+        guard_tour_reason or guard_tour_setup_decision.get("reason") or "PATROL_GUARD_TOUR_SETUP_DISABLED"
+    )
     patrol_ops_decision = (leave_shadow.get("capabilities") or {}).get("patrol.ops") or {}
-    patrol_ops_enabled = bool(attendance_enabled and vertical_access.get("patrol_ops"))
+    patrol_ops_raw = (
+        bool(patrol_ops_decision.get("enabled"))
+        if _employee_capability_decision_is_authoritative(leave_shadow, "patrol.ops")
+        else bool(legacy_vertical.get("patrol_ops"))
+    )
+    patrol_ops_enabled = bool(attendance_enabled and patrol_ops_raw)
     patrol_ops_reason = None if patrol_ops_enabled else (
         "ROLE_NOT_EMPLOYEE"
         if not attendance_enabled
         else (patrol_ops_decision.get("reason") or "PATROL_OPS_DISABLED")
     )
+    break_time_decision = (leave_shadow.get("capabilities") or {}).get("attendance.break_time") or {}
+    break_policy_contract = ((work_plan.get("contract") or {}).get("break_policy") or {}) if isinstance(work_plan, dict) else {}
+    break_time_raw = (
+        bool(break_time_decision.get("enabled"))
+        if _employee_capability_decision_is_authoritative(leave_shadow, "attendance.break_time")
+        else (
+            bool(break_time_decision.get("enabled"))
+            or (
+                break_policy_contract.get("status") == "configured"
+                and break_policy_contract.get("break_type") == "event_based"
+            )
+        )
+    )
+    break_time_enabled = bool(attendance_enabled and break_time_raw)
+    break_time_reason = None if break_time_enabled else (
+        "ROLE_NOT_EMPLOYEE"
+        if not attendance_enabled
+        else (break_time_decision.get("reason") or "BREAK_TIME_DISABLED")
+    )
+    chat_enabled = bool(attendance_enabled and _communication_feature_available(user, "chat", client_id))
+    announcement_enabled = bool(attendance_enabled and _communication_feature_available(user, "announcement", client_id))
+    incident_enabled = bool(attendance_enabled and _communication_feature_available(user, "incident", client_id))
     cap_revision = int(leave_shadow.get("revision") or 1)
     capabilities = {
         "attendance": {"enabled": attendance_enabled, "reason": None if attendance_enabled else "ROLE_NOT_EMPLOYEE", "version": 1},
@@ -97588,6 +97631,16 @@ def _mobile_bootstrap_payload(user: User, employee: dict, tenant_id: int) -> dic
             "reason": guard_tour_reason,
             "version": cap_revision,
         },
+        "patrol.guard_tour_setup": {
+            "enabled": guard_tour_setup_enabled,
+            "reason": guard_tour_setup_reason,
+            "version": cap_revision,
+        },
+        "patrol_guard_tour_setup": {
+            "enabled": guard_tour_setup_enabled,
+            "reason": guard_tour_setup_reason,
+            "version": cap_revision,
+        },
         "patrol.ops": {
             "enabled": patrol_ops_enabled,
             "reason": patrol_ops_reason,
@@ -97597,6 +97650,31 @@ def _mobile_bootstrap_payload(user: User, employee: dict, tenant_id: int) -> dic
             "enabled": patrol_ops_enabled,
             "reason": patrol_ops_reason,
             "version": cap_revision,
+        },
+        "attendance.break_time": {
+            "enabled": break_time_enabled,
+            "reason": break_time_reason,
+            "version": cap_revision,
+        },
+        "overtime": {
+            "enabled": attendance_enabled,
+            "reason": None if attendance_enabled else "ROLE_NOT_EMPLOYEE",
+            "version": cap_revision,
+        },
+        "communication.chat": {
+            "enabled": chat_enabled,
+            "reason": None if chat_enabled else "COMMUNICATION_CHAT_DISABLED",
+            "version": 1,
+        },
+        "communication.announcement": {
+            "enabled": announcement_enabled,
+            "reason": None if announcement_enabled else "COMMUNICATION_ANNOUNCEMENT_DISABLED",
+            "version": 1,
+        },
+        "communication.incident": {
+            "enabled": incident_enabled,
+            "reason": None if incident_enabled else "COMMUNICATION_INCIDENT_DISABLED",
+            "version": 1,
         },
         "payslips": {"enabled": bool(attendance_enabled and _payroll_enabled(user)), "reason": None if attendance_enabled and _payroll_enabled(user) else "PAYROLL_NOT_AVAILABLE", "version": 1},
     }
@@ -98853,13 +98931,119 @@ def mobile_api_bp() -> Blueprint:
             return _mobile_error("OPERATION_NOT_FOUND", "Operasi tidak ditemukan.", 404)
         return _mobile_success(receipt)
 
+    def _mobile_dsbev1_profile_dossier(user: User, employee: object) -> dict:
+        """Build DSBEV1-backed profile dossier without relying on employee_v2."""
+        assignment = _get_active_assignment(user.id)
+        site, client = _employee_site_client_context(user, employee, assignment)
+        scope_display = _employee_scope_display(
+            site,
+            client,
+            tenant_id=_resolve_tenant_id_for_user(user),
+        )
+        profile_card = _employee_profile_card_context(user, employee, assignment, scope_display)
+        today_key = _today_key()
+        work_plan = _resolve_employee_work_plan(user.id, today_key)
+        rows_today = _list_attendance_today(user.email, today_key, limit=10)
+        checkin_row = next((r for r in rows_today if _normalize_attendance_action(r.get("action")) == "checkin"), None)
+        checkout_row = next((r for r in rows_today if _normalize_attendance_action(r.get("action")) == "checkout"), None)
+        duty_status = "ON DUTY" if (checkin_row and not checkout_row) else ("SHIFT CLOSED" if (checkin_row and checkout_row) else "OFF DUTY")
+
+        active_docs = []
+        emp_id = int(_row_get(employee, "id") or 0) if employee else 0
+        if emp_id:
+            conn_docs = _db_connect()
+            try:
+                _ensure_employee_core7_phase10_schema(conn_docs)
+                active_docs = conn_docs.execute(
+                    """
+                    SELECT d.id, d.document_type, d.document_name, d.verification_status, d.notes,
+                           COALESCE(t.label, d.document_type) AS type_label
+                    FROM employee_documents d
+                    LEFT JOIN employee_document_types t ON t.id = d.document_type_id
+                    WHERE d.employee_id = ? AND d.deleted_at IS NULL
+                    ORDER BY d.id DESC
+                    """,
+                    (emp_id,),
+                ).fetchall()
+            except Exception:
+                active_docs = []
+            finally:
+                conn_docs.close()
+
+        doc_items = []
+        for doc in active_docs:
+            raw_status = (doc["verification_status"] or "pending").lower()
+            display_status = "verified" if raw_status == "verified" else ("rejected" if raw_status == "rejected" else "pending")
+            label = doc["document_name"] or doc["type_label"] or str(doc["document_type"]).upper()
+            doc_items.append({
+                "key": f"doc_{doc['document_type']}_{doc['id']}",
+                "label": label,
+                "status": display_status,
+            })
+
+        payroll_available = bool(_payroll_enabled(user) and _get_published_payroll_for_user(user, today_key[:7]))
+        archive_items = [
+            {"key": "profile_photo", "label": "Foto Profil", "status": "tersedia" if user.selfie_path else "belum diunggah"},
+            {"key": "identity", "label": "Identitas", "status": "tercatat" if employee and _row_get(employee, "nik") else "belum diisi"},
+            {"key": "phone", "label": "No HP", "status": "tercatat" if employee and _row_get(employee, "no_hp") else "belum diisi"},
+            {"key": "assignment", "label": "Assignment", "status": "aktif" if assignment else "belum tersedia"},
+            {"key": "payroll", "label": "Payroll", "status": "available" if payroll_available else "empty"},
+        ] + doc_items
+        verified_doc_count = len([d for d in active_docs if (d["verification_status"] or "").lower() == "verified"])
+        pending_doc_count = len([d for d in active_docs if (d["verification_status"] or "").lower() in {"pending", "unverified"}])
+
+        employee_dict = dict(employee) if (employee and hasattr(employee, "keys")) else (employee if isinstance(employee, dict) else {})
+        sanitized_employee = {
+            k: v for k, v in employee_dict.items()
+            if k not in {"id", "tenant_id", "client_id", "site_id", "branch_id"} and v is not None
+        }
+        return {
+            "source": "dsbev1",
+            "profile": {
+                "name": user.name or _row_get(employee, "name") or "Employee",
+                "email": user.email or "-",
+                "site": _row_get(site, "name") or scope_display.get("site_name") or "-",
+                "client": _row_get(client, "name") or scope_display.get("client_name") or "-",
+                "job_title": _row_get(assignment, "job_title") or _row_get(employee, "job_title") or "Security Officer",
+                "duty_status": duty_status,
+            },
+            "employee": {
+                **sanitized_employee,
+                "nik": _row_get(employee, "nik") or "-",
+                "no_hp": _row_get(employee, "no_hp") or "-",
+                "address": _row_get(employee, "address") or "-",
+                "gender": _row_get(employee, "gender") or "-",
+                "status_nikah": _row_get(employee, "status_nikah") or "-",
+                "notes": _row_get(employee, "notes") or "",
+            },
+            "assignment": {
+                "shift": work_plan.get("shift_name") or "Belum ada shift",
+                "post": _row_get(assignment, "post_name") or _row_get(assignment, "job_title") or "-",
+            },
+            "archive": {
+                "items": archive_items,
+                "verified": verified_doc_count,
+                "pending": pending_doc_count,
+            },
+            "sections": profile_card.get("sections") or [],
+            "document_types": profile_card.get("document_types") or [],
+        }
+
+    @bp.get("/me/profile-dossier")
+    def mobile_me_profile_dossier():
+        identity, _context, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, employee, _tenant_id = identity
+        return _mobile_success(_mobile_dsbev1_profile_dossier(user, employee))
+
     @bp.get("/dashboard-v2/personal")
     def mobile_dashboard_v2_personal():
         identity, _context, denied = _mobile_bearer_identity()
         if denied:
             return denied
-        user, _employee, _tenant_id = identity
-        return _mobile_success(_employee_dashboard_v2_personal_payload(user))
+        user, employee, _tenant_id = identity
+        return _mobile_success(_mobile_dsbev1_profile_dossier(user, employee))
 
     @bp.get("/attendance/today")
     def mobile_attendance_today():
@@ -98905,6 +99089,46 @@ def mobile_api_bp() -> Blueprint:
 
         work_mode_policy_snapshot = work_plan.get("work_mode_policy_snapshot") or {}
         requires_site_geofence = bool(work_mode_policy_snapshot.get("requires_site_geofence", True))
+        break_readiness = _attendance_break_readiness_for_user(
+            user, action=ATTENDANCE_ACTION_BREAK_START, method="gps", date_key=today,
+        )
+        break_start_row = next((r for r in rows if _normalize_attendance_action(r.get("action")) == ATTENDANCE_ACTION_BREAK_START), None)
+        break_end_row = next((r for r in rows if _normalize_attendance_action(r.get("action")) == ATTENDANCE_ACTION_BREAK_END), None)
+        break_payload = dict(break_readiness.get("break") or {})
+        break_cap_enabled = (
+            bool((capability_shadow["capabilities"].get("attendance.break_time") or {}).get("enabled"))
+            if _employee_capability_decision_is_authoritative(capability_shadow, "attendance.break_time")
+            else True
+        )
+        break_payload["enabled"] = bool(break_payload.get("enabled") and break_cap_enabled)
+        if break_start_row and not break_payload.get("start_time"):
+            break_payload["start_time"] = break_start_row.get("time")
+        if break_end_row and not break_payload.get("end_time"):
+            break_payload["end_time"] = break_end_row.get("time")
+        conn_ot = _db_connect()
+        try:
+            ot_policy = _resolve_overtime_policy(
+                conn_ot,
+                tenant_id=int(tenant_id),
+                client_id=int(_row_get(site, "client_id") or _row_get(assignment, "client_id") or 0) or None,
+                site_id=int(_row_get(site, "id") or _row_get(assignment, "site_id") or 0) or None,
+                work_date=today,
+            )
+        finally:
+            conn_ot.close()
+        allow_post_checkout = bool(int(_row_get(ot_policy, "allow_post_checkout_approval") or 0)) if ot_policy else False
+        allow_post_duty = bool(int(_row_get(ot_policy, "allow_post_duty_approval") or 0)) if ot_policy else False
+        allow_emergency_checkin = bool(int(_row_get(ot_policy, "allow_emergency_unscheduled_checkin") or 0)) if ot_policy else False
+        duty_tolerance = (
+            max(0, min(480, int(_row_get(ot_policy, "duty_shortfall_tolerance_minutes") if _row_get(ot_policy, "duty_shortfall_tolerance_minutes") is not None else 90)))
+            if ot_policy
+            else 90
+        )
+        duty_maximum = (
+            max(60, min(1440, int(_row_get(ot_policy, "duty_maximum_minutes") if _row_get(ot_policy, "duty_maximum_minutes") is not None else 720)))
+            if ot_policy
+            else 720
+        )
         return _mobile_success({
             "date": today,
             "duty_status": duty_status,
@@ -98931,6 +99155,20 @@ def mobile_api_bp() -> Blueprint:
                 "allow_qr": bool(int(policy.get("allow_qr", 1) or 0)),
                 "require_selfie": bool(int(policy.get("require_selfie", 1) or 0)),
                 "offline_max_age_seconds": max(0, int(os.environ.get("MOBILE_ATTENDANCE_OFFLINE_MAX_AGE_SECONDS") or 0)),
+            },
+            "break": break_payload,
+            "overtime_policy": {
+                "allow_post_checkout_approval": allow_post_checkout,
+                "allow_post_duty_approval": allow_post_duty,
+                "allow_emergency_unscheduled_checkin": allow_emergency_checkin,
+                "duty_shortfall_tolerance_minutes": duty_tolerance,
+                "duty_maximum_minutes": duty_maximum,
+                "emergency_checkin_available": bool(
+                    allow_post_duty
+                    and allow_emergency_checkin
+                    and (not work_plan.get("ready") or bool(work_plan.get("is_off_day")))
+                    and duty_status == "OFF_DUTY"
+                ),
             },
             "capabilities": capability_shadow["capabilities"],
             "capability_revision": capability_shadow.get("revision"),
@@ -99008,11 +99246,40 @@ def mobile_api_bp() -> Blueprint:
 
         local_now = _attendance_local_now(site.get("timezone"))
         today = local_now.strftime("%Y-%m-%d")
+        emergency_duty_requested = str(payload.get("emergency_duty") or "").strip().lower() in {"1", "true", "yes"}
         work_plan = _resolve_employee_work_plan(user.id, today)
+        if emergency_duty_requested:
+            conn_emg = _db_connect()
+            try:
+                emg_ctx = _resolve_emergency_duty_policy_context_with_conn(
+                    conn_emg, user, today, assignment=assignment, site=site
+                )
+                if not emg_ctx.get("allow_emergency_checkin"):
+                    resp_data = {
+                        "error": "EMERGENCY_DUTY_DISABLED",
+                        "message": "Policy Overtime Site ini belum mengizinkan check-in darurat tanpa roster.",
+                    }
+                    _complete_record("rejected", 409, resp_data)
+                    return _mobile_error("EMERGENCY_DUTY_DISABLED", resp_data["message"], 409)
+                if work_plan.get("source") == "missing" or work_plan.get("is_off_day"):
+                    work_plan = _build_emergency_unscheduled_work_plan_with_conn(
+                        conn_emg,
+                        user=user,
+                        employee=employee,
+                        assignment=assignment,
+                        site=site,
+                        date_key=today,
+                    )
+            finally:
+                conn_emg.close()
         if not work_plan.get("ready"):
             resp_data = {"error": "ROSTER_NOT_READY", "message": "Employee Roster belum siap untuk tanggal ini."}
             _complete_record("rejected", 409, resp_data)
             return _mobile_error("ROSTER_NOT_READY", "Employee Roster belum siap untuk tanggal ini.", 409)
+        if work_plan.get("is_off_day") and not emergency_duty_requested:
+            resp_data = {"error": "OFF_DAY", "message": "Hari ini ditandai Off Day di roster kerja."}
+            _complete_record("rejected", 409, resp_data)
+            return _mobile_error("OFF_DAY", "Hari ini ditandai Off Day di roster kerja.", 409)
 
         policy = (
             dict(work_plan.get("attendance_policy"))
@@ -99377,11 +99644,19 @@ def mobile_api_bp() -> Blueprint:
     from services.mobile_supervisor import register_supervisor_routes
     from services.mobile_payroll import register_payroll_routes
     from services.mobile_guard_tour import register_guard_tour_routes
+    from services.mobile_overtime import register_overtime_routes
+    from services.mobile_break import register_break_routes
+    from services.mobile_patrol_ops import register_patrol_ops_routes
+    from services.mobile_communication import register_communication_routes
     import sys
     register_employee_routes(bp, sys.modules[__name__])
     register_supervisor_routes(bp, sys.modules[__name__])
     register_payroll_routes(bp, sys.modules[__name__])
     register_guard_tour_routes(bp, sys.modules[__name__])
+    register_overtime_routes(bp, sys.modules[__name__])
+    register_break_routes(bp, sys.modules[__name__])
+    register_patrol_ops_routes(bp, sys.modules[__name__])
+    register_communication_routes(bp, sys.modules[__name__])
 
     return bp
 

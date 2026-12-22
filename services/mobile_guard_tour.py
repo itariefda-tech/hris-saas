@@ -438,3 +438,219 @@ def register_guard_tour_routes(bp, h):
             details={"site_id": route_site_id, "route_id": int(route.get("id") or 0)},
         )
         return h._mobile_success({"checkpoint": updated}, 200)
+
+    @bp.get("/patrol/setup/requests")
+    def mobile_patrol_setup_requests():
+        identity, denied = _authorized_identity()
+        if denied is not None:
+            return denied
+        user, _employee, _tenant_id = identity
+        return h._mobile_success({"items": h._employee_guard_tour_setup_request_rows(user, limit=50)})
+
+    @bp.post("/patrol/setup/request")
+    def mobile_patrol_setup_request_create():
+        identity, denied = _authorized_identity()
+        if denied is not None:
+            return denied
+        user, employee, tenant_id = identity
+        today_key = h._today_key()
+        assignment, site, client, emp_ctx, _policy = h._active_assignment_context(user, today_key)
+        if not assignment or not site:
+            return h._mobile_error("NO_ACTIVE_ASSIGNMENT", "Site aktif wajib tersedia untuk request setup Guard Tour.", 400)
+        client_id = int(h._row_get(client, "id") or h._row_get(site, "client_id") or 0)
+        site_id = int(h._row_get(site, "id") or 0)
+        if client_id <= 0 or site_id <= 0:
+            return h._mobile_error("SITE_NOT_FOUND", "Site belum terhubung ke client.", 400)
+        emp_id = int(h._row_get(employee, "id") or h._row_get(emp_ctx, "id") or 0)
+        cap_shadow = h._employee_capability_shadow_for_user(
+            user,
+            tenant_id=tenant_id,
+            client_id=client_id,
+            site_id=site_id,
+            employee_id=emp_id,
+            date_key=today_key,
+        )
+        if cap_shadow and h._employee_capability_decision_is_authoritative(cap_shadow, "patrol.guard_tour_setup"):
+            caps_map = (cap_shadow.get("capabilities") or {}) if isinstance(cap_shadow, dict) else {}
+            if not bool((caps_map.get("patrol.guard_tour_setup") or {}).get("enabled")):
+                return h._mobile_error(
+                    "CAPABILITY_DISABLED",
+                    "Pengajuan setup Guard Tour dinonaktifkan oleh admin pada Employee Capability.",
+                    409,
+                    extra={"capability_key": "patrol.guard_tour_setup"},
+                )
+
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return h._mobile_error("VALIDATION_FAILED", "Body JSON object diperlukan.", 422)
+        setup_action = str(data.get("setup_action") or "route").strip().lower()
+        if setup_action not in {"route", "checkpoint"}:
+            return h._mobile_error("VALIDATION_FAILED", "Aksi setup Guard Tour tidak valid.", 400)
+        route_id_raw = str(data.get("route_id") or "").strip()
+        route_id = int(route_id_raw) if route_id_raw.isdigit() else None
+        route_name = str(data.get("route_name") or "").strip()
+        checkpoint_name = str(data.get("checkpoint_name") or "").strip()
+        if setup_action == "route" and not route_name:
+            return h._mobile_error("VALIDATION_FAILED", "Nama route wajib diisi.", 400)
+        if setup_action == "checkpoint" and not route_id:
+            return h._mobile_error("VALIDATION_FAILED", "Route tujuan wajib dipilih.", 400)
+        if not checkpoint_name:
+            return h._mobile_error("VALIDATION_FAILED", "Nama checkpoint wajib diisi.", 400)
+        target_route = None
+        if route_id:
+            target_route = h._client_patrol_route_for_site(site_id, client_id, route_id=route_id)
+            if not target_route:
+                return h._mobile_error("ROUTE_NOT_FOUND", "Route tujuan tidak ditemukan untuk site ini.", 404)
+            route_name = route_name or (h._row_get(target_route, "name") or "")
+
+        scan_mode = h._normalize_patrol_scan_mode(data.get("scan_mode") or data.get("marker_method"), h.PATROL_SCAN_MODE_QR)
+        require_selfie = h._client_patrol_flag(data.get("require_selfie"), default=0)
+        require_gps = h._client_patrol_flag(
+            data.get("require_gps"),
+            default=1 if (data.get("latitude") or data.get("longitude")) else 0,
+        )
+        if target_route and h._patrol_security_flags(target_route).get("require_gps"):
+            require_gps = 1
+        latitude_raw = str(data.get("latitude") or "").strip()
+        longitude_raw = str(data.get("longitude") or "").strip()
+        if require_gps and (not latitude_raw or not longitude_raw):
+            return h._mobile_error("LOCATION_REQUIRED", "Latitude dan longitude checkpoint wajib diisi saat GPS aktif.", 400)
+        if require_gps:
+            try:
+                float(latitude_raw)
+                float(longitude_raw)
+            except ValueError:
+                return h._mobile_error("LOCATION_INVALID", "Koordinat checkpoint tidak valid.", 400)
+        strict_mode = h._client_patrol_flag(data.get("strict_mode"), default=0)
+        interval_raw = str(data.get("min_scan_interval_seconds") or "").strip()
+        try:
+            min_interval = int(interval_raw) if interval_raw else h.PATROL_MIN_SCAN_INTERVAL_SECONDS
+        except ValueError:
+            return h._mobile_error("VALIDATION_FAILED", "Interval minimal scan wajib angka.", 400)
+        try:
+            rounds_per_shift = int(data.get("rounds_per_shift") or 1)
+            round_interval_minutes = int(data.get("round_interval_minutes") or 0)
+            sla_window_minutes = int(data.get("sla_window_minutes") or 0)
+        except (TypeError, ValueError):
+            return h._mobile_error("VALIDATION_FAILED", "Jumlah ronde, interval, dan SLA harus berupa angka.", 400)
+
+        payload = {
+            "kind": "guard_tour_setup",
+            "setup_action": setup_action,
+            "route_id": route_id,
+            "route_name": route_name,
+            "checkpoint_name": checkpoint_name,
+            "scan_mode": scan_mode,
+            "strict_mode": strict_mode,
+            "require_selfie": require_selfie,
+            "require_gps": require_gps,
+            "min_scan_interval_seconds": max(0, min(3600, min_interval)),
+            "rounds_per_shift": max(1, min(24, rounds_per_shift)),
+            "round_interval_minutes": max(0, min(720, round_interval_minutes)),
+            "sla_window_minutes": max(0, min(720, sla_window_minutes)),
+            "latitude": latitude_raw,
+            "longitude": longitude_raw,
+            "radius_meters": str(data.get("radius_meters") or "").strip(),
+            "notes": str(data.get("notes") or "").strip(),
+        }
+        duplicate = h._recent_duplicate_guard_tour_setup_request(
+            user=user,
+            client_id=client_id,
+            site_id=site_id,
+            date_key=today_key,
+            payload=payload,
+        )
+        if duplicate:
+            return h._mobile_success(
+                {
+                    "item": duplicate,
+                    "duplicate": True,
+                    "message": "Request setup Guard Tour sudah terkirim. Pengajuan duplikat diabaikan.",
+                },
+                200,
+            )
+        request_id = h._create_guard_tour_setup_request(
+            tenant_id=tenant_id or h._row_get(site, "tenant_id"),
+            client_id=client_id,
+            site_id=site_id,
+            assignment_id=int(h._row_get(assignment, "id") or 0),
+            employee_id=emp_id,
+            employee_user_id=user.id,
+            employee_email=user.email,
+            payload=payload,
+        )
+        record = h._get_guard_tour_setup_request_by_id(request_id) or {}
+        return h._mobile_success(
+            {
+                "item": record,
+                "duplicate": False,
+                "message": "Request setup Guard Tour dikirim untuk approval admin.",
+            },
+            201,
+        )
+
+    @bp.post("/patrol/setup/request/<int:request_id>/clear-rejected")
+    def mobile_patrol_setup_request_clear_rejected(request_id: int):
+        identity, denied = _authorized_identity()
+        if denied is not None:
+            return denied
+        user, _employee, _tenant_id = identity
+        email_lower = (user.email or "").strip().lower()
+        now_ts = h._now_ts()
+        setup_rec = h._get_guard_tour_setup_request_by_id(request_id)
+        if setup_rec:
+            if (setup_rec.get("employee_email") or "").strip().lower() != email_lower:
+                return h._mobile_error("FORBIDDEN", "Pengajuan setup bukan milik akun ini.", 403)
+            if (setup_rec.get("status") or "").strip().lower() != "rejected":
+                return h._mobile_error("VALIDATION_FAILED", "Hanya pengajuan rejected yang bisa dibersihkan.", 400)
+            conn = h._db_connect()
+            try:
+                cur = conn.execute(
+                    """
+                    UPDATE guard_tour_setup_requests
+                    SET status = 'cancelled',
+                        reviewed_note = COALESCE(NULLIF(reviewed_note, ''), 'Rejected setup dibersihkan oleh employee.'),
+                        updated_at = ?
+                    WHERE id = ? AND lower(employee_email) = ? AND status = 'rejected'
+                    """,
+                    (now_ts, request_id, email_lower),
+                )
+                if cur.rowcount < 1:
+                    conn.rollback()
+                    return h._mobile_error("CONFLICT", "Pengajuan rejected sudah berubah status.", 409)
+                conn.commit()
+            finally:
+                conn.close()
+            return h._mobile_success({"id": request_id, "message": "Rejected approval dibersihkan."}, 200)
+
+        record = h._get_leave_request_by_id(request_id)
+        if not record:
+            return h._mobile_error("NOT_FOUND", "Pengajuan setup tidak ditemukan.", 404)
+        if (h._row_get(record, "employee_email") or "").strip().lower() != email_lower:
+            return h._mobile_error("FORBIDDEN", "Pengajuan setup bukan milik akun ini.", 403)
+        if (h._row_get(record, "type") or h._row_get(record, "leave_type") or "").strip().lower() != "guard_tour_setup":
+            return h._mobile_error("VALIDATION_FAILED", "Pengajuan ini bukan setup Guard Tour.", 400)
+        if (h._row_get(record, "status") or "").strip().lower() != "rejected":
+            return h._mobile_error("VALIDATION_FAILED", "Hanya pengajuan rejected yang bisa dibersihkan.", 400)
+        conn = h._db_connect()
+        try:
+            cur = conn.execute(
+                """
+                UPDATE leave_requests
+                SET status = 'cancelled',
+                    note = COALESCE(NULLIF(note, ''), 'Rejected setup dibersihkan oleh employee.'),
+                    updated_at = ?
+                WHERE id = ?
+                  AND lower(employee_email) = ?
+                  AND leave_type = 'guard_tour_setup'
+                  AND status = 'rejected'
+                """,
+                (now_ts, request_id, email_lower),
+            )
+            if cur.rowcount < 1:
+                conn.rollback()
+                return h._mobile_error("CONFLICT", "Pengajuan rejected sudah berubah status.", 409)
+            conn.commit()
+        finally:
+            conn.close()
+        return h._mobile_success({"id": request_id, "message": "Rejected approval dibersihkan."}, 200)
