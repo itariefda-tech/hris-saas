@@ -99129,6 +99129,9 @@ def mobile_api_bp() -> Blueprint:
             if ot_policy
             else 720
         )
+        qr_cap = (capability_shadow.get("capabilities") or {}).get("attendance.qr")
+        qr_cap_enabled = bool(qr_cap.get("enabled")) if isinstance(qr_cap, dict) and "enabled" in qr_cap else True
+        effective_allow_qr = bool(int(policy.get("allow_qr", 1) or 0)) and qr_cap_enabled
         return _mobile_success({
             "date": today,
             "duty_status": duty_status,
@@ -99152,7 +99155,7 @@ def mobile_api_bp() -> Blueprint:
             },
             "policy": {
                 "allow_gps": bool(int(policy.get("allow_gps", 1) or 0)),
-                "allow_qr": bool(int(policy.get("allow_qr", 1) or 0)),
+                "allow_qr": effective_allow_qr,
                 "require_selfie": bool(int(policy.get("require_selfie", 1) or 0)),
                 "offline_max_age_seconds": max(0, int(os.environ.get("MOBILE_ATTENDANCE_OFFLINE_MAX_AGE_SECONDS") or 0)),
             },
