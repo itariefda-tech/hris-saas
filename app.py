@@ -18124,6 +18124,13 @@ def _client_dashboard_site_id(user: User | None) -> int | None:
             and int(_row_get(mapped_site, "is_active") or 0) == 1
         )
     }
+    mobile_site_raw = getattr(g, "_mobile_client_active_site_id", None) if has_request_context() else None
+    try:
+        mobile_site_id = int(mobile_site_raw or 0)
+    except (TypeError, ValueError):
+        mobile_site_id = 0
+    if mobile_site_id in allowed_site_ids:
+        return mobile_site_id
     selected_raw = session.get("client_active_site_id") if has_request_context() else None
     try:
         selected_site_id = int(selected_raw or 0)
@@ -98334,19 +98341,18 @@ def mobile_api_bp() -> Blueprint:
         if scope_err:
             return scope_err
         _client_id, site_id, _site, _client, _avail = scope_data
+        g._mobile_client_active_site_id = site_id
         status_filter = (request.args.get("status") or "").strip().lower() or None
         try:
             requests_list = _list_overtime_requests(
                 user,
                 status=status_filter,
-                limit=100,
-                project_site_id=site_id,
+                limit=200,
             )
             authorizations_list = _list_overtime_authorizations(
                 user,
                 status=status_filter,
                 limit=100,
-                project_site_id=site_id,
             )
         except ValueError as exc:
             return _mobile_error("VALIDATION_FAILED", str(exc), 422)
@@ -98391,6 +98397,12 @@ def mobile_api_bp() -> Blueprint:
         if kind_key not in {"authorization", "request"}:
             return _mobile_error("NOT_FOUND", "Tipe pengajuan lembur tidak valid.", 404)
         payload = request.get_json(silent=True) or {}
+        req_site_id = int(payload.get("site_id") or 0) or None
+        scope_data, scope_err = _mobile_client_site_scope(user, req_site_id)
+        if scope_err:
+            return scope_err
+        _cid, scoped_site_id, _s, _c, _av = scope_data
+        g._mobile_client_active_site_id = scoped_site_id
         decision = str(payload.get("decision") or "").strip().lower()
         if decision not in {"approve", "reject"}:
             return _mobile_error("VALIDATION_FAILED", "Keputusan harus approve atau reject.", 422)
