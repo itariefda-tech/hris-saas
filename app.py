@@ -97970,6 +97970,23 @@ def mobile_api_bp() -> Blueprint:
         site_summary = _site_operational_summary(today, site_id)
         leave_breakdown = _client_leave_breakdown(today, employee_emails)
         leave_pending = _leave_pending_count_for_emails(employee_emails)
+        overtime_pending = 0
+        try:
+            conn_ot_cnt = _db_connect()
+            try:
+                req_cnt_row = conn_ot_cnt.execute(
+                    "SELECT COUNT(*) AS cnt FROM overtime_requests WHERE site_id = ? AND LOWER(COALESCE(status, '')) IN ('submitted', 'pending')",
+                    (site_id,),
+                ).fetchone()
+                auth_cnt_row = conn_ot_cnt.execute(
+                    "SELECT COUNT(*) AS cnt FROM overtime_authorizations WHERE site_id = ? AND LOWER(COALESCE(status, '')) IN ('submitted', 'pending')",
+                    (site_id,),
+                ).fetchone()
+                overtime_pending = int(_row_get(req_cnt_row, "cnt") or 0) + int(_row_get(auth_cnt_row, "cnt") or 0)
+            finally:
+                conn_ot_cnt.close()
+        except Exception:
+            overtime_pending = 0
         attendance_records = _attendance_live(limit=20, allowed_emails=employee_emails)
         tenant_row = _get_tenant_by_id(int(tenant_id)) if tenant_id else None
         tenant_name = str(_row_get(tenant_row, "name") or "PT. Group Mitra Indonesia")
@@ -98024,6 +98041,7 @@ def mobile_api_bp() -> Blueprint:
                 "leave_sakit": int(leave_breakdown.get("sakit") or 0),
                 "leave_izin": int(leave_breakdown.get("izin") or 0),
                 "leave_pending": int(leave_pending or 0),
+                "overtime_pending": int(overtime_pending or 0),
                 "on_time_rate": on_time_rate,
             },
             "absent_employees": absent_employees,
@@ -98303,6 +98321,271 @@ def mobile_api_bp() -> Blueprint:
         new_active = 0 if int(target["is_active"] or 0) == 1 else 1
         _update_user_basic(user_id=target_user_id, name=target["name"] or "", role=target["role"], is_active=new_active)
         return _mobile_success({"message": "Status user diperbarui.", "is_active": bool(new_active)})
+
+    @bp.get("/client/overtime/inbox")
+    def mobile_client_overtime_inbox():
+        identity, _context, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, _emp, _tenant_id = identity
+        req_site_raw = (request.args.get("site_id") or "").strip()
+        req_site_id = int(req_site_raw) if req_site_raw.isdigit() else None
+        scope_data, scope_err = _mobile_client_site_scope(user, req_site_id)
+        if scope_err:
+            return scope_err
+        _client_id, site_id, _site, _client, _avail = scope_data
+        status_filter = (request.args.get("status") or "").strip().lower() or None
+        try:
+            requests_list = _list_overtime_requests(
+                user,
+                status=status_filter,
+                limit=100,
+                project_site_id=site_id,
+            )
+            authorizations_list = _list_overtime_authorizations(
+                user,
+                status=status_filter,
+                limit=100,
+                project_site_id=site_id,
+            )
+        except ValueError as exc:
+            return _mobile_error("VALIDATION_FAILED", str(exc), 422)
+        all_items = list(authorizations_list or []) + list(requests_list or [])
+        pending_count = sum(
+            1 for item in all_items
+            if str(item.get("status") or "").strip().lower() in {"submitted", "pending"}
+        )
+        approved_count = sum(
+            1 for item in all_items
+            if str(item.get("status") or "").strip().lower() == "approved"
+        )
+        rejected_count = sum(
+            1 for item in all_items
+            if str(item.get("status") or "").strip().lower() == "rejected"
+        )
+        total_minutes = sum(
+            int(item.get("approved_minutes") or item.get("requested_minutes") or item.get("observed_minutes") or 0)
+            for item in all_items
+        )
+        return _mobile_success({
+            "site_id": site_id,
+            "summary": {
+                "pending_count": pending_count,
+                "approved_count": approved_count,
+                "rejected_count": rejected_count,
+                "total_minutes": total_minutes,
+            },
+            "authorizations": authorizations_list,
+            "requests": requests_list,
+        })
+
+    @bp.post("/client/overtime/<kind>/<int:item_id>/decision")
+    def mobile_client_overtime_decision(kind: str, item_id: int):
+        identity, _context, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, _emp, _tenant_id = identity
+        if user.role not in {"client_admin", "client_supervisor"}:
+            return _mobile_error("FORBIDDEN", "Hanya Client Admin atau Client Supervisor yang dapat memutuskan lembur.", 403)
+        kind_key = str(kind or "").strip().lower()
+        if kind_key not in {"authorization", "request"}:
+            return _mobile_error("NOT_FOUND", "Tipe pengajuan lembur tidak valid.", 404)
+        payload = request.get_json(silent=True) or {}
+        decision = str(payload.get("decision") or "").strip().lower()
+        if decision not in {"approve", "reject"}:
+            return _mobile_error("VALIDATION_FAILED", "Keputusan harus approve atau reject.", 422)
+        note = payload.get("note")
+        if kind_key == "authorization":
+            try:
+                existing = _get_overtime_authorization(item_id, actor=user)
+            except PermissionError:
+                return _mobile_error("FORBIDDEN", "Tidak memiliki akses ke otorisasi lembur ini.", 403)
+            if not existing:
+                return _mobile_error("NOT_FOUND", "Otorisasi Overtime tidak ditemukan.", 404)
+            if not _approver_can_handle(user, existing.get("employee_email") or "", existing):
+                return _mobile_error("FORBIDDEN", "Tidak memiliki kewenangan approval untuk pegawai ini.", 403)
+            if existing.get("allowed_actions", {}).get("approval_routing_active"):
+                return _mobile_error("CONFLICT", "Keputusan ini wajib dilakukan melalui Approval Routing.", 409)
+            try:
+                updated = _transition_overtime_authorization(
+                    item_id,
+                    action=decision.upper(),
+                    actor=user,
+                    note=note,
+                    duty_target_employee_id=payload.get("duty_target_employee_id"),
+                    duty_shift_id=payload.get("duty_shift_id"),
+                )
+            except PermissionError:
+                return _mobile_error("FORBIDDEN", "Tidak memiliki akses approval.", 403)
+            except ValueError as exc:
+                return _mobile_error("CONFLICT", str(exc), 409)
+            return _mobile_success({
+                "message": "Otorisasi lembur disetujui." if decision == "approve" else "Otorisasi lembur ditolak.",
+                "item": updated,
+            })
+
+        try:
+            existing_req = _get_overtime_request(item_id, actor=user)
+        except PermissionError:
+            return _mobile_error("FORBIDDEN", "Tidak memiliki akses ke pengajuan lembur ini.", 403)
+        if not existing_req:
+            return _mobile_error("NOT_FOUND", "Overtime request tidak ditemukan.", 404)
+        if not _approver_can_handle(user, existing_req.get("employee_email") or ""):
+            return _mobile_error("FORBIDDEN", "Tidak memiliki kewenangan approval untuk pegawai ini.", 403)
+        conn = _db_connect()
+        try:
+            if _overtime_has_active_routing_with_conn(conn, item_id):
+                return _mobile_error("CONFLICT", "Lembur ini wajib diputuskan melalui Approval Routing.", 409)
+        finally:
+            conn.close()
+        try:
+            updated_req = _transition_overtime_request(
+                item_id,
+                action=decision.upper(),
+                actor=user,
+                note=note,
+            )
+        except PermissionError:
+            return _mobile_error("FORBIDDEN", "Tidak memiliki akses approval.", 403)
+        except ValueError as exc:
+            return _mobile_error("CONFLICT", str(exc), 409)
+        return _mobile_success({
+            "message": "Pengajuan lembur disetujui." if decision == "approve" else "Pengajuan lembur ditolak.",
+            "item": updated_req,
+        })
+
+    @bp.post("/client/employees/<int:employee_id>/update")
+    def mobile_client_employee_update(employee_id: int):
+        identity, _context, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, _emp, _tenant_id = identity
+        if user.role != "client_admin":
+            return _mobile_error("FORBIDDEN", "Hanya Client Admin yang dapat mengubah data pegawai.", 403)
+        payload_json = request.get_json(silent=True) or {}
+        req_site_id = int(payload_json.get("site_id") or 0) or None
+        scope_data, scope_err = _mobile_client_site_scope(user, req_site_id)
+        if scope_err:
+            return scope_err
+        client_id, site_id, _site, _client, _avail = scope_data
+        if not _get_client_dashboard_policy(client_id).get("tambah_pegawai"):
+            return _mobile_error("FORBIDDEN", "Fitur kelola pegawai dinonaktifkan pada policy Dashboard Client.", 403)
+        employee = _employee_by_id(employee_id)
+        if not employee or int(employee.get("site_id") or 0) != site_id:
+            return _mobile_error("NOT_FOUND", "Pegawai tidak ditemukan pada site ini.", 404)
+        parsed, error = _parse_employee_form(payload_json)
+        if error:
+            return _mobile_error("VALIDATION_FAILED", error, 422)
+        conflict = _employee_conflict(
+            parsed["email"],
+            parsed["employee_number"],
+            parsed["no_hp"],
+            exclude_id=int(employee.get("id") or 0),
+            tenant_id=_resolve_tenant_id_for_site(site_id),
+        )
+        if conflict:
+            return _mobile_error("CONFLICT", conflict, 409)
+        current_is_active = 1 if int(employee.get("is_active") or 0) == 1 else 0
+        _update_employee(
+            employee_id=int(employee.get("id") or employee_id),
+            employee_number=parsed["employee_number"],
+            name=parsed["name"],
+            email=parsed["email"],
+            no_hp=parsed["no_hp"],
+            address=parsed["address"],
+            gender=parsed["gender"],
+            status_nikah=parsed["status_nikah"],
+            notes=parsed["notes"],
+            is_active=current_is_active,
+            update_active=False,
+        )
+        return _mobile_success({"message": "Data pegawai berhasil diperbarui."})
+
+    @bp.get("/client/patrol/overview")
+    def mobile_client_patrol_overview():
+        identity, _context, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, _emp, _tenant_id = identity
+        req_site_raw = (request.args.get("site_id") or "").strip()
+        req_site_id = int(req_site_raw) if req_site_raw.isdigit() else None
+        scope_data, scope_err = _mobile_client_site_scope(user, req_site_id)
+        if scope_err:
+            return scope_err
+        client_id, site_id, _site, _client, _avail = scope_data
+        policy = _get_client_dashboard_policy(client_id)
+        guard_tour_data = None
+        if policy.get("guard_tour"):
+            try:
+                guard_tour_data = _client_patrol_dashboard_payload(
+                    client_id=client_id,
+                    site_id=site_id,
+                    can_manage=user.role == "client_admin",
+                    route_id=None,
+                )
+            except Exception:
+                guard_tour_data = None
+        patrol_ops_summary = {}
+        patrol_ops_events = []
+        if policy.get("patrol_ops"):
+            try:
+                rows = _patrol_ops_events(client_id=client_id, site_id=site_id, limit=25, offset=0)
+                patrol_ops_events = [_patrol_ops_event_payload(row) for row in rows]
+                patrol_ops_summary = _patrol_ops_summary_from_db(client_id=client_id, site_id=site_id)
+            except Exception:
+                patrol_ops_summary = {}
+                patrol_ops_events = []
+        return _mobile_success({
+            "site_id": site_id,
+            "guard_tour_enabled": bool(policy.get("guard_tour")),
+            "patrol_ops_enabled": bool(policy.get("patrol_ops")),
+            "guard_tour": guard_tour_data,
+            "patrol_ops_summary": patrol_ops_summary,
+            "patrol_ops_events": patrol_ops_events,
+        })
+
+    @bp.get("/client/payroll/status")
+    def mobile_client_payroll_status():
+        identity, _context, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, _emp, _tenant_id = identity
+        req_site_raw = (request.args.get("site_id") or "").strip()
+        req_site_id = int(req_site_raw) if req_site_raw.isdigit() else None
+        scope_data, scope_err = _mobile_client_site_scope(user, req_site_id)
+        if scope_err:
+            return scope_err
+        client_id, site_id, _site, _client, _avail = scope_data
+        if not _get_client_dashboard_policy(client_id).get("payroll"):
+            return _mobile_error("FORBIDDEN", "Modul Payroll belum diaktifkan pada policy Dashboard Client.", 403)
+        periods = []
+        conn = _db_connect()
+        try:
+            rows = conn.execute(
+                """SELECT id, period_start, period_end, status, overtime_status, locked_at
+                   FROM timesheets
+                   WHERE site_id = ?
+                   ORDER BY period_end DESC, id DESC
+                   LIMIT 12""",
+                (site_id,),
+            ).fetchall()
+            for r in rows:
+                periods.append({
+                    "id": int(_row_get(r, "id") or 0),
+                    "period_start": str(_row_get(r, "period_start") or ""),
+                    "period_end": str(_row_get(r, "period_end") or ""),
+                    "timesheet_status": str(_row_get(r, "status") or "open"),
+                    "overtime_status": str(_row_get(r, "overtime_status") or "open"),
+                    "locked_at": _row_get(r, "locked_at"),
+                })
+        except Exception:
+            periods = []
+        finally:
+            conn.close()
+        return _mobile_success({
+            "site_id": site_id,
+            "periods": periods,
+        })
 
     @bp.post("/auth/logout")
     def mobile_logout():

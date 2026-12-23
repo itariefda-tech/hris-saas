@@ -521,8 +521,19 @@
   const overtimePostDutyEmpty = document.getElementById("overtimePostDutyEmpty");
   const overtimePostDutyFormBody = document.getElementById("overtimePostDutyFormBody");
   const overtimeKindToggle = document.querySelector(".dsb-overtime-kind-toggle");
+  const overtimePostGroupBtn = document.querySelector('[data-overtime-kind="post_group"]');
+  const overtimePostSubToggle = document.getElementById("overtimePostSubToggle");
   const overtimePostCheckoutBtn = document.querySelector('[data-overtime-kind="post_checkout"]');
   const overtimePostDutyBtn = document.querySelector('[data-overtime-kind="post_duty"]');
+  let lastPostSubKind = "post_checkout";
+  let postCheckoutTabVisible = false;
+  let postDutyTabVisible = false;
+  function syncOvertimePostGroupVisibility() {
+    const showGroup = postCheckoutTabVisible || postDutyTabVisible;
+    if (overtimePostGroupBtn) overtimePostGroupBtn.hidden = !showGroup;
+    overtimeKindToggle?.classList.toggle("has-post-checkout", showGroup);
+    overtimeKindToggle?.classList.remove("has-post-duty");
+  }
   const overtimePostCheckoutDate = document.getElementById("overtimePostCheckoutDate");
   const overtimePostCheckoutEvidence = document.getElementById("overtimePostCheckoutEvidence");
   const overtimePostCheckoutConfirm = document.getElementById("overtimePostCheckoutConfirm");
@@ -753,8 +764,9 @@
     const hasAny = postCheckoutCandidates.length > 0;
     const showTab = policyEnabled || hasAny;
     const eligibleCount = postCheckoutCandidates.filter((c) => c.eligible).length;
+    postCheckoutTabVisible = showTab;
     if (overtimePostCheckoutBtn) overtimePostCheckoutBtn.hidden = !showTab;
-    overtimeKindToggle?.classList.toggle("has-post-checkout", showTab);
+    syncOvertimePostGroupVisibility();
     if (overtimePostCheckoutEmpty) {
       overtimePostCheckoutEmpty.hidden = !policyEnabled || hasAny;
       const titleEl = overtimePostCheckoutEmpty.querySelector("[data-pc-empty-title]");
@@ -872,8 +884,9 @@
     const hasAny = postDutyCandidates.length > 0;
     const showTab = policyEnabled || hasAny;
     const eligibleCount = postDutyCandidates.filter((c) => c.eligible).length;
+    postDutyTabVisible = showTab;
     if (overtimePostDutyBtn) overtimePostDutyBtn.hidden = !showTab;
-    overtimeKindToggle?.classList.toggle("has-post-duty", showTab);
+    syncOvertimePostGroupVisibility();
     if (overtimePostDutyEmpty) {
       overtimePostDutyEmpty.hidden = !policyEnabled || hasAny;
       const titleEl = overtimePostDutyEmpty.querySelector("[data-pd-empty-title]");
@@ -996,10 +1009,21 @@
     });
   });
   document.querySelectorAll("[data-overtime-kind]").forEach((button) => button.addEventListener("click", () => {
-    const kind = button.dataset.overtimeKind;
+    let kind = button.dataset.overtimeKind;
+    if (kind === "post_group") {
+      kind = (lastPostSubKind === "post_duty" && postDutyTabVisible)
+        ? "post_duty"
+        : (postCheckoutTabVisible ? "post_checkout" : "post_duty");
+    }
+    if (kind === "post_checkout" || kind === "post_duty") {
+      lastPostSubKind = kind;
+    }
     overtimeAuthorizationType = kind === "duty" ? "duty" : kind === "post_checkout" ? "post_checkout" : kind === "post_duty" ? "post_duty" : "hours";
+    const isInPostGroup = overtimeAuthorizationType === "post_checkout" || overtimeAuthorizationType === "post_duty";
+    if (overtimePostSubToggle) overtimePostSubToggle.hidden = !isInPostGroup;
     document.querySelectorAll("[data-overtime-kind]").forEach((item) => {
-      const selected = item === button;
+      const itemKind = item.dataset.overtimeKind;
+      const selected = itemKind === overtimeAuthorizationType || (isInPostGroup && itemKind === "post_group");
       item.classList.toggle("is-active", selected);
       item.classList.toggle("primary", selected);
       item.classList.toggle("secondary", !selected);

@@ -7,10 +7,13 @@
   </div>
   <form id="dsbOvertimeForm" class="stack">
     <div class="dsb-overtime-kind-toggle" role="group" aria-label="Jenis lembur">
-      <button class="btn primary is-active" type="button" data-overtime-kind="hours" aria-pressed="true">Tambahan jam</button>
-      <button class="btn secondary" type="button" data-overtime-kind="duty" aria-pressed="false">1 hari duty</button>
-      <button class="btn secondary" type="button" data-overtime-kind="post_checkout" aria-pressed="false" hidden>Setelah Check-out</button>
-      <button class="btn secondary" type="button" data-overtime-kind="post_duty" aria-pressed="false" hidden>Duty Darurat</button>
+      <button class="btn secondary" type="button" data-overtime-kind="duty" aria-pressed="false">Hari</button>
+      <button class="btn primary is-active" type="button" data-overtime-kind="hours" aria-pressed="true">Jam</button>
+      <button class="btn secondary" type="button" data-overtime-kind="post_group" aria-pressed="false" hidden>Setelah Check-out</button>
+    </div>
+    <div class="dsb-overtime-post-subtoggle" id="overtimePostSubToggle" role="group" aria-label="Jenis lembur setelah check-out" hidden>
+      <button class="btn secondary" type="button" data-overtime-kind="post_checkout" aria-pressed="false" hidden>Jam</button>
+      <button class="btn secondary" type="button" data-overtime-kind="post_duty" aria-pressed="false" hidden>Hari</button>
     </div>
     <div id="overtimeHoursFields">
     <label class="form-row">
