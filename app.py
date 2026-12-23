@@ -4860,93 +4860,24 @@ def create_app() -> Flask:
         client_id, site_id, site, _client = _client_site_context(user)
         attendance_anchor = "attendance-report"
         mode = (request.args.get("mode") or "all").strip().lower()
-        date_from: str | None = None
-        date_to: str | None = None
+        try:
+            mode, date_from, date_to = _resolve_attendance_csv_date_range(
+                mode=mode,
+                start_raw=request.args.get("from") or "",
+                end_raw=request.args.get("to") or "",
+                month_raw=request.args.get("month") or "",
+            )
+        except ValueError as exc:
+            flash(str(exc))
+            return redirect(url_for("dashboard_client", _anchor=attendance_anchor))
 
-        if mode == "range":
-            start_raw = request.args.get("from") or ""
-            end_raw = request.args.get("to") or ""
-            date_from = _normalize_date_input(start_raw)
-            date_to = _normalize_date_input(end_raw)
-            if not date_from or not date_to:
-                flash("Rentang tanggal tidak valid.")
-                return redirect(url_for("dashboard_client", _anchor=attendance_anchor))
-            if date_from > date_to:
-                date_from, date_to = date_to, date_from
-        elif mode == "month":
-            month_raw = (request.args.get("month") or "").strip()
-            if not month_raw:
-                flash("Bulan wajib diisi untuk mode Bulan.")
-                return redirect(url_for("dashboard_client", _anchor=attendance_anchor))
-            try:
-                month_dt = datetime.strptime(month_raw, "%m-%Y")
-            except ValueError:
-                flash("Format bulan harus MM-YYYY.")
-                return redirect(url_for("dashboard_client", _anchor=attendance_anchor))
-            date_from = month_dt.strftime("%Y-%m-01")
-            last_day = calendar.monthrange(month_dt.year, month_dt.month)[1]
-            date_to = datetime(month_dt.year, month_dt.month, last_day).strftime("%Y-%m-%d")
-        else:
-            mode = "all"
-
-        employees = _list_employees_by_site(site_id)
-        allowed_emails = {
-            (row.get("email") or "").strip().lower()
-            for row in employees
-            if (row.get("email") or "").strip()
-        }
-
-        rows = _attendance_rows_for_emails(
-            allowed_emails,
+        csv_text, safe_filename = _build_client_attendance_csv_output(
+            site=site,
+            site_id=site_id,
             date_from=date_from,
             date_to=date_to,
         )
-        buffer = io.StringIO()
-        writer = csv.writer(buffer)
-        writer.writerow(
-            [
-                "Report Contract Version", "Official Payroll Source", "Raw Attendance Is Payroll Authority",
-                "Pegawai", "Email", "Tanggal", "Waktu", "Aksi", "Metode", "Sumber", "Dicatat",
-                "Risk Score", "Risk Level", "Risk Flags", "GPS Accuracy", "GPS Distance",
-                "Device Time", "Device Time Delta", "Selfie SHA256", "Selfie Duplicate",
-                "Device Flag", "Selfie Capture Mode", "Face Match Status", "Face Match Score",
-                "Review Status", "Review Note",
-            ]
-        )
-        for row in rows:
-            writer.writerow(
-                [
-                    REPORT_CONTRACT_VERSION,
-                    "approved_timesheet_and_overtime",
-                    "false",
-                    row["employee"],
-                    row["email"],
-                    row["date"],
-                    row["time"],
-                    row["action"],
-                    row["method"],
-                    row["source"],
-                    row["created_at"],
-                    row.get("risk_score") or 0,
-                    row.get("risk_level") or "low",
-                    _risk_flags_summary(row.get("risk_flags_json")),
-                    row.get("gps_accuracy_m"),
-                    row.get("gps_distance_m"),
-                    row.get("device_time") or "",
-                    row.get("device_time_delta_seconds"),
-                    row.get("selfie_sha256") or "",
-                    row.get("selfie_duplicate_scope") or ("yes" if row.get("selfie_duplicate_flag") else ""),
-                    "shared" if row.get("device_shared_flag") else "new" if row.get("new_device_flag") else "",
-                    row.get("selfie_capture_mode") or "",
-                    row.get("face_match_status") or "not_checked",
-                    row.get("face_match_score"),
-                    row.get("review_status") or "open",
-                    row.get("review_note") or "",
-                ]
-            )
-        filename = f"attendance-{site.get('name') or 'site'}-{datetime.now().strftime('%Y%m%d%H%M%S')}.csv"
-        safe_filename = re.sub(r"[^0-9A-Za-z._-]+", "-", filename)
-        response = app.response_class(buffer.getvalue(), mimetype="text/csv")
+        response = app.response_class(csv_text, mimetype="text/csv")
         response.headers["Content-Disposition"] = f'attachment; filename="{safe_filename}"'
         return response
 
@@ -5414,40 +5345,16 @@ def create_app() -> Flask:
         scope = _normalize_patrol_ops_scope(request.args.get("scope"))
         output_format = (request.args.get("format") or "json").strip().lower()
         if output_format == "csv":
-            rows = _patrol_ops_events(
+            csv_text, filename = _build_client_patrol_ops_csv_output(
+                user=user,
                 client_id=client_id,
                 site_id=site_id,
                 date_from=date_from,
                 date_to=date_to,
                 category=category,
                 scope=scope,
-                limit=None,
             )
-            payload_rows = [_patrol_ops_event_payload(row) for row in rows]
-            out = io.StringIO()
-            writer = csv.writer(out)
-            writer.writerow(["id", "created_at", "category", "severity", "status", "is_emergency", "sla_status", "acknowledged_at", "resolved_at", "response_due_at", "response_minutes", "resolution_minutes", "employee_name", "employee_email", "site_name", "event_type", "direction", "vehicle_plate", "vehicle_type", "gps_accuracy", "gps_unavailable_reason", "photo_sha256", "chat_room_id", "communication_incident_id", "note", "supervisor_note"])
-            for row in payload_rows:
-                writer.writerow([row["id"], row["created_at"], row["category"], row["severity"], row["status"], row["is_emergency"], row["sla_status"], row["acknowledged_at"], row["resolved_at"], row["response_due_at"], row["response_minutes"], row["resolution_minutes"], row["employee_name"], row["employee_email"], row["site_name"], row["event_type"], row["direction"], row["vehicle_plate"], row["vehicle_type"], row["gps_accuracy"], row["gps_unavailable_reason"], row["photo_sha256"], row["chat_room_id"], row["communication_incident_id"], row["note"], row["supervisor_note"]])
-            _log_patrol_ops_audit(
-                "EXPORT",
-                user,
-                None,
-                "Patroli Ops CSV diexport oleh client.",
-                {
-                    "client_id": client_id,
-                    "site_id": site_id,
-                    "date_from": date_from,
-                    "date_to": date_to,
-                    "category": category,
-                    "scope": scope,
-                    "row_count": len(payload_rows),
-                    "format": "csv",
-                    "view_only": True,
-                },
-            )
-            filename = f"client-patrol-ops-site-{site_id}-{datetime.now().strftime('%Y%m%d%H%M%S')}.csv"
-            response = Response(out.getvalue(), mimetype="text/csv; charset=utf-8")
+            response = Response(csv_text, mimetype="text/csv; charset=utf-8")
             response.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
             return response
         limit = _patrol_ops_requested_limit()
@@ -97073,6 +96980,168 @@ def _client_patrol_dashboard_payload(
     }
 
 
+def _resolve_attendance_csv_date_range(
+    *,
+    mode: str,
+    start_raw: str,
+    end_raw: str,
+    month_raw: str,
+) -> tuple[str, str | None, str | None]:
+    mode_norm = (mode or "all").strip().lower()
+    if mode_norm == "range":
+        date_from = _normalize_date_input(start_raw)
+        date_to = _normalize_date_input(end_raw)
+        if not date_from or not date_to:
+            raise ValueError("Rentang tanggal tidak valid.")
+        if date_from > date_to:
+            date_from, date_to = date_to, date_from
+        return "range", date_from, date_to
+    if mode_norm == "month":
+        month_clean = (month_raw or "").strip()
+        if not month_clean:
+            raise ValueError("Bulan wajib diisi untuk mode Bulan.")
+        month_dt = None
+        for fmt in ("%Y-%m", "%m-%Y"):
+            try:
+                month_dt = datetime.strptime(month_clean, fmt)
+                break
+            except ValueError:
+                continue
+        if not month_dt:
+            raise ValueError("Format bulan harus YYYY-MM atau MM-YYYY.")
+        date_from = month_dt.strftime("%Y-%m-01")
+        last_day = calendar.monthrange(month_dt.year, month_dt.month)[1]
+        date_to = datetime(month_dt.year, month_dt.month, last_day).strftime("%Y-%m-%d")
+        return "month", date_from, date_to
+    return "all", None, None
+
+
+def _build_client_attendance_csv_output(
+    *,
+    site: dict,
+    site_id: int,
+    date_from: str | None,
+    date_to: str | None,
+) -> tuple[str, str]:
+    employees = _list_employees_by_site(site_id)
+    allowed_emails = {
+        (row.get("email") or "").strip().lower()
+        for row in employees
+        if (row.get("email") or "").strip()
+    }
+    rows = _attendance_rows_for_emails(
+        allowed_emails,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(
+        [
+            "Report Contract Version", "Official Payroll Source", "Raw Attendance Is Payroll Authority",
+            "Pegawai", "Email", "Tanggal", "Waktu", "Aksi", "Metode", "Sumber", "Dicatat",
+            "Risk Score", "Risk Level", "Risk Flags", "GPS Accuracy", "GPS Distance",
+            "Device Time", "Device Time Delta", "Selfie SHA256", "Selfie Duplicate",
+            "Device Flag", "Selfie Capture Mode", "Face Match Status", "Face Match Score",
+            "Review Status", "Review Note",
+        ]
+    )
+    for row in rows:
+        writer.writerow(
+            [
+                REPORT_CONTRACT_VERSION,
+                "approved_timesheet_and_overtime",
+                "false",
+                row["employee"],
+                row["email"],
+                row["date"],
+                row["time"],
+                row["action"],
+                row["method"],
+                row["source"],
+                row["created_at"],
+                row.get("risk_score") or 0,
+                row.get("risk_level") or "low",
+                _risk_flags_summary(row.get("risk_flags_json")),
+                row.get("gps_accuracy_m"),
+                row.get("gps_distance_m"),
+                row.get("device_time") or "",
+                row.get("device_time_delta_seconds"),
+                row.get("selfie_sha256") or "",
+                row.get("selfie_duplicate_scope") or ("yes" if row.get("selfie_duplicate_flag") else ""),
+                "shared" if row.get("device_shared_flag") else "new" if row.get("new_device_flag") else "",
+                row.get("selfie_capture_mode") or "",
+                row.get("face_match_status") or "not_checked",
+                row.get("face_match_score"),
+                row.get("review_status") or "open",
+                row.get("review_note") or "",
+            ]
+        )
+    filename = f"attendance-{site.get('name') or 'site'}-{datetime.now().strftime('%Y%m%d%H%M%S')}.csv"
+    safe_filename = re.sub(r"[^0-9A-Za-z._-]+", "-", filename)
+    return buffer.getvalue(), safe_filename
+
+
+def _build_client_patrol_ops_csv_output(
+    *,
+    user: User,
+    client_id: int,
+    site_id: int,
+    date_from: str | None,
+    date_to: str | None,
+    category: str | None,
+    scope: str | None,
+) -> tuple[str, str]:
+    rows = _patrol_ops_events(
+        client_id=client_id,
+        site_id=site_id,
+        date_from=date_from,
+        date_to=date_to,
+        category=category,
+        scope=scope,
+        limit=None,
+    )
+    payload_rows = [_patrol_ops_event_payload(row) for row in rows]
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow([
+        "id", "created_at", "category", "severity", "status", "is_emergency", "sla_status",
+        "acknowledged_at", "resolved_at", "response_due_at", "response_minutes",
+        "resolution_minutes", "employee_name", "employee_email", "site_name", "event_type",
+        "direction", "vehicle_plate", "vehicle_type", "gps_accuracy", "gps_unavailable_reason",
+        "photo_sha256", "chat_room_id", "communication_incident_id", "note", "supervisor_note",
+    ])
+    for row in payload_rows:
+        writer.writerow([
+            row["id"], row["created_at"], row["category"], row["severity"], row["status"],
+            row["is_emergency"], row["sla_status"], row["acknowledged_at"], row["resolved_at"],
+            row["response_due_at"], row["response_minutes"], row["resolution_minutes"],
+            row["employee_name"], row["employee_email"], row["site_name"], row["event_type"],
+            row["direction"], row["vehicle_plate"], row["vehicle_type"], row["gps_accuracy"],
+            row["gps_unavailable_reason"], row["photo_sha256"], row["chat_room_id"],
+            row["communication_incident_id"], row["note"], row["supervisor_note"],
+        ])
+    _log_patrol_ops_audit(
+        "EXPORT",
+        user,
+        None,
+        "Patroli Ops CSV diexport oleh client.",
+        {
+            "client_id": client_id,
+            "site_id": site_id,
+            "date_from": date_from,
+            "date_to": date_to,
+            "category": category,
+            "scope": scope,
+            "row_count": len(payload_rows),
+            "format": "csv",
+            "view_only": True,
+        },
+    )
+    filename = f"client-patrol-ops-site-{site_id}-{datetime.now().strftime('%Y%m%d%H%M%S')}.csv"
+    return out.getvalue(), filename
+
+
 def _qr_secret_for_client(client_id: int | None, site_id: int | None = None) -> str:
     base = (os.environ.get("QR_SECRET") or "").strip()
     if not base:
@@ -98020,6 +98089,8 @@ def mobile_api_bp() -> Blueprint:
             "today": today,
             "tenant_name": tenant_name,
             "must_change_password": bool(user.must_change_password),
+            "client_pic": _client_dashboard_pic(user, client_id),
+            "client_theme": _normalize_enabled_theme(_row_get(client, "client_theme", user.theme)),
             "client": {
                 "id": client_id,
                 "name": client.get("name") or "Client",
@@ -98513,6 +98584,65 @@ def mobile_api_bp() -> Blueprint:
         )
         return _mobile_success({"message": "Data pegawai berhasil diperbarui."})
 
+    @bp.post("/client/theme")
+    def mobile_client_theme_update():
+        identity, _context, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, _emp, _tenant_id = identity
+        if user.role not in CLIENT_ROLES:
+            return _mobile_error("CLIENT_ROLE_REQUIRED", "Akses khusus akun Dashboard Client.", 403)
+        scope_data, scope_err = _mobile_client_site_scope(user, None)
+        if scope_err:
+            return scope_err
+        client_id, _site_id, _site, _client, _avail = scope_data
+        payload = request.get_json(silent=True) or {}
+        theme = _normalize_enabled_theme(payload.get("theme"))
+        conn_theme = _db_connect()
+        try:
+            conn_theme.execute(
+                "UPDATE users SET theme_preference = ? WHERE id = ?",
+                (theme, int(user.id)),
+            )
+            conn_theme.commit()
+        finally:
+            conn_theme.close()
+        user.theme = theme
+        if user.role == "client_admin":
+            _update_client_theme_preference(client_id, theme)
+        return _mobile_success({"theme": theme})
+
+    @bp.get("/client/attendance/csv")
+    def mobile_client_attendance_csv():
+        identity, _context, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, _emp, _tenant_id = identity
+        req_site_raw = (request.args.get("site_id") or "").strip()
+        req_site_id = int(req_site_raw) if req_site_raw.isdigit() else None
+        scope_data, scope_err = _mobile_client_site_scope(user, req_site_id)
+        if scope_err:
+            return scope_err
+        _client_id, site_id, site, _client, _avail = scope_data
+        try:
+            _mode, date_from, date_to = _resolve_attendance_csv_date_range(
+                mode=request.args.get("mode") or "all",
+                start_raw=request.args.get("from") or "",
+                end_raw=request.args.get("to") or "",
+                month_raw=request.args.get("month") or "",
+            )
+        except ValueError as exc:
+            return _mobile_error("VALIDATION_FAILED", str(exc), 422)
+        csv_text, safe_filename = _build_client_attendance_csv_output(
+            site=site,
+            site_id=site_id,
+            date_from=date_from,
+            date_to=date_to,
+        )
+        response = Response(csv_text, mimetype="text/csv; charset=utf-8")
+        response.headers["Content-Disposition"] = f'attachment; filename="{safe_filename}"'
+        return response
+
     @bp.get("/client/patrol/overview")
     def mobile_client_patrol_overview():
         identity, _context, denied = _mobile_bearer_identity()
@@ -98526,6 +98656,30 @@ def mobile_api_bp() -> Blueprint:
             return scope_err
         client_id, site_id, _site, _client, _avail = scope_data
         policy = _get_client_dashboard_policy(client_id)
+        date_from = _normalize_date_input(request.args.get("date_start") or "") or None
+        date_to = _normalize_date_input(request.args.get("date_end") or "") or None
+        if date_from and date_to and date_from > date_to:
+            date_from, date_to = date_to, date_from
+        category = _normalize_patrol_ops_category(request.args.get("category"))
+        scope = _normalize_patrol_ops_scope(request.args.get("scope"))
+        route_id_raw = (request.args.get("route_id") or "").strip()
+        route_id = int(route_id_raw) if route_id_raw.isdigit() else None
+        output_format = (request.args.get("format") or "json").strip().lower()
+        if output_format == "csv":
+            if not policy.get("patrol_ops"):
+                return _mobile_error("FORBIDDEN", "Modul Patrol Ops belum diaktifkan pada policy Dashboard Client.", 403)
+            csv_text, filename = _build_client_patrol_ops_csv_output(
+                user=user,
+                client_id=client_id,
+                site_id=site_id,
+                date_from=date_from,
+                date_to=date_to,
+                category=category,
+                scope=scope,
+            )
+            response = Response(csv_text, mimetype="text/csv; charset=utf-8")
+            response.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+            return response
         guard_tour_data = None
         if policy.get("guard_tour"):
             try:
@@ -98533,7 +98687,9 @@ def mobile_api_bp() -> Blueprint:
                     client_id=client_id,
                     site_id=site_id,
                     can_manage=user.role == "client_admin",
-                    route_id=None,
+                    route_id=route_id,
+                    date_from=date_from,
+                    date_to=date_to,
                 )
             except Exception:
                 guard_tour_data = None
@@ -98541,9 +98697,25 @@ def mobile_api_bp() -> Blueprint:
         patrol_ops_events = []
         if policy.get("patrol_ops"):
             try:
-                rows = _patrol_ops_events(client_id=client_id, site_id=site_id, limit=25, offset=0)
+                rows = _patrol_ops_events(
+                    client_id=client_id,
+                    site_id=site_id,
+                    date_from=date_from,
+                    date_to=date_to,
+                    category=category,
+                    scope=scope,
+                    limit=50,
+                    offset=0,
+                )
                 patrol_ops_events = [_patrol_ops_event_payload(row) for row in rows]
-                patrol_ops_summary = _patrol_ops_summary_from_db(client_id=client_id, site_id=site_id)
+                patrol_ops_summary = _patrol_ops_summary_from_db(
+                    client_id=client_id,
+                    site_id=site_id,
+                    date_from=date_from,
+                    date_to=date_to,
+                    category=category,
+                    scope=scope,
+                )
             except Exception:
                 patrol_ops_summary = {}
                 patrol_ops_events = []
@@ -98555,6 +98727,31 @@ def mobile_api_bp() -> Blueprint:
             "patrol_ops_summary": patrol_ops_summary,
             "patrol_ops_events": patrol_ops_events,
         })
+
+    @bp.get("/client/patrol/routes/<int:route_id>/qr-pdf")
+    def mobile_client_patrol_route_qr_pdf(route_id: int):
+        identity, _context, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, _emp, _tenant_id = identity
+        req_site_raw = (request.args.get("site_id") or "").strip()
+        req_site_id = int(req_site_raw) if req_site_raw.isdigit() else None
+        scope_data, scope_err = _mobile_client_site_scope(user, req_site_id)
+        if scope_err:
+            return scope_err
+        client_id, site_id, site, _client, _avail = scope_data
+        if not _get_client_dashboard_policy(client_id).get("guard_tour"):
+            return _mobile_error("FORBIDDEN", "Modul Guard Tour belum diaktifkan pada policy Dashboard Client.", 403)
+        route = _client_patrol_route_for_site(site_id, client_id, route_id=route_id)
+        if not route:
+            return _mobile_error("NOT_FOUND", "Route tidak ditemukan untuk site ini.", 404)
+        checkpoints = _client_patrol_checkpoint_rows(route_id)
+        if not checkpoints:
+            return _mobile_error("VALIDATION_FAILED", "Route belum memiliki checkpoint untuk dicetak.", 422)
+        pdf_bytes = _patrol_render_route_qr_pdf(route, dict(site) if site else {}, checkpoints)
+        response = Response(pdf_bytes, mimetype="application/pdf")
+        response.headers["Content-Disposition"] = f'attachment; filename="guard-tour-qr-route-{route_id}.pdf"'
+        return response
 
     @bp.get("/client/payroll/status")
     def mobile_client_payroll_status():
@@ -98573,25 +98770,95 @@ def mobile_api_bp() -> Blueprint:
         periods = []
         conn = _db_connect()
         try:
-            rows = conn.execute(
-                """SELECT id, period_start, period_end, status, overtime_status, locked_at
-                   FROM timesheets
-                   WHERE site_id = ?
-                   ORDER BY period_end DESC, id DESC
-                   LIMIT 12""",
-                (site_id,),
-            ).fetchall()
-            for r in rows:
-                periods.append({
-                    "id": int(_row_get(r, "id") or 0),
-                    "period_start": str(_row_get(r, "period_start") or ""),
-                    "period_end": str(_row_get(r, "period_end") or ""),
-                    "timesheet_status": str(_row_get(r, "status") or "open"),
-                    "overtime_status": str(_row_get(r, "overtime_status") or "open"),
-                    "locked_at": _row_get(r, "locked_at"),
-                })
-        except Exception:
-            periods = []
+            if _table_exists(conn, "timesheets"):
+                has_locks = _table_exists(conn, "overtime_period_locks")
+                has_ot_req = _table_exists(conn, "overtime_requests")
+                has_ot_calc = _table_exists(conn, "overtime_calculations")
+                period_rows = conn.execute(
+                    """SELECT period_start, period_end,
+                              MIN(id) AS first_id,
+                              COUNT(DISTINCT employee_id) AS employee_count,
+                              SUM(CASE WHEN LOWER(COALESCE(status, '')) = 'approved' THEN 1 ELSE 0 END) AS approved_count,
+                              SUM(CASE WHEN COALESCE(locked_at, '') != '' THEN 1 ELSE 0 END) AS locked_count,
+                              MAX(locked_at) AS max_locked_at
+                       FROM timesheets
+                       WHERE site_id = ? AND is_active = 1
+                       GROUP BY period_start, period_end
+                       ORDER BY period_end DESC, period_start DESC
+                       LIMIT 12""",
+                    (site_id,),
+                ).fetchall()
+                for pr in period_rows:
+                    p_start = str(_row_get(pr, "period_start") or "")
+                    p_end = str(_row_get(pr, "period_end") or "")
+                    emp_cnt = int(_row_get(pr, "employee_count") or 0)
+                    app_cnt = int(_row_get(pr, "approved_count") or 0)
+                    lck_cnt = int(_row_get(pr, "locked_count") or 0)
+                    if emp_cnt > 0 and lck_cnt >= emp_cnt:
+                        ts_status = "locked"
+                    elif emp_cnt > 0 and app_cnt >= emp_cnt:
+                        ts_status = "approved"
+                    elif app_cnt > 0:
+                        ts_status = "partial"
+                    else:
+                        ts_status = "open"
+
+                    ot_status = "open"
+                    ot_locked_at = _row_get(pr, "max_locked_at")
+                    if has_locks:
+                        lock_row = conn.execute(
+                            """SELECT COUNT(DISTINCT t.id) AS total_ts,
+                                      SUM(CASE WHEN LOWER(COALESCE(opl.status, '')) = 'locked' THEN 1 ELSE 0 END) AS ot_locked_cnt,
+                                      MAX(opl.locked_at) AS ot_locked_at
+                               FROM timesheets t
+                               LEFT JOIN overtime_period_locks opl
+                                 ON opl.timesheet_id = t.id AND opl.is_active = 1
+                               WHERE t.site_id = ? AND t.is_active = 1
+                                 AND t.period_start = ? AND t.period_end = ?""",
+                            (site_id, p_start, p_end),
+                        ).fetchone()
+                        total_ts = int(_row_get(lock_row, "total_ts") or 0)
+                        ot_lck_cnt = int(_row_get(lock_row, "ot_locked_cnt") or 0)
+                        if total_ts > 0 and ot_lck_cnt >= total_ts:
+                            ot_status = "locked"
+                        elif ot_lck_cnt > 0:
+                            ot_status = "partial"
+                        if _row_get(lock_row, "ot_locked_at"):
+                            ot_locked_at = _row_get(lock_row, "ot_locked_at")
+
+                    approved_ot_minutes = 0
+                    pending_ot_count = 0
+                    if has_ot_req:
+                        calc_join = (
+                            "LEFT JOIN overtime_calculations oc ON oc.overtime_request_id = r.id AND oc.is_active = 1"
+                            if has_ot_calc else ""
+                        )
+                        mins_expr = "COALESCE(oc.eligible_minutes, r.requested_minutes, 0)" if has_ot_calc else "COALESCE(r.requested_minutes, 0)"
+                        ot_agg = conn.execute(
+                            f"""SELECT
+                                   COALESCE(SUM(CASE WHEN LOWER(COALESCE(r.status, '')) = 'approved' THEN {mins_expr} ELSE 0 END), 0) AS approved_mins,
+                                   SUM(CASE WHEN LOWER(COALESCE(r.status, '')) IN ('submitted', 'pending') THEN 1 ELSE 0 END) AS pending_cnt
+                                FROM overtime_requests r
+                                {calc_join}
+                                WHERE r.site_id = ? AND r.work_date >= ? AND r.work_date <= ?""",
+                            (site_id, p_start, p_end),
+                        ).fetchone()
+                        approved_ot_minutes = int(_row_get(ot_agg, "approved_mins") or 0)
+                        pending_ot_count = int(_row_get(ot_agg, "pending_cnt") or 0)
+
+                    periods.append({
+                        "id": int(_row_get(pr, "first_id") or 0),
+                        "period_start": p_start,
+                        "period_end": p_end,
+                        "employee_count": emp_cnt,
+                        "approved_timesheet_count": app_cnt,
+                        "timesheet_status": ts_status,
+                        "overtime_status": ot_status,
+                        "approved_overtime_minutes": approved_ot_minutes,
+                        "pending_overtime_count": pending_ot_count,
+                        "payroll_ready": emp_cnt > 0 and ts_status == "locked" and ot_status == "locked" and pending_ot_count == 0,
+                        "locked_at": ot_locked_at,
+                    })
         finally:
             conn.close()
         return _mobile_success({
