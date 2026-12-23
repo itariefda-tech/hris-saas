@@ -320,7 +320,9 @@
     const rejected = overtimeRows.filter((row) => String(row.status).toLowerCase() === "rejected").length;
     const minutes = overtimeRows.reduce((sum, row) => sum + Number(row.requested_minutes || 0), 0)
       + overtimeAuthorizationRows.filter((row) => !row.claim_request_id).reduce((sum, row) => sum + Number(row.requested_minutes || 0), 0);
-    [["overtimePendingCount", pending], ["overtimeApprovedCount", approved], ["overtimeRejectedCount", rejected], ["overtimeMinutesCount", minutes], ["navOvertimeCount", pending], ["mobileOvertimeCount", pending], ["picOvertimeCount", pending]].forEach(([id, value]) => { const target = document.getElementById(id); if (target) target.textContent = value; });
+    [["overtimePendingCount", pending], ["overtimeApprovedCount", approved], ["overtimeRejectedCount", rejected], ["overtimeMinutesCount", minutes], ["navOvertimeCount", pending], ["mobileOvertimeCount", pending], ["picOvertimeCount", pending]].forEach(([id, value]) => {
+      document.querySelectorAll(`#${id}, [data-kpi-mirror-for="${id}"]`).forEach((target) => { target.textContent = value; });
+    });
   }
 
   function initSiteCoordinates() {
@@ -386,7 +388,14 @@
     document.querySelectorAll(".client-kpi-marquee .client-kpi-track").forEach((track) => {
       const source = track.querySelector(".client-kpi-grid");
       if (!source || track.dataset.marqueeReady) return;
-      track.append(source.cloneNode(true));
+      const clone = source.cloneNode(true);
+      clone.classList.add("client-kpi-grid--clone");
+      clone.setAttribute("aria-hidden", "true");
+      clone.querySelectorAll("[id]").forEach((element) => {
+        element.dataset.kpiMirrorFor = element.id;
+        element.removeAttribute("id");
+      });
+      track.append(clone);
       track.dataset.marqueeReady = "1";
       const pause = () => { track.style.animationPlayState = "paused"; };
       const resume = () => { track.style.animationPlayState = "running"; };

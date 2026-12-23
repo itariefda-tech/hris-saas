@@ -124,3 +124,19 @@ Verification after the continuation:
   have no validator findings.
 - Manual desktop/mobile browser UAT is still required. Client Billing does not yet add
   approved Overtime to a customer invoice; a separate tariff/contract rule is needed.
+
+## Card spacing and desktop/mobile parity — 2026-12-23
+
+Desktop and mobile views in `static/css/client_dashboard.css` now share unified
+card-rhythm tokens (`--client-card-gap`, `--client-card-padding`,
+`--client-card-inner-gap`) across `.client-page`, `.work-panel`, `.content-grid`,
+`.client-kpi-grid`, and `.surface-card`:
+
+- Desktop (`> 780px`): uniform `16px` gap between all cards and grids vertically and
+  horizontally (resolving `0px`/`2px` touching cards across Employee, Attendance,
+  Work Time, and Settings), `20px` card padding, `14px` internal card gap, and hiding
+  the mobile-only `.client-kpi-marquee` duplicate grid clone.
+- Mobile (`<= 780px`): uniform `14px` gap between all cards and grids (removing the
+  extra `2px` offset on `#overtimeHistory`), `16px` card padding, `12px` internal card
+  gap, and `10px` KPI tile gap; `static/js/client_dashboard.js` mirrors live KPI counts
+  onto the mobile marquee clone without duplicating DOM IDs.

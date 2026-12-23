@@ -12,8 +12,7 @@ from tests.test_outsource_enterprise_playwright_smoke import (
 )
 
 
-@pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
-def test_client_dashboard_overtime_approval_and_history_browser(tmp_path, monkeypatch):
+def _setup_client_overtime_browser_fixture(tmp_path, monkeypatch, *, policy_overrides=None):
     timesheet, tenant_actor = _prepare_ds4(tmp_path, monkeypatch)
     client_actor = presensi.User(
         id=59902,
@@ -51,7 +50,7 @@ def test_client_dashboard_overtime_approval_and_history_browser(tmp_path, monkey
     finally:
         conn.close()
     presensi._set_client_user_sites(client_actor.id, 50200, [50300])
-    presensi._save_client_dashboard_policy(50200, {"izin_overtime": True})
+    presensi._save_client_dashboard_policy(50200, policy_overrides or {"izin_overtime": True})
     request_row = presensi._create_overtime_request(
         timesheet_id=timesheet["id"],
         work_date="2026-07-18",
@@ -61,6 +60,14 @@ def test_client_dashboard_overtime_approval_and_history_browser(tmp_path, monkey
         overtime_type="hours",
         overtime_category="shift_extension",
         submit=True,
+    )
+    return timesheet, tenant_actor, client_actor, request_row
+
+
+@pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
+def test_client_dashboard_overtime_approval_and_history_browser(tmp_path, monkeypatch):
+    timesheet, tenant_actor, client_actor, request_row = _setup_client_overtime_browser_fixture(
+        tmp_path, monkeypatch
     )
 
     flask_app = presensi.create_app()
@@ -243,6 +250,109 @@ def test_client_pic_approval_activates_dsbev1_overtime_badge(tmp_path, monkeypat
                 if employee_context is not None:
                     employee_context.close()
                 client_context.close()
+                browser.close()
+    finally:
+        server.stop()
+
+
+@pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
+def test_client_dashboard_desktop_and_mobile_card_spacing_consistency(tmp_path, monkeypatch):
+    _timesheet, _tenant_actor, client_actor, _request_row = _setup_client_overtime_browser_fixture(
+        tmp_path,
+        monkeypatch,
+        policy_overrides={
+            "edit_site": True,
+            "tambah_pegawai": True,
+            "edit_policy": True,
+            "izin_kehadiran": True,
+            "izin_overtime": True,
+            "report_kehadiran": True,
+            "guard_tour": True,
+            "patrol_ops": True,
+            "payroll": True,
+        },
+    )
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    server = _ServerThread(flask_app, _free_port())
+    server.start()
+    base_url = f"http://127.0.0.1:{server.server.server_port}"
+    try:
+        with sync_playwright() as playwright:
+            browser = _launch_chromium(playwright)
+            try:
+                for vp_name, viewport, expected_gap in (
+                    ("desktop", {"width": 1440, "height": 1000}, 16),
+                    ("mobile", {"width": 390, "height": 844}, 14),
+                ):
+                    context = browser.new_context(base_url=base_url, viewport=viewport)
+                    try:
+                        _login_browser_context(context, base_url, client_actor.email)
+                        page = context.new_page()
+                        errors = []
+                        page.on("pageerror", lambda error: errors.append(str(error)))
+                        page.goto("/dashboard/client", wait_until="networkidle")
+                        page.locator("#clientOvertimeRows tr[data-overtime-row]").first.wait_for(state="attached")
+
+                        for nav_key in ("overview", "people", "attendance", "work", "modules", "settings"):
+                            if vp_name == "mobile":
+                                if nav_key == "modules":
+                                    page.evaluate("window.ClientDashboard && window.ClientDashboard.setPage('modules')")
+                                else:
+                                    page.locator(f'.client-mobile-nav [data-client-nav="{nav_key}"]').click()
+                            else:
+                                page.locator(f'.client-sidebar [data-client-nav="{nav_key}"]').first.click()
+                            if nav_key == "people":
+                                page.locator("[data-client-show-inactive]").click()
+
+                            metrics = page.evaluate(
+                                """(key) => {
+                                  const section = document.querySelector(`[data-client-page="${key}"]`);
+                                  const isVisible = (el) => {
+                                    const r = el.getBoundingClientRect();
+                                    const s = getComputedStyle(el);
+                                    return r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility !== 'hidden';
+                                  };
+                                  const stackSelectors = '.client-kpi-marquee, .content-grid, .surface-card';
+                                  const cards = Array.from(section.querySelectorAll(stackSelectors)).filter((el) => {
+                                    if (!isVisible(el)) return false;
+                                    if (el.classList.contains('surface-card') && el.closest('.content-grid')) return false;
+                                    return true;
+                                  });
+                                  const verticalGaps = [];
+                                  for (let i = 1; i < cards.length; i += 1) {
+                                    const prev = cards[i - 1].getBoundingClientRect();
+                                    const curr = cards[i].getBoundingClientRect();
+                                    verticalGaps.push(Math.round(curr.top - prev.bottom));
+                                  }
+                                  const gridGaps = Array.from(section.querySelectorAll('.content-grid'))
+                                    .filter(isVisible)
+                                    .map((g) => parseInt(getComputedStyle(g).rowGap || getComputedStyle(g).gap, 10));
+                                  const visibleKpiGrids = Array.from(section.querySelectorAll('.client-kpi-grid')).filter(isVisible).length;
+                                  const mirroredPending = Array.from(section.querySelectorAll('[data-kpi-mirror-for="overtimePendingCount"]'))
+                                    .map((el) => el.textContent.trim());
+                                  return {
+                                    verticalGaps,
+                                    gridGaps,
+                                    visibleKpiGrids,
+                                    mirroredPending,
+                                    overflow: document.documentElement.scrollWidth > window.innerWidth,
+                                  };
+                                }""",
+                                nav_key,
+                            )
+                            assert metrics["overflow"] is False, (vp_name, nav_key, metrics)
+                            assert all(gap == expected_gap for gap in metrics["verticalGaps"]), (vp_name, nav_key, metrics)
+                            assert all(gap == expected_gap for gap in metrics["gridGaps"]), (vp_name, nav_key, metrics)
+                            if nav_key in ("overview", "work"):
+                                assert metrics["visibleKpiGrids"] == (1 if vp_name == "desktop" else 2), (vp_name, nav_key, metrics)
+                            if vp_name == "mobile" and nav_key == "work":
+                                assert metrics["mirroredPending"] == ["1"], metrics
+                        assert errors == []
+                    finally:
+                        context.close()
+            finally:
                 browser.close()
     finally:
         server.stop()
