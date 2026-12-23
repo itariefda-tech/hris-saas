@@ -353,6 +353,15 @@
   .capability-option input { width: 17px; height: 17px; accent-color: var(--client-accent); }
   .capability-option strong, .capability-option small { display: block; }
   .capability-option small { color: var(--client-muted); font-size: 11px; }
+  .capability-collapse { display: block; }
+  .capability-collapse__summary { list-style: none; cursor: pointer; align-items: center; }
+  .capability-collapse__summary::-webkit-details-marker { display: none; }
+  .capability-collapse__summary > div:first-child { flex: 1 1 auto; min-width: 0; }
+  .capability-collapse__actions { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+  .capability-collapse__toggle { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--client-border); border-radius: 9px; color: var(--client-muted); background: var(--client-panel-muted); transition: transform .18s ease, color .18s ease, background .18s ease; }
+  .capability-collapse__summary:hover .capability-collapse__toggle { color: var(--client-text); background: var(--client-panel-raised); }
+  .capability-collapse[open] .capability-collapse__toggle { transform: rotate(180deg); color: var(--client-accent); }
+  .capability-collapse__body { margin-top: var(--client-card-inner-gap); padding-top: var(--client-card-inner-gap); border-top: 1px solid var(--client-border); }
   .settings-disclosure { margin-top: 18px; padding-top: 17px; border-top: 1px solid var(--client-border); }
   .settings-disclosure summary { cursor: pointer; color: var(--client-accent); font-size: 12px; font-weight: 750; }
   .settings-disclosure .form-grid { margin-top: 15px; }

@@ -877,11 +877,6 @@
     initOvertime();
     initCapabilityForm();
     initPasswordForm();
-    document.querySelectorAll("[data-client-work-tab]").forEach((button) => button.addEventListener("click", () => {
-      const tab = button.dataset.clientWorkTab;
-      document.querySelectorAll("[data-client-work-tab]").forEach((item) => { item.classList.toggle("is-active", item === button); item.setAttribute("aria-selected", item === button ? "true" : "false"); });
-      document.querySelectorAll("[data-client-work-panel]").forEach((panel) => { panel.hidden = panel.dataset.clientWorkPanel !== tab; });
-    }));
     window.ClientDashboard = { setPage: setActivePage, refreshOvertime: () => loadOvertime(true), payrollDryRunDetail };
   }
 

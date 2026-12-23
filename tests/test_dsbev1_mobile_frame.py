@@ -126,6 +126,16 @@ def test_dsbev1_mobile_patrol_ops_and_guard_tour_surfaces(employee_v2_db):
         assert _login_employee(client).status_code == 200
         html = client.get("/dashboard/pegawai").get_data(as_text=True)
         assert 'data-dsbev1-pane="guard-tour"' in html
+        assert 'data-gt-stage' in html
+        assert 'id="gtStageTabSim" role="tab" aria-selected="true" data-gt-stage-tab="simulation"' in html
+        assert 'id="gtStageTabMap" role="tab" aria-selected="false" tabindex="-1" data-gt-stage-tab="live-map"' in html
+        assert 'data-gt-stage-panel="simulation" role="tabpanel" aria-labelledby="gtStageTabSim">' in html
+        assert 'data-gt-stage-panel="live-map" role="tabpanel" aria-labelledby="gtStageTabMap" hidden>' in html
+        assert 'id="dsbev1GuardTourSimSvg"' in html
+        assert 'data-gt-sim-play' in html
+        assert 'data-gt-sim-scrubber' in html
+        assert 'data-gt-sim-test-scan' in html
+        assert 'id="dsbev1GuardTourMap"' in html
         assert 'data-gt-scan' in html
         assert 'data-gt-checkpoints' in html
         assert 'data-gt-setup-requests' in html
@@ -728,3 +738,102 @@ def test_dsbev1_leave_capability_sync_and_admin_pending_flow(employee_v2_db):
             int(row["id"]) == int(created["id"]) and row["employee_email"] == "guard@acme.test"
             for row in pending_rows
         )
+
+
+def test_dsbev1_guard_tour_simulation_default_open_and_live_map_secondary_tab(employee_v2_db):
+    assert sync_playwright is not None, "Browser verification requires Playwright"
+    _seed_employee_v2_data(employee_v2_db)
+    _enable_employee_dashboard_v2_security_addons()
+    app = presensi.create_app()
+    app.config.update(TESTING=True)
+    port = _free_port()
+    server = make_server("127.0.0.1", port, app, threaded=True)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{port}"
+    try:
+        with sync_playwright() as p:
+            browser = _launch_chromium(p)
+            context = browser.new_context(base_url=base, viewport={"width": 390, "height": 844})
+            context.set_default_timeout(30000)
+            _login_browser_context(context, base, "guard@acme.test")
+            page = context.new_page()
+            page_errors = []
+            page.on("pageerror", lambda err: page_errors.append(str(err)))
+
+            page.goto(base + "/dashboard/pegawai", wait_until="domcontentloaded")
+            page.locator('#floatingNav [data-dsbev1-nav-item="guard-tour"]').click()
+            page.locator('[data-dsbev1-pane="guard-tour"]').wait_for(state="visible")
+
+            # 1-stage tabs: Simulasi Patroli default open, Map Asli secondary tab hidden
+            assert page.locator("#gtStageTabSim").get_attribute("aria-selected") == "true"
+            assert page.locator("#gtStageTabMap").get_attribute("aria-selected") == "false"
+            assert page.locator('[data-gt-stage-panel="simulation"]').is_visible()
+            assert page.locator('[data-gt-stage-panel="live-map"]').is_hidden()
+            assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+
+            # Drone zoom mode default active (1.85x Nadir tracking walking guard) + walking sprites
+            assert page.locator('[data-sim-guards-layer] [aria-label*="Petugas berjalan"]').count() >= 1
+            assert page.locator("[data-sim-trail-layer] circle").count() == 7
+            zoomed_vb = page.locator("#dsbev1GuardTourSimSvg").get_attribute("viewBox") or ""
+            zoomed_parts = [float(x) for x in zoomed_vb.split()]
+            assert len(zoomed_parts) == 4 and zoomed_parts[2] < 500, zoomed_vb
+            assert page.locator("[data-gt-sim-scale-label]").text_content() == "14 m"
+
+            # Layer toggles work (Drone toggles zoom between 1.85x follow & 1.0x overview)
+            drone_chip = page.locator('[data-gt-sim-layer="drone"]')
+            assert drone_chip.get_attribute("aria-pressed") == "true"
+            drone_chip.click()
+            assert drone_chip.get_attribute("aria-pressed") == "false"
+            assert page.locator("#dsbev1GuardTourSimSvg").get_attribute("viewBox") == "0.00 0.00 800.00 502.00"
+            assert page.locator("[data-gt-sim-scale-label]").text_content() == "25 m"
+
+            sat_chip = page.locator('[data-gt-sim-layer="satelit"]')
+            assert sat_chip.get_attribute("aria-pressed") == "true"
+            sat_chip.click()
+            assert sat_chip.get_attribute("aria-pressed") == "false"
+            assert page.locator("#dsbev1GuardTourSimViewport").get_attribute("data-sim-satelit") == "0"
+            sat_chip.click()
+            assert sat_chip.get_attribute("aria-pressed") == "true"
+
+            # Playback controls & scrubber
+            speed_btn = page.locator("[data-gt-sim-speed]")
+            assert speed_btn.text_content() == "1×"
+            speed_btn.click()
+            assert speed_btn.text_content() == "1.5×"
+
+            play_btn = page.locator("[data-gt-sim-play]")
+            play_btn.click()
+            assert play_btn.get_attribute("aria-label") == "Putar simulasi"
+
+            page.locator("[data-gt-sim-scrubber]").evaluate(
+                "el => { el.value = '50'; el.dispatchEvent(new Event('input', { bubbles: true })); }"
+            )
+            assert page.locator("[data-gt-sim-pct]").text_content() == "50%"
+
+            # Selecting checkpoint node updates mobile inspector & simulator scan test button
+            first_node = page.locator("[data-sim-nodes-layer] .dsbev1-gt-sim-node").first
+            first_node.click()
+            cp_name_selected = page.locator("[data-gt-sim-cp-name]").text_content()
+            assert cp_name_selected and len(cp_name_selected.strip()) > 0
+            page.locator("[data-gt-sim-test-scan]").click()
+            feedback = page.locator("[data-gt-sim-feedback]").text_content() or ""
+            assert "Simulasi scan" in feedback
+
+            # Switch to secondary Map Asli tab -> simulation hidden, live map visible & sized
+            page.locator("#gtStageTabMap").click()
+            assert page.locator("#gtStageTabMap").get_attribute("aria-selected") == "true"
+            assert page.locator("#gtStageTabSim").get_attribute("aria-selected") == "false"
+            assert page.locator('[data-gt-stage-panel="simulation"]').is_hidden()
+            assert page.locator('[data-gt-stage-panel="live-map"]').is_visible()
+            map_box = page.locator("#dsbev1GuardTourMap").bounding_box()
+            assert map_box and map_box["height"] >= 220 and map_box["width"] > 280
+            assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+
+            assert page_errors == []
+            context.close()
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
