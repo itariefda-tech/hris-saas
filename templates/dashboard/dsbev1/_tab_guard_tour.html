@@ -45,14 +45,28 @@
       <div class="dsbev1-gt-stage-panel" data-gt-stage-panel="simulation" role="tabpanel" aria-labelledby="gtStageTabSim">
         <div class="dsbev1-gt-sim-shell">
           <div class="dsbev1-gt-sim-header">
-            <div>
-              <h3 class="dsbev1-gt-sim-title">Peta Satelit &amp; Drone-View Patroli</h3>
-              <p class="dsbev1-gt-sim-sub" data-gt-sim-subtitle>Menara Sudirman HQ · GPS maks ±35m · Default r=15m</p>
+            <div class="dsbev1-gt-sim-title-row">
+              <div>
+                <h3 class="dsbev1-gt-sim-title">Peta Satelit &amp; Drone-View Patroli</h3>
+                <p class="dsbev1-gt-sim-sub" data-gt-sim-subtitle>Menara Sudirman HQ · GPS maks ±35m · Default r=15m</p>
+              </div>
+              <span class="dsbev1-gt-sim-demo-badge" data-gt-sim-demo-badge>Mode Demo Live</span>
             </div>
+
+            <div class="dsbev1-gt-sim-scenarios" role="group" aria-label="Skenario demo simulasi">
+              <button type="button" class="dsbev1-gt-scenario-btn" data-gt-sim-scenario="normal" aria-pressed="true">Ronde Normal</button>
+              <button type="button" class="dsbev1-gt-scenario-btn" data-gt-sim-scenario="night" aria-pressed="false">Patroli Malam</button>
+              <button type="button" class="dsbev1-gt-scenario-btn is-sos" data-gt-sim-scenario="sos" aria-pressed="false">Emergency SOS</button>
+            </div>
+
             <div class="dsbev1-gt-sim-layers" role="group" aria-label="Layer peta simulasi">
               <button type="button" class="dsbev1-gt-layer-chip" data-gt-sim-layer="drone" aria-pressed="true">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
                 <span>Drone</span>
+              </button>
+              <button type="button" class="dsbev1-gt-layer-chip" data-gt-sim-night-toggle aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                <span>Malam</span>
               </button>
               <button type="button" class="dsbev1-gt-layer-chip" data-gt-sim-layer="satelit" aria-pressed="true">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="M3 13l9 5 9-5"/></svg>
@@ -69,13 +83,17 @@
             </div>
           </div>
 
-          <div class="dsbev1-gt-sim-viewport" id="dsbev1GuardTourSimViewport" data-sim-drone="1" data-sim-satelit="1" data-sim-radius="1" data-sim-sinyal="1">
+          <div class="dsbev1-gt-sim-viewport" id="dsbev1GuardTourSimViewport" data-sim-drone="1" data-sim-satelit="1" data-sim-radius="1" data-sim-sinyal="1" data-sim-night="0" data-sim-scenario="normal">
             <div class="dsbev1-gt-sim-coords" aria-live="off">
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13 13 8.5 15.5 11 11 15.5 8.5"/></svg>
               <span data-gt-sim-coords>-6.21355, 106.81891</span>
               <span class="dsbev1-gt-sim-zoom-tag" data-gt-sim-zoom-tag>· Nadir 1.85×</span>
             </div>
             <span class="dsbev1-gt-sim-mode-pill" data-gt-sim-mode-pill>Drone-View</span>
+            <div class="dsbev1-gt-sim-hud-banner" data-gt-sim-banner aria-live="polite">
+              <span class="dsbev1-gt-sim-hud-dot" aria-hidden="true"></span>
+              <span data-gt-sim-banner-text>GPS Valid · QR/NFC Cocok</span>
+            </div>
             <svg class="dsbev1-gt-sim-svg" id="dsbev1GuardTourSimSvg" viewBox="0 0 800 502" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Simulasi drone-view rute patroli">
               <defs>
                 <pattern id="gtSimGridPattern" width="40" height="40" patternUnits="userSpaceOnUse">
@@ -84,6 +102,20 @@
                 <radialGradient id="gtSimBleGrad" cx="50%" cy="50%" r="50%">
                   <stop offset="0%" stop-color="#2870BD" stop-opacity="0.42" />
                   <stop offset="100%" stop-color="#2870BD" stop-opacity="0" />
+                </radialGradient>
+                <radialGradient id="gtSimEmergencyGrad" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#EF4444" stop-opacity="0.58" />
+                  <stop offset="70%" stop-color="#DC2626" stop-opacity="0.18" />
+                  <stop offset="100%" stop-color="#DC2626" stop-opacity="0" />
+                </radialGradient>
+                <linearGradient id="gtSimFlashlightGrad" x1="0%" y1="50%" x2="100%" y2="50%">
+                  <stop offset="0%" stop-color="#FEF08A" stop-opacity="0.72" />
+                  <stop offset="55%" stop-color="#FDE047" stop-opacity="0.28" />
+                  <stop offset="100%" stop-color="#FEF9C3" stop-opacity="0" />
+                </linearGradient>
+                <radialGradient id="gtSimLampGlowGrad" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#FDE68A" stop-opacity="0.55" />
+                  <stop offset="100%" stop-color="#F59E0B" stop-opacity="0" />
                 </radialGradient>
                 <filter id="gtSimSoftShadow" x="-40%" y="-40%" width="180%" height="180%">
                   <feDropShadow dx="0" dy="2" stdDeviation="2.4" flood-color="#07111A" flood-opacity="0.58" />
@@ -98,10 +130,13 @@
                 <image href="{{ url_for('static', filename='img/guard_tour_sudirman_aerial.jpg') }}" x="0" y="0" width="800" height="502" preserveAspectRatio="xMidYMid slice" />
                 <rect width="800" height="502" fill="#0D1821" fill-opacity="0.14" />
               </g>
+              <g data-sim-night-layer></g>
               <rect width="800" height="502" fill="url(#gtSimGridPattern)" />
               <g data-sim-sinyal-layer></g>
               <g data-sim-route-layer></g>
               <g data-sim-radius-layer></g>
+              <g data-sim-ops-props-layer></g>
+              <g data-sim-sos-layer></g>
               <g data-sim-nodes-layer></g>
               <g data-sim-trail-layer></g>
               <g data-sim-guards-layer></g>
@@ -136,6 +171,18 @@
             <li><i class="is-flagged"></i><span>Flagged</span></li>
             <li><i class="is-guard"></i><span>Petugas (Drone View)</span></li>
           </ul>
+
+          <div class="dsbev1-gt-sim-telemetry" data-gt-sim-telemetry aria-label="Telemetry dan log simulasi">
+            <div class="dsbev1-gt-sim-telemetry__head">
+              <span class="dsbev1-gt-sim-tele-pill" data-gt-sim-tele-status>PATROLI NORMAL</span>
+              <span class="dsbev1-gt-sim-tele-sla" data-gt-sim-tele-sla>SLA 98% · Anti-Fake GPS Aktif</span>
+            </div>
+            <ul class="dsbev1-gt-sim-ticker" data-gt-sim-ticker>
+              <li><span>22:00</span><span>Ronde dimulai dari Pos Utama</span></li>
+              <li><span>22:04</span><span>CP-01 Valid GPS ±4m + Gate IN B 1234 XYZ</span></li>
+              <li><span>22:07</span><span>Handover Shift OK · HT ✓ Senter ✓ Kunci ✓</span></li>
+            </ul>
+          </div>
 
           <article class="dsbev1-gt-sim-inspector" aria-label="Detail checkpoint simulasi">
             <div class="dsbev1-gt-sim-inspector__top">

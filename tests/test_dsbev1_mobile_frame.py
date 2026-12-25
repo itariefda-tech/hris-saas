@@ -82,6 +82,9 @@ def test_dsbev1_renders_mobile_hris_frame_isolated_from_admin_and_v2(employee_v2
         assert 'homeQuickActionPanels = new Set(["presence", "info", "report"])' in app_js
         assert '/api/onboarding-logistics/me' in app_js
         assert 'id="badgeStatusMethod"' in v1_html
+        assert "#tenantLogo.app-avatar" in mobile_css
+        assert "object-fit: contain;" in mobile_css
+        assert "background: transparent;" in mobile_css
         assert 'id="presenceViewToggle"' in v1_html
         assert 'id="dsbRequestHistoryCard"' in v1_html
         assert 'data-dsb-history-toggle="overtime"' in v1_html
@@ -132,6 +135,11 @@ def test_dsbev1_mobile_patrol_ops_and_guard_tour_surfaces(employee_v2_db):
         assert 'data-gt-stage-panel="simulation" role="tabpanel" aria-labelledby="gtStageTabSim">' in html
         assert 'data-gt-stage-panel="live-map" role="tabpanel" aria-labelledby="gtStageTabMap" hidden>' in html
         assert 'id="dsbev1GuardTourSimSvg"' in html
+        assert 'data-gt-sim-scenario="normal"' in html
+        assert 'data-gt-sim-scenario="night"' in html
+        assert 'data-gt-sim-scenario="sos"' in html
+        assert 'data-gt-sim-night-toggle' in html
+        assert 'data-gt-sim-ticker' in html
         assert 'data-gt-sim-play' in html
         assert 'data-gt-sim-scrubber' in html
         assert 'data-gt-sim-test-scan' in html
@@ -144,6 +152,10 @@ def test_dsbev1_mobile_patrol_ops_and_guard_tour_surfaces(employee_v2_db):
         assert "Desain halaman Guard Tour sengaja dikesampingkan pada rangka mobile Dashboard Employee V1 (DSBEV1)" not in html
         assert "Desain halaman Patrol Ops sengaja dikesampingkan pada rangka mobile Dashboard Employee V1 (DSBEV1)" not in html
         assert 'data-dsb-patrol-ops' in html
+        assert 'data-dsb-ops-sos-panel' in html
+        assert 'data-dsb-ops-real-sos' in html
+        assert 'data-dsb-ops-demo-sos' in html
+        assert 'data-dsb-ops-sos-stage' in html
         assert 'data-dsb-patrol-form="activity"' in html
         assert 'data-dsb-patrol-form="handover"' in html
         assert 'data-dsb-patrol-form="gate"' in html
@@ -796,6 +808,28 @@ def test_dsbev1_guard_tour_simulation_default_open_and_live_map_secondary_tab(em
             sat_chip.click()
             assert sat_chip.get_attribute("aria-pressed") == "true"
 
+            # Scenario presets (Normal / Patroli Malam / Emergency SOS) & Night Mode toggle
+            night_btn = page.locator("[data-gt-sim-night-toggle]")
+            assert night_btn.get_attribute("aria-pressed") == "false"
+            page.locator('[data-gt-sim-scenario="night"]').click()
+            assert page.locator("#dsbev1GuardTourSimViewport").get_attribute("data-sim-night") == "1"
+            assert night_btn.get_attribute("aria-pressed") == "true"
+            assert page.locator("[data-gt-sim-tele-status]").text_content() == "NIGHT PATROL"
+
+            page.locator('[data-gt-sim-scenario="sos"]').click()
+            assert page.locator("#dsbev1GuardTourSimViewport").get_attribute("data-sim-scenario") == "sos"
+            assert page.locator('[data-gt-sim-scenario="sos"]').evaluate("el => getComputedStyle(el).color") == "rgb(255, 255, 255)"
+            assert page.locator("[data-sim-sos-layer] circle").count() >= 2
+            assert "SOS AKTIF" in (page.locator("[data-gt-sim-banner-text]").text_content() or "")
+
+            night_btn.click()
+            assert night_btn.get_attribute("aria-pressed") == "false"
+            assert page.locator("#dsbev1GuardTourSimViewport").get_attribute("data-sim-night") == "0"
+
+            page.locator('[data-gt-sim-scenario="normal"]').click()
+            assert page.locator("#dsbev1GuardTourSimViewport").get_attribute("data-sim-scenario") == "normal"
+            assert page.locator("[data-sim-sos-layer] circle").count() == 0
+
             # Playback controls & scrubber
             speed_btn = page.locator("[data-gt-sim-speed]")
             assert speed_btn.text_content() == "1×"
@@ -829,6 +863,70 @@ def test_dsbev1_guard_tour_simulation_default_open_and_live_map_secondary_tab(em
             map_box = page.locator("#dsbev1GuardTourMap").bounding_box()
             assert map_box and map_box["height"] >= 220 and map_box["width"] > 280
             assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+
+            assert page_errors == []
+            context.close()
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_dsbev1_patrol_ops_emergency_sos_demo_and_real_form_wiring(employee_v2_db):
+    assert sync_playwright is not None, "Browser verification requires Playwright"
+    _seed_employee_v2_data(employee_v2_db)
+    _enable_employee_dashboard_v2_security_addons()
+    app = presensi.create_app()
+    app.config.update(TESTING=True)
+    port = _free_port()
+    server = make_server("127.0.0.1", port, app, threaded=True)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{port}"
+    try:
+        with sync_playwright() as p:
+            browser = _launch_chromium(p)
+            context = browser.new_context(base_url=base, viewport={"width": 390, "height": 844})
+            context.set_default_timeout(30000)
+            _login_browser_context(context, base, "guard@acme.test")
+            page = context.new_page()
+            page_errors = []
+            page.on("pageerror", lambda err: page_errors.append(str(err)))
+
+            page.goto(base + "/dashboard/pegawai", wait_until="domcontentloaded")
+            page.locator('#floatingNav [data-tab="3"]').click()
+            page.locator('[data-dsbev1-pane="patrol-ops"]').wait_for(state="visible")
+            assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+
+            demo_stage = page.locator("[data-dsb-ops-sos-stage]")
+            assert demo_stage.is_hidden()
+            page.locator("[data-dsb-ops-demo-sos]").click()
+            demo_stage.wait_for(state="visible")
+            assert page.locator('[data-sos-step="1"]').evaluate("el => el.classList.contains('is-active')")
+            assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+
+            # Jump from Patroli Ops SOS demo straight to Guard Tour Drone SOS scenario
+            jump_btn = page.locator("[data-dsb-ops-open-gt-sos]")
+            if jump_btn.is_visible():
+                jump_btn.click()
+                page.locator('[data-dsbev1-pane="guard-tour"]').wait_for(state="visible")
+                page.wait_for_function(
+                    "() => document.querySelector('#dsbev1GuardTourSimViewport')?.getAttribute('data-sim-scenario') === 'sos'"
+                )
+                page.locator('#floatingNav [data-tab="3"]').click()
+                page.locator('[data-dsbev1-pane="patrol-ops"]').wait_for(state="visible")
+
+            page.locator("[data-dsb-ops-demo-reset]").click()
+            assert demo_stage.is_hidden()
+
+            # Real SOS button selects incident emergency form with critical flags
+            page.locator("[data-dsb-ops-real-sos]").click()
+            incident_form = page.locator('[data-dsb-patrol-form="incident"]')
+            assert incident_form.is_visible()
+            assert incident_form.locator('select[name="event_type"]').input_value() == "emergency"
+            assert incident_form.locator('select[name="severity"]').input_value() == "critical"
+            assert incident_form.locator('input[name="is_emergency"]').is_checked()
 
             assert page_errors == []
             context.close()

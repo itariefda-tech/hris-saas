@@ -5,9 +5,186 @@
 }
 
 .dsbev1-patrol-ops-hero,
+.dsbev1-patrol-sos-card,
 .dsbev1-patrol-ops-workspace,
 .dsbev1-patrol-timeline-card {
   overflow: clip;
+}
+.dsbev1-patrol-sos-card {
+  border: 1px solid color-mix(in srgb, #ef4444 26%, var(--app-border));
+  background: color-mix(in srgb, var(--panel, #111827) 92%, #ef4444 4%);
+}
+.dsbev1-patrol-sos-eyebrow {
+  display: block;
+  margin-block-end: 4px;
+  color: #ef4444;
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+html[data-theme="light"] .dsbev1-patrol-sos-eyebrow { color: #b91c1c; }
+.dsbev1-patrol-sos-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.dsbev1-patrol-sos-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-block-size: 42px;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 800;
+}
+.dsbev1-patrol-sos-btn svg {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dsbev1-patrol-sos-btn--real {
+  border: 0;
+  background: linear-gradient(135deg, #dc2626, #991b1b);
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.32);
+}
+.dsbev1-patrol-sos-stage {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, #ef4444 38%, var(--app-border));
+  border-radius: var(--app-radius-md);
+  background: color-mix(in srgb, var(--app-surface-2) 86%, #ef4444 5%);
+}
+.dsbev1-patrol-sos-stage[hidden],
+.dsbev1-patrol-sos-preview[hidden],
+.dsbev1-patrol-sos-jump[hidden] { display: none !important; }
+.dsbev1-patrol-sos-stage__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dsbev1-patrol-sos-demo-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+  font-size: 10px;
+  font-weight: 800;
+}
+html[data-theme="light"] .dsbev1-patrol-sos-demo-pill { color: #b45309; }
+.dsbev1-patrol-sos-radar {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  border-radius: 12px;
+  background: #0b1524;
+}
+.dsbev1-patrol-sos-radar svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.dsbev1-patrol-sos-coords,
+.dsbev1-patrol-sos-eta {
+  position: absolute;
+  top: 7px;
+  z-index: 2;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.85);
+  font-size: 9.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.dsbev1-patrol-sos-coords { left: 7px; color: #e2e8f0; }
+.dsbev1-patrol-sos-eta { right: 7px; color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.45); }
+.dsbev1-patrol-sos-pulse { transform-box: fill-box; transform-origin: center; }
+@media (prefers-reduced-motion: no-preference) {
+  .dsbev1-patrol-sos-pulse { animation: patrolSosPulse 1.6s ease-out infinite; }
+  .dsbev1-patrol-sos-link { animation: patrolSosFlow 1.1s linear infinite; }
+}
+@keyframes patrolSosPulse {
+  0% { transform: scale(0.75); opacity: 0.85; }
+  85% { transform: scale(1.65); opacity: 0; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+@keyframes patrolSosFlow {
+  from { stroke-dashoffset: 22; }
+  to { stroke-dashoffset: 0; }
+}
+.dsbev1-patrol-sos-steps {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: sosstep;
+}
+.dsbev1-patrol-sos-steps li {
+  counter-increment: sosstep;
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: 7px 10px 7px 34px;
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+  background: var(--app-surface-2);
+  opacity: 0.48;
+  transition: opacity .2s ease, border-color .2s ease;
+}
+.dsbev1-patrol-sos-steps li::before {
+  content: counter(sosstep);
+  position: absolute;
+  left: 9px;
+  top: 9px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--app-border) 80%, transparent);
+  color: var(--app-text);
+  font-size: 10px;
+  font-weight: 800;
+}
+.dsbev1-patrol-sos-steps li strong { font-size: 11.5px; color: var(--app-text); }
+.dsbev1-patrol-sos-steps li span { font-size: 10.5px; color: var(--app-muted); line-height: 1.3; }
+.dsbev1-patrol-sos-steps li.is-done {
+  opacity: 1;
+  border-color: color-mix(in srgb, #10b981 55%, var(--app-border));
+}
+.dsbev1-patrol-sos-steps li.is-done::before {
+  content: "✓";
+  background: #059669;
+  color: #ffffff;
+}
+.dsbev1-patrol-sos-steps li.is-active {
+  opacity: 1;
+  border-color: #ef4444;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.16);
+}
+.dsbev1-patrol-sos-steps li.is-active::before {
+  background: #dc2626;
+  color: #ffffff;
+}
+.dsbev1-patrol-sos-preview {
+  border-inline-start-color: #dc2626;
+  background: color-mix(in srgb, var(--app-surface-2) 88%, #ef4444 8%);
+}
+.dsbev1-patrol-kpi.is-sos-highlight {
+  border-color: #ef4444;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.2);
 }
 
 .dsbev1-patrol-ops-eyebrow {
@@ -241,11 +418,23 @@
   text-transform: uppercase;
 }
 
+.dsbev1-patrol-checklist label {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 36px;
+  padding: 6px 9px;
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--app-surface-2) 88%, transparent);
+  transition: border-color .15s ease, background-color .15s ease;
+}
+.dsbev1-patrol-checklist label:has(input:checked) {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--app-text);
+}
 .dsbev1-patrol-checklist label,
 .dsbev1-patrol-emergency-toggle {
-  display: flex;
-  align-items: flex-start;
-  flex-direction: row;
   gap: 7px;
   color: var(--app-text-secondary);
   font-size: 11px;
@@ -253,6 +442,11 @@
   letter-spacing: normal;
   line-height: 1.35;
   text-transform: none;
+}
+.dsbev1-patrol-emergency-toggle {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: row;
 }
 
 .dsbev1-patrol-checklist input,
@@ -333,7 +527,8 @@
 
 @media (max-width: 360px) {
   .dsbev1-patrol-form__grid,
-  .dsbev1-patrol-checklist {
+  .dsbev1-patrol-checklist,
+  .dsbev1-patrol-sos-actions {
     grid-template-columns: 1fr;
   }
 }

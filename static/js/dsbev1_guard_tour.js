@@ -45,6 +45,9 @@
       manualSelection: false,
       simulatedDoneSeqs: new Set(),
       layers: { drone: true, satelit: true, radius: true, sinyal: true },
+      night: false,
+      scenario: "normal",
+      sosResponders: 0,
       usingLiveData: false,
       nodes: DEMO_SIM_NODES.map((item) => ({ ...item })),
       guards: [
@@ -53,6 +56,47 @@
       ],
       guardSprites: [],
       trailDots: [],
+    },
+  };
+  const SCENARIO_PRESETS = {
+    normal: {
+      night: false,
+      progress: 14,
+      selectedIndex: 1,
+      statusLabel: "PATROLI NORMAL",
+      statusClass: "",
+      slaText: "SLA 98% · Anti-Fake GPS Aktif",
+      logs: [
+        ["22:00", "Ronde dimulai dari Pos Utama"],
+        ["22:04", "CP-01 Valid GPS ±4m + Gate IN B 1234 XYZ"],
+        ["22:07", "Handover Shift OK · HT ✓ Senter ✓ Kunci ✓"],
+      ],
+    },
+    night: {
+      night: true,
+      progress: 42,
+      selectedIndex: 2,
+      statusLabel: "NIGHT PATROL",
+      statusClass: "is-night",
+      slaText: "Shift Malam · Sorot Senter & CCTV Aktif",
+      logs: [
+        ["01:10", "Mode Malam aktif · senter & CCTV perimeter nyala"],
+        ["01:14", "CP-03 Basement B1: Sinyal offline, data aman di HP"],
+        ["01:16", "Keluar basement · Data tersinkron ke server ✓"],
+      ],
+    },
+    sos: {
+      night: true,
+      progress: 44,
+      selectedIndex: 2,
+      statusLabel: "EMERGENCY SOS",
+      statusClass: "is-sos",
+      slaText: "DISPATCH AKTIF · Respon Back-up < 1 Menit",
+      logs: [
+        ["02:14", "SOS dipicu di CP-03 Panel B1 · GPS terkunci ±4m"],
+        ["02:14", "Alert terkirim ke Danru / Rekan + Room Kejadian"],
+        ["02:15", "Danru / Rekan bergerak cepat menuju titik SOS · Bukti siap"],
+      ],
     },
   };
 
@@ -356,6 +400,157 @@
     sprite.rightArm.setAttribute("transform", `translate(${(-armSwing).toFixed(2)}, 10.2)`);
     sprite.headGroup.setAttribute("transform", `translate(${headBob.toFixed(2)}, 0)`);
   }
+  function syncNightAndScenarioDom() {
+    const viewport = qs("#dsbev1GuardTourSimViewport");
+    const preset = SCENARIO_PRESETS[state.sim.scenario] || SCENARIO_PRESETS.normal;
+    if (viewport) {
+      viewport.setAttribute("data-sim-night", state.sim.night ? "1" : "0");
+      viewport.setAttribute("data-sim-scenario", state.sim.scenario);
+    }
+    const nightBtn = qs("[data-gt-sim-night-toggle]");
+    if (nightBtn) nightBtn.setAttribute("aria-pressed", state.sim.night ? "true" : "false");
+    qsa("[data-gt-sim-scenario]").forEach((btn) => {
+      btn.setAttribute("aria-pressed", btn.dataset.gtSimScenario === state.sim.scenario ? "true" : "false");
+    });
+    const modePill = qs("[data-gt-sim-mode-pill]");
+    if (modePill) {
+      if (state.sim.scenario === "sos") modePill.textContent = "SOS Dispatch";
+      else if (state.sim.night) modePill.textContent = "Night Patrol";
+      else modePill.textContent = state.sim.layers.satelit ? "Drone-View" : "Taktis";
+    }
+    const teleStatus = qs("[data-gt-sim-tele-status]");
+    const teleSla = qs("[data-gt-sim-tele-sla]");
+    const ticker = qs("[data-gt-sim-ticker]");
+    if (teleStatus) {
+      teleStatus.textContent = state.sim.night && state.sim.scenario === "normal" ? "PATROLI MALAM" : preset.statusLabel;
+      teleStatus.className = `dsbev1-gt-sim-tele-pill${state.sim.scenario === "sos" ? " is-sos" : (state.sim.night ? " is-night" : "")}`;
+    }
+    if (teleSla) teleSla.textContent = preset.slaText;
+    if (ticker) {
+      ticker.replaceChildren();
+      preset.logs.forEach(([tm, msg]) => {
+        const li = document.createElement("li");
+        const s1 = document.createElement("span");
+        s1.textContent = tm;
+        const s2 = document.createElement("span");
+        s2.textContent = msg;
+        li.append(s1, s2);
+        ticker.appendChild(li);
+      });
+    }
+  }
+  function renderSimulationNightAndOpsProps() {
+    const nightLayer = qs("[data-sim-night-layer]");
+    const opsLayer = qs("[data-sim-ops-props-layer]");
+    const nodes = state.sim.nodes;
+    if (nightLayer) {
+      nightLayer.replaceChildren();
+      nightLayer.appendChild(svgEl("rect", { width: SIM_VIEW_W, height: SIM_VIEW_H, fill: "#030A18", "fill-opacity": 0.64 }));
+      nodes.forEach((node) => {
+        nightLayer.appendChild(svgEl("circle", { cx: node.x, cy: node.y, r: Math.max(26, node.radiusPx + 14), fill: "url(#gtSimLampGlowGrad)" }));
+      });
+      const cctvNode = nodes[4] || nodes[nodes.length - 1];
+      if (cctvNode) {
+        const cg = svgEl("g", { transform: `translate(${cctvNode.x}, ${cctvNode.y})` });
+        const sweep = svgEl("g", { class: "dsbev1-gt-sim-cctv-sweep" });
+        sweep.appendChild(svgEl("path", { d: "M 0 0 L -78 -26 A 84 84 0 0 1 -78 26 Z", fill: "#38BDF8", "fill-opacity": 0.24 }));
+        cg.appendChild(sweep);
+        cg.appendChild(svgEl("circle", { cx: 0, cy: 0, r: 4, fill: "#38BDF8", stroke: "#ffffff", "stroke-width": 1.2 }));
+        nightLayer.appendChild(cg);
+      }
+    }
+    if (opsLayer && nodes.length) {
+      opsLayer.replaceChildren();
+      const gateNode = nodes[0];
+      const gx = gateNode.x - 32;
+      const gy = gateNode.y - 26;
+      const gg = svgEl("g", { transform: `translate(${gx}, ${gy})` });
+      gg.appendChild(svgEl("rect", { x: -12, y: -7, width: 24, height: 14, rx: 3.5, fill: "#0F2947", stroke: "#34D399", "stroke-width": 1.2 }));
+      gg.appendChild(svgEl("text", { x: 0, y: 2.5, "text-anchor": "middle", fill: "#A7F3D0", "font-size": 7.4, "font-weight": 800 }, "GATE"));
+      opsLayer.appendChild(gg);
+      if (nodes[1]) {
+        const hx = nodes[1].x + 32;
+        const hy = nodes[1].y - 26;
+        const hg = svgEl("g", { transform: `translate(${hx}, ${hy})` });
+        hg.appendChild(svgEl("rect", { x: -16, y: -7, width: 32, height: 14, rx: 3.5, fill: "#1E293B", stroke: "#FBBF24", "stroke-width": 1.1 }));
+        hg.appendChild(svgEl("text", { x: 0, y: 2.5, "text-anchor": "middle", fill: "#FDE68A", "font-size": 7.1, "font-weight": 800 }, "POS 1"));
+        opsLayer.appendChild(hg);
+      }
+    }
+  }
+  function updateSimulationSosAndBanner(primaryPt, backupPt) {
+    const sosLayer = qs("[data-sim-sos-layer]");
+    if (sosLayer) {
+      if (state.sim.scenario === "sos") {
+        if (!sosLayer.firstChild) {
+          const pulseOuter = svgEl("circle", { cx: 0, cy: 0, r: 44, fill: "url(#gtSimEmergencyGrad)", class: "dsbev1-gt-sim-sos-pulse" });
+          const pulseInner = svgEl("circle", { cx: 0, cy: 0, r: 22, fill: "none", stroke: "#EF4444", "stroke-width": 2.2 });
+          const link = svgEl("line", { x1: 0, y1: 0, x2: 0, y2: 0, stroke: "#EF4444", "stroke-width": 2.6, "stroke-dasharray": "6 4", class: "dsbev1-gt-sim-route-flow" });
+          const tag = svgEl("g", {});
+          tag.appendChild(svgEl("rect", { x: -24, y: 18, width: 48, height: 15, rx: 4, fill: "#DC2626", stroke: "#FFFFFF", "stroke-width": 1 }));
+          tag.appendChild(svgEl("text", { x: 0, y: 28.5, "text-anchor": "middle", fill: "#FFFFFF", "font-size": 8.5, "font-weight": 900 }, "SOS"));
+          sosLayer.append(pulseOuter, pulseInner, link, tag);
+          sosLayer._parts = { pulseOuter, pulseInner, link, tag };
+        }
+        const parts = sosLayer._parts;
+        parts.pulseOuter.setAttribute("cx", primaryPt.x.toFixed(1));
+        parts.pulseOuter.setAttribute("cy", primaryPt.y.toFixed(1));
+        parts.pulseInner.setAttribute("cx", primaryPt.x.toFixed(1));
+        parts.pulseInner.setAttribute("cy", primaryPt.y.toFixed(1));
+        parts.tag.setAttribute("transform", `translate(${primaryPt.x.toFixed(1)}, ${primaryPt.y.toFixed(1)})`);
+        if (backupPt) {
+          parts.link.setAttribute("x1", primaryPt.x.toFixed(1));
+          parts.link.setAttribute("y1", primaryPt.y.toFixed(1));
+          parts.link.setAttribute("x2", backupPt.x.toFixed(1));
+          parts.link.setAttribute("y2", backupPt.y.toFixed(1));
+          parts.link.style.display = "";
+        } else {
+          parts.link.style.display = "none";
+        }
+      } else if (sosLayer.firstChild) {
+        sosLayer.replaceChildren();
+        sosLayer._parts = null;
+      }
+    }
+    const banner = qs("[data-gt-sim-banner]");
+    const bannerText = qs("[data-gt-sim-banner-text]");
+    if (banner && bannerText) {
+      let msg = "GPS Valid ±4m · QR/NFC Cocok";
+      let cls = "";
+      const p = state.sim.progress;
+      if (state.sim.scenario === "sos") {
+        const dist = backupPt ? Math.max(8, Math.round(Math.hypot(backupPt.x - primaryPt.x, backupPt.y - primaryPt.y) * 0.6)) : 18;
+        msg = `SOS AKTIF · Danru / Rekan Menuju Lokasi (${dist}m)`;
+        cls = "is-sos";
+      } else if (p < 18) {
+        msg = "Gate IN · B 1234 XYZ · Tamu Gudang";
+      } else if (p < 36) {
+        msg = "Handover OK · HT ✓ Senter ✓ Kunci ✓";
+      } else if (p < 62) {
+        msg = state.sim.night ? "Basement B1 · Tersimpan Offline -> Sync ✓" : "Basement B1 Indoor · NFC Terverifikasi";
+        cls = state.sim.night ? "is-warn" : "";
+      } else if (state.sim.night) {
+        msg = "Patroli Malam · Sorot Senter & CCTV Aktif";
+      }
+      bannerText.textContent = msg;
+      banner.className = `dsbev1-gt-sim-hud-banner${cls ? ` ${cls}` : ""}`;
+    }
+  }
+  function applyScenarioPreset(key, options = {}) {
+    const presetKey = key in SCENARIO_PRESETS ? key : "normal";
+    const preset = SCENARIO_PRESETS[presetKey];
+    state.sim.scenario = presetKey;
+    if (options.keepNight !== true) state.sim.night = Boolean(preset.night);
+    state.sim.manualSelection = false;
+    state.sim.progress = preset.progress;
+    state.sim.walkPhase = (preset.progress / 100) * 52;
+    state.sim.selectedIndex = Math.min(state.sim.nodes.length - 1, preset.selectedIndex);
+    state.sim.playing = true;
+    syncSimulationPlayButton();
+    syncNightAndScenarioDom();
+    renderSimulationAll();
+    startSimLoop();
+  }
   function updateSimulationFrame() {
     const pct = Math.round(state.sim.progress);
     const pctNode = qs("[data-gt-sim-pct]");
@@ -384,13 +579,35 @@
       dotEl.setAttribute("cx", pos.x.toFixed(1));
       dotEl.setAttribute("cy", pos.y.toFixed(1));
     });
+    let backupPt = null;
     state.sim.guards.forEach((guard, idx) => {
       const sprite = state.sim.guardSprites[idx];
       if (!sprite) return;
-      const pos = interpolateRoutePoint((state.sim.progress + guard.offset * 100) % 100);
+      let pos;
+      if (idx > 0 && state.sim.scenario === "sos") {
+        const basePos = interpolateRoutePoint((state.sim.progress + guard.offset * 100) % 100);
+        const approach = 0.25 + 0.65 * Math.abs(Math.sin((state.sim.walkPhase * 0.14)));
+        const bx = basePos.x + (primaryPt.x - basePos.x) * approach;
+        const by = basePos.y + (primaryPt.y - basePos.y) * approach;
+        pos = { x: bx, y: by, headingDeg: (Math.atan2(primaryPt.y - basePos.y, primaryPt.x - basePos.x) * 180) / Math.PI };
+        backupPt = pos;
+      } else {
+        pos = idx === 0 ? primaryPt : interpolateRoutePoint((state.sim.progress + guard.offset * 100) % 100);
+        if (idx > 0) backupPt = pos;
+      }
+      if (state.sim.night) {
+        sprite.cone.setAttribute("d", "M 10 0 L 94 -28 A 98 98 0 0 1 94 28 Z");
+        sprite.cone.setAttribute("fill", "url(#gtSimFlashlightGrad)");
+        sprite.cone.setAttribute("fill-opacity", "0.95");
+      } else {
+        sprite.cone.setAttribute("d", "M 10 0 L 44 -16 A 46 46 0 0 1 44 16 Z");
+        sprite.cone.setAttribute("fill", guard.accent);
+        sprite.cone.setAttribute("fill-opacity", state.sim.playing ? "0.24" : "0.12");
+      }
       const scale = followDrone ? (idx === 0 ? 1.12 : 1.02) : (idx === 0 ? 1.32 : 1.18);
       updateGuardSprite(sprite, pos.x, pos.y, pos.headingDeg, state.sim.walkPhase + idx * 2.1, scale, state.sim.playing);
     });
+    updateSimulationSosAndBanner(primaryPt, backupPt);
     const trail = qs("[data-sim-active-trail]");
     if (trail && state.sim.nodes.length > 1) {
       const segs = state.sim.nodes.length;
@@ -530,8 +747,10 @@
   }
   function renderSimulationAll() {
     renderSimulationStageNodes();
+    renderSimulationNightAndOpsProps();
     renderSimulationGuards();
     renderSimulationInspector();
+    syncNightAndScenarioDom();
     updateSimulationFrame();
   }
   function syncSimulationPlayButton() {
@@ -574,7 +793,10 @@
     if (liveCheckpoints.length > 0) {
       state.sim.usingLiveData = true;
       state.sim.nodes = projectLiveCheckpoints(liveCheckpoints, route);
-      state.sim.guards = [{ name: currentOfficerName(), offset: 0, uniform: "#112437", accent: "#C7922E" }];
+      state.sim.guards = [
+        { name: currentOfficerName(), offset: 0, uniform: "#112437", accent: "#C7922E" },
+        { name: "Danru / Rekan", offset: 0.48, uniform: "#1E4D6B", accent: "#38BDF8" },
+      ];
       const nextIdx = state.sim.nodes.findIndex((n) => effectiveSimStatus(n) === "next");
       const pendingIdx = state.sim.nodes.findIndex((n) => effectiveSimStatus(n) === "pending");
       if (!state.sim.manualSelection) state.sim.selectedIndex = nextIdx >= 0 ? nextIdx : (pendingIdx >= 0 ? pendingIdx : 0);
@@ -644,6 +866,20 @@
           if (modePill) modePill.textContent = state.sim.layers.satelit ? "Drone-View" : "Taktis";
         }
       });
+    });
+    qsa("[data-gt-sim-scenario]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        applyScenarioPreset(btn.dataset.gtSimScenario || "normal");
+      });
+    });
+    qs("[data-gt-sim-night-toggle]")?.addEventListener("click", () => {
+      state.sim.night = !state.sim.night;
+      syncNightAndScenarioDom();
+      updateSimulationFrame();
+    });
+    window.addEventListener("dsbev1:gt-demo-scenario", (event) => {
+      const key = event.detail?.scenario || "normal";
+      applyScenarioPreset(key);
     });
     qs("[data-gt-sim-play]")?.addEventListener("click", () => {
       state.sim.playing = !state.sim.playing;

@@ -11,6 +11,79 @@
   const qsa = (selector, root = pane) => Array.from(root.querySelectorAll(selector));
   let initialized = false;
   let loading = false;
+  let sosDemoTimers = [];
+
+  function clearSosDemoTimers() {
+    sosDemoTimers.forEach((id) => window.clearTimeout(id));
+    sosDemoTimers = [];
+  }
+
+  function setSosStepState(stepIdx) {
+    qsa("[data-sos-step]").forEach((li) => {
+      const n = Number(li.dataset.sosStep || 0);
+      li.classList.toggle("is-done", n < stepIdx);
+      li.classList.toggle("is-active", n === stepIdx);
+    });
+    const responder = qs("[data-dsb-ops-responder]");
+    if (responder) {
+      const points = {
+        1: "translate(306, 58)",
+        2: "translate(245, 70)",
+        3: "translate(178, 84)",
+        4: "translate(128, 95)",
+      };
+      responder.setAttribute("transform", points[stepIdx] || points[1]);
+    }
+    const eta = qs("[data-dsb-ops-sos-eta]");
+    if (eta) {
+      eta.textContent = stepIdx >= 4 ? "Back-up Tiba · Respon 42s" : `Back-up Tiba: 00:${String(Math.max(12, 58 - stepIdx * 14)).padStart(2, "0")}`;
+    }
+    const preview = qs("[data-dsb-ops-sos-preview]");
+    if (preview) preview.hidden = stepIdx < 4;
+  }
+
+  function stopSosDemo() {
+    clearSosDemoTimers();
+    const stage = qs("[data-dsb-ops-sos-stage]");
+    const btn = qs("[data-dsb-ops-demo-sos]");
+    if (stage) stage.hidden = true;
+    if (btn) btn.setAttribute("aria-expanded", "false");
+    qsa(".dsbev1-patrol-kpi").forEach((el) => el.classList.remove("is-sos-highlight"));
+  }
+
+  function startSosDemo() {
+    clearSosDemoTimers();
+    const stage = qs("[data-dsb-ops-sos-stage]");
+    const btn = qs("[data-dsb-ops-demo-sos]");
+    const jumpBtn = qs("[data-dsb-ops-open-gt-sos]");
+    const gtNav = document.querySelector('#floatingNav .nav-btn[data-tab="2"]');
+    if (!stage) return;
+    stage.hidden = false;
+    if (btn) btn.setAttribute("aria-expanded", "true");
+    if (jumpBtn) jumpBtn.hidden = !Boolean(gtNav && !gtNav.hidden && (core().hasCapability?.("guard_tour") ?? window.__employeeLegacyCapabilities?.guard_tour));
+    qs('.dsbev1-patrol-kpi--red')?.classList.add("is-sos-highlight");
+    qs('.dsbev1-patrol-kpi--purple')?.classList.add("is-sos-highlight");
+    setSosStepState(1);
+    sosDemoTimers.push(window.setTimeout(() => setSosStepState(2), 950));
+    sosDemoTimers.push(window.setTimeout(() => setSosStepState(3), 2100));
+    sosDemoTimers.push(window.setTimeout(() => setSosStepState(4), 3400));
+  }
+
+  function triggerRealSosForm() {
+    const card = qs('[data-dsb-patrol-card="primary"]');
+    const form = qs('[data-dsb-patrol-form="incident"]', card || pane);
+    switchForm("incident", card);
+    if (!form) return;
+    const typeSelect = form.querySelector('select[name="event_type"]');
+    const sevSelect = form.querySelector('select[name="severity"]');
+    const emgToggle = form.querySelector('input[name="is_emergency"]');
+    const locInput = form.querySelector('input[name="location"]');
+    if (typeSelect) typeSelect.value = "emergency";
+    if (sevSelect) sevSelect.value = "critical";
+    if (emgToggle) emgToggle.checked = true;
+    form.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    locInput?.focus();
+  }
 
   function hasCapability() {
     return Boolean(core().hasCapability?.("patrol_ops") ?? window.__employeeLegacyCapabilities?.patrol_ops);
@@ -295,6 +368,15 @@
       });
     });
     qs("[data-dsb-patrol-refresh]")?.addEventListener("click", () => loadTimeline());
+    qs("[data-dsb-ops-real-sos]")?.addEventListener("click", triggerRealSosForm);
+    qs("[data-dsb-ops-demo-sos]")?.addEventListener("click", startSosDemo);
+    qs("[data-dsb-ops-demo-reset]")?.addEventListener("click", stopSosDemo);
+    qs("[data-dsb-ops-open-gt-sos]")?.addEventListener("click", () => {
+      document.querySelector('#floatingNav .nav-btn[data-tab="2"]')?.click();
+      window.setTimeout(() => {
+        window.dispatchEvent(new CustomEvent("dsbev1:gt-demo-scenario", { detail: { scenario: "sos" } }));
+      }, 60);
+    });
     switchForm("incident", qs('[data-dsb-patrol-card="primary"]'));
     switchForm("gate", qs('[data-dsb-patrol-card="support"]'));
     if (hasCapability()) loadTimeline({ silent: true });
@@ -305,6 +387,8 @@
     if (Number(event.detail?.pane) === 3) {
       init();
       loadTimeline({ silent: true });
+    } else {
+      clearSosDemoTimers();
     }
   });
   window.addEventListener("dsbev1:capabilities-updated", (event) => {

@@ -147,6 +147,19 @@
     flex-shrink: 0;
   }
 
+  .app-header__identity .app-avatar,
+  #tenantLogo.app-avatar {
+    inline-size: auto;
+    min-inline-size: 38px;
+    max-inline-size: 96px;
+    block-size: 38px;
+    padding: 0;
+    border-radius: 0;
+    object-fit: contain;
+    border: 0;
+    background: transparent;
+  }
+
   .app-identity-text {
     min-inline-size: 0;
     display: flex;
