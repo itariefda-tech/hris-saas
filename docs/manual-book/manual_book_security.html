@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Manual Book Petugas Security — DSBEV1 &amp; Android Kotlin</title>
+<style>
+  @page {
+    size: A4;
+    margin: 14mm 14mm 16mm 14mm;
+    @bottom-left {
+      content: "Manual Book Petugas Security — AppWeb (DSBEV1) & Android (Kotlin)";
+      font-family: "Segoe UI", Arial, sans-serif;
+      font-size: 8pt;
+      color: #64748b;
+    }
+    @bottom-right {
+      content: "Halaman " counter(page) " / " counter(pages);
+      font-family: "Segoe UI", Arial, sans-serif;
+      font-size: 8pt;
+      font-weight: 600;
+      color: #334155;
+    }
+  }
+  @page :first {
+    margin: 0;
+    @bottom-left { content: none; }
+    @bottom-right { content: none; }
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: "Segoe UI", Arial, sans-serif;
+    font-size: 8.6pt;
+    line-height: 1.38;
+    color: #0f172a;
+    background: #ffffff;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Cover Page */
+  .cover {
+    width: 210mm;
+    height: 297mm;
+    background: linear-gradient(155deg, #0b1f3a 0%, #102d51 55%, #1d4ed8 100%);
+    color: #ffffff;
+    padding: 26mm 22mm 20mm 22mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    page-break-after: always;
+    position: relative;
+    overflow: hidden;
+  }
+  .cover::before {
+    content: "";
+    position: absolute;
+    right: -40mm;
+    top: -30mm;
+    width: 140mm;
+    height: 140mm;
+    border-radius: 50%;
+    background: rgba(96, 165, 250, 0.14);
+  }
+  .cover::after {
+    content: "";
+    position: absolute;
+    left: -30mm;
+    bottom: -35mm;
+    width: 120mm;
+    height: 120mm;
+    border-radius: 50%;
+    background: rgba(16, 185, 129, 0.14);
+  }
+  .cover-top, .cover-mid, .cover-bottom { position: relative; z-index: 2; }
+  .cover-badge {
+    display: inline-block;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    font-size: 8.5pt;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .cover-title {
+    margin: 18mm 0 6mm 0;
+    font-size: 32pt;
+    line-height: 1.12;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .cover-subtitle {
+    margin: 0 0 8mm 0;
+    font-size: 13.5pt;
+    line-height: 1.45;
+    color: #dbeafe;
+    max-width: 150mm;
+  }
+  .cover-pills {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 6mm;
+  }
+  .cover-pill {
+    padding: 7px 14px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    font-size: 9.5pt;
+    font-weight: 600;
+  }
+  .cover-pill--accent {
+    background: #10b981;
+    border-color: #34d399;
+    color: #ffffff;
+  }
+  .cover-preview {
+    margin-top: 10mm;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 2px solid rgba(255,255,255,0.28);
+    box-shadow: 0 18px 40px rgba(0,0,0,0.35);
+    background: #0f172a;
+  }
+  .cover-preview img {
+    display: block;
+    width: 100%;
+    height: 78mm;
+    object-fit: cover;
+  }
+  .cover-preview-cap {
+    padding: 7px 14px;
+    font-size: 8.5pt;
+    color: #cbd5e1;
+    background: rgba(15, 23, 42, 0.92);
+  }
+  .cover-meta {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    padding-top: 10mm;
+    border-top: 1px solid rgba(255,255,255,0.22);
+    font-size: 8.5pt;
+  }
+  .cover-meta span { display: block; color: #93c5fd; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; font-size: 7.5pt; margin-bottom: 2px; }
+  .cover-meta strong { font-size: 9.5pt; color: #ffffff; }
+
+  /* Section Headers */
+  .page-break { page-break-before: always; }
+  .section-tag {
+    display: inline-block;
+    font-size: 7.5pt;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #1d4ed8;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    padding: 3px 9px;
+    border-radius: 999px;
+    margin-bottom: 5px;
+  }
+  .section-tag--green { color: #047857; background: #ecfdf5; border-color: #a7f3d0; }
+  .section-tag--amber { color: #b45309; background: #fffbeb; border-color: #fde68a; }
+  .section-tag--navy { color: #102d51; background: #f1f5f9; border-color: #cbd5e1; }
+
+  h1.part-title {
+    margin: 2px 0 8px 0;
+    font-size: 16.5pt;
+    font-weight: 800;
+    color: #0f2947;
+    border-bottom: 3px solid #2563eb;
+    padding-bottom: 5px;
+  }
+  h1.part-title--green { border-bottom-color: #10b981; }
+  h2.chapter-title {
+    margin: 8px 0 3px 0;
+    font-size: 10.6pt;
+    font-weight: 800;
+    color: #102d51;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .ch-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 6px;
+    background: #1d4ed8;
+    color: #fff;
+    font-size: 8.5pt;
+    font-weight: 800;
+  }
+  .ch-num--green { background: #059669; }
+  p { margin: 0 0 6px 0; }
+
+  /* KPI Strip */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin: 6px 0 8px 0;
+  }
+  .kpi-card {
+    border: 1px solid #e2e8f0;
+    border-top: 3px solid #2563eb;
+    border-radius: 10px;
+    padding: 6px 9px;
+    background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+  }
+  .kpi-card--green { border-top-color: #10b981; }
+  .kpi-card--amber { border-top-color: #f59e0b; }
+  .kpi-card--purple { border-top-color: #8b5cf6; }
+  .kpi-card span { display: block; font-size: 7pt; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; }
+  .kpi-card strong { display: block; font-size: 16pt; font-weight: 800; color: #0f172a; margin: 2px 0; }
+  .kpi-card small { font-size: 7.5pt; color: #475569; }
+
+  /* Tables */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 4px 0 7px 0;
+    font-size: 7.7pt;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  thead th {
+    background: #0f2947;
+    color: #ffffff;
+    text-align: left;
+    padding: 4.5px 6px;
+    font-size: 7.1pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  tbody td {
+    padding: 4px 6px;
+    border-bottom: 1px solid #e2e8f0;
+    vertical-align: top;
+  }
+  tbody tr:nth-child(even) td { background: #f8fafc; }
+  tr { break-inside: avoid; }
+
+  .badge-ok { color: #047857; font-weight: 700; }
+  .badge-warn { color: #b45309; font-weight: 700; }
+  .badge-no { color: #64748b; }
+
+  /* Lists / Steps */
+  ol.steps {
+    margin: 3px 0 6px 0;
+    padding-left: 0;
+    list-style: none;
+    counter-reset: step;
+  }
+  ol.steps > li {
+    counter-increment: step;
+    position: relative;
+    padding: 1.8px 0 1.8px 23px;
+    break-inside: avoid;
+  }
+  ol.steps > li::before {
+    content: counter(step);
+    position: absolute;
+    left: 0;
+    top: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #eff6ff;
+    border: 1px solid #93c5fd;
+    color: #1d4ed8;
+    font-size: 7.2pt;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  ol.steps--green > li::before {
+    background: #ecfdf5;
+    border-color: #6ee7b7;
+    color: #047857;
+  }
+  ul.clean { margin: 3px 0 8px 18px; padding: 0; }
+  ul.clean li { margin-bottom: 2px; }
+
+  /* Callouts */
+  .callout {
+    border-left: 4px solid #2563eb;
+    background: #eff6ff;
+    padding: 5px 9px;
+    border-radius: 0 8px 8px 0;
+    margin: 4px 0 6px 0;
+    font-size: 8.1pt;
+    break-inside: avoid;
+  }
+  .callout--green { border-left-color: #10b981; background: #ecfdf5; }
+  .callout--amber { border-left-color: #f59e0b; background: #fffbeb; }
+  .callout strong { color: #0f2947; }
+
+  /* Screenshot Slots */
+  .shot-slot {
+    border: 1.5px dashed #64748b;
+    background: #f8fafc;
+    border-radius: 9px;
+    padding: 6px 9px;
+    margin: 4px 0 6px 0;
+    break-inside: avoid;
+  }
+  .shot-slot--green { border-color: #10b981; background: #f0fdf4; }
+  .shot-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 3px;
+  }
+  .shot-code {
+    font-family: Consolas, monospace;
+    font-size: 7.8pt;
+    font-weight: 700;
+    color: #ffffff;
+    background: #1e293b;
+    padding: 2px 7px;
+    border-radius: 5px;
+  }
+  .shot-code--green { background: #047857; }
+  .shot-tag { font-size: 7.3pt; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; }
+  .shot-body { font-size: 8.1pt; color: #334155; }
+  .shot-img {
+    width: 100%;
+    max-height: 76mm;
+    object-fit: contain;
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    margin-top: 6px;
+    background: #ffffff;
+    display: block;
+  }
+  .shot-grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin: 6px 0 8px 0;
+    break-inside: avoid;
+  }
+  .toc-box {
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin: 6px 0 12px 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 18px;
+    font-size: 8.5pt;
+  }
+  .toc-item { display: flex; justify-content: space-between; border-bottom: 1px dotted #cbd5e1; padding: 2px 0; }
+  .toc-item strong { color: #102d51; }
+  .flow-wrap {
+    margin: 8px 0 12px 0;
+    padding: 10px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #f8fafc;
+    break-inside: avoid;
+  }
+  code {
+    font-family: Consolas, monospace;
+    font-size: 8pt;
+    background: #f1f5f9;
+    padding: 1px 4px;
+    border-radius: 4px;
+    color: #0f2947;
+  }
+  .compact-page table { font-size: 7.25pt; margin: 3px 0 4px 0; }
+  .compact-page thead th { padding: 3.5px 5px; font-size: 6.8pt; }
+  .compact-page tbody td { padding: 2.7px 5px; line-height: 1.3; }
+  .compact-page h1.part-title { font-size: 14.5pt; margin: 1px 0 5px 0; padding-bottom: 3px; }
+  .compact-page h2.chapter-title { margin: 6px 0 2px 0; font-size: 9.9pt; }
+  .compact-page .shot-slot { padding: 4px 8px; margin: 3px 0 4px 0; }
+  .compact-page .callout { padding: 4px 8px; margin: 3px 0 4px 0; font-size: 7.6pt; }
+  .compact-page ol.steps > li { padding: 1.2px 0 1.2px 22px; }
+  .compact-page ul.clean { margin: 2px 0 4px 16px; }
+  .compact-page ul.clean li { margin-bottom: 1px; }
+  .compact-page p { margin: 0 0 3px 0; }
+  .keep-together { break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<!-- ========================= COVER PAGE ========================= -->
+<section class="cover">
+  <div class="cover-top">
+    <span class="cover-badge">Panduan Resmi Operasional • Edisi Siap UAT</span>
+  </div>
+  <div class="cover-mid">
+    <h1 class="cover-title">Manual Book<br/>Petugas Security</h1>
+    <p class="cover-subtitle">
+      Buku panduan praktis untuk orang awam dalam menggunakan <strong>Dashboard Employee</strong> —
+      mencakup 2 versi sekaligus: <strong>AppWeb (DSBEV1)</strong> dan <strong>Aplikasi Android (Kotlin)</strong>.
+    </p>
+    <div class="cover-pills">
+      <span class="cover-pill">Versi 1: AppWeb DSBEV1</span>
+      <span class="cover-pill cover-pill--accent">Versi 2: Android Kotlin (Offline Ready)</span>
+      <span class="cover-pill">Khusus Regu Security &amp; Danru</span>
+    </div>
+    <div class="cover-preview">
+      <img src="assets/guard_tour_ref.jpg" alt="Pratinjau Simulasi Patroli Guard Tour" />
+      <div class="cover-preview-cap">Pratinjau Fitur Unggulan: Peta Satelit &amp; Drone-View Patroli Guard Tour (1-Stage + Inspektor Checkpoint)</div>
+    </div>
+  </div>
+  <div class="cover-bottom">
+    <div class="cover-meta">
+      <div><span>Sasaran Pengguna</span><strong>Anggota Security, Danru &amp; Supervisor</strong></div>
+      <div><span>Bahasa &amp; Tingkat</span><strong>Indonesia • Pemula / Orang Awam</strong></div>
+      <div><span>Tanggal Rilis Draft</span><strong>24 Desember 2026</strong></div>
+    </div>
+  </div>
+</section>
+
+<!-- ========================= PAGE 2: DAFTAR ISI & PERBANDINGAN ========================= -->
+<section>
+  <span class="section-tag section-tag--navy">Daftar Isi &amp; Gambaran Umum</span>
+  <h1 class="part-title">Bagian 1 — Perbandingan &amp; Inventaris Fitur (2 Versi)</h1>
+  <p>
+    Buku ini <strong>digabung dalam 1 panduan</strong> dan difokuskan pada alur tugas <strong>Petugas Security serta Danru</strong>.
+    Fitur yang tidak muncul di HP Anda menandakan fitur tersebut belum diaktifkan oleh admin/perusahaan pada lokasi kerja Anda.
+  </p>
+
+  <div class="toc-box">
+    <div class="toc-item"><strong>Bagian 1</strong><span>Perbandingan Fitur (2 Versi)</span></div>
+    <div class="toc-item"><strong>Bagian 4</strong><span>Versi 2: Android Kotlin</span></div>
+    <div class="toc-item"><strong>Bagian 2</strong><span>Alur Kerja Harian (SOP Security)</span></div>
+    <div class="toc-item"><strong>Bagian 5</strong><span>Checklist 15 Tangkapan Layar</span></div>
+    <div class="toc-item"><strong>Bagian 3</strong><span>Versi 1: AppWeb (DSBEV1)</span></div>
+    <div class="toc-item"><strong>Bagian 6</strong><span>FAQ &amp; Kendala di Pos Jaga</span></div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <span>Platform Panduan</span>
+      <strong>2 Versi</strong>
+      <small>AppWeb &amp; Android APK</small>
+    </div>
+    <div class="kpi-card kpi-card--green">
+      <span>Tab Utama DSBEV1</span>
+      <strong>6 Tab</strong>
+      <small>34 sub-fitur + 4 header</small>
+    </div>
+    <div class="kpi-card kpi-card--amber">
+      <span>Menu Android Kotlin</span>
+      <strong>16 Menu</strong>
+      <small>+ Antrean Offline-to-Online</small>
+    </div>
+    <div class="kpi-card kpi-card--purple">
+      <span>Slot Screenshot</span>
+      <strong>15 Gambar</strong>
+      <small>9 Web • 6 Android (akun UAT)</small>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:4%;">#</th>
+        <th style="width:27%;">Kelompok Tugas Security</th>
+        <th style="width:28%;">AppWeb (DSBEV1)</th>
+        <th style="width:24%;">Android (Kotlin)</th>
+        <th style="width:17%;">Akses</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>1</td><td><strong>Login &amp; Pemulihan Akun</strong></td><td>Login web</td><td class="badge-ok">Login, Daftar, Lupa Password, Onboarding</td><td>Wajib awal</td></tr>
+      <tr><td>2</td><td><strong>Pengaturan Layar</strong></td><td>Bahasa (<code>ID/EN</code>), Tema Gelap/Terang, <code>?</code>, <code>Logout</code></td><td>Di header &amp; profil</td><td>Selalu tampil</td></tr>
+      <tr><td>3</td><td><strong>Presensi Masuk/Pulang &amp; Break</strong></td><td><code>Beranda → Presensi</code> (Selfie, Map, QR, Slider)</td><td class="badge-ok">Tab <code>Presensi</code> (GPS, Selfie, QR, Break)</td><td>Wajib tiap shift</td></tr>
+      <tr><td>4</td><td><strong>Antrean Offline-ke-Online</strong></td><td class="badge-no">Tidak ada (wajib online)</td><td class="badge-ok">Tab <code>Antrean</code> (aman tanpa sinyal)</td><td>Keunggulan Android</td></tr>
+      <tr><td>5</td><td><strong>Jadwal Dinas</strong></td><td><code>Beranda → Jadwal</code> (hari ini + 10 jadwal)</td><td>Tab <code>Jadwal</code></td><td>Selalu tampil</td></tr>
+      <tr><td>6</td><td><strong>Patroli Titik (Guard Tour)</strong></td><td>Tab <code>Tour</code> (Simulasi Drone + Map + QR/NFC + Setup Route)</td><td>Tab <code>Guard Tour</code> (Simulasi Drone + Map + QR/NFC)</td><td>Bila site aktifkan</td></tr>
+      <tr><td>7</td><td><strong>Laporan Lapangan (Patroli Ops)</strong></td><td>Tab <code>Ops</code> (Insiden, Evidence, Ronde, Gate, Handover)</td><td>Tab <code>Patroli Ops</code> (5 mode + Timeline)</td><td>Bila site aktifkan</td></tr>
+      <tr><td>8</td><td><strong>Komunikasi &amp; Kejadian</strong></td><td>Tab <code>Chat</code> (Group Site/Shift/Role/Kejadian)</td><td>Tab <code>Komunikasi</code> (Chat, Pengumuman, Incident)</td><td>Bila site aktifkan</td></tr>
+      <tr><td>9</td><td><strong>Lembur (Instruksi Atasan)</strong></td><td><code>Izin → Lembur</code> (<code>Jam</code>, <code>Hari</code>, <code>Setelah Check-out</code>)</td><td>Tab <code>Lembur</code></td><td>Sesuai kebijakan</td></tr>
+      <tr><td>10</td><td><strong>Tukar Jaga / Shift</strong></td><td><code>Izin → Tukarjaga</code></td><td>Tab <code>Tukar Tugas</code></td><td>Sesuai kebijakan</td></tr>
+      <tr><td>11</td><td><strong>Koreksi Absen (Lupa Tap)</strong></td><td><code>Izin → Koreksi</code> (+ Beberapa Hari)</td><td>Tab <code>Koreksi</code> (Error-In/Out, Correct-In/Out)</td><td>Bila lupa tap</td></tr>
+      <tr><td>12</td><td><strong>Izin / Sakit / Cuti</strong></td><td><code>Izin → Izin</code> (lampiran + draft)</td><td>Tab <code>Izin</code> (draft terenkripsi, maks. 2 MB)</td><td>Sesuai kebijakan</td></tr>
+      <tr><td>13</td><td><strong>Approval Anggota Regu</strong></td><td><code>Izin → Approval Tukar Jaga</code></td><td>Tab <code>Persetujuan Tim</code></td><td class="badge-warn">Khusus Danru</td></tr>
+      <tr><td>14</td><td><strong>Informasi &amp; Logistik</strong></td><td><code>Beranda → Informasi</code> (<code>Registrasi</code> &amp; <code>Logistics</code>)</td><td>Tab <code>Logistik</code></td><td>Info seragam/alat</td></tr>
+      <tr><td>15</td><td><strong>Laporan Kehadiran</strong></td><td><code>Beranda → Laporan</code></td><td>Tab <code>Report</code></td><td>Cek jam &amp; telat</td></tr>
+      <tr><td>16</td><td><strong>Notifikasi, ID Card &amp; Gaji</strong></td><td>Lonceng + Tab <code>Profil</code> (ID Card, Biodata, Slip Gaji, Selfie)</td><td><code>Notifikasi</code>, <code>Data record</code>, <code>Gaji</code></td><td>Slip bila aktif</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout callout--green">
+    <strong>Saran Pemilihan Perangkat untuk Pos Jaga:</strong> Jika pos Anda sering berada di area <strong>basement, gudang, atau sinyal lemah</strong>,
+    utamakan memakai <strong>Aplikasi Android (Kotlin)</strong> karena presensi tersimpan aman di menu <code>Antrean</code> hingga sinyal kembali normal.
+  </div>
+</section>
+
+<!-- ========================= PAGE 3: SOP HARIAN SECURITY ========================= -->
+<section class="page-break">
+  <span class="section-tag section-tag--green">Operasional Lapangan</span>
+  <h1 class="part-title part-title--green">Bagian 2 — Alur Kerja Harian Petugas Security (SOP)</h1>
+  <p>Ikuti urutan 8 langkah berikut setiap shift jaga agar catatan kehadiran, patroli, dan serah terima alat selalu lengkap dan diakui sistem.</p>
+
+  <div class="flow-wrap">
+    <svg viewBox="0 0 760 155" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Alur kerja harian petugas security">
+      <defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+        </marker>
+      </defs>
+      <!-- Row 1 -->
+      <rect x="8" y="10" width="166" height="54" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
+      <text x="91" y="31" text-anchor="middle" font-family="Segoe UI, Arial" font-size="11" font-weight="800" fill="#102d51">1. Tiba di Pos</text>
+      <text x="91" y="48" text-anchor="middle" font-family="Segoe UI, Arial" font-size="9.2" fill="#334155">Cek GPS, Sinyal &amp; Baterai</text>
+      <line x1="176" y1="37" x2="198" y2="37" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+
+      <rect x="200" y="10" width="166" height="54" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.6"/>
+      <text x="283" y="31" text-anchor="middle" font-family="Segoe UI, Arial" font-size="11" font-weight="800" fill="#065f46">2. Absen Masuk</text>
+      <text x="283" y="48" text-anchor="middle" font-family="Segoe UI, Arial" font-size="9.2" fill="#334155">Selfie / GPS / QR + Slider</text>
+      <line x1="368" y1="37" x2="390" y2="37" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+
+      <rect x="392" y="10" width="166" height="54" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
+      <text x="475" y="31" text-anchor="middle" font-family="Segoe UI, Arial" font-size="11" font-weight="800" fill="#102d51">3. Cek Jadwal &amp; Alat</text>
+      <text x="475" y="48" text-anchor="middle" font-family="Segoe UI, Arial" font-size="9.2" fill="#334155">HT, Senter, Kunci, Info Shift</text>
+      <line x1="560" y1="37" x2="582" y2="37" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+
+      <rect x="584" y="10" width="166" height="54" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.6"/>
+      <text x="667" y="31" text-anchor="middle" font-family="Segoe UI, Arial" font-size="11" font-weight="800" fill="#92400e">4. Ronde Patroli</text>
+      <text x="667" y="48" text-anchor="middle" font-family="Segoe UI, Arial" font-size="9.2" fill="#334155">Guard Tour QR / NFC / Selfie</text>
+
+      <!-- Turn down -->
+      <path d="M 667 66 L 667 80 L 667 88" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+
+      <!-- Row 2 (Right to Left) -->
+      <rect x="584" y="90" width="166" height="54" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.6"/>
+      <text x="667" y="111" text-anchor="middle" font-family="Segoe UI, Arial" font-size="11" font-weight="800" fill="#92400e">5. Gate &amp; Insiden</text>
+      <text x="667" y="128" text-anchor="middle" font-family="Segoe UI, Arial" font-size="9.2" fill="#334155">Patroli Ops + Evidence</text>
+      <line x1="582" y1="117" x2="560" y2="117" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+
+      <rect x="392" y="90" width="166" height="54" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
+      <text x="475" y="111" text-anchor="middle" font-family="Segoe UI, Arial" font-size="11" font-weight="800" fill="#102d51">6. Break &amp; Chat Tim</text>
+      <text x="475" y="128" text-anchor="middle" font-family="Segoe UI, Arial" font-size="9.2" fill="#334155">Break In/Out &amp; Lapor Pos</text>
+      <line x1="390" y1="117" x2="368" y2="117" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+
+      <rect x="200" y="90" width="166" height="54" rx="10" fill="#f5f3ff" stroke="#8b5cf6" stroke-width="1.6"/>
+      <text x="283" y="111" text-anchor="middle" font-family="Segoe UI, Arial" font-size="11" font-weight="800" fill="#5b21b6">7. Handover Shift</text>
+      <text x="283" y="128" text-anchor="middle" font-family="Segoe UI, Arial" font-size="9.2" fill="#334155">Pending Issue &amp; Alat</text>
+      <line x1="198" y1="117" x2="176" y2="117" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+
+      <rect x="8" y="90" width="166" height="54" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.6"/>
+      <text x="91" y="111" text-anchor="middle" font-family="Segoe UI, Arial" font-size="11" font-weight="800" fill="#065f46">8. Absen Pulang</text>
+      <text x="91" y="128" text-anchor="middle" font-family="Segoe UI, Arial" font-size="9.2" fill="#334155">+ Lembur bila ada instruksi</text>
+    </svg>
+  </div>
+
+  <div class="callout">
+    <strong>4 Persiapan Wajib Sebelum Memulai Shift:</strong>
+    <ul class="clean" style="margin-bottom:0;">
+      <li>Baterai HP minimal <strong>50%</strong> dan kuota internet / Wi-Fi pos aktif.</li>
+      <li>Izin <strong>Lokasi (GPS)</strong> dan <strong>Kamera</strong> sudah disetel ke <em>Izinkan</em>.</li>
+      <li>Saat <strong>shift malam</strong>, aktifkan <strong>Mode Gelap</strong> agar layar tidak silau.</li>
+      <li>Gunakan selalu <strong>akun pribadi</strong> masing-masing — jangan menitipkan absen atau patroli ke rekan.</li>
+    </ul>
+  </div>
+
+  <span class="section-tag" style="margin-top:8px;">Versi 1 • Browser HP / Komputer</span>
+  <h1 class="part-title">Bagian 3 — Manual Book AppWeb (DSBEV1)</h1>
+
+  <div class="keep-together">
+    <h2 class="chapter-title"><span class="ch-num">3.1</span> Tampilan Awal, Bahasa, Tema &amp; Lengkapi Data</h2>
+    <ol class="steps">
+      <li>Tekan tombol <strong>Bahasa (<code>ID/EN</code>)</strong> di bagian atas jika tampilan belum berbahasa Indonesia.</li>
+      <li>Tekan tombol <strong>Tema</strong> (ikon bulan/matahari) untuk memilih <strong>Mode Gelap</strong> saat jaga malam atau <strong>Mode Terang</strong> di siang hari.</li>
+      <li>Tekan ikon <strong><code>?</code></strong> untuk membaca <strong>Panduan Singkat Presensi</strong> (5 langkah cepat), lalu tekan <strong>Mengerti</strong>.</li>
+      <li>Jika saat pertama kali login muncul kotak <strong>Lengkapi Data Pegawai</strong>, isi <code>NIP</code>, <code>Nama</code>, <code>No HP</code>, <code>Alamat</code>, <code>Jenis kelamin</code>, dan <code>Status nikah</code>, lalu tekan <strong>Selesai</strong>.</li>
+    </ol>
+    <div class="shot-slot">
+      <div class="shot-head"><span class="shot-code">WEB-01</span><span class="shot-tag">Slot Screenshot • web_01_header_beranda.png</span></div>
+      <div class="shot-body">Foto layar <strong>Beranda DSBEV1</strong> ukuran HP (<code>390×844</code>). Beri kotak merah pada tombol <code>ID/EN</code>, Tema, <code>?</code>, <code>Logout</code>, dan 4 lampu indikator kesiapan presensi.</div>
+    </div>
+  </div>
+
+  <div class="keep-together">
+    <h2 class="chapter-title"><span class="ch-num">3.2</span> Absen Masuk, Istirahat, Darurat &amp; Pulang (<code>Beranda → Presensi</code>)</h2>
+    <ol class="steps">
+      <li>Buka tab <strong>Beranda</strong> lalu ketuk layanan <strong>Presensi</strong>.</li>
+      <li>Pastikan 4 tanda kesiapan normal (<strong>Siap</strong>, <strong>Online</strong>, <strong>GPS</strong> terbaca, <strong>Metode</strong> sesuai). Jika koordinat belum muncul, tekan tombol <strong>Lokasi</strong>.</li>
+      <li>Gunakan tombol <strong>Map</strong> bila ingin memastikan posisi berdiri sudah di dalam area pos/site.</li>
+      <li>Kembali ke <strong>Selfie</strong> dan ambil foto wajah dengan seragam rapi (jelas, tidak buram). Centang <strong>Simpan Selfie</strong> bila ingin menyimpannya di galeri HP.</li>
+      <li><em>(Opsional)</em> Isi <strong>Konteks kerja</strong> jika sedang tugas di luar pos (kunjungan klien / pengawalan).</li>
+      <li><strong>Geser slider</strong> di bagian bawah dari kiri ke kanan sampai selesai (<code>Geser untuk Masuk</code> / <code>Geser untuk Pulang</code>). Tunggu pesan <strong>berhasil</strong> sebelum menutup halaman.</li>
+    </ol>
+    <ul class="clean">
+      <li><strong>Break In / Break Out:</strong> Jika tersedia, tekan saat mulai dan selesai istirahat.</li>
+      <li><strong>Check-in Penebalan / Darurat (Tanpa Roster):</strong> Dipakai hanya saat dipanggil masuk mendadak tanpa jadwal atas arahan Danru/atasan.</li>
+      <li><strong>Prompt Lembur Setelah Pulang:</strong> Setelah check-out, ikuti kotak ajakan bila ada kelebihan jam atau duty 1 hari.</li>
+    </ul>
+    <div class="shot-slot">
+      <div class="shot-head"><span class="shot-code">WEB-02</span><span class="shot-tag">Slot Screenshot • web_02_presensi_slider.png</span></div>
+      <div class="shot-body">Foto panel <strong>Presensi</strong> saat kamera selfie aktif dan status <strong>Siap Masuk</strong>. Beri panah ke toggle <code>Selfie/Map</code>, tombol <code>Lokasi</code>, dan slider geser bawah.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ========================= PAGE 4: DSBEV1 GUARD TOUR ========================= -->
+<section class="page-break">
+  <h2 class="chapter-title" style="margin-top:0;"><span class="ch-num">3.3</span> Cek Jadwal Dinas (<code>Beranda → Jadwal</code>)</h2>
+  <p>Di halaman <strong>Beranda</strong>, ketuk layanan <strong>Jadwal</strong>. Periksa kartu <strong>Hari Ini</strong> untuk memastikan nama shift, jam masuk, dan jam pulang Anda. Gulir ke bawah untuk melihat <strong>10 jadwal dinas terdekat</strong>.</p>
+
+  <h2 class="chapter-title"><span class="ch-num">3.4</span> Patroli Titik / Guard Tour (<code>Tab Tour</code>)</h2>
+  <ol class="steps">
+    <li>Ketuk tab <strong>Tour</strong> di menu bawah. Cek ringkasan <strong>Status ronde</strong>, <strong>Checkpoint</strong>, dan <strong>Ronde shift</strong>.</li>
+    <li>Pada panel <strong>Ronde Aktif</strong>, pilih <strong>Route</strong> pos Anda → baca aturan jumlah putaran, interval, dan batas waktu → tekan <strong>Mulai ronde</strong>.</li>
+    <li>Gunakan area peta 1 panggung:
+      <ul class="clean" style="margin-top:2px;">
+        <li><strong>Simulasi Patroli (default terbuka):</strong> Gunakan tombol <code>Drone</code> (kamera mengikuti petugas berjalan), <code>Satelit</code>, <code>Radius</code>, <code>Sinyal</code>, pemutar <code>Play/Pause</code>, <code>Reset</code>, kecepatan <code>1×/1.5×/2×</code>, dan geser <code>Posisi Rute</code>. Ketuk titik untuk melihat detail di <strong>Inspektor Checkpoint</strong>.</li>
+        <li><strong>Map Asli (tab sekunder):</strong> Ketuk untuk membuka peta GPS interaktif lokasi nyata Anda.</li>
+      </ul>
+    </li>
+    <li>Datangi setiap titik sesuai urutan pada daftar <strong>Checkpoint</strong>.</li>
+    <li>Di titik kontrol, buka <strong>Catat Scan</strong> → pilih <strong>Scan QR dengan kamera</strong>, <strong>Tap NFC</strong>, atau <strong>input manual</strong> (jika stiker rusak/terlalu gelap).</li>
+    <li>Ambil <strong>Selfie wajib</strong> bila diminta pada titik tersebut, tambahkan catatan temuan (opsional), lalu simpan scan.</li>
+    <li>Ulangi hingga semua checkpoint selesai. Rekap ronde dapat difilter di <strong>Riwayat &amp; Laporan</strong> dan diunduh lewat <strong>Unduh CSV</strong>.</li>
+  </ol>
+
+  <div class="shot-slot">
+    <div class="shot-head"><span class="shot-code">WEB-03</span><span class="shot-tag">Pratinjau Referensi • Guard Tour Simulasi (1-Stage)</span></div>
+    <div class="shot-body">Contoh tampilan <strong>Simulasi Patroli (Drone + Satelit)</strong> dengan <strong>Inspektor Checkpoint</strong>. Ganti/lengkapi dengan tangkapan layar mobile <code>390×844</code> saat UAT.</div>
+    <img class="shot-img" src="assets/guard_tour_ref.jpg" alt="Contoh Tampilan Guard Tour Simulasi" />
+  </div>
+
+  <div class="shot-grid-2">
+    <div class="shot-slot" style="margin:0;">
+      <div class="shot-head"><span class="shot-code">WEB-04</span><span class="shot-tag">web_04_catat_scan.png</span></div>
+      <div class="shot-body">Foto bagian <strong>Catat Scan</strong> &amp; daftar <strong>Checkpoint</strong>. Tandai tombol <code>Scan QR dengan kamera</code>, <code>Tap NFC</code>, dan kolom selfie wajib.</div>
+    </div>
+    <div class="callout callout--amber" style="margin:0;">
+      <strong>Ajukan Setup Route (jika aktif):</strong><br/>
+      Jika lokasi baru belum memiliki rute patroli, berdiri tepat di titik checkpoint, tekan ambil koordinat <strong>GPS</strong> otomatis, lalu kirim pengajuan untuk disetujui admin.
+    </div>
+  </div>
+</section>
+
+<!-- ========================= PAGE 5: DSBEV1 OPS, CHAT, IZIN, PROFIL ========================= -->
+<section class="page-break">
+  <h2 class="chapter-title" style="margin-top:0;"><span class="ch-num">3.5</span> Laporan Operasional Pos / Patroli Ops (<code>Tab Ops</code>)</h2>
+  <p>Di bagian atas tab <strong>Ops</strong> tersedia 6 angka ringkasan: <code>Total log</code>, <code>Open</code>, <code>Gate</code>, <code>Insiden</code>, <code>Critical</code>, dan <code>Evidence</code>. Pilih form sesuai kebutuhan lapangan:</p>
+  <table>
+    <thead>
+      <tr><th style="width:16%;">Form</th><th style="width:32%;">Kapan Dipakai?</th><th style="width:52%;">Isian Utama</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><strong>Gate</strong></td><td>Tamu, kendaraan, atau barang masuk/keluar pos</td><td>Kategori (<code>visitor</code>/<code>kendaraan</code>/<code>barang</code>), arah (<strong>masuk/keluar</strong>), <strong>plat nomor</strong>, dan catatan.</td></tr>
+      <tr><td><strong>Catat ronde</strong></td><td>Observasi keliling area bebas (di luar titik QR)</td><td><strong>Area/pos</strong>, <strong>hasil observasi</strong>, dan lampiran foto (opsional).</td></tr>
+      <tr><td><strong>Insiden</strong></td><td>Kejadian keamanan, kerusakan, atau bahaya</td><td><strong>Jenis</strong>, <strong>severity</strong>, <strong>lokasi</strong>, toggle <strong>darurat</strong> bila genting, dan deskripsi kejadian.</td></tr>
+      <tr><td><strong>Evidence</strong></td><td>Kirim bukti foto/video/dokumen lapangan</td><td>Keterangan singkat + unggah file <strong>foto / video / PDF</strong>.</td></tr>
+      <tr><td><strong>Handover</strong></td><td><strong>Wajib saat serah terima shift!</strong></td><td><strong>Kondisi area</strong>, <strong>pending issue</strong>, centang checklist alat (<code>HT</code>, <code>Senter</code>, <code>Kunci</code>), catatan.</td></tr>
+    </tbody>
+  </table>
+  <p>Semua log yang Anda kirim hari berjalan muncul pada bagian <strong>Timeline shift</strong> di bagian bawah tab <strong>Ops</strong>.</p>
+  <div class="shot-slot">
+    <div class="shot-head"><span class="shot-code">WEB-05</span><span class="shot-tag">Slot Screenshot • web_05_patroli_ops.png</span></div>
+    <div class="shot-body">Foto tab <strong>Ops</strong> menampilkan 6 KPI, tombol pilih form (<code>Insiden/Evidence/Catat ronde/Gate/Handover</code>), dan bagian <code>Timeline shift</code>.</div>
+  </div>
+
+  <div class="keep-together">
+    <h2 class="chapter-title"><span class="ch-num">3.6</span> Komunikasi Tim &amp; Lapor Kejadian (<code>Tab Chat</code>)</h2>
+    <ul class="clean">
+      <li><strong>Chat Tim:</strong> Pilih room <code>Group Site</code>, <code>Group Shift</code>, <code>Role</code>, atau <code>Kejadian</code>. Gunakan <strong>Buat Topik / Thread baru</strong> agar pembahasan rapi.</li>
+      <li><strong>Pengumuman:</strong> Cek setiap awal shift untuk membaca instruksi resmi kantor/atasan.</li>
+      <li><strong>Incident Aktif &amp; Laporkan Kejadian:</strong> Isi judul, deskripsi, dan foto (opsional). Sistem otomatis membuat <strong>room chat khusus</strong> insiden tersebut.</li>
+    </ul>
+    <div class="shot-slot">
+      <div class="shot-head"><span class="shot-code">WEB-06</span><span class="shot-tag">Slot Screenshot • web_06_chat_kejadian.png</span></div>
+      <div class="shot-body">Foto tab <strong>Chat</strong> dengan daftar room <code>Group Site / Shift / Role / Kejadian</code> dan form <code>Laporkan Kejadian</code>.</div>
+    </div>
+  </div>
+
+  <div class="keep-together">
+    <h2 class="chapter-title"><span class="ch-num">3.7</span> Pengajuan &amp; Persetujuan Danru (<code>Tab Izin</code>)</h2>
+    <ol class="steps">
+      <li><strong>Lembur:</strong> Pilih <code>Jam</code>, <code>Hari</code>, atau <code>Setelah Check-out</code>. Centang <strong>instruksi atasan</strong>, isi nama pemberi instruksi, jabatan, kanal instruksi, dan alasan → tekan <strong>Kirim</strong>.</li>
+      <li><strong>Tukarjaga:</strong> Pilih <strong>Jadwal Dinas Anda</strong> → pilih <strong>Rekan Pengganti</strong> satu site → isi <strong>Tanggal Dinas Pengganti</strong> → tulis alasan → tekan <strong>Kirim</strong>.</li>
+      <li><strong>Koreksi (lupa tap):</strong> Pilih <code>Missing Check In/Out</code> atau <code>Update Check In/Out</code>, isi tanggal &amp; jam benar, tulis alasan → tekan <strong>Kirim Koreksi</strong> (gunakan <strong>Pengajuan Beberapa Hari</strong> bila tampil).</li>
+      <li><strong>Izin / Sakit / Cuti:</strong> Pilih jenis, tanggal mulai–selesai, alasan, lampiran (misal surat dokter) → <strong>Simpan Draft</strong> atau <strong>Kirim</strong>.</li>
+      <li><strong>Riwayat Pengajuan:</strong> Ketuk item di tab <code>Izin</code>/<code>Lembur</code>/<code>Koreksi</code>/<code>Tukarjaga</code> untuk melihat rincian &amp; catatan atasan.</li>
+      <li><strong>Khusus Danru — Approval Tukar Jaga:</strong> Lihat angka <strong>Menunggu / Disetujui / Ditolak</strong>, cek pengajuan anggota regu, tekan <strong>Setujui</strong> atau <strong>Tolak</strong>.</li>
+    </ol>
+    <div class="shot-grid-2">
+      <div class="shot-slot" style="margin:0;">
+        <div class="shot-head"><span class="shot-code">WEB-07</span><span class="shot-tag">web_07_izin_lembur.png</span></div>
+        <div class="shot-body">Foto form <code>Lembur</code> / <code>Tukarjaga</code> dan daftar <code>Riwayat Pengajuan</code>.</div>
+      </div>
+      <div class="shot-slot" style="margin:0;">
+        <div class="shot-head"><span class="shot-code">WEB-08</span><span class="shot-tag">web_08_danru_approval.png</span></div>
+        <div class="shot-body">Foto panel <strong>Approval Tukar Jaga</strong> khusus Danru dengan tombol <code>Setujui</code> &amp; <code>Tolak</code>.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="keep-together">
+    <h2 class="chapter-title"><span class="ch-num">3.8</span> Informasi, Laporan Kehadiran &amp; Profil (<code>Tab Profil</code>)</h2>
+    <ul class="clean">
+      <li><strong>Informasi (<code>Beranda → Informasi</code>):</strong> Baca pengumuman resmi, cek <strong>Registrasi</strong> (cicilan/dokumen), dan cek <strong>Logistics</strong> (seragam/alat diterima).</li>
+      <li><strong>Laporan (<code>Beranda → Laporan</code>):</strong> Filter <code>Minggu ini</code>, <code>Bulan ini</code>, atau rentang tanggal untuk cek total hadir, telat, izin/sakit, dan jam kerja.</li>
+      <li><strong>Profil:</strong> Buka/lipat <strong>ID Card Digital</strong>, lengkapi dokumen pribadi di <strong>Profil Kepegawaian</strong> (PDF/JPG/PNG/WEBP maks. <strong>10 MB</strong>), cek <strong>Slip Gaji</strong> per bulan (bila aktif), kelola <strong>Kumpulan Foto Selfie</strong>, serta menu <strong>Ganti Password</strong> &amp; <strong>Keluar</strong>.</li>
+    </ul>
+    <div class="shot-slot">
+      <div class="shot-head"><span class="shot-code">WEB-09</span><span class="shot-tag">Slot Screenshot • web_09_profil_slipgaji.png</span></div>
+      <div class="shot-body">Foto tab <strong>Profil</strong> menampilkan ID Card Digital, <code>Profil Kepegawaian</code>, dan kartu <code>Slip Gaji</code>.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ========================= PAGE 6: VERSI 2 ANDROID KOTLIN ========================= -->
+<section class="page-break compact-page">
+  <span class="section-tag section-tag--green">Versi 2 • Aplikasi Android (APK)</span>
+  <h1 class="part-title part-title--green">Bagian 4 — Manual Book Android (Kotlin)</h1>
+  <p>Gunakan panduan ini jika Anda memakai <strong>Aplikasi Android resmi (<code>.apk</code>)</strong> yang terinstal di HP petugas. Hampir seluruh alur kerja sama dengan versi Web, tetapi Android memiliki keunggulan penyimpanan <strong>offline (<code>Antrean</code>)</strong>.</p>
+
+  <div class="keep-together">
+    <h2 class="chapter-title"><span class="ch-num ch-num--green">4.1</span> Login, Daftar Akun, Lupa Password &amp; Onboarding</h2>
+    <ol class="steps steps--green">
+      <li>Buka aplikasi HRIS di HP Android Anda, masukkan akun dan password, lalu tekan <strong>Masuk</strong>.</li>
+      <li>Jika lupa password, gunakan menu <strong>Pemulihan Password</strong> di layar login.</li>
+      <li>Pada penggunaan pertama, selesaikan layar <strong>Onboarding</strong> dan pilih <strong>Izinkan</strong> saat HP meminta akses <strong>Lokasi</strong> serta <strong>Kamera</strong>.</li>
+    </ol>
+    <div class="shot-slot shot-slot--green">
+      <div class="shot-head"><span class="shot-code shot-code--green">AND-01</span><span class="shot-tag">Slot Screenshot • and_01_login_onboarding.png</span></div>
+      <div class="shot-body">Foto layar <strong>Login</strong> aplikasi Android dan langkah <strong>Onboarding</strong> izin lokasi/kamera.</div>
+    </div>
+  </div>
+
+  <div class="keep-together">
+    <h2 class="chapter-title"><span class="ch-num ch-num--green">4.2</span> Keunggulan Android: Tab <code>Antrean</code> (Offline-ke-Online)</h2>
+    <div class="callout callout--green">
+      <strong>Sangat Penting di Area Sinyal Lemah:</strong> Saat absen di <strong>basement, ruang panel, atau gudang tanpa sinyal</strong>,
+      aplikasi Android menyimpan data secara <strong>terenkripsi di HP</strong> dan otomatis mengirimkannya begitu internet kembali.
+    </div>
+    <ul class="clean">
+      <li><code>Menunggu Server</code> — data aman di HP, menunggu koneksi untuk terkirim otomatis.</li>
+      <li><code>Perlu Tindakan</code> — transaksi gagal, buka detail dan ulangi pengiriman saat sinyal kuat.</li>
+      <li><code>Semua Diterima ✓</code> — seluruh transaksi sudah sukses masuk ke server kantor.</li>
+    </ul>
+    <div class="shot-slot shot-slot--green">
+      <div class="shot-head"><span class="shot-code shot-code--green">AND-02</span><span class="shot-tag">Slot Screenshot • and_02_tab_antrean.png</span></div>
+      <div class="shot-body">Foto tab <strong>Antrean</strong> saat ada status <code>Menunggu Server</code> dan <code>Semua Diterima ✓</code>.</div>
+    </div>
+  </div>
+
+  <div class="keep-together">
+    <h2 class="chapter-title"><span class="ch-num ch-num--green">4.3</span> Presensi, Jadwal, Guard Tour &amp; Patroli Ops di Android</h2>
+    <ol class="steps steps--green">
+      <li><strong><code>Presensi</code>:</strong> Check-in / check-out dengan GPS, Selfie, atau QR; tersedia juga <code>Break</code> dan <code>Emergency Duty</code> bila dipanggil mendadak tanpa jadwal.</li>
+      <li><strong><code>Jadwal</code>:</strong> Cek shift hari ini dan jadwal dinas berikutnya.</li>
+      <li><strong><code>Guard Tour</code>:</strong> Mulai ronde, pantau <strong>Simulasi Patroli (Drone + Satelit)</strong> atau tab <strong>Map Asli</strong>, lalu scan titik via <strong>QR</strong>, <strong>NFC</strong>, atau <strong>manual</strong> (+ selfie wajib jika diminta).</li>
+      <li><strong><code>Patroli Ops</code>:</strong> Pilih mode di atas layar: <code>Insiden</code>, <code>Evidence</code>, <code>Catat ronde</code>, <code>Gate</code>, atau <code>Handover</code> (wajib checklist <code>HT</code>, <code>Senter</code>, <code>Kunci</code> saat ganti shift).</li>
+    </ol>
+    <div class="shot-grid-2">
+      <div class="shot-slot shot-slot--green" style="margin:0;">
+        <div class="shot-head"><span class="shot-code shot-code--green">AND-03</span><span class="shot-tag">and_03_presensi.png</span></div>
+        <div class="shot-body">Foto layar <strong>Presensi</strong> Android lengkap dengan indikator GPS, foto selfie, &amp; tombol Masuk/Pulang.</div>
+      </div>
+      <div class="shot-slot shot-slot--green" style="margin:0;">
+        <div class="shot-head"><span class="shot-code shot-code--green">AND-04</span><span class="shot-tag">and_04_guard_tour.png</span></div>
+        <div class="shot-body">Foto <strong>Guard Tour</strong> Android saat menampilkan Simulasi Drone/Satelit &amp; tab <code>Map Asli</code>.</div>
+      </div>
+    </div>
+    <div class="shot-slot shot-slot--green">
+      <div class="shot-head"><span class="shot-code shot-code--green">AND-05</span><span class="shot-tag">Slot Screenshot • and_05_patroli_ops.png</span></div>
+      <div class="shot-body">Foto <strong>Patroli Ops</strong> Android saat mode <code>Insiden</code>, <code>Gate</code>, dan <code>Handover</code> (checklist peralatan).</div>
+    </div>
+  </div>
+
+  <div class="keep-together">
+    <h2 class="chapter-title"><span class="ch-num ch-num--green">4.4</span> Komunikasi, Pengajuan &amp; Menu Pendukung di Android</h2>
+    <table>
+      <thead>
+        <tr><th style="width:23%;">Menu Android</th><th style="width:29%;">Padanan AppWeb (DSBEV1)</th><th style="width:48%;">Catatan Praktis Android</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong><code>Komunikasi</code></strong></td><td>Tab <code>Chat</code></td><td>Pindah tab <code>Chat Tim</code>, <code>Pengumuman</code>, dan <code>Incident</code>.</td></tr>
+        <tr><td><strong><code>Izin</code></strong></td><td><code>Izin → Izin</code></td><td>Draft terenkripsi di HP; ukuran lampiran <strong>maks. 2 MB</strong>.</td></tr>
+        <tr><td><strong><code>Lembur</code></strong></td><td><code>Izin → Lembur</code></td><td>Lembur atas instruksi atasan.</td></tr>
+        <tr><td><strong><code>Koreksi</code></strong></td><td><code>Izin → Koreksi</code></td><td><code>Error-In</code> (lupa masuk), <code>Error-Out</code> (lupa pulang), <code>Correct-In/Out</code>.</td></tr>
+        <tr><td><strong><code>Tukar Tugas</code></strong></td><td><code>Izin → Tukarjaga</code></td><td>Ajukan tukar shift dengan rekan satu lokasi.</td></tr>
+        <tr><td><strong><code>Persetujuan Tim</code></strong></td><td><code>Izin → Approval Tukar Jaga</code></td><td><strong>Khusus Danru / Supervisor.</strong></td></tr>
+        <tr><td><strong><code>Logistik</code> / <code>Report</code></strong></td><td><code>Informasi → Logistics</code> / <code>Laporan</code></td><td>Cek seragam/alat &amp; rekap kehadiran Anda.</td></tr>
+        <tr><td><strong><code>Data record</code> / <code>Gaji</code></strong></td><td>Tab <code>Profil</code> &amp; Lonceng</td><td>Arsip biodata, notifikasi, dan slip gaji bulanan.</td></tr>
+      </tbody>
+    </table>
+    <div class="shot-slot shot-slot--green">
+      <div class="shot-head"><span class="shot-code shot-code--green">AND-06</span><span class="shot-tag">Slot Screenshot • and_06_komunikasi_pengajuan.png</span></div>
+      <div class="shot-body">Foto layar <strong>Komunikasi</strong>, <strong>Lembur</strong>, <strong>Tukar Tugas</strong>, dan <strong>Persetujuan Tim</strong> (Danru).</div>
+    </div>
+  </div>
+</section>
+
+<!-- ========================= PAGE 7: CHECKLIST SCREENSHOT & FAQ ========================= -->
+<section class="page-break compact-page">
+  <span class="section-tag section-tag--amber">Dokumentasi &amp; Troubleshooting</span>
+  <h1 class="part-title">Bagian 5 — Checklist Pengambilan Tangkapan Layar (15 Gambar)</h1>
+  <div class="callout callout--amber">
+    <strong>Wajib Menjaga Kerahasiaan Data:</strong> Saat mengambil 15 screenshot di bawah ini, <strong>gunakan akun dummy / UAT</strong>.
+    Dilarang menampilkan NIK, nomor HP, foto KTP, alamat, atau slip gaji asli karyawan.
+  </div>
+
+  <table>
+    <thead>
+      <tr><th style="width:11%;">Kode</th><th style="width:14%;">Versi</th><th style="width:31%;">Nama File</th><th style="width:44%;">Yang Harus Tampak &amp; Diberi Tanda</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>WEB-01</code></td><td>DSBEV1</td><td><code>web_01_header_beranda.png</code></td><td>Beranda 390px: Bahasa, Tema, <code>?</code>, <code>Logout</code>, 4 indikator kesiapan</td></tr>
+      <tr><td><code>WEB-02</code></td><td>DSBEV1</td><td><code>web_02_presensi_slider.png</code></td><td>Panel Presensi: Selfie/Map, tombol <code>Lokasi</code>, slider Masuk/Pulang</td></tr>
+      <tr><td><code>WEB-03</code></td><td>DSBEV1</td><td><code>web_03_guard_tour_simulasi.png</code></td><td>Tab Tour: Simulasi Drone/Satelit + tab Map Asli <em>(referensi sudah terlampir)</em></td></tr>
+      <tr><td><code>WEB-04</code></td><td>DSBEV1</td><td><code>web_04_catat_scan.png</code></td><td>Daftar Checkpoint + tombol Scan QR, Tap NFC, selfie wajib</td></tr>
+      <tr><td><code>WEB-05</code></td><td>DSBEV1</td><td><code>web_05_patroli_ops.png</code></td><td>6 KPI atas, pilihan 5 form, dan bagian Timeline shift</td></tr>
+      <tr><td><code>WEB-06</code></td><td>DSBEV1</td><td><code>web_06_chat_kejadian.png</code></td><td>Room Site/Shift/Role/Kejadian + form Laporkan Kejadian</td></tr>
+      <tr><td><code>WEB-07</code></td><td>DSBEV1</td><td><code>web_07_izin_lembur.png</code></td><td>Form Lembur / Tukarjaga &amp; Riwayat Pengajuan</td></tr>
+      <tr><td><code>WEB-08</code></td><td>DSBEV1</td><td><code>web_08_danru_approval.png</code></td><td>Panel Danru Approval Tukar Jaga (Setujui/Tolak)</td></tr>
+      <tr><td><code>WEB-09</code></td><td>DSBEV1</td><td><code>web_09_profil_slipgaji.png</code></td><td>ID Card Digital, Biodata &amp; Dokumen, Slip Gaji</td></tr>
+      <tr><td><code>AND-01</code></td><td>Android</td><td><code>and_01_login_onboarding.png</code></td><td>Layar login Android + izin lokasi/kamera saat onboarding</td></tr>
+      <tr><td><code>AND-02</code></td><td>Android</td><td><code>and_02_tab_antrean.png</code></td><td>Tab Antrean: status <code>Menunggu Server</code> &amp; <code>Semua Diterima ✓</code></td></tr>
+      <tr><td><code>AND-03</code></td><td>Android</td><td><code>and_03_presensi.png</code></td><td>Tab Presensi: GPS, selfie, tombol Masuk/Pulang</td></tr>
+      <tr><td><code>AND-04</code></td><td>Android</td><td><code>and_04_guard_tour.png</code></td><td>Tab Guard Tour: Simulasi Drone/Satelit &amp; Map Asli</td></tr>
+      <tr><td><code>AND-05</code></td><td>Android</td><td><code>and_05_patroli_ops.png</code></td><td>Tab Patroli Ops: mode Insiden, Gate, dan Handover</td></tr>
+      <tr><td><code>AND-06</code></td><td>Android</td><td><code>and_06_komunikasi_pengajuan.png</code></td><td>Layar Komunikasi, Lembur, Tukar Tugas &amp; Persetujuan Tim</td></tr>
+    </tbody>
+  </table>
+
+  <h1 class="part-title" style="margin-top:16px;">Bagian 6 — FAQ &amp; Penanganan Kendala di Pos Jaga</h1>
+  <table>
+    <thead>
+      <tr><th style="width:24%;">Kendala di Lapangan</th><th style="width:30%;">Beda Web vs Android</th><th style="width:46%;">Solusi Cepat</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Sinyal hilang di basement / gudang</strong></td>
+        <td><strong>Web:</strong> tunggu sinyal.<br/><strong>Android:</strong> masuk tab <code>Antrean</code>.</td>
+        <td>Jangan logout atau hapus data aplikasi. Saat sinyal kembali, cek tab <code>Antrean</code> hingga status menjadi <code>Semua Diterima ✓</code>.</td>
+      </tr>
+      <tr>
+        <td><strong>Tombol Masuk/Pulang tidak aktif</strong></td>
+        <td>Sama di kedua versi</td>
+        <td>Pastikan GPS aktif, internet menyala, dan selfie wajib sudah diambil. Tekan tombol <strong>Lokasi</strong> untuk menyegarkan titik.</td>
+      </tr>
+      <tr>
+        <td><strong>GPS meleset di dalam gedung</strong></td>
+        <td>Sama di kedua versi</td>
+        <td>Keluar sebentar ke area terbuka/dekat pintu masuk, lalu tekan ulang ambil <strong>Lokasi</strong>.</td>
+      </tr>
+      <tr>
+        <td><strong>Stiker QR rusak / terlalu gelap</strong></td>
+        <td>Sama di kedua versi</td>
+        <td>Nyalakan senter/flash HP. Bila tetap tidak terbaca, gunakan <strong>input manual</strong> dan tulis catatan untuk Danru.</td>
+      </tr>
+      <tr>
+        <td><strong>Lupa absen pulang saat handover</strong></td>
+        <td><strong>Web:</strong> <code>Izin → Koreksi → Missing Check Out</code>.<br/><strong>Android:</strong> <code>Koreksi → Error-Out</code>.</td>
+        <td>Isi tanggal dan jam pulang yang sebenarnya beserta alasan jelas, lalu kirim.</td>
+      </tr>
+      <tr>
+        <td><strong>Menu patroli / Danru tidak muncul</strong></td>
+        <td>Sama di kedua versi</td>
+        <td>Akses diatur admin sesuai jabatan &amp; site. Hubungi Danru/HR jika seharusnya menu tersebut aktif di akun Anda.</td>
+      </tr>
+      <tr>
+        <td><strong>Layar silau saat patroli malam</strong></td>
+        <td><strong>Web:</strong> tombol Tema → <strong>Mode Gelap</strong>.</td>
+        <td>Gunakan Mode Gelap agar nyaman di mata dan tidak mencolok saat pengawasan malam.</td>
+      </tr>
+      <tr>
+        <td><strong>Lampiran ditolak saat unggah</strong></td>
+        <td><strong>Web (Profil):</strong> maks. <strong>10 MB</strong>.<br/><strong>Android (Izin):</strong> maks. <strong>2 MB</strong>.</td>
+        <td>Perkecil ukuran foto (screenshot ulang/kompres) dan gunakan format <code>JPG</code>, <code>PNG</code>, atau <code>PDF</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout" style="margin-top:14px;">
+    <strong>Bantuan Lebih Lanjut:</strong> Jika kendala tetap terjadi setelah mencoba panduan di atas, catat <em>jam kejadian</em>,
+    <em>nama lokasi/site</em>, dan <em>tangkapan layar pesan error</em>, lalu laporkan kepada <strong>Danru</strong> atau <strong>Admin HRIS</strong>.
+  </div>
+</section>
+
+</body>
+</html>
